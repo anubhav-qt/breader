@@ -51,6 +51,13 @@ async function standing(db: Db, libraryId: string) {
   return { rev: row.rev, timeline, lapsed: row.lapsed };
 }
 
+/** A change that gives a book its file. */
+function bringsFile(m: Mutation): boolean {
+  if (m.type === 'book.put') return Boolean(m.book.fileId);
+  if (m.type === 'book.files') return Boolean(m.fileId);
+  return false;
+}
+
 export function syncRoutes(deps: Deps) {
   const { db } = deps;
   const r = new Hono<AppEnv>();
@@ -66,6 +73,8 @@ export function syncRoutes(deps: Deps) {
     const libraryId = c.var.library.id;
     // Files whose AI switch is on in this push, to turn on in the other libraries holding them.
     const ai = new Set<string>();
+    // A book's file came in: its language is asked soon (jobs/langs.ts).
+    let fileCame = false;
 
     const result = await db.transaction(async (tx): Promise<PushResponse> => {
       const [lib] = await tx.select({ rev: libraries.rev }).from(libraries).where(eq(libraries.id, libraryId)).for('update');
@@ -95,6 +104,7 @@ export function syncRoutes(deps: Deps) {
           const mine = new Set<string>();
           await tx.transaction((sp) => applyMutation(sp, libraryId, rev, m, mine));
           for (const sha of mine) ai.add(sha);
+          if (bringsFile(m)) fileCame = true;
         } catch (e) {
           if (!permanent(e)) throw e;
           const err = e instanceof ApiError ? e : new ApiError(400, 'rejected', 'The server couldn’t save this change.');
@@ -112,6 +122,7 @@ export function syncRoutes(deps: Deps) {
       return { rev: applied ? rev : lib.rev, lastMutationId, rejected, ...(await timeline(tx)) };
     });
     await spreadAi(db, ai);
+    if (fileCame) deps.langs?.poke();
     return c.json(result);
   });
 
@@ -169,6 +180,7 @@ export function syncRoutes(deps: Deps) {
             fileId: i.fileId,
             coverId: i.coverId,
             ...coverState(i),
+            ...(i.lang ? { lang: i.lang } : {}),
             ...(i.origin ? { origin: i.origin } : {}),
             ...(i.series ? { series: i.series } : {}),
             ...(i.seriesIndex !== null ? { seriesIndex: i.seriesIndex } : {}),

@@ -1,0 +1,233 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type pg from 'pg';
+import { ModelsOffline, type Tidier } from '../lib/tidier.ts';
+import { log } from '../log.ts';
+
+/*
+ * The language each book is in (ADR 0006), so it reads aloud in its own language's voices. Asked
+ * of the model as soon as a book's file is in a library, whether or not its AI switch is on, and of
+ * every book from before too, a run at a time. The model is sent a few passages from the book
+ * (ai/tools/sample.ts: past its first pages, then a few places further in), never the book. Each
+ * file is asked about once, by its SHA-256, whichever libraries hold it, and the answer kept
+ * (book_langs). Then it's copied into each library's books as `lang`, in a new revision of that
+ * library, so every browser of theirs has it on its next pull. Books only, never manga.
+ *
+ * When no model can be reached at all (Codex and NVIDIA both offline, lib/tidier.ts), the book is
+ * kept as undetermined, so the app asks its reader (frontend voice/lang.ts), and the model is
+ * asked again later: its answer then takes the place of that.
+ */
+
+/** Books asked about in one run at most: the rest wait for the next. */
+const PER_RUN = 50;
+const CALL_TIMEOUT = 60_000;
+/** How long the sampler may take over one book before it's left for the next run. */
+const SAMPLE_TIMEOUT = 60_000;
+/** A book no model could answer about, or reach, waits this long before it's asked again. */
+const RETRY_AFTER = 30 * 60_000;
+/**
+ * Kept for a book with no words to tell it by (a scanned PDF), or while no model can be reached:
+ * undetermined, in ISO 639. The app asks the reader.
+ */
+export const UNDETERMINED = 'und';
+/** Who said a book is undetermined because no model could be reached: it's asked again later. */
+const OFFLINE = 'offline';
+
+/** When each book no model could answer about was last tried, by its SHA-256, on this server. */
+const failedAt = new Map<string, number>();
+
+function waitingKeys(now: number): string[] {
+  const keys: string[] = [];
+  for (const [key, at] of failedAt) {
+    if (now - at < RETRY_AFTER) keys.push(key);
+    else failedAt.delete(key);
+  }
+  return keys;
+}
+
+export interface LangWanted {
+  key: string;
+  r2Key: string;
+  format: string;
+}
+
+export interface Storage {
+  read(key: string, signal?: AbortSignal): Promise<Buffer | null>;
+}
+
+/** A book file's passages, from its bytes and format. */
+export type Sampler = (bytes: Buffer, format: string, signal?: AbortSignal) => Promise<string[]>;
+
+const SYSTEM = `You tell which language a book is written in. You're given a few passages from it: one from near its start and some from further in.
+Give the language most of the story is told in, even when a few words or names are in another.
+Answer JSON only, with its ISO 639-1 code (ISO 639-3 for a language with none): {"lang": "fr"}`;
+
+/** The model's code, in small letters (ISO 639-1, or 639-3 for a language with none), or null when it gave none. */
+export function toldLang(answer: unknown): string | null {
+  const lang = (answer as { lang?: unknown })?.lang;
+  if (typeof lang !== 'string') return null;
+  const code = lang.trim().toLowerCase();
+  if (!/^[a-z]{2,3}$/.test(code)) return null;
+  return code;
+}
+
+/**
+ * Book files the model hasn't told yet, one per file, newest first, so a new upload comes first:
+ * never asked, or kept undetermined a while ago because no model could be reached.
+ */
+async function wanted(pool: pg.Pool, limit: number, skip: string[]): Promise<LangWanted[]> {
+  const { rows } = await pool.query<LangWanted & { at: Date }>(
+    `SELECT * FROM (
+       SELECT DISTINCT ON (b.sha256) b.sha256 AS key, b.r2_key AS "r2Key", li.format, li.added_at AS at
+         FROM library_items li
+         JOIN libraries l ON l.id = li.library_id AND l.retired_at IS NULL
+         JOIN blobs b ON b.id = li.file_id AND b.status = 'ready'
+        WHERE li.removed_at IS NULL AND li.source = 'file' AND li.format <> 'CBZ'
+          AND NOT EXISTS (
+            SELECT 1 FROM book_langs bl
+             WHERE bl.key = b.sha256 AND NOT (bl.by = $3 AND bl.at < now() - make_interval(secs => $4))
+          )
+          AND NOT (b.sha256 = ANY($2::text[]))
+        ORDER BY b.sha256, li.added_at DESC
+     ) x
+     ORDER BY at DESC
+     LIMIT $1`,
+    [limit, skip, OFFLINE, RETRY_AFTER / 1000],
+  );
+  return rows.map(({ key, r2Key, format }) => ({ key, r2Key, format }));
+}
+
+/** The books whose file's language is known but whose library doesn't have it yet. */
+const UNMARKED = `li.removed_at IS NULL AND li.file_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM blobs b JOIN book_langs bl ON bl.key = b.sha256 WHERE b.id = li.file_id AND bl.lang IS DISTINCT FROM li.lang)`;
+
+/** Copies each answer into the books it's for, one library at a time, each in a new revision. */
+async function spread(pool: pg.Pool): Promise<number> {
+  const { rows } = await pool.query<{ id: string }>(`SELECT DISTINCT li.library_id AS id FROM library_items li WHERE ${UNMARKED}`);
+  let books = 0;
+  for (const { id } of rows) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [lib] } = await client.query<{ rev: string }>('SELECT rev FROM libraries WHERE id = $1 FOR UPDATE', [id]);
+      if (!lib) {
+        await client.query('ROLLBACK');
+        continue;
+      }
+      const rev = Number(lib.rev) + 1;
+      const done = await client.query(
+        `UPDATE library_items li
+            SET lang = (SELECT bl.lang FROM blobs b JOIN book_langs bl ON bl.key = b.sha256 WHERE b.id = li.file_id), rev = $2
+          WHERE li.library_id = $1 AND ${UNMARKED}`,
+        [id, rev],
+      );
+      const marked = done.rowCount ?? 0;
+      if (marked > 0) await client.query('UPDATE libraries SET rev = $2 WHERE id = $1', [id, rev]);
+      await client.query('COMMIT');
+      books += marked;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      // Its next run tries that library again.
+      log.warn({ err, libraryId: id }, 'books’ languages weren’t marked in a library');
+    } finally {
+      client.release();
+    }
+  }
+  return books;
+}
+
+/**
+ * The language of one book and who said it, undetermined while no model can be reached, or null
+ * when it can't be had now: it's asked about again later.
+ */
+async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: LangWanted, signal?: AbortSignal): Promise<{ lang: string; by: string } | null> {
+  try {
+    const bytes = await storage.read(w.r2Key, signal);
+    if (!bytes) return null;
+    const passages = await sample(bytes, w.format, signal);
+    if (passages.length === 0) return { lang: UNDETERMINED, by: 'none' };
+    const prompt = passages.map((p, i) => `Passage ${i + 1}:\n${p}`).join('\n\n');
+    const told = await tidier.json<unknown>(SYSTEM, prompt, { timeout: CALL_TIMEOUT, thinking: 'low' });
+    const lang = toldLang(told.value);
+    if (!lang) return null;
+    return { lang, by: told.model };
+  } catch (err) {
+    if (err instanceof ModelsOffline) {
+      log.warn({ err, key: w.key }, 'No model could be reached about a book’s language: its readers are asked');
+      return { lang: UNDETERMINED, by: OFFLINE };
+    }
+    log.warn({ err, key: w.key }, 'No model could tell a book’s language');
+    return null;
+  }
+}
+
+export interface LangRun {
+  asked: number;
+  told: number;
+  /** Kept undetermined for now, as no model could be reached: their readers are asked. */
+  offline: number;
+  books: number;
+  /** A full run the model answered in: more books may be waiting, so the next run comes soon. */
+  more: boolean;
+}
+
+/** Asks the model about books not asked about yet, keeps its answers, and marks the books they're for. */
+export async function checkLangs(pool: pg.Pool, tidier: Tidier, storage: Storage, sample: Sampler, signal?: AbortSignal): Promise<LangRun> {
+  const all = await wanted(pool, PER_RUN, waitingKeys(Date.now()));
+  let told = 0;
+  let offline = 0;
+  for (const w of all) {
+    if (signal?.aborted) break;
+    const answer = await ask(tidier, storage, sample, w, signal);
+    if (!answer) {
+      failedAt.set(w.key, Date.now());
+      continue;
+    }
+    // Only an answer kept while no model could be reached gives way, to a later one.
+    await pool.query(
+      `INSERT INTO book_langs (key, lang, by) VALUES ($1, $2, $3)
+       ON CONFLICT (key) DO UPDATE SET lang = excluded.lang, by = excluded.by, at = now()
+        WHERE book_langs.by = $4`,
+      [w.key, answer.lang, answer.by, OFFLINE],
+    );
+    if (answer.by === OFFLINE) offline += 1;
+    else told += 1;
+  }
+  const books = await spread(pool);
+  const more = all.length === PER_RUN && told > 0;
+  return { asked: all.length, told, offline, books, more };
+}
+
+/**
+ * The sampler in the image (ai/dist/sample.js), a process of its own: the reader's parsers need a
+ * page's DOM (jsdom), kept away from the API's. Null where the build has none, as in a stack for
+ * development; tests pass their own.
+ */
+export function imageSampler(script = join(process.cwd(), 'ai/dist/sample.js')): Sampler | null {
+  if (!existsSync(script)) return null;
+  return (bytes, format, signal) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [script, format], { stdio: ['pipe', 'pipe', 'pipe'], signal, timeout: SAMPLE_TIMEOUT });
+      const out: Buffer[] = [];
+      const err: Buffer[] = [];
+      child.stdout.on('data', (d: Buffer) => out.push(d));
+      child.stderr.on('data', (d: Buffer) => err.push(d));
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) {
+          reject(new Error(`The sampler stopped (${code}): ${Buffer.concat(err).toString().trim().slice(0, 300)}`));
+          return;
+        }
+        try {
+          const { passages } = JSON.parse(Buffer.concat(out).toString()) as { passages: string[] };
+          resolve(passages);
+        } catch (e) {
+          reject(e);
+        }
+      });
+      // A book the sampler stopped reading early: its error, not this one, is the one to keep.
+      child.stdin.on('error', () => {});
+      child.stdin.end(bytes);
+    });
+}

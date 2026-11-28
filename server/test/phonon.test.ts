@@ -45,7 +45,7 @@ const none = new Uint8Array(0);
 
 describe('Phonon', () => {
   it('ends each sentence, so the next starts clean, even one that failed', async () => {
-    const phonon = await Phonon.load({ wasm: none, model: none, tokenizer: none, config: none });
+    const phonon = await Phonon.load({ wasm: none, model: none, tokenizer: none, config: none }, 'en');
     phonon.addVoice('phonon:everly', none);
     failNext = true;
     await expect(phonon.say('phonon:everly', 'One.')).rejects.toThrow('The sentence broke.');

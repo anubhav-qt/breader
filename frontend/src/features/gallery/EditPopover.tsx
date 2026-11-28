@@ -13,6 +13,7 @@ import { genreIds, joinGenres } from '@breader/shared/genres';
 import { GenreField } from './GenreField';
 import { ExactCircle, HexField } from './Exact';
 import { Download } from './Download';
+import { LanguageField } from './LanguageField';
 import { BookAiSwitch } from '../ai/AiStatus';
 import { useAiProgress, type AiProgress } from '../ai/progress';
 import { setFirstBook, useFirstBook } from '../ai/first';
@@ -78,7 +79,7 @@ function genreEdit(b: ShelfItem, genres: string): BookEdit | undefined {
 
 /**
  * A small popover beside the card's corner button: rename, put in a series, file under a genre,
- * recolour, share, let an AI read along, download a manga to read offline, mark finished,
+ * recolour, change the language the reader gave it, share, let an AI read along, download a manga to read offline, mark finished,
  * favourite or remove.
  */
 export function EditPopover({ book, seriesNames, noSeries = false, anchor, others = [], onChange, onChangeOther, onRemove, libraries = [], onAddTo, onFinish, onChapters, canFirst = false, onClose }: Props) {
@@ -278,6 +279,7 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
         <ExactCircle hex={shownHex} on={on < 0} onPick={(color) => onChange({ color })} />
       </div>
       <HexField hex={shownHex} onPick={(color) => onChange({ color })} />
+      <LanguageField book={book} />
       {onAddTo && (
         <>
           <div className="ep-label" id="ep-libs">Libraries</div>

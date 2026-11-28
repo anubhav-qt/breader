@@ -3,10 +3,11 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { log } from '../log.ts';
-import { makeFiles, SPEECH_MODEL, VOICES } from '../speech/files.ts';
+import { VOICES as BUILT_IN } from '@breader/shared/voices';
+import { isSpeechModel, makeFiles, VOICES } from '../speech/files.ts';
 import { frame, unframe, type Answered, type Info, type Run } from './wire.ts';
 import type { Answer, Body, Reply } from './worker.ts';
 
@@ -31,6 +32,8 @@ export const EngineEnv = z.object({
   ENGINE_THREADS: z.coerce.number().int().min(1).max(16).optional(),
   ENGINE_MEMORY_MB: z.coerce.number().int().min(256).max(1_000_000).optional(),
   ENGINE_LOW_MB: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  /** Fetches every voice's files while quiet, so no reader waits on a first download (the ThinkPad: compose.yml). */
+  ENGINE_FETCH_AHEAD: z.enum(['0', '1']).default('0').transform((v) => v === '1'),
 });
 export type EngineEnv = z.infer<typeof EngineEnv>;
 
@@ -185,7 +188,7 @@ export function threadPool(threads: number, file?: URL): Pool {
       if (closed) return Promise.reject(Object.assign(new Error('The engine is stopping.'), { stopped: true }));
       // Phonon's WebAssembly memory never goes back to the system while its thread lives, so letting
       // go of it ends the worker. Anything else it held opens again in the new one when next wanted.
-      if (drop.includes(SPEECH_MODEL)) letGo(slot);
+      if (drop.some(isSpeechModel)) letGo(slot);
       const w = workers.get(slot) ?? start(slot);
       const id = next++;
       return new Promise<Answer>((resolve, reject) => {
@@ -250,6 +253,65 @@ export interface EngineDeps {
   cut?: typeof pixelsOf;
   /** The voices' files; tests pass their own, so nothing is downloaded. */
   files?: Pick<ReturnType<typeof makeFiles>, 'ensure' | 'progress'>;
+  /** Given, every voice's files are fetched while the engine is quiet, until it ends (fetchAhead). */
+  ahead?: AbortSignal;
+}
+
+/** The engine is quiet once nothing has been asked of it for this long. */
+export const QUIET_MS = 60_000;
+/** A pass that couldn't fetch every voice tries those again this long after. */
+export const AGAIN_MS = 10 * 60_000;
+
+/** Every language's first voice, so the models come first, then the rest. */
+function aheadOrder(): string[] {
+  const first: string[] = [];
+  const rest: string[] = [];
+  const langs = new Set<string>();
+  for (const v of BUILT_IN) {
+    if (langs.has(v.lang)) {
+      rest.push(v.key);
+      continue;
+    }
+    langs.add(v.lang);
+    first.push(v.key);
+  }
+  return [...first, ...rest];
+}
+
+const waitFor = (ms: number, stop: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      stop.removeEventListener('abort', done);
+      resolve();
+    }
+    stop.addEventListener('abort', done);
+  });
+
+/**
+ * Fetches every voice's files, its language's model and all, one voice at a time and only while
+ * `quiet`, so the first reader of a language never waits for its model. Those that fail are tried
+ * again AGAIN_MS later, until every one is here or `stop`.
+ */
+export async function fetchAhead(files: Pick<ReturnType<typeof makeFiles>, 'ensure'>, quiet: () => boolean, stop: AbortSignal, waitMs = QUIET_MS, againMs = AGAIN_MS) {
+  let left = aheadOrder();
+  while (left.length && !stop.aborted) {
+    const failed: string[] = [];
+    for (const key of left) {
+      while (!quiet() && !stop.aborted) await waitFor(waitMs, stop);
+      if (stop.aborted) return;
+      try {
+        await files.ensure(key);
+      } catch (err) {
+        failed.push(key);
+        log.warn({ err, voice: key }, 'a voice wasn’t fetched ahead');
+      }
+    }
+    left = failed;
+    if (left.length) await waitFor(againMs, stop);
+  }
+  if (!stop.aborted) log.info('every voice is here');
 }
 
 /** The engine's HTTP side. */
@@ -261,6 +323,11 @@ export function makeEngineApp(d: EngineDeps) {
   const meter = speedMeter();
   const token = d.token ? Buffer.from(d.token) : null;
   const app = new Hono();
+  // Asked of lately, or still at it: fetching ahead waits.
+  let running = 0;
+  let askedAt = Date.now();
+  const quiet = () => running === 0 && Date.now() - askedAt >= QUIET_MS;
+  if (d.ahead) void fetchAhead(files, quiet, d.ahead);
 
   app.get('/health', (c) => c.json({ ok: true }));
 
@@ -296,6 +363,18 @@ export function makeEngineApp(d: EngineDeps) {
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }
+    running += 1;
+    askedAt = Date.now();
+    try {
+      return await runOne(c, run, bytes);
+    } finally {
+      running -= 1;
+      askedAt = Date.now();
+    }
+  });
+
+  /** One job on the worker it names, from the API's scheduler. */
+  async function runOne(c: Context, run: Run, bytes: Uint8Array) {
     const { slot, drop, ask } = run;
     if (!Number.isInteger(slot) || slot < 0 || slot >= d.size.workers || !Array.isArray(drop)) return c.json({ error: 'No such worker.' }, 400);
     const answer = (head: Answered, out?: Uint8Array) => c.body(frame(head, out), 200, { 'content-type': 'application/octet-stream' });
@@ -323,7 +402,7 @@ export function makeEngineApp(d: EngineDeps) {
     } catch (err) {
       return answer({ ok: false, error: err instanceof Error ? err.message : String(err), stopped: (err as { stopped?: boolean }).stopped });
     }
-  });
+  }
 
   return app;
 }

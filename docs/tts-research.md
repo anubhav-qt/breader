@@ -1,6 +1,7 @@
 # TTS research: better than Piper and Kokoro (English)
 
-Date: 2026-11-28. English only. Hindi and other languages come next.
+Date: 2026-11-28. English only. French, German, Spanish and Portuguese then came in Phonon 40m
+(ADR 0006); Hindi has no Phonon model yet.
 
 ## What we run today
 

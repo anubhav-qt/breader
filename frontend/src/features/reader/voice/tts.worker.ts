@@ -1,18 +1,19 @@
 /// <reference lib="webworker" />
 import { Phonon, PHONON_RATE } from '@breader/shared/speech';
+import type { Lang } from '@breader/shared/voices';
 import { load, type Want } from './store';
 
 /*
- * Turns sentences into sound, off the page's thread, with Phonon (ADR 0005): one model for every
- * voice, on the CPU, one thread (more would need a cross-origin isolated page, which would break
+ * Turns sentences into sound, off the page's thread, with Phonon (ADR 0005, ADR 0006): one
+ * language's model, for every voice that speaks it, on the CPU, one thread (more would need a cross-origin isolated page, which would break
  * covers and logins). Each voice is a small file loaded into it.
  *
  * The page sends requests with an id and gets one reply per id, plus progress while files load.
  */
 
 export type Request =
-  /** The runtime and the model: the page picks the runtime this browser can compile. */
-  | { type: 'start'; files: { wasm: Want; model: Want; tokenizer: Want; config: Want } }
+  /** The runtime and a language's model. A worker holds one language: another needs a worker of its own. */
+  | { type: 'start'; lang: Lang; files: { wasm: Want; model: Want; tokenizer: Want; config: Want } }
   /** Loads a voice's file. */
   | { type: 'voice'; key: string; file: Want }
   | { type: 'say'; key: string; text: string };
@@ -35,7 +36,7 @@ async function start(id: number, m: Extract<Request, { type: 'start' }>) {
   if (phonon) return;
   const f = m.files;
   const [wasm, model, tokenizer, config] = await fetchAll(id, [f.wasm, f.model, f.tokenizer, f.config]);
-  phonon = await Phonon.load({ wasm, model, tokenizer, config });
+  phonon = await Phonon.load({ wasm, model, tokenizer, config }, m.lang);
 }
 
 async function loadVoice(id: number, m: Extract<Request, { type: 'voice' }>) {

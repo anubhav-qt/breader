@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { voiceByKey } from './catalog';
 
 /*
  * Where reading aloud happens (prefs.ts readsOnServer): a phone has a switch, on to start with;
  * anything else reads on the server only when it can't keep up.
+ * Each language has its own voice picked, and its own pair for 2 voices.
  */
 
-vi.mock('../able', () => ({ voiceHere: () => true }));
-vi.mock('./server', () => ({ serverHas: () => true, speechAllowed: () => true }));
+// Whether this device keeps up, and which voices the server has: each test sets them.
+const device = vi.hoisted(() => ({ here: true, lacks: new Set<string>() }));
+vi.mock('../able', () => ({ voiceHere: () => device.here }));
+vi.mock('./server', () => ({ serverHas: (v: { key: string }) => !device.lacks.has(v.key), speechAllowed: () => true }));
 
 // The tests run in Node: this device's storage, kept in a map.
 const kept = new Map<string, string>();
@@ -20,8 +24,14 @@ const load = async () => {
   return import('./prefs');
 };
 
+const reset = () => {
+  kept.clear();
+  device.here = true;
+  device.lacks.clear();
+};
+
 describe('read on server', () => {
-  beforeEach(() => kept.clear());
+  beforeEach(reset);
 
   it('is on for a phone to start with', async () => {
     const m = await load();
@@ -55,5 +65,70 @@ describe('read on server', () => {
     expect(m.readsOnServer(true, false, false)).toBe(true);
     m.setVoicePrefs({ server: false });
     expect(m.readsOnServer(true, false, false)).toBe(true);
+  });
+});
+
+describe('voices in each language', () => {
+  beforeEach(reset);
+  const key = (v: { key: string }) => v.key;
+
+  it('each language starts with its own first voice and pair', async () => {
+    const m = await load();
+    expect(key(m.pickedIn('en'))).toBe('phonon:everly');
+    expect(key(m.pickedIn('fr'))).toBe('phonon:noemie');
+    expect(key(m.pickedIn('de'))).toBe('phonon:nele');
+    expect(m.pairFor('es').F.key).toBe('phonon:noa');
+    expect(m.pairFor('es').M.key).toBe('phonon:marcos');
+    expect(m.pairFor('pt').M.key).toBe('phonon:davi');
+  });
+
+  it('a pick in one language leaves the others as they were, and is kept', async () => {
+    const m = await load();
+    m.pickVoice(voiceByKey('phonon:zoey')!);
+    m.pickVoice(voiceByKey('phonon:coralie')!);
+    expect(key(m.pickedIn('fr'))).toBe('phonon:coralie');
+    expect(key(m.pickedIn('en'))).toBe('phonon:zoey');
+    expect(key(m.pickedIn('de'))).toBe('phonon:nele');
+    const again = await load();
+    expect(key(again.pickedIn('fr'))).toBe('phonon:coralie');
+  });
+
+  it('a voice of another language, or a character voice, is never a language’s pick', async () => {
+    const m = await load();
+    m.setVoicePrefs({ voice: { fr: 'phonon:everly', en: 'phonon:sir-bramwell', de: 'phonon:gone' } });
+    expect(key(m.pickedIn('fr'))).toBe('phonon:noemie');
+    expect(key(m.pickedIn('en'))).toBe('phonon:everly');
+    expect(key(m.pickedIn('de'))).toBe('phonon:nele');
+    m.setVoicePrefs({ pair: { fr: { F: 'phonon:everly', M: 'phonon:miles' } } });
+    expect(m.pairFor('fr').F.key).toBe('phonon:noemie');
+    expect(m.pairFor('fr').M.key).toBe('phonon:augustin');
+  });
+
+  it('2 voices pick a side in its own language only', async () => {
+    const m = await load();
+    m.pickSide(voiceByKey('phonon:arnaud')!);
+    expect(m.pairFor('fr').F.key).toBe('phonon:noemie');
+    expect(m.pairFor('fr').M.key).toBe('phonon:arnaud');
+    expect(m.pairFor('en').M.key).toBe('phonon:miles');
+  });
+
+  it('on the server, a picked voice it lacks reads as the language’s first', async () => {
+    const m = await load();
+    m.setVoicePrefs({ voice: { fr: 'phonon:coralie' }, pair: { fr: { F: 'phonon:coralie', M: 'phonon:arnaud' } } });
+    device.lacks.add('phonon:coralie');
+    expect(key(m.voiceFor('fr')), 'reading here, the server doesn’t matter').toBe('phonon:coralie');
+    device.here = false;
+    expect(key(m.voiceFor('fr'))).toBe('phonon:noemie');
+    expect(m.pairFor('fr').F.key).toBe('phonon:noemie');
+    expect(m.pairFor('fr').M.key).toBe('phonon:arnaud');
+  });
+
+  it('picks from when there was only English become English’s', async () => {
+    kept.set('breader.voice.v4', JSON.stringify({ voice: 'phonon:zoey', pair: { F: 'phonon:zoey', M: 'phonon:miles' }, rate: 1.5 }));
+    const m = await load();
+    expect(key(m.pickedIn('en'))).toBe('phonon:zoey');
+    expect(m.pairFor('en').F.key).toBe('phonon:zoey');
+    expect(key(m.pickedIn('fr'))).toBe('phonon:noemie');
+    expect(m.voicePrefs().rate).toBe(1.5);
   });
 });

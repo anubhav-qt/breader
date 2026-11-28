@@ -8,7 +8,7 @@ import type { Command } from '../../server/src/lib/admin.ts';
 import { recordError, recordLive, recordOk } from '../../server/src/jobs/runs.ts';
 import { Balancer, jitter } from './balancer.ts';
 import { castPass } from './cast.ts';
-import { addSeriesVoices, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
+import { addSeriesVoices, castLang, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
 import { control, controlLoop, readControl } from './control.ts';
 import { prodClient, prodPool } from './env.ts';
 import { castFromFile, fetchBook } from './fetch.ts';
@@ -612,7 +612,10 @@ async function putBack(f: AiFile, was: string, what: string) {
   }
 }
 
-/** Each series' books as they were last looked at for voices, sha256@made, so it's looked at again only once one changes. */
+/**
+ * Each series' books as they were last looked at for voices, sha256@made@lang, so it's looked at
+ * again only once one changes: a book cast before its language was told gets voices in it then.
+ */
 const voicesSeen = new Map<string, string>();
 
 /** The books by series, each in volume order; a book in none is a series of its own. */
@@ -633,14 +636,15 @@ export function bySeries(books: QueueBook[]): Map<string, QueueBook[]> {
 /**
  * Everyone's voices the same in every book of a series, as in the first volume to give them any
  * (casting.ts seriesVoices), and voices at random for anyone without: in books marked before the
- * marker picked them, or given people since by their notes. Into the server's file, ai/out and the
+ * marker picked them, or given people since by their notes, or cast before the book's language was
+ * told (casting.ts castLang). Into the server's file, ai/out and the
  * book's cast.json, so a later volume keeps them. A series is looked at again only once one of its
  * books changes. A book being worked on waits for the next round.
  */
 async function voicesForOld(books: QueueBook[], server: Map<string, OnServer>) {
   const due: Array<{ key: string; list: QueueBook[]; seen: string }> = [];
   for (const [key, list] of bySeries(books.filter((b) => server.has(b.sha256)))) {
-    const seen = list.map((b) => `${b.sha256}@${server.get(b.sha256)!.made}`).join(',');
+    const seen = list.map((b) => `${b.sha256}@${server.get(b.sha256)!.made}@${b.lang ?? ''}`).join(',');
     if (voicesSeen.get(key) !== seen) due.push({ key, list, seen });
   }
   if (!due.length) return;
@@ -662,7 +666,7 @@ export async function voicesThrough(db: pg.Client, list: QueueBook[]): Promise<b
   for (const b of list) {
     let cast = casts.get(b.sha256);
     if (!cast) continue;
-    if (seriesVoices(cast, earlier).changed) {
+    if (seriesVoices(cast, earlier, castLang(b.lang)).changed) {
       const put = await voicesInto(db, b, earlier);
       if (put) cast = put;
       else done = false;
@@ -677,7 +681,8 @@ async function voicesInto(db: pg.Client, b: QueueBook, earlier: Map<string, Voic
   if (running.has(b.sha256)) return null;
   const row = await fileOnServer(db, b.sha256);
   if (!row) return null;
-  const { cast, changed } = seriesVoices(row.voices.cast, earlier);
+  const lang = castLang(b.lang);
+  const { cast, changed } = seriesVoices(row.voices.cast, earlier, lang);
   // A new time, so the app fetches the file again.
   const f = { ...row, voices: { ...row.voices, cast }, made: new Date().toISOString() };
   const c = checkFile(`${f.sha256}.json`, f);
@@ -688,7 +693,7 @@ async function voicesInto(db: pg.Client, b: QueueBook, earlier: Map<string, Voic
   const ok = await replace(db, f, row.made);
   if (!ok) return null;
   writeJson(join(OUT, `${f.sha256}.json`), f);
-  voicesIntoCast(b, f);
+  voicesIntoCast(b, f, lang);
   console.log(`${clock()} ${b.title}: voices for ${changed} people, as the series has them or at random`);
   return cast;
 }

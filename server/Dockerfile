@@ -1,10 +1,11 @@
-# One image, six commands (build context: the repository root):
+# One image, seven commands (build context: the repository root):
 #   node dist/api.js          the API (default), as ROLE=laptop or ROLE=fallback
 #   node dist/worker.js       the laptop's feed, file copy and backups
 #   node dist/standby.js      a standby that feeds every read copy while the laptop is quiet (GCP, ADR 0004)
 #   node dist/migrate.js      schema migrations for Supabase and the copy
 #   node dist/engine/main.js  an engine: the voices and the panel model (src/engine/, ADR 0002)
 #   node ai/dist/marker.js    voice marks, music and Revisit notes for books with AI on (ai/tools/marker.ts)
+#   node ai/dist/sample.js    a few passages from a book, for the model to tell its language by (server/src/jobs/langs.ts)
 # The bundles are plain JavaScript, so they are built once on the building machine's own platform.
 # The image is Debian, not Alpine: the engine's ONNX Runtime is built for glibc.
 FROM --platform=$BUILDPLATFORM node:24-alpine AS build

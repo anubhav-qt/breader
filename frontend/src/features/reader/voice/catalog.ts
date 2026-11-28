@@ -1,11 +1,15 @@
 import manifest from '@breader/shared/voice-files.json';
-import { VOICES, voiceFile, type BuiltInVoice } from '@breader/shared/voices';
+import { LANGS, modelFiles, SAMPLE_PARTS, VOICES, voiceFile, type BuiltInVoice, type Lang, type SamplePart } from '@breader/shared/voices';
 import { hosted, type HostedName, type Want } from './store';
 
+export type { SamplePart } from '@breader/shared/voices';
+
 /*
- * The voices that read aloud: Phonon's (ADR 0005), one model for all of them, each voice a small
- * file of its own. The voice list shows the 25 readers; the 12 character voices (a wizard, an
- * ogre, a snow queen…) are for the cast alone, where the AI marker gives them to people they suit.
+ * The voices that read aloud: Phonon's (ADR 0005, ADR 0006), one model for each language (English,
+ * French, German, Spanish, Portuguese), each voice a small file of its own that speaks one of them.
+ * A book reads in its own language's voices. The voice list shows that language's readers; English's
+ * 12 character voices (a wizard, an ogre, a snow queen…) are for the cast alone, where the AI marker
+ * gives them to people they suit.
  */
 
 /** How the page reads: plainly, or dimmed with the words lighting up (Immersive). The same voices either way. */
@@ -20,7 +24,9 @@ export interface VoiceInfo {
   key: string;
   engine: Engine;
   name: string;
-  /** US or UK; a character voice may have neither. */
+  /** The language it speaks. */
+  lang: Lang;
+  /** US, UK, FR, DE, ES, MX or BR; a character voice may have none. */
   accent?: string;
   /** Short lines in this voice, a bundled clip of each part of the sample. */
   sample: { parts: Record<SamplePart, string> };
@@ -30,19 +36,6 @@ export interface VoiceInfo {
   character?: true;
 }
 
-/**
- * What each voice's sample says, in three parts to hear one at a time: a greeting, a line of a
- * story, and a question, so its tone, its pace and how it rises and falls can all be heard before
- * picking it.
- */
-export type SamplePart = 'greeting' | 'narration' | 'question';
-export const SAMPLE_PARTS: SamplePart[] = ['greeting', 'narration', 'question'];
-export const SAMPLES: Record<SamplePart, string> = {
-  greeting: "Hello, I'll be reading to you today.",
-  narration: 'It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness.',
-  question: 'Shall we turn the page, and see what happens next?',
-};
-
 function clip(key: string) {
   const name = key.replace(':', '-');
   const parts = {} as Record<SamplePart, string>;
@@ -51,19 +44,29 @@ function clip(key: string) {
 }
 
 function builtIn(v: BuiltInVoice): VoiceInfo {
-  const info: VoiceInfo = { key: v.key, engine: ENGINE, name: v.name, gender: v.gender, sample: clip(v.key) };
+  const info: VoiceInfo = { key: v.key, engine: ENGINE, name: v.name, lang: v.lang, gender: v.gender, sample: clip(v.key) };
   if (v.accent) info.accent = v.accent;
   if (v.character) info.character = true;
   return info;
 }
 
-/** Every voice, readers first, in the order shared/src/voices.ts has them. */
+/** Every voice, in the order shared/src/voices.ts has them: English's readers, its characters, then each other language's. */
 export const BUILT_IN: VoiceInfo[] = VOICES.map(builtIn);
 
-/** The voices readers pick from. */
-export const READER_VOICES: VoiceInfo[] = BUILT_IN.filter((v) => !v.character);
+/** The voices readers pick from, in a language. */
+export const readerVoices = (lang: Lang): VoiceInfo[] => BUILT_IN.filter((v) => v.lang === lang && !v.character);
 
-export const DEFAULT_VOICE = 'phonon:everly';
+/** A language's voices for the cast: its readers, and in English its 12 character voices too. */
+export const castVoicesIn = (lang: Lang): VoiceInfo[] => BUILT_IN.filter((v) => v.lang === lang);
+
+/** Each language's first voice, and its first woman's and man's for 2 voices: the first of each in the list. */
+function firsts(lang: Lang) {
+  const readers = readerVoices(lang);
+  const F = readers.find((v) => v.gender === 'F')!;
+  const M = readers.find((v) => v.gender === 'M')!;
+  return { voice: F.key, pair: { F: F.key, M: M.key } };
+}
+export const DEFAULTS = Object.fromEntries(LANGS.map((l) => [l, firsts(l)])) as Record<Lang, { voice: string; pair: { F: string; M: string } }>;
 
 /** A voice by its key, if it's still there. */
 export const voiceByKey = (key: string) => BUILT_IN.find((v) => v.key === key);
@@ -75,12 +78,13 @@ export function voiceWant(v: VoiceInfo): Want {
 }
 
 /**
- * The engine's own files: its runtime, the model, and the model's tokenizer and settings. The
+ * The engine's own files: its runtime, and a language's model with its tokenizer and settings. The
  * runtime is phonon-tts's plain build: its Relaxed SIMD one was slower on an M-series Mac (5.7 times
  * faster than speech against 8.5, 2026-11-28), and Safari can't run it.
  */
-export function engineFiles() {
-  return { wasm: hosted('phonon-wasm'), model: hosted('phonon'), tokenizer: hosted('phonon-tokenizer'), config: hosted('phonon-config') };
+export function engineFiles(lang: Lang) {
+  const m = modelFiles(lang);
+  return { wasm: hosted('phonon-wasm'), model: hosted(m.model as HostedName), tokenizer: hosted(m.tokenizer as HostedName), config: hosted(m.config as HostedName) };
 }
 
 type Files = typeof manifest.files;

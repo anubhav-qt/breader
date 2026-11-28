@@ -1,4 +1,5 @@
-import { SPEECH_MODEL } from '../speech/files.ts';
+import { langOf } from '@breader/shared/voices';
+import { speechModel } from '../speech/files.ts';
 import type { Model } from './scheduler.ts';
 
 /*
@@ -10,7 +11,15 @@ import type { Model } from './scheduler.ts';
 
 export const PANELS = 'panels';
 
-/** The voices' model: one for all of them. */
-export const voiceModel: Model = { key: SPEECH_MODEL, mb: 400 };
+/**
+ * A voice's model: its language's (ADR 0006). Phonon 31M (English) took about 330 MB reading on
+ * the Mac, each Phonon 40m about 355 MB (2026-11-28), so a 40m gets 25 MB more.
+ */
+export function voiceModel(voice: string): Model {
+  const lang = langOf(voice);
+  if (!lang) throw new Error(`No such voice: ${voice}`);
+  if (lang === 'en') return { key: speechModel(lang), mb: 400 };
+  return { key: speechModel(lang), mb: 425 };
+}
 
 export const panelModel: Model = { key: PANELS, mb: 500 };

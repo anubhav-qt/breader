@@ -61,7 +61,7 @@ async function start(o: { panel?: boolean } = {}) {
     speechDir: '/nowhere',
     panel,
     token: TOKEN,
-    files: { ensure: async () => ({ wasm: '/m/p.wasm', model: '/m/p.gguf', tokenizer: '/m/t.json', config: '/m/c.json', voice: '/m/v.safetensors' }), progress: async () => ({ loaded: 1, total: 1 }) },
+    files: { ensure: async () => ({ wasm: '/m/p.wasm', model: '/m/p.gguf', tokenizer: '/m/t.json', config: '/m/c.json', voice: '/m/v.safetensors', lang: 'en' as const }), progress: async () => ({ loaded: 1, total: 1 }) },
   });
   const counted = { asked: 0 };
   const app = new Hono();

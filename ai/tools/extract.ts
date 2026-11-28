@@ -30,7 +30,7 @@ import { detectStyle, findQuotes, opensWithQuote, STYLE_NAMES } from './quotes.t
  * every paragraph's id and every quote numbered.
  */
 
-interface Parsed {
+export interface Parsed {
   kind: 'flow' | 'pdf';
   title: string;
   author: string;
@@ -41,7 +41,7 @@ interface Parsed {
 const MARKDOWN = /^(#{1,3} |\* |- |> |```)/m;
 
 /** The same choice of parser as parseSource in frontend/src/books/load.ts, which can't load here. */
-async function parse(bytes: Uint8Array, format: Format, fallbackTitle: string): Promise<Parsed> {
+export async function parse(bytes: Uint8Array, format: Format, fallbackTitle: string): Promise<Parsed> {
   if (format === 'PDF') return pdf(bytes, fallbackTitle);
   const text = () => new TextDecoder().decode(bytes);
   let book: FlowBook;
@@ -117,7 +117,7 @@ function partsOf(sections: Section[]): Part[] {
   return parts.map((p, i) => ({ n: i + 1, ...p }));
 }
 
-const heading = (tag: string) => /^h[1-6]$/.test(tag);
+export const heading = (tag: string) => /^h[1-6]$/.test(tag);
 
 const NOTE: Record<NonNullable<Seg['note']>, (n: number) => string> = {
   'runs-on': (n) => `⟪${n} runs on into the next paragraph⟫`,

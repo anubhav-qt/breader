@@ -36,6 +36,7 @@ interface Row {
   shared_only: boolean;
   owner_email: string | null;
   picked: boolean;
+  lang: string | null;
 }
 
 const SQL = `
@@ -44,7 +45,8 @@ const SQL = `
          case when li.edit_series is null then li.series_index else li.edit_series_index end as series_index,
          li.last_opened, li.added_at, rs.read_at, rs.progress, rs.words_read, (rs.mark is not null) as has_mark,
          b.sha256, b.size, b.r2_key, b.status as blob_status,
-         li.library_id, li.shared_only, u.email as owner_email, coalesce(af.book_id = li.book_id, false) as picked
+         li.library_id, li.shared_only, u.email as owner_email, coalesce(af.book_id = li.book_id, false) as picked,
+         li.lang
     from library_items li
     join libraries l on l.id = li.library_id
     left join users u on u.id = l.owner_account_id
@@ -59,6 +61,13 @@ const HAS_SWITCH = `select exists (select 1 from information_schema.columns
 
 /** The switch is on in this library, or for the file anywhere (ai_books), as the server reads it (routes/ai.ts). */
 const AI_ON = 'and (li.ai or exists (select 1 from ai_books a where a.sha256 = b.sha256))';
+
+/** The language a file's books have, once the server has told it: the same in every library. */
+function langOfRows(rows: Row[]): { lang?: string } {
+  const told = rows.find((r) => r.lang);
+  if (!told) return {};
+  return { lang: told.lang! };
+}
 
 export async function listBooks(): Promise<Queue> {
   const client = await prodClient('breader-ai-read-only');
@@ -108,6 +117,7 @@ export async function listBooks(): Promise<Queue> {
       format: newest.format,
       size: g.size,
       ...(g.sample ? { sample: g.sample } : { r2Key: g.r2Key }),
+      ...langOfRows(g.rows),
       ...(withSeries ? { series: withSeries.series!, ...(withSeries.series_index != null ? { seriesIndex: Number(withSeries.series_index) } : {}) } : {}),
       started: g.rows.some((r) => r.has_mark || (r.progress ?? 0) > 0 || (r.words_read ?? 0) > 0),
       progress: Math.max(0, ...g.rows.map((r) => r.progress ?? 0)),

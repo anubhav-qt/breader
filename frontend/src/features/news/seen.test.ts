@@ -146,6 +146,7 @@ describe('the notes', () => {
     for (const n of NOTES) {
       if (n.demo) expect(videos.has(n.demo)).toBe(true);
     }
-    expect(NOTES[0].demo).toBe('public');
+    const publicNote = NOTES.find((n) => n.id === '2026-11-26');
+    expect(publicNote?.demo).toBe('public');
   });
 });

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Lang } from '@breader/shared/voices';
 import { engineFiles, voiceWant, weight, type VoiceInfo } from './catalog';
 import { onServer } from './prefs';
 import { readyOnServer, sayOnServer } from './server';
@@ -9,9 +10,10 @@ import type { Reply, Request } from './tts.worker';
  * The page's side of speech: the engine's worker (tts.worker.ts), or the server's voice
  * (server.ts), what's loading and how far it's got, and playing what comes back.
  *
- * The worker holds about 400 MB while it runs, the model for every voice, and each voice it has
- * loaded (a quarter of a megabyte each). It goes when the book closes or nothing has been said for
- * five minutes. Starting again takes a moment, from the cache.
+ * The worker holds about 400 MB while it runs: one language's model, for every voice of that
+ * language, and each voice it has loaded (a quarter of a megabyte each). It goes when the book
+ * closes, nothing has been said for five minutes, or a book in another language starts reading,
+ * as its memory can't be given back any other way. Starting again takes a moment, from the cache.
  */
 
 export interface Clip {
@@ -37,6 +39,13 @@ const setLoad = (s: Partial<LoadState>) => {
 };
 /** Reading aloud stopped over something other than loading: the voice sheet says what. Null clears it. */
 export const failed = (error: string | null) => setLoad({ key: null, error });
+/** Play waits for the book's language (voice/lang.ts): it shows as loading, from nothing. */
+export const showWaiting = (on: boolean) => {
+  if (on) setLoad({ key: WAITING, loaded: 0, total: 1, error: null });
+  else if (loadState.key === WAITING) setLoad({ key: null });
+};
+/** The loading key while play waits for the book's language. */
+export const WAITING = 'lang';
 /** Reading aloud starts again: what went wrong last time no longer applies. */
 export function retry() {
   if (loadState.error && loadState.key === null) setLoad({ error: null });
@@ -57,12 +66,15 @@ interface Pending {
 
 class Runner {
   private worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
+  /** The language its model speaks. */
+  readonly lang: Lang;
   private next = 1;
   private pending = new Map<number, Pending>();
   started: Promise<void> | null = null;
   voices = new Map<string, Promise<void>>();
 
-  constructor() {
+  constructor(lang: Lang) {
+    this.lang = lang;
     this.worker.onmessage = (e: MessageEvent<Reply>) => {
       const r = e.data;
       const p = this.pending.get(r.id);
@@ -114,13 +126,13 @@ let idleTimer = 0;
 function idle() {
   if (typeof window === 'undefined') return;
   window.clearTimeout(idleTimer);
-  idleTimer = window.setTimeout(release, IDLE_MS);
+  idleTimer = window.setTimeout(() => release(), IDLE_MS);
 }
 
-/** Lets the engine go, with everything it holds, unless it's still loading a voice. */
-export function release() {
+/** Lets the engine go, with everything it holds, unless it's still loading a voice (or `now`). */
+export function release(now = false) {
   if (!reader) return;
-  if (reader.loading) {
+  if (reader.loading && !now) {
     idle();
     return;
   }
@@ -131,7 +143,7 @@ export function release() {
 /** Everything a voice needs that isn't loaded yet: the engine's files the first time, and its own. */
 function wantsOf(v: VoiceInfo, started: boolean): Want[] {
   const out: Want[] = [];
-  if (!started) out.push(...Object.values(engineFiles()));
+  if (!started) out.push(...Object.values(engineFiles(v.lang)));
   out.push(voiceWant(v));
   return out;
 }
@@ -163,7 +175,9 @@ export function prepare(v: VoiceInfo): Promise<void> {
 
 /** Loads the voice in this device's engine, whatever the server switch says. */
 function prepareHere(v: VoiceInfo): Promise<void> {
-  reader ??= new Runner();
+  // Another language's engine goes first: it can't speak this one, and two would hold twice the memory.
+  if (reader && reader.lang !== v.lang) release(true);
+  reader ??= new Runner(v.lang);
   const r = reader;
   const ready = r.voices.get(v.key);
   if (ready) return ready;
@@ -183,12 +197,12 @@ function prepareHere(v: VoiceInfo): Promise<void> {
       setLoad({ key: null, loaded: total });
     } catch (e) {
       r.voices.delete(v.key);
+      // Let go for another language's engine: what's loading now is that one's to show.
+      if (reader !== r) throw e;
       setLoad({ key: null, error: (e as Error).message });
       // A failed start leaves the worker unusable; the next try gets a fresh one.
-      if (reader === r) {
-        r.stop();
-        reader = null;
-      }
+      r.stop();
+      reader = null;
       throw e;
     }
   })();
@@ -198,7 +212,7 @@ function prepareHere(v: VoiceInfo): Promise<void> {
 
 /** Starts the engine, if it hasn't, and loads the voice into it. */
 async function loadInto(r: Runner, v: VoiceInfo, onBytes?: Pending['onBytes']) {
-  r.started ??= r.call({ type: 'start', files: engineFiles() }, onBytes).then(() => undefined);
+  r.started ??= r.call({ type: 'start', lang: r.lang, files: engineFiles(r.lang) }, onBytes).then(() => undefined);
   await r.started;
   await r.call({ type: 'voice', key: v.key, file: voiceWant(v) }, onBytes);
 }
@@ -219,7 +233,7 @@ export async function bookVoices(v: VoiceInfo, lanes: number, onLoading?: (loade
   if (forBooks && forBooks.key !== v.key) releaseBookVoice();
   const b = (forBooks ??= { key: v.key, lanes: [] });
   if (!b.lanes.length) {
-    const r = new Runner();
+    const r = new Runner(v.lang);
     const total = wantsOf(v, false).reduce((n, w) => n + w.size, 0);
     let loaded = 0;
     try {
@@ -238,7 +252,7 @@ export async function bookVoices(v: VoiceInfo, lanes: number, onLoading?: (loade
     }
     b.lanes.push(r);
   }
-  const more = Array.from({ length: Math.max(0, lanes - b.lanes.length) }, () => new Runner());
+  const more = Array.from({ length: Math.max(0, lanes - b.lanes.length) }, () => new Runner(v.lang));
   const ok = await Promise.all(more.map((r) => loadInto(r, v).then(() => true, () => { r.stop(); return false; })));
   for (let i = 0; i < more.length; i++) {
     if (ok[i] && forBooks === b) b.lanes.push(more[i]);

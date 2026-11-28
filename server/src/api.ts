@@ -10,6 +10,7 @@ import { pruneStaleFeed } from './jobs/chores.ts';
 import { fillBlanks } from './jobs/fill.ts';
 import { checkCovers } from './jobs/covers.ts';
 import { markAdult } from './jobs/adult.ts';
+import { checkLangs, imageSampler } from './jobs/langs.ts';
 import { due, recordError, recordOk } from './jobs/runs.ts';
 import { asJob, readAdminState, runKind, takeCommands } from './lib/admin.ts';
 import { Archive } from './lib/archive.ts';
@@ -129,7 +130,9 @@ let busy: (() => boolean) | null = null;
 if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 // This server says how it is every 30 s, for the admin page's infra map (lib/seen.ts).
 const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
-const deps = { env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen };
+// Asks the books' language job to run soon (jobs/langs.ts), as a book's file comes in; set below, where it runs.
+const langs = { poke: () => {} };
+const deps = { langs, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
@@ -408,6 +411,71 @@ if (tidier) {
   runNow[runKind('ai-covers')] = () => void check(true);
 }
 
+// The language each book is in (jobs/langs.ts, ADR 0006), so it reads aloud in that language's
+// voices. Asked a few seconds after a book's file comes in, and every 30 minutes for any left
+// (books from before, or one no model could answer about), a minute after a full run while more wait.
+let langsAt: NodeJS.Timeout | undefined;
+const sampler = imageSampler();
+if (tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages aren’t asked');
+if (tidier && sampler) {
+  let checking = false;
+  /** Asked for while a run was going: another run follows it soon, for the book that came in. */
+  let pokedMeanwhile = false;
+  /** Tells a run of books' languages, and says whether more are waiting. */
+  const check = async (now = false): Promise<boolean> => {
+    if (checking) return false;
+    checking = true;
+    try {
+      const r = await asJob(primary.pool, 'ai-langs', () => checkLangs(primary.pool, tidier, storage, sampler, prefetching.signal), { evenIfOff: now });
+      if (!r) return false;
+      if (r.asked || r.books) log.info(r, 'the model told books’ languages');
+      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'ai-langs', r);
+      return r.more;
+    } catch (err) {
+      log.error({ err }, 'telling books’ languages failed');
+      report(err, { job: 'ai-langs' });
+      await recordError(primary.pool, 'ai-langs', err).catch(() => {});
+      return false;
+    } finally {
+      checking = false;
+    }
+  };
+  const again = (ms: number) => {
+    clearTimeout(langsAt);
+    langsAt = setTimeout(() => void turn(), ms);
+  };
+  /** One run, then the next: soon after a poke, a minute while more wait, else in 30 minutes. */
+  const turn = async (now = false) => {
+    // A run is going: as it ends, it sets when the next one is.
+    if (checking) return;
+    const more = await check(now);
+    if (prefetching.signal.aborted) return;
+    if (pokedMeanwhile) {
+      pokedMeanwhile = false;
+      again(2_000);
+    } else if (more) {
+      again(60_000);
+    } else {
+      again(30 * 60_000);
+    }
+  };
+  again(60_000);
+  langs.poke = () => {
+    if (checking) {
+      pokedMeanwhile = true;
+      return;
+    }
+    again(2_000);
+  };
+  runNow[runKind('ai-langs')] = () => {
+    if (checking) {
+      pokedMeanwhile = true;
+      return;
+    }
+    void turn(true);
+  };
+}
+
 // Run now, from the admin page.
 if (Object.keys(runNow).length) {
   commands = setInterval(() => {
@@ -429,6 +497,7 @@ const stop = () => {
   clearTimeout(walkAt);
   clearTimeout(fillAt);
   clearTimeout(coversAt);
+  clearTimeout(langsAt);
   clearInterval(commands);
   seen.stop();
   prefetching.abort();

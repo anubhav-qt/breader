@@ -5,12 +5,12 @@ import { basename, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import manifest from '@breader/shared/voice-files.json';
-import { VOICES as BUILT_IN, voiceFile } from '@breader/shared/voices';
+import { modelFiles, VOICES as BUILT_IN, voiceFile, type Lang } from '@breader/shared/voices';
 
 /*
  * The voices the server reads with, and their files on the laptop's disk: the app's own, Phonon's
- * (ADR 0005), one model with a small file for each voice. Fetched from where the app gets them
- * (shared voice-files.json: a fixed revision on Hugging Face, the runtime from its CDN) the first
+ * (ADR 0005), a model for each language (ADR 0006) with a small file for each voice. Fetched from
+ * where the app gets them (shared voice-files.json: Breader's R2, the runtime from its CDN) the first
  * time each is wanted, checked against its SHA-256, and kept. A file is only ever written under its
  * final name once it has checked out, so one that is there is whole.
  */
@@ -18,22 +18,26 @@ import { VOICES as BUILT_IN, voiceFile } from '@breader/shared/voices';
 type Entry = { from?: string; url?: string; path?: string; size: number; sha256: string };
 const files = manifest.files as Record<string, Entry>;
 
-/** The voices, by their key in the app's catalog: phonon:everly… The readers' and the characters'. */
+/** The voices, by their key in the app's catalog: phonon:everly… Every language's readers, and the characters. */
 export const VOICES = BUILT_IN.map((v) => v.key);
 
-/** The model's own files, shared by every voice. */
-const MODEL = ['phonon-wasm', 'phonon', 'phonon-tokenizer', 'phonon-config'] as const;
+/** A voice's files on disk: the runtime, its language's model, tokenizer and settings, and the voice's own; and that language. */
+export type VoiceFiles = { wasm: string; model: string; tokenizer: string; config: string; voice: string; lang: Lang };
 
-/** A voice's files on disk: the runtime, the model, its tokenizer and settings, and the voice's own. */
-export type VoiceFiles = { wasm: string; model: string; tokenizer: string; config: string; voice: string };
+/** The engine's name for a language's model (engine/models.ts): English's as before there were others. */
+export function speechModel(lang: Lang) {
+  if (lang === 'en') return 'phonon';
+  return `phonon-${lang}`;
+}
 
-/** The model every voice runs on, for the engine (engine/models.ts). */
-export const SPEECH_MODEL = 'phonon';
+/** Whether an engine model is one of the voices': Phonon in some language. */
+export const isSpeechModel = (key: string) => key === 'phonon' || key.startsWith('phonon-');
 
-/** A voice's entries in voice-files.json: the model's, then its own. */
+/** A voice's entries in voice-files.json: the runtime, its language's model, then its own. */
 const parts = (key: string) => {
   const v = BUILT_IN.find((x) => x.key === key)!;
-  return [...MODEL.map((name) => files[name]), files[voiceFile(v)]];
+  const m = modelFiles(v.lang);
+  return [files['phonon-wasm'], files[m.model], files[m.tokenizer], files[m.config], files[voiceFile(v)]];
 };
 
 /** A download that brings nothing for this long is dropped and tried again, so a stuck one never hangs. */
@@ -131,7 +135,8 @@ export function makeFiles(dir: string, stallMs = STALL_MS) {
     async ensure(key: string): Promise<VoiceFiles> {
       if (!VOICES.includes(key)) throw new Error(`No such voice: ${key}`);
       const [wasm, model, tokenizer, config, voice] = await Promise.all(parts(key).map(one));
-      return { wasm, model, tokenizer, config, voice };
+      const lang = BUILT_IN.find((x) => x.key === key)!.lang;
+      return { wasm, model, tokenizer, config, voice, lang };
     },
     /** How much of a voice's files is here, in bytes. */
     async progress(key: string) {

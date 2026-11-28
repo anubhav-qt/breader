@@ -515,6 +515,7 @@
 .ep-chip svg { flex: none; width: 14px; height: 14px; }
 .ep-chip.is-go { background: var(--ink); color: var(--canvas); }
 .ep-chip.is-go:hover { background: var(--ink); opacity: 0.86; }
+.ep-chip.is-on { background: var(--ink); color: var(--canvas); }
 .ep-note { margin: -4px 0 0; font: var(--ui-w) 11.5px/1.35 var(--ui); color: var(--ink-2); }
 .ep-off { display: grid; gap: 8px; }
 .ep-off-b { display: flex; align-items: center; gap: 6px; }

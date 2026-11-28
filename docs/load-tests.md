@@ -121,7 +121,8 @@ production. It runs at once:
 - Audiobooks were part of this until 2026-11-09, when they moved to readers' devices only; the
   numbers below with audiobooks are from before.
 - The server voice reads Phonon's voices only since 2026-11-28 (ADR 0005); the runs below with
-  Piper or Kokoro are from before. `--voice` is `phonon:everly` now.
+  Piper or Kokoro are from before. `--voice` is `phonon:everly` now; another language's voice
+  takes `--lang` too, for sentences in it (`--voice phonon:noemie --lang fr`, ADR 0006).
 - `--panels N` readers having a chapter of Yotsuba to!'s panels found, a page every `--page-ms`.
   Clear `page_panels` first: pages found before are kept.
 - Every second it reads `/health`: the most workers busy and jobs waiting.
@@ -158,6 +159,18 @@ run, from the host (`--base http://localhost:8787`). No stall and no failed sent
   400 MB each (`models.ts`; about 360 to 390 MB measured). The ThinkPad has more memory free.
 - Voice speed under that load, as the Infra tab shows it: 6.3x faster than speech (9.1x alone).
 - Not checked yet: the ThinkPad itself.
+
+### Phonon 40m, French (2026-11-28)
+
+The `breader-langs` stack on the same Mac, `--voice phonon:noemie --lang fr`, 2 minutes a run,
+from the host (`--base http://127.0.0.1:8797`). No stall and no failed sentence.
+
+| Workers | Live readers | First sound p50 / p95 | A sentence p95 | Most busy |
+| --- | --- | --- | --- | --- |
+| 9 | 1 | 0.7 / 0.8 s | 2.1 s | 1 |
+| 9 | 10 | 1.1 / 1.9 s | 2.7 s | 5 |
+
+- Only 5 of 9 busy: the budget (2.4 GB here) holds 5 Phonon 40m at 425 MB each (`models.ts`).
 
 ### Results (2026-11-08)
 

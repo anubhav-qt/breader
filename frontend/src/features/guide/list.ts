@@ -28,7 +28,8 @@ export interface Feature {
   mouse?: boolean;
 }
 
-const day = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d);
+/** A day in UTC; `h` is the hour it shipped, for a line that ships after readers opened the guide that day. */
+const day = (y: number, m: number, d: number, h = 0) => Date.UTC(y, m - 1, d, h);
 
 export const FEATURES: Feature[] = [
   // Start
@@ -62,7 +63,8 @@ export const FEATURES: Feature[] = [
   // Listening
   { id: 'listen', group: 'Listening', name: 'Listen', what: 'A voice reads the page aloud, from where you pick.', where: 'Listen, at the bottom of a book', keys: ['Space', 'K'] },
   { id: 'immersive', group: 'Listening', name: 'Immersive', what: 'The page dims and the words light up at your pace, with a voice or without.', where: 'Immersive, at the bottom of a book' },
-  { id: 'voices', group: 'Listening', name: 'Voices and speed', what: '25 voices, each with a hello to hear before it downloads.', where: 'The button right of Read, Listen and Immersive', keys: ['<', '>'] },
+  { id: 'voices', group: 'Listening', name: 'Voices and speed', what: 'Voices in the book’s language, each with a hello to hear before it downloads.', where: 'The button right of Read, Listen and Immersive', keys: ['<', '>'] },
+  { id: 'languages', group: 'Listening', name: 'Five languages', what: 'Books in English, French, German, Spanish and Portuguese read aloud in voices of their own language. Others can use this device’s own voice, where it has one.', where: 'Happens by itself', since: day(2026, 11, 28, 19) },
   { id: 'speed-bar', group: 'Listening', name: 'Speed on the play row', what: 'Minus and plus, in words a minute: how fast the voice reads, or Immersive’s pace. Change it as it reads.', where: 'The right of the play row, at the bottom of a book', since: day(2026, 11, 9) },
   { id: 'sayas', group: 'Listening', name: 'Say it your way', what: 'Click a word while a voice reads, or select a few, to change how it’s said.', where: 'Any word, while a voice reads' },
   { id: 'voice-anywhere', group: 'Listening', name: 'Any device', what: 'This device reads aloud itself. One too slow to keep up has Breader’s computer read for it, in the same voice.', where: 'Happens by itself', since: day(2026, 11, 9) },

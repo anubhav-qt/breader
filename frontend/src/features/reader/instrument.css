@@ -580,6 +580,9 @@
 .vs-soon .p-note:last-of-type { color: var(--r-mu); }
 .vs-soon .vs-go { width: 100%; margin-top: 18px; }
 .vs-soon-ai { margin: 16px 0 12px; }
+/* The book's language, asked (chrome/AskLanguage.tsx): two a row. */
+.vs-langs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.vs-soon .vs-langs .vs-go { width: auto; margin-top: 0; height: 40px; }
 
 /* A quiet text button (the cast's reshuffle), a text box and a go button, shared by the sheets. */
 .vs-add { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 10px; border-radius: 9px; font: var(--ui-w) 12.5px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--r-mu); transition: color 140ms ease, background-color 140ms ease; }

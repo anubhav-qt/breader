@@ -3,14 +3,18 @@ import type { Loc, ViewHandle } from './FlowView';
 import { lookAt, lookFor, stopLook } from './look';
 import { unlockMusic } from './music';
 import { checkDevice, useAble } from './able';
+import type { Lang } from '@breader/shared/voices';
 import { ENGINE, type VoiceInfo } from './voice/catalog';
+import { browserVoiceFor, sayInBrowser, unlockBrowserVoice } from './voice/browser';
+import { langByHand, sameSpeaks, speaksNow, waitToBeTold, type Speaks } from './voice/lang';
+import type { BookRecord } from '../../books/types';
 import { askFirst, onServer, pairFor, rateOf, readsOnServer, useVoicePrefs, voiceFor, voicePrefs } from './voice/prefs';
 import type { SleepWatch } from './sleep';
 import { respell, type Swap } from './voice/sayas';
 import { useSpeech } from './voice/server';
 import { castColors, castNow, castSig, castVoices, COLOR_ORDER, useCast } from './voice/cast';
 import type { BookColor } from '../../data/colors';
-import { failed, hold, letGoKeys, missingAll, play, prepare, release, retry, setLoudness, synth, unlock, type Clip, type Playing } from './voice/speaker';
+import { failed, hold, letGoKeys, missingAll, play, prepare, release, retry, setLoudness, showWaiting, synth, unlock, type Clip, type Playing } from './voice/speaker';
 import { inTwo, type Marks, type Two } from './voice/two';
 
 /*
@@ -25,7 +29,25 @@ import { inTwo, type Marks, type Two } from './voice/two';
  *
  * Each view (FlowView, PdfView) says what its text is and keeps the sentence being read on screen
  * (ViewHandle.listen); this file does the speaking.
+ *
+ * A book reads in its own language's voices (voice/lang.ts, ADR 0006). Until the server has told
+ * its language, play waits for it, shown as loading. A language with no voices reads only in the
+ * browser's own voice, once the reader chose that (voice/browser.ts).
  */
+
+/** The book's language, as the reader hears it. */
+export interface Language {
+  /** The book, to tell its language by, or to wait for it (voice/lang.ts). */
+  book: Pick<BookRecord, 'id' | 'source' | 'lang' | 'fileId'>;
+  /** Read in the browser's own voice: a language with no voices here, as the reader chose. */
+  browser: boolean;
+  /** Play was pressed on a book in a language with no voices here, not chosen for the browser's voice: from where it was to start. */
+  onOther: (code: string, from?: Sentence | 'top') => void;
+  /** Play was pressed on a book whose language can't be told: the reader is asked it, and where it was to start. */
+  onAsk: (from?: Sentence | 'top') => void;
+}
+
+const NO_LANGUAGE: Language = { book: { id: '', source: 'sample' }, browser: false, onOther: () => {}, onAsk: () => {} };
 
 /** A stretch of a chapter's block (a PDF: of the page's text) to say in one go. */
 export interface Sentence {
@@ -215,9 +237,9 @@ const AHEAD = 900;
 /** Immersive keeps a scrolled page's sentence near the middle of the screen. */
 const centred = () => voicePrefs().mode === 'immersive';
 
-/** 2 voices' pair, hers first. */
-const both = () => {
-  const p = pairFor();
+/** 2 voices' pair in a language, hers first. */
+const both = (lang: Lang) => {
+  const p = pairFor(lang);
   return [p.F, p.M];
 };
 
@@ -231,13 +253,28 @@ const holds = (r: Sentence) => (s: Sentence) => s.section === r.section && (r.pi
  * `sleep` watches for a reader who fell asleep to it (sleep.ts). `here` is where a press from
  * outside the page carries on from (Immersive's light). `two` is the book's 2 voices marks, when
  * it has them (voice/two.ts), and `book` its id, for its character voices (voice/cast.ts).
+ * `language` is the language it reads in.
  */
-export function useNarration(view: RefObject<ViewHandle | null>, active: boolean, loc: Loc | null, openSheet: () => void, about: { title: string; author?: string }, sleep?: RefObject<SleepWatch>, here?: () => Sentence | undefined, two: Marks | null = null, book = '') {
+export function useNarration(view: RefObject<ViewHandle | null>, active: boolean, loc: Loc | null, openSheet: () => void, about: { title: string; author?: string }, sleep?: RefObject<SleepWatch>, here?: () => Sentence | undefined, two: Marks | null = null, book = '', language: Language = NO_LANGUAGE) {
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const marks = useRef(two);
   marks.current = two;
+  const lang = useRef(language);
+  lang.current = language;
+  /** What the book speaks: once told, it stays, as a render with an older record may come after. */
+  const speaks = useRef<Speaks>({ kind: 'waiting' });
+  const fresh = speaksNow(language.book);
+  if (speaks.current.kind === 'waiting' || fresh.kind !== 'waiting') speaks.current = fresh;
+  /** The language its voices speak; English while it waits, or for the browser's voice, which needs none of them. */
+  const langNow = (): Lang => {
+    const sp = speaks.current;
+    if (sp.kind === 'voices') return sp.lang;
+    return 'en';
+  };
+  /** Read in the browser's own voice. */
+  const inBrowser = () => lang.current.browser && speaks.current.kind === 'other';
   const run = useRef(0);
   /** The sentence being said and how far in, for following the reader's own turns. */
   const spot = useRef<{ s: Sentence; at: number } | null>(null);
@@ -283,8 +320,52 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
     behind.current = false;
   };
 
+  /**
+   * Waits for the book's language while the server hasn't told it, asking again every few
+   * seconds, and says whether it reads in it: it may be one with no voices here.
+   */
+  const told = async (live: () => boolean): Promise<'now' | 'waited' | false> => {
+    let waited = false;
+    if (speaks.current.kind === 'waiting') {
+      waited = true;
+      showWaiting(true);
+      const heard = await waitToBeTold(lang.current.book, live);
+      showWaiting(false);
+      if (!heard) return false;
+      speaks.current = heard;
+    }
+    if (speaks.current.kind === 'ask') {
+      lang.current.onAsk();
+      return false;
+    }
+    if (speaks.current.kind === 'other' && !lang.current.browser) {
+      lang.current.onOther(speaks.current.code);
+      return false;
+    }
+    if (waited) return 'waited';
+    return 'now';
+  };
+
   const loop = async (gen: number) => {
     const live = () => run.current === gen;
+    const known = await told(live);
+    if (!known) {
+      if (live()) stop();
+      return;
+    }
+    // The browser's own voice, for a language with no voices here.
+    let browserVoice: SpeechSynthesisVoice | null = null;
+    if (inBrowser()) {
+      const sp = speaks.current;
+      if (sp.kind === 'other') browserVoice = await browserVoiceFor(sp.code);
+      if (!live()) return;
+      if (!browserVoice) {
+        failed('This browser has no voice for this book’s language.');
+        openSheet();
+        stop();
+        return;
+      }
+    }
 
     /*
      * 2 voices, when the book has marks and the reader picked it: sentences are cut where lines
@@ -296,6 +377,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
     const shapeNow = () => {
       const p = voicePrefs();
       const m = marks.current;
+      if (browserVoice) return '1';
       if (!m || pairFailed || p.count[p.mode] !== 2) return '1';
       if (castNow().on) return `cast:${p.noPov}:${m.made}`;
       return `2:${p.noPov}:${m.made}`;
@@ -389,6 +471,8 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
     /** Makes sound for what's coming, two sentences at a time, up to AHEAD characters on. */
     let making = 0;
     const ahead = () => {
+      // The browser's voice makes nothing ahead: it speaks each sentence as it comes.
+      if (browserVoice) return;
       let chars = 0;
       for (let j = i + 1; chars < AHEAD; j++) {
         if (j >= list.length) {
@@ -424,17 +508,18 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
         clips = new Map();
         if (!live()) return;
       }
-      const want = shape === '1' ? [voiceFor()] : both();
+      const want = shape === '1' ? [voiceFor(langNow())] : both(langNow());
       const wantKeys = want.map((v) => v.key).join('|');
       const wantWhere = onServer() ? 'server' : 'here';
       rate = rateOf(p);
-      if (wantKeys !== keys().join('|') || wantWhere !== where) {
+      if (!browserVoice && (wantKeys !== keys().join('|') || wantWhere !== where)) {
         clips = new Map();
         where = wantWhere;
-        const first = !voices.length;
+        // The first voices were agreed to with the tap, unless it had to wait to know which.
+        const asked = !voices.length && known === 'now';
         voices = [];
         const bytes = await missingAll(want);
-        if (!first && bytes > 0 && askFirst()) { openSheet(); break; }
+        if (!asked && bytes > 0 && askFirst()) { openSheet(); break; }
         try {
           for (const v of want) await prepare(v);
         } catch {
@@ -455,7 +540,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       let castNext = new Map<number, VoiceInfo>();
       colors = new Map();
       if (shape.startsWith('cast') && marks.current && voices.length) {
-        castNext = castVoices(book, ENGINE, marks.current);
+        castNext = castVoices(book, ENGINE, marks.current, langNow());
         colors = castColors(book);
       }
       const castNextKeys = [...castNext].map(([k, v]) => `${k}=${v.key}`).join(',');
@@ -502,7 +587,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
             seen.end();
           }
         }
-      } else {
+      } else if (!browserVoice) {
         try {
           clip = await Promise.race([clipOf(s), interrupted]);
         } catch (e) {
@@ -513,7 +598,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       if (!live()) return;
       let how: Awaited<Playing['done']> | null = null;
       let refusal: string | null = null;
-      if (clip) {
+      if (clip || (browserVoice && !pic && !cutOff)) {
         // An hour nobody touched anything: it fades out over a few sentences, and stops.
         const volume = sleep?.current.before(s) ?? 1;
         if (volume <= 0) {
@@ -521,8 +606,15 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
           end(true);
           return;
         }
-        const marks = wordMarks(s.text, respell(s.text).swaps);
-        const now = play(clip, volume, rate);
+        let marks = wordMarks(s.text, respell(s.text).swaps);
+        let now: Playing;
+        if (clip) {
+          now = play(clip, volume, rate);
+        } else {
+          // The browser says the words as they're written: respellings are for the voices here.
+          marks = wordMarks(s.text);
+          now = sayInBrowser(s.text, browserVoice!, marks, volume, rate);
+        }
         player.current = now;
         let shown = -2;
         let catching = false;
@@ -587,6 +679,13 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       }
       if (pic) {
         // Looked at, or passed.
+      } else if (!clip && browserVoice) {
+        if (how === 'ended') failures = 0;
+        else if (!cutOff && ++failures >= 3) {
+          failed('The browser’s voice couldn’t read this part of the book.');
+          openSheet();
+          break;
+        }
       } else if (!clip) {
         // Breader's computer reads for this device, which can't itself: it couldn't, even asked again
         // (voice/server.ts), so reading stops here and says why, rather than skip on.
@@ -617,6 +716,16 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
    */
   const start = (from?: Sentence | 'top') => {
     if (!canNarrate || !listen() || playingRef.current) return;
+    // A language that can't be told, or with no voices here: the reader is asked first (Reader.tsx).
+    if (speaks.current.kind === 'ask') {
+      lang.current.onAsk(from);
+      return;
+    }
+    if (speaks.current.kind === 'other' && !lang.current.browser) {
+      lang.current.onOther(speaks.current.code, from);
+      return;
+    }
+    if (inBrowser()) unlockBrowserVoice();
     if (from === 'top') {
       last.current = null;
       jumped.current = false;
@@ -651,10 +760,16 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
     unlockMusic();
     // Whether this device keeps up itself, or Breader's computer reads (able.ts): known by now, mostly.
     await checkDevice();
-    let want = [voiceFor()];
-    if (marks.current && p.count[p.mode] === 2) want = both();
+    // Not known yet, or not one with voices here: nothing of theirs to download yet (the loop waits, or asks).
+    if (speaks.current.kind !== 'voices') {
+      actions.current.start(from);
+      return true;
+    }
+    const l = langNow();
+    let want = [voiceFor(l)];
+    if (marks.current && p.count[p.mode] === 2) want = both(l);
     // Character voices: those of everyone met so far too. Anyone further on downloads when they first speak.
-    if (marks.current && p.count[p.mode] === 2 && castNow().on) want = [...want, ...castVoices(book, ENGINE, null).values()];
+    if (marks.current && p.count[p.mode] === 2 && castNow().on) want = [...want, ...castVoices(book, ENGINE, null, l).values()];
     const bytes = await missingAll(want);
     if (bytes > 0 && !agreed && askFirst()) { openSheet(); return false; }
     actions.current.start(from);
@@ -700,11 +815,11 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
   const speech = useSpeech();
   const able = useAble();
   const server = readsOnServer(speech.allowed, able.voice);
-  const picked = voiceFor().key;
+  const picked = voiceFor(langNow()).key;
   const speed = rateOf(prefs);
   // 2 voices: on or off, the pair, and who reads with no point of view, as the loop sees them.
   const twoOn = !!two && prefs.count[prefs.mode] === 2;
-  const pair = twoOn ? both().map((v) => v.key).join('|') : '';
+  const pair = twoOn ? both(langNow()).map((v) => v.key).join('|') : '';
   // Character voices: on or off, and the book's picks and reshuffles.
   const castState = useCast();
   const castPicks = castSig(castState, book);
@@ -792,5 +907,39 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
     }
   }, [view]);
 
-  return { playing, toggle, start, readFrom, stop: halt, busy, where, media, current, place, jump };
+  /** Reads in the language the reader just gave for the book (voice/lang.ts), from the tap that asked. */
+  const startAsPicked = useCallback((from?: Sentence | 'top') => {
+    speaks.current = speaksNow(lang.current.book);
+    actions.current.start(from);
+  }, []);
+
+  /**
+   * Reads in the language the reader changed the book to (voice/lang.ts): reading, it carries on
+   * from the sentence it was in, in the new language's voice.
+   */
+  const changeLang = useCallback(() => {
+    const before = speaks.current;
+    speaks.current = speaksNow(lang.current.book);
+    if (!playingRef.current) return;
+    // The same language again: it carries on as it was.
+    if (sameSpeaks(before, speaks.current)) return;
+    actions.current.halt();
+    playingRef.current = false;
+    actions.current.start();
+  }, []);
+
+  /** Reads in the browser's own voice from now on, from the tap that chose it. */
+  const startInBrowser = useCallback((from?: Sentence | 'top') => {
+    lang.current = { ...lang.current, browser: true };
+    actions.current.start(from);
+  }, []);
+
+  // The language whose voices read it, once known and where there are some.
+  let voicesIn: Lang | null = null;
+  if (speaks.current.kind === 'voices') voicesIn = speaks.current.lang;
+
+  // The language the reader gave it, where that's the one it reads in.
+  const byHand = langByHand(language.book);
+
+  return { playing, toggle, start, readFrom, stop: halt, busy, where, media, current, place, jump, startInBrowser, startAsPicked, changeLang, voiceLang: langNow, voicesIn, byHand };
 }

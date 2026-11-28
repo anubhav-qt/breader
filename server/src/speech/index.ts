@@ -67,7 +67,7 @@ export function makeSpeech(env: Env, engine: Engine): Speech {
     async ready(voice, wait, who = '') {
       let p = readying.get(voice);
       if (!p) {
-        p = engine.run({ kind: 'live', who, model: voiceModel, body: () => ({ ask: { type: 'load', voice } }) }).then(() => undefined);
+        p = engine.run({ kind: 'live', who, model: voiceModel(voice), body: () => ({ ask: { type: 'load', voice } }) }).then(() => undefined);
         readying.set(voice, p);
         // Done or failed, the next ask starts afresh: a let-go worker loads it again.
         p.then(() => readying.delete(voice), () => readying.delete(voice));
@@ -84,7 +84,7 @@ export function makeSpeech(env: Env, engine: Engine): Speech {
     async say(voice, text, who = '') {
       const kept = await said.keep(`${voice}
 ${text}`, async () => {
-        const r = await engine.run({ kind: 'live', who, model: voiceModel, body: () => ({ ask: { type: 'say', voice, text } }) });
+        const r = await engine.run({ kind: 'live', who, model: voiceModel(voice), body: () => ({ ask: { type: 'say', voice, text } }) });
         return { data: pack({ mp3: r.bytes, samples: r.head.samples!, rate: r.head.rate! }), type: 'audio/mpeg' };
       });
       return unpack(kept.data);

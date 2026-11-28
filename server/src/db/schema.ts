@@ -164,6 +164,12 @@ export const libraryItems = pgTable(
     adult: boolean('adult'),
     /** When jobs/adult.ts last asked whether it's 18+; null until it has, so it asks again a month on. */
     adultAt: at('adult_at'),
+    /**
+     * The language the book is in, by its ISO 639-1 code (en, fr…, 639-3 for one with none), as the
+     * model read it from its file (book_langs, jobs/langs.ts); `und` while it can't be told, and the
+     * app asks the reader. Null until it has: reading aloud waits for it.
+     */
+    lang: text('lang'),
     /** The series the book's file names, and its number in it. */
     series: text('series'),
     seriesIndex: doublePrecision('series_index'),
@@ -399,6 +405,19 @@ export const aiFills = pgTable('ai_fills', {
 export const coverChecks = pgTable('cover_checks', {
   key: text('key').primaryKey(),
   ok: boolean('ok').notNull(),
+  by: text('by').notNull(),
+  at: at('at').notNull().defaultNow(),
+});
+
+/**
+ * The language each book file is in, asked of the model once per file, by its SHA-256, whichever
+ * libraries hold it (jobs/langs.ts): an ISO 639-1 code (en, fr…), any language at all, or `und`
+ * with no words to tell by (`by` none) or while no model can be reached (`by` offline, asked again
+ * later). Copied into those libraries' books as `lang`.
+ */
+export const bookLangs = pgTable('book_langs', {
+  key: text('key').primaryKey(),
+  lang: text('lang').notNull(),
   by: text('by').notNull(),
   at: at('at').notNull().defaultNow(),
 });

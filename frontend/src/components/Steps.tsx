@@ -9,9 +9,18 @@ import type { Elements } from '../lib/elements';
  */
 
 /** A step: its number and title at the left edge. */
-export function Step({ n, title, id, children, group = true }: { n: number; title: string; id?: string; children: ReactNode; group?: boolean }) {
+export function Step({ n, title, id, className, children, group = true }: {
+  n: number;
+  title: string;
+  id?: string;
+  /** Another class beside `step`, to lay its answers out differently. */
+  className?: string;
+  children: ReactNode;
+  group?: boolean;
+}) {
+  const classes = className ? `step ${className}` : 'step';
   return (
-    <section className="step">
+    <section className={classes}>
       <h3 className="step-h" id={id}><span className="step-n" aria-hidden="true">{n}</span><span>{title}</span></h3>
       <div className="step-b" role={group ? 'radiogroup' : undefined} aria-label={group ? title : undefined}>{children}</div>
     </section>

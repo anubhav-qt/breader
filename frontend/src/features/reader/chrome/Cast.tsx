@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BOOK_COLORS, type BookColor } from '../../../data/colors';
 import { springs } from '../../../lib/springs';
 import type { CastDesign } from '../../design/round';
+import type { Lang } from '@breader/shared/voices';
 import type { Engine, SamplePart, VoiceInfo } from '../voice/catalog';
 import {
   aiPicks,
@@ -106,8 +107,8 @@ function HearButton({ playing, name, onClick }: { playing: boolean; name: string
   );
 }
 
-/** Character voices, from the model picked: who's spoken up to where the reader is. `children`: the model toggle. */
-export function CastSection({ book, design, playing, engine, children }: { book: string; design: CastDesign; playing: boolean; engine: Engine; children: Elements }) {
+/** Character voices, from the model picked, in the book's language: who's spoken up to where the reader is. `children`: the model toggle. */
+export function CastSection({ book, design, playing, engine, lang, children }: { book: string; design: CastDesign; playing: boolean; engine: Engine; lang: Lang; children: Elements }) {
   const state = useCast();
   const { people, asking } = useBookCast(book);
   let body: ReactNode;
@@ -118,12 +119,12 @@ export function CastSection({ book, design, playing, engine, children }: { book:
   } else if (!people.length) {
     body = null;
   } else {
-    const cast = castOf(book, people, engine, state);
+    const cast = castOf(book, people, engine, lang, state);
     // Back to the AI's picks, once reshuffled, where the AI picked voices.
     const voiced = people.some((c) => c.voice !== null);
     body = (
       <>
-        {design === 'A' && <Auto book={book} cast={cast} canGoBack={reshuffled(book, state) && voiced} />}
+        {design === 'A' && <Auto book={book} cast={cast} lang={lang} canGoBack={reshuffled(book, state) && voiced} />}
         {design === 'B' && <List book={book} cast={cast} engine={engine} />}
         {design === 'C' && <Board book={book} cast={cast} engine={engine} />}
         {design === 'D' && <Speaking cast={cast} playing={playing} />}
@@ -176,7 +177,7 @@ const ROW = 5;
  * shuffled. A tap on someone opens their card under their row; a tap on someone else while it's
  * open shows theirs in it instead.
  */
-function Auto({ book, cast, canGoBack }: { book: string; cast: Cast[]; canGoBack: boolean }) {
+function Auto({ book, cast, lang, canGoBack }: { book: string; cast: Cast[]; lang: Lang; canGoBack: boolean }) {
   const { on, hear } = useHear();
   const [open, setOpen] = useState<string | null>(null);
   const people = cast.map((x) => x.c);
@@ -210,7 +211,7 @@ function Auto({ book, cast, canGoBack }: { book: string; cast: Cast[]; canGoBack
     faces.splice(end, 0, <Card key="card" book={book} who={cast[at]} cast={cast} on={on} hear={hear} onClose={() => setOpen(null)} />);
   }
   return (
-    <Faces again="Reshuffle the voices" onAgain={() => reshuffle(book, people)} back={canGoBack ? { label: 'Back to the AI’s picks', run: () => aiPicks(book) } : undefined}>
+    <Faces again="Reshuffle the voices" onAgain={() => reshuffle(book, people, lang)} back={canGoBack ? { label: 'Back to the AI’s picks', run: () => aiPicks(book) } : undefined}>
       {faces}
     </Faces>
   );
@@ -437,7 +438,7 @@ function List({ book, cast, engine }: { book: string; cast: Cast[]; engine: Engi
           <label className="cs-pick">
             <span className="sr-only">{`${x.c.name}’s voice`}</span>
             <select value={x.v.key} onChange={(e) => pickVoice(book, x.c.id, e.target.value)}>
-              {voicesOf(x.c.kind, engine).map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}
+              {voicesOf(x.c.kind, engine, x.v.lang).map((v) => <option key={v.key} value={v.key}>{v.name}</option>)}
             </select>
             <span className="i3-caret" aria-hidden="true">▾</span>
           </label>
@@ -459,7 +460,7 @@ function Board({ book, cast, engine }: { book: string; cast: Cast[]; engine: Eng
         <div key={g.k} className="cs-group">
           <div className="clbl cs-group-h">
             <span>{KIND_PLURAL[g.k]}</span>
-            <span className="cs-group-n">{`${voicesOf(g.k, engine).length} voices`}</span>
+            <span className="cs-group-n">{`${voicesOf(g.k, engine, g.people[0].v.lang).length} voices`}</span>
           </div>
           <div className="cs-tiles">
             {g.people.map((x) => (
@@ -475,7 +476,7 @@ function Board({ book, cast, engine }: { book: string; cast: Cast[]; engine: Eng
           <AnimatePresence initial={false}>
             {g.people.some((x) => x.c.id === open) && (
               <motion.div key="choose" className="cs-choose" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springs.snappy}>
-                <Chooser book={book} who={g.people.find((x) => x.c.id === open)!} voices={voicesOf(g.k, engine)} on={on} hear={hear} />
+                <Chooser book={book} who={g.people.find((x) => x.c.id === open)!} voices={voicesOf(g.k, engine, g.people[0].v.lang)} on={on} hear={hear} />
               </motion.div>
             )}
           </AnimatePresence>

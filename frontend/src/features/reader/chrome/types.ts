@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import type { RevisitResponse } from '@breader/shared/ai';
+import type { Lang } from '@breader/shared/voices';
 import type { AiProgress } from '../../ai/progress';
 import type { LoadedBook, TocItem } from '../../../books/types';
 import type { Chapter } from '../chapters';
@@ -58,6 +59,14 @@ export interface ChromeProps {
     stop: () => void;
     hush: () => void;
     resume: () => void;
+    /** The language the voice speaks, for SayAs. */
+    voiceLang: () => Lang;
+    /** The book's language, where it's known and has voices here: the sheet's voices are its. */
+    voicesIn: Lang | null;
+    /** The language the reader gave the book, where it's the one it reads in (voice/lang.ts). */
+    byHand: string | null;
+    /** Asks the reader the book's language again. */
+    changeLang: () => void;
   } | null;
   /**
    * Immersive on a book whose words can light up (pacing.ts): `running` while the light moves on

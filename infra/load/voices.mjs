@@ -5,6 +5,7 @@
  * production. How to run it, and the numbers: docs/load-tests.md.
  *
  *   node voices.mjs --base http://api:8787 --live 4 --panels 4 --minutes 2
+ *   node voices.mjs --live 4 --voice phonon:noemie --lang fr     a French voice, French sentences
  *
  * OWNER_EMAIL, OWNER_PASSWORD: an account in the API's SPEECH_EMAILS, its address confirmed. Each
  * live reader logs in to it, so each has a login, and a line at the engine, of its own.
@@ -21,6 +22,8 @@ const args = {
   origin: 'http://localhost:5173',
   live: 1,
   voice: 'phonon:everly',
+  // The language its sentences are in: the voice's own (en, fr, de, es or pt).
+  lang: 'en',
   passage: 8,
   panels: 0,
   pageMs: 2_000,
@@ -96,7 +99,15 @@ async function owner() {
 
 /* ---------- Sentences, each new, so none is kept from before ---------- */
 
-const WORDS = 'the old house stood at the end of a long road where the rain fell soft on the grey stones and a small dog slept by the door while the wind moved through the tall trees and somebody far away was singing a song about the sea'.split(' ');
+const WORDS_IN = {
+  en: 'the old house stood at the end of a long road where the rain fell soft on the grey stones and a small dog slept by the door while the wind moved through the tall trees and somebody far away was singing a song about the sea',
+  fr: 'la vieille maison se tenait au bout d’une longue route où la pluie tombait doucement sur les pierres grises et un petit chien dormait près de la porte pendant que le vent passait dans les grands arbres',
+  de: 'das alte Haus stand am Ende einer langen Straße wo der Regen leise auf die grauen Steine fiel und ein kleiner Hund an der Tür schlief während der Wind durch die hohen Bäume ging',
+  es: 'la vieja casa estaba al final de un largo camino donde la lluvia caía suave sobre las piedras grises y un perro pequeño dormía junto a la puerta mientras el viento pasaba entre los árboles altos',
+  pt: 'a velha casa ficava no fim de uma longa estrada onde a chuva caía leve sobre as pedras cinzentas e um cão pequeno dormia junto à porta enquanto o vento passava pelas árvores altas',
+};
+if (!(args.lang in WORDS_IN)) throw new Error(`No sentences in ${args.lang}`);
+const WORDS = WORDS_IN[args.lang].split(' ');
 let said = 0;
 function sentence() {
   const n = 10 + (said % 7);

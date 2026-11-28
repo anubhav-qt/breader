@@ -184,12 +184,12 @@ export function shelfRoutes(deps: Deps) {
         ), put AS (
           INSERT INTO library_items (
             library_id, book_id, title, author, format, source, url, shared, shared_only, added_at, words,
-            color, has_cover, progress, line, last_opened, file_id, cover_id, cover_ok, cover_waits, origin, series,
+            color, has_cover, progress, line, last_opened, file_id, cover_id, cover_ok, cover_waits, lang, origin, series,
             series_index, genre, adult, rev
           )
           SELECT ${copy.id}, f.book_id, coalesce(f.edit_title, f.title), f.author, f.format, f.source, f.url,
             true, true, f.added_at, f.words, coalesce(f.edit_color, f.color), f.has_cover, 0, f.line, f.added_at,
-            f.file_id, f.cover_id, f.cover_ok, f.cover_waits, coalesce(f.origin, f.book_id),
+            f.file_id, f.cover_id, f.cover_ok, f.cover_waits, f.lang, coalesce(f.origin, f.book_id),
             CASE WHEN f.edit_series IS NOT NULL THEN nullif(f.edit_series, '') ELSE f.series END,
             coalesce(f.edit_series_index, f.series_index),
             CASE WHEN f.edit_genre IS NOT NULL THEN nullif(f.edit_genre, '') ELSE f.genre END,
@@ -330,6 +330,7 @@ export function shelfRoutes(deps: Deps) {
         coverId: libraryItems.coverId,
         coverOk: libraryItems.coverOk,
         coverWaits: libraryItems.coverWaits,
+        lang: libraryItems.lang,
         // The sharer's own series wins over the file's; '' means they took it out of one.
         series: sql<string | null>`case when ${libraryItems.editSeries} is not null then nullif(${libraryItems.editSeries}, '') else ${libraryItems.series} end`,
         seriesIndex: sql<number | null>`coalesce(${libraryItems.editSeriesIndex}, ${libraryItems.seriesIndex})`,
@@ -346,9 +347,10 @@ export function shelfRoutes(deps: Deps) {
       ))
       .orderBy(desc(libraryItems.addedAt))
       .limit(SHELF_LIMIT);
-    const books = rows.map(({ source, url, coverOk, coverWaits, adult, ...b }) => {
+    const books = rows.map(({ source, url, coverOk, coverWaits, lang, adult, ...b }) => {
       const book: SharedBooksResponse['books'][number] = {
         ...b,
+        ...(lang ? { lang } : {}),
         ...coverState({ coverId: b.coverId, coverOk, coverWaits }),
         format: b.format as SharedBooksResponse['books'][number]['format'],
         addedAt: b.addedAt.getTime(),

@@ -11,8 +11,8 @@
 - [ ] Find why the app couldn't open library manga on 2026-11-16, 21:45 to 21:51 IST (ThinkPad logs).
 
 ## Readers' next chapters in R2 (ADR 0003)
-- [ ] Move paribelle's buckets off Breader's Cloudflare account (paribelle-backups is 17.2 GB, so R2's
-      free 10 GB is used up already, 2026-11-18). Until then R2 pages can't be free; don't ship them.
+- [ ] Paribelle's backups go to MEGA, never Breader's Cloudflare (it is Breader's only). The old
+      paribelle-backups bucket is being emptied (2026-11-28); delete the bucket once it's empty.
 - [ ] Then count every bucket in the account for the room (the keeper's token sees Breader's two only).
 - [ ] The admin page shows what R2 holds (`manga-keep` detail `cloud`: chapters, bytes, room, writes, capped).
 
@@ -53,7 +53,13 @@
 ## Phonon, the one voice (ADR 0005)
 - [ ] Next release: remove the voice upload routes (`server/src/routes/voices.ts`, `routes/files.ts`'s voice kind, `sync/apply.ts`'s voice checks), `ListedVoice`/`VoiceEngine` and `KOKORO_PACK_BYTES` in `shared`, and later the old voice columns.
 - [ ] Phonon's speed on the ThinkPad (x86) and on a real phone, against the 8.5x measured on the Mac (`PER_POINT`, `features/audiobook/speed.ts`).
-- [ ] Hindi and other languages: Phonon has none; a second model picked by the book's language.
+- [ ] Hindi and Japanese: Phonon has no model; those books read only in the browser's own voice (ADR 0006).
+
+## Books in their own language (ADR 0006)
+- [ ] Remote catalogue books count as English; tell their language too once the catalogue is live.
+- [ ] Phonon 40m's speed and memory on the ThinkPad and on a real phone (425 MB a worker in `models.ts`, from the Mac).
+- [ ] Listen to the 195 new sample clips (`frontend/public/voices`): checked for length and loudness only.
+- [ ] When the owner next opens the ThinkPad, they move its old Kokoro and Piper data to Phonon (not checked yet what is there).
 
 ## Audiobooks
 - [ ] Delete `voices/books/` on the ThinkPad: audiobooks are made on devices now, and nothing reads it.

@@ -1,10 +1,12 @@
 import { initSync, Model } from 'phonon-tts/raw';
+import type { Lang } from './voices.ts';
 
 /*
  * Phonon, the one voice model (ADR 0005): phonon-tts's WebAssembly build, on the CPU, one thread.
  * The same code reads in the reader's worker (frontend voice/tts.worker.ts) and in the ThinkPad's
- * engine (server engine/worker.ts), so both say a sentence alike. Phonon cleans up the text itself
- * (numbers, money, titles), as English.
+ * engine (server engine/worker.ts), so both say a sentence alike. Each language has its own model
+ * (ADR 0006), loaded with that language, so Phonon cleans up the text (numbers, dates, money,
+ * titles) the way that language says them.
  */
 
 /** Phonon's sound comes at this many samples a second. */
@@ -31,10 +33,10 @@ export class Phonon {
     this.model = model;
   }
 
-  /** Starts the runtime (once in this worker) and loads the model. */
-  static async load(files: PhononFiles): Promise<Phonon> {
+  /** Starts the runtime (once in this worker) and loads a language's model, reading text as that language. */
+  static async load(files: PhononFiles, lang: Lang): Promise<Phonon> {
     initSync({ module: files.wasm });
-    const model = await Model.load(files.model, files.tokenizer, files.config, 'q8', 'en', 'default', null, 'cpu');
+    const model = await Model.load(files.model, files.tokenizer, files.config, 'q8', lang, 'default', null, 'cpu');
     return new Phonon(model);
   }
 

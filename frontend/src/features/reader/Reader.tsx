@@ -9,6 +9,9 @@ import { usePageTitle } from '../../lib/pageTitle';
 import { behindMark, chapterTitles, isAway, leave, markOrder, readingOrder, resume, type Visit } from './chapterBack';
 import { chapterAt, chapterName, chaptersOf } from './chapters';
 import { ChapterBack } from './chrome/ChapterBack';
+import { AskLanguage } from './chrome/AskLanguage';
+import { OtherLanguage } from './chrome/OtherLanguage';
+import { readsInBrowser, setPickedLang, setReadsInBrowser } from './voice/lang';
 import { InstrumentChrome } from './chrome/Instrument';
 import type { ChromeProps, PanelName } from './chrome/types';
 import { FlowView, type Loc, type Start, type ViewHandle } from './FlowView';
@@ -112,7 +115,40 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const aiProgress = useAiProgress(record.id, ai);
   const round = useRound();
   usePageTitle(title || book.title);
-  const narration = useNarration(view, !closing, loc, () => openPanel('voice'), { title: title || book.title, author: book.author }, slept.watch, () => lightAt.current(), marks, record.id);
+  // Play on a book in a language with no voices here: the card that says so, and where to start once the browser's voice is chosen.
+  const [other, setOther] = useState<{ code: string; from?: Sentence | 'top' } | null>(null);
+  // Play on a book whose language can't be told: the card that asks it, and where to start once it's given.
+  // `change`: the reader asked to change the language they gave, from the voice sheet.
+  const [askingLang, setAskingLang] = useState<{ from?: Sentence | 'top'; change?: boolean } | null>(null);
+  const language = {
+    book: record,
+    browser: readsInBrowser(record.id),
+    onOther: (code: string, from?: Sentence | 'top') => setOther({ code, from }),
+    onAsk: (from?: Sentence | 'top') => setAskingLang({ from }),
+  };
+  const narration = useNarration(view, !closing, loc, () => openPanel('voice'), { title: title || book.title, author: book.author }, slept.watch, () => lightAt.current(), marks, record.id, language);
+  const readInBrowser = () => {
+    const from = other?.from;
+    setOther(null);
+    setReadsInBrowser(record.id, true);
+    narration.startInBrowser(from);
+  };
+  const pickLanguage = (code: string) => {
+    const asked = askingLang;
+    setAskingLang(null);
+    setPickedLang(record.id, code);
+    if (asked?.change) {
+      narration.changeLang();
+      return;
+    }
+    narration.startAsPicked(asked?.from);
+  };
+  // From the card that says a language isn't supported: the one the reader gave can be changed, and then it reads.
+  const changeFromOther = () => {
+    const from = other?.from;
+    setOther(null);
+    setAskingLang({ from });
+  };
   saying.current = narration.current;
   const { asked, done: sleptDone } = slept;
   useEffect(() => { if (asked) openPanel('sleep'); }, [asked, openPanel]);
@@ -795,6 +831,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       stop: narration.stop,
       hush: () => { hushed.current = true; narration.stop(); },
       resume: () => narration.start(fromLight()),
+      voiceLang: narration.voiceLang,
+      voicesIn: narration.voicesIn,
+      byHand: narration.byHand,
+      changeLang: () => setAskingLang({ change: true }),
     } : null,
     immersion: immersive ? {
       running: pacing.running,
@@ -865,6 +905,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       <Toast className="rd-toast" toast={closing || behind ? null : awayToast} onDone={() => setAway(null)} />
       <AnimatePresence>
         {behind && !closing && <ChapterBack here={names(behind.here)} mark={names(behind.mark)} onKeep={keepHere} onBack={backToMark} onClose={() => setBehind(null)} />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {other && !closing && <OtherLanguage key="other" code={other.code} onRead={readInBrowser} onChange={narration.byHand ? changeFromOther : undefined} onClose={() => setOther(null)} />}
+        {askingLang && !closing && <AskLanguage key="ask" onPick={pickLanguage} onClose={() => setAskingLang(null)} />}
       </AnimatePresence>
     </div>
   );

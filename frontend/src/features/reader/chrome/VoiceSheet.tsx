@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { AI_LABEL } from '../../../books/ai';
 import { springs } from '../../../lib/springs';
+import type { Elements } from '../../../lib/elements';
 import { Segmented } from '../Panels';
-import { ENGINE, READER_VOICES, type Mode, type VoiceInfo } from '../voice/catalog';
+import type { Lang } from '@breader/shared/voices';
+import { ENGINE, readerVoices, type Mode, type VoiceInfo } from '../voice/catalog';
 import { unlockMusic } from '../music';
 import { checkDevice, useAble } from '../able';
-import { handheld, mayReadOnServer, MUSIC_VOLUME, PACE, pairFor, pickSide, RATES, readsOnServer, setVoicePrefs, sideOf, stepMusic, stepPace, useVoicePrefs, voiceFor, voicePrefs } from '../voice/prefs';
+import { handheld, mayReadOnServer, MUSIC_VOLUME, PACE, pairFor, pickSide, pickVoice, RATES, readsOnServer, setVoicePrefs, sideOf, stepMusic, stepPace, useVoicePrefs, voiceFor, voicePrefs } from '../voice/prefs';
 import { refreshSpeech, serverHas, useSpeech } from '../voice/server';
 import { missingAll, playSample, stopSample, useLoadState } from '../voice/speaker';
 import { SheetAi } from '../../ai/AiStatus';
 import type { AiProgress } from '../../ai/progress';
 import { useRound } from '../../design/round';
 import { castVoices, setCastOn, useCast } from '../voice/cast';
+import { choiceName } from '../voice/lang';
 import { CastSection, OneVoice, TwoVoices, VoiceFaces } from './Cast';
 import { PAUSE, PLAY } from './icons';
 import { CloseDots, DotIcon } from './parts';
@@ -21,7 +24,8 @@ import { CloseDots, DotIcon } from './parts';
 /*
  * The voice sheet, from the button beside play: Normal or Immersive, the voice, and the speed.
  * Immersive lights the words at a pace set here, and play adds a voice that keeps to it. The voices
- * are Phonon's 25 readers (catalog.ts), the same in both modes. Each one has a greeting to hear
+ * are Phonon's readers in the book's language (catalog.ts), the same in both modes; a book whose
+ * language isn't known yet, or has no Phonon voices, has no voices to pick. Each one has a greeting to hear
  * before anything downloads, a tap on its face. For the accounts
  * it's open to, the server can read instead (voice/server.ts). A book with background music
  * (music.ts) has it on or off here, and how loud; until its music is made, the switch looks off
@@ -77,9 +81,15 @@ interface Props {
   bookId: string;
   /** Who's in the book is known, and who says each line: character voices can be had. */
   castReady: boolean;
+  /** The book's language, where Phonon has voices for it and it's known (lang.ts). */
+  lang: Lang | null;
+  /** The language the reader gave the book, where it's the one it reads in (voice/lang.ts). */
+  byHand: string | null;
+  /** Asks the reader the book's language again. */
+  onLanguage?: () => void;
 }
 
-export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi, aiElsewhere, ai, bookId, castReady }: Props) {
+export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi, aiElsewhere, ai, bookId, castReady, lang, byHand, onLanguage }: Props) {
   const prefs = useVoicePrefs();
   const round = useRound();
   const cast = useCast();
@@ -90,10 +100,12 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
   const able = useAble();
   const server = readsOnServer(speech.allowed, able.voice);
   const phone = handheld();
-  const current = voiceFor();
+  // Until the book's language is known, the sheet shows English's, to keep its hooks: they're never picked.
+  const shown = lang ?? 'en';
+  const current = voiceFor(shown);
   // 2 voices: her pick and his lit in their colours.
   const paired = two === 'ready' && prefs.count[mode] === 2;
-  const pair = pairFor();
+  const pair = pairFor(shown);
   const [bytes, setBytes] = useState<number | null>(null);
   const [hearing, setHearing] = useState<string | null>(null);
   // The note about two voices sits in the middle of the reader, outside the drop, which clips.
@@ -108,20 +120,24 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
   // What the picked voices still have to download, character voices' too; again once a download ends.
   useEffect(() => {
     let on = true;
+    if (!lang) {
+      setBytes(null);
+      return;
+    }
     let want = [current];
     if (paired) want = [pair.F, pair.M];
-    if (paired && characters) want = [...want, ...castVoices(bookId, ENGINE, null).values()];
+    if (paired && characters) want = [...want, ...castVoices(bookId, ENGINE, null, lang).values()];
     void missingAll(want).then((n) => { if (on) setBytes(n); });
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current.key, paired, pair.F.key, pair.M.key, load.key, server, characters, cast]);
+  }, [current.key, paired, pair.F.key, pair.M.key, load.key, server, characters, cast, lang]);
 
   // The server's voices, where it reads.
-  let grid = READER_VOICES;
+  let grid = readerVoices(shown);
   if (server) grid = grid.filter(serverHas);
   const pick = (v: VoiceInfo) => {
     if (paired) pickSide(v);
-    else setVoicePrefs({ voice: v.key });
+    else pickVoice(v);
   };
   // Another go, as the cast has: one of the model's voices, or a pair of them.
   const anyOf = (list: VoiceInfo[]) => list[Math.floor(Math.random() * list.length)];
@@ -192,6 +208,20 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
   if (paired) lit = (v: VoiceInfo) => v.key === pair.F.key || v.key === pair.M.key;
   const faces = <VoiceFaces voices={grid} lit={lit} onPick={pickAndHear} />;
   const loading = load.key !== null;
+  // The steps, numbered as there are: Mode, the language the reader gave, Voices, then speed and music.
+  let next = 2;
+  let langN = 0;
+  if (byHand) {
+    langN = next;
+    next++;
+  }
+  let voicesN = 0;
+  if (lang) {
+    voicesN = next;
+    next++;
+  }
+  const speedN = next;
+  const musicN = next + 1;
 
   return (
     <div className="pnl vs" ref={onRoot}>
@@ -200,27 +230,38 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
       <Step n={1} title="Mode">
         <Segmented bare label="Mode" value={mode} onChange={setMode} options={MODES} />
       </Step>
-      <Step n={2} title="Voices">
-        <Segmented bare label="Voices" value={count} onChange={setCount} options={counts(two === 'ready', castReady)} />
-        {count === 1 && (
-          <OneVoice v={current} hearing={hearing === current.key} onHear={() => toggleHear(current)} onAgain={anotherVoice}>
-            {faces}
-          </OneVoice>
-        )}
-        {count === 2 && (
-          <TwoVoices her={pair.F} his={pair.M} hearing={hearing} onHear={toggleHear} onAgain={anotherPair}>
-            {faces}
-          </TwoVoices>
-        )}
-        {characters && <CastSection book={bookId} design={round.cast} playing={playing} engine={ENGINE}>{null}</CastSection>}
-        {/* A phone picks where it reads. Anything else: this device when it keeps up, else Breader's computer (able.ts). */}
-        {phone && speech.allowed && <OnServer />}
-        {server && !phone && <p className="p-note vs-where">Breader’s computer reads this aloud, as this device is too slow to keep up.</p>}
-      </Step>
-      <Step n={3} title={mode === 'immersive' ? 'Pace' : 'Speed'}>
+      {byHand && (
+        <Step n={langN} title="Language">
+          <div className="ctl tgrow">
+            <span className="clbl">{choiceName(byHand)}</span>
+            {onLanguage && <button type="button" className="vs-add" onClick={onLanguage}>Change</button>}
+          </div>
+        </Step>
+      )}
+      {/* No voices to pick until the book's language is known, or where Phonon has none for it. */}
+      {lang && (
+        <Step n={voicesN} title="Voices">
+          <Segmented bare label="Voices" value={count} onChange={setCount} options={counts(two === 'ready', castReady)} />
+          {count === 1 && (
+            <OneVoice v={current} hearing={hearing === current.key} onHear={() => toggleHear(current)} onAgain={anotherVoice}>
+              {faces}
+            </OneVoice>
+          )}
+          {count === 2 && (
+            <TwoVoices her={pair.F} his={pair.M} hearing={hearing} onHear={toggleHear} onAgain={anotherPair}>
+              {faces}
+            </TwoVoices>
+          )}
+          {characters && <CastSection book={bookId} design={round.cast} playing={playing} engine={ENGINE} lang={shown}>{null}</CastSection>}
+          {/* A phone picks where it reads. Anything else: this device when it keeps up, else Breader's computer (able.ts). */}
+          {phone && speech.allowed && <OnServer />}
+          {server && !phone && <p className="p-note vs-where">Breader’s computer reads this aloud, as this device is too slow to keep up.</p>}
+        </Step>
+      )}
+      <Step n={speedN} title={mode === 'immersive' ? 'Pace' : 'Speed'}>
         {mode === 'immersive' ? <Pace bare /> : <Segmented bare label="Speed" value={prefs.rate} onChange={(r) => setVoicePrefs({ rate: r })} options={RATES.map((r) => ({ v: r, label: `${r}×` }))} />}
       </Step>
-      <Step n={4} title="Music">
+      <Step n={musicN} title="Music">
         <Music onLocked={musicLocked} />
       </Step>
       <div className="vs-foot">
@@ -240,13 +281,10 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
 }
 
 /**
- * Why 2 voices or the music can't be had yet: a small card in the middle, over the sheet. `off`:
- * the book's AI switch is, and the card has it, to turn on there and then.
+ * A small card in the middle of the reader, over the sheet: `first` takes the focus as it opens,
+ * and Escape or a tap beside it closes it.
  */
-export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean; onAi?: (on: boolean) => void; onClose: () => void }) {
-  // Asked while the switch was off: it stays on the card, on or off, until the card closes.
-  const [asked] = useState(off && !!onAi);
-  const first = useRef<HTMLButtonElement>(null);
+export function MiddleCard({ title, first, onClose, children }: { title: string; first: RefObject<HTMLButtonElement | null>; onClose: () => void; children: Elements }) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -263,7 +301,7 @@ export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean;
       window.removeEventListener('keydown', onKey, true);
       before?.focus?.();
     };
-  }, []);
+  }, [first]);
   return (
     <>
       <motion.div className="vs-soon-scrim" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
@@ -279,21 +317,36 @@ export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean;
         transition={springs.snappy}
       >
         <CloseDots onClick={onClose} />
-        <div className="pnl-h" id="vs-soon-h">{SOON[what]}</div>
-        {asked ? (
-          <>
-            <div className="ctl tgrow vs-soon-ai">
-              <span className="clbl" id="vs-soon-ai">{AI_LABEL}</span>
-              <button type="button" className="tg" role="switch" aria-checked={!off} aria-labelledby="vs-soon-ai" ref={first} disabled={!off} onClick={() => onAi!(true)} />
-            </div>
-            <p className="p-note" aria-live="polite">{off ? 'Once on, it stays on.' : 'In the queue.'}</p>
-          </>
-        ) : (
-          <p className="p-note">{off ? 'Turn on AI from its ⋯ in your library.' : 'In the queue.'}</p>
-        )}
-        <button type="button" className="vs-go" ref={asked ? undefined : first} onClick={onClose}>{asked && off ? 'Not now' : 'I’ll wait'}</button>
+        <div className="pnl-h" id="vs-soon-h">{title}</div>
+        {children}
       </motion.div>
     </>
+  );
+}
+
+/**
+ * Why 2 voices or the music can't be had yet. `off`: the book's AI switch is, and the card has it,
+ * to turn on there and then.
+ */
+export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean; onAi?: (on: boolean) => void; onClose: () => void }) {
+  // Asked while the switch was off: it stays on the card, on or off, until the card closes.
+  const [asked] = useState(off && !!onAi);
+  const first = useRef<HTMLButtonElement>(null);
+  return (
+    <MiddleCard title={SOON[what]} first={first} onClose={onClose}>
+      {asked ? (
+        <>
+          <div className="ctl tgrow vs-soon-ai">
+            <span className="clbl" id="vs-soon-ai">{AI_LABEL}</span>
+            <button type="button" className="tg" role="switch" aria-checked={!off} aria-labelledby="vs-soon-ai" ref={first} disabled={!off} onClick={() => onAi!(true)} />
+          </div>
+          <p className="p-note" aria-live="polite">{off ? 'Once on, it stays on.' : 'In the queue.'}</p>
+        </>
+      ) : (
+        <p className="p-note">{off ? 'Turn on AI from its ⋯ in your library.' : 'In the queue.'}</p>
+      )}
+      <button type="button" className="vs-go" ref={asked ? undefined : first} onClick={onClose}>{asked && off ? 'Not now' : 'I’ll wait'}</button>
+    </MiddleCard>
   );
 }
 

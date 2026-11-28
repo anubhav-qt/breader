@@ -3,6 +3,7 @@ import { store } from '../../lib/store';
 import type { BookRecord } from '../../books/types';
 import { voiceByKey } from '../reader/voice/catalog';
 import { audiobookVoice } from '../reader/voice/prefs';
+import { langName, waitToBeTold } from '../reader/voice/lang';
 import { bookVoices, releaseBookVoice, synthForBook, type Clip } from '../reader/voice/speaker';
 import { encode, releaseEncoder, tag } from './mp3';
 import { allMade, madeOf, MAKER, partKey, put, type Engine, type Made } from './made';
@@ -68,8 +69,28 @@ let hereRunning = false;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Starts making an audiobook, or carries on with one paused. Its voice stays the one it started with. */
-export async function start(rec: BookRecord, engine: Engine) {
+/** A book whose language can't be told: the dialog asks the reader it (voice/lang.ts). */
+export class AskLanguage extends Error {}
+
+/** The voice a new audiobook of this book is made in: the reader's pick in its language, once that's told. */
+async function voiceToMake(rec: BookRecord, live: () => boolean): Promise<string> {
+  const speaks = await waitToBeTold(rec, live);
+  if (!speaks) throw new Error('Stopped.');
+  if (speaks.kind === 'ask') throw new AskLanguage('Which language is this book in?');
+  if (speaks.kind === 'other') {
+    const name = langName(speaks.code);
+    if (name) throw new Error(`Reading aloud in ${name} isn’t supported yet.`);
+    throw new Error('Language not supported yet by Breader.');
+  }
+  if (speaks.kind !== 'voices') throw new Error('Stopped.');
+  return audiobookVoice(speaks.lang).key;
+}
+
+/**
+ * Starts making an audiobook, or carries on with one paused. Its voice stays the one it started
+ * with; a new one waits for the book's language while `live`.
+ */
+export async function start(rec: BookRecord, engine: Engine, live: () => boolean = () => true) {
   const id = rec.id;
   stage(id, engine, 'Getting the book ready');
   try {
@@ -81,7 +102,8 @@ export async function start(rec: BookRecord, engine: Engine) {
       await dropParts(id, engine, had.total);
       had = undefined;
     }
-    const voice = had?.voice ?? audiobookVoice().key;
+    let voice = had?.voice;
+    if (!voice) voice = await voiceToMake(rec, live);
     put(id, engine, {
       voice,
       total: plan.parts.length,

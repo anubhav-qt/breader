@@ -186,6 +186,17 @@ export function toWire(r: BookRecord): Book {
   };
 }
 
+/**
+ * The book's language: the server's, else what this browser had for the same file, as a server on
+ * an older release sends none. A new file has none until it's told.
+ */
+function langOf(b: Pick<SyncedBook, 'lang' | 'fileId'>, local?: BookRecord): { lang?: string } {
+  if (b.lang) return { lang: b.lang };
+  if (!local?.lang) return {};
+  if (b.fileId && b.fileId !== local.fileId) return {};
+  return { lang: local.lang };
+}
+
 export function fromWire(b: SyncedBook, local?: BookRecord): BookRecord {
   return {
     id: b.id,
@@ -207,6 +218,7 @@ export function fromWire(b: SyncedBook, local?: BookRecord): BookRecord {
     fileId: b.fileId ?? local?.fileId,
     coverId: b.coverId ?? local?.coverId,
     ...(b.coverOk !== undefined ? { coverOk: b.coverOk } : {}),
+    ...langOf(b, local),
     ...(b.origin ?? local?.origin ? { origin: b.origin ?? local?.origin } : {}),
     ...(b.series ? { series: b.series } : {}),
     ...(b.seriesIndex != null ? { seriesIndex: b.seriesIndex } : {}),

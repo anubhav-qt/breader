@@ -53,7 +53,7 @@ function fakePool(o: { wait?: () => Promise<void> } = {}) {
 const files = {
   ensure: async (voice: string) => {
     if (!voice.startsWith('phonon:')) throw new Error(`No such voice: ${voice}`);
-    return { wasm: '/m/phonon.wasm', model: '/m/phonon.gguf', tokenizer: '/m/tokenizer.json', config: '/m/config.json', voice: `/m/${voice}.safetensors` };
+    return { wasm: '/m/phonon.wasm', model: '/m/phonon.gguf', tokenizer: '/m/tokenizer.json', config: '/m/config.json', voice: `/m/${voice}.safetensors`, lang: 'en' as const };
   },
   progress: async () => ({ loaded: 5, total: 10 }),
 };

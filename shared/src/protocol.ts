@@ -48,6 +48,8 @@ export const Position = z.object({
 
 /** A book's number in its series: 1, 2, sometimes 1.5 for a novella between them. */
 const SeriesIndex = z.number().min(0).max(10_000);
+/** A book's language: an ISO 639-1 code, 639-3 for a language with none, or `und` while it can't be told. */
+export const BookLang = z.string().regex(/^[a-z]{2,3}$/, 'Not a language');
 
 /** A book as the app's BookRecord describes it, plus the ids of its stored file and cover. */
 export const Book = z.object({
@@ -72,6 +74,8 @@ export const Book = z.object({
   coverId: Id.nullish(),
   /** True once the model said its cover is really this book's, false while it waits or after a no, none for a cover from before the check (server/src/jobs/covers.ts). Sent by the server only. */
   coverOk: z.boolean().optional(),
+  /** The language its file is in, as the model said (ISO 639-1 or 639-3; `und` for a book with no words to tell by, or while no model can be reached; server/src/jobs/langs.ts); none until then. Sent by the server only. */
+  lang: BookLang.optional(),
   /** A copy of a book on the Shared Library, started by this reader: the shared book's id. */
   origin: Id.nullish(),
   /** The series it belongs to, as its file says, and its number in it. */
@@ -262,6 +266,8 @@ export const ShelfBook = z.object({
   coverId: Id.nullable(),
   /** As on a book: true after the model's yes, false while it waits or after a no, none for a cover from before the check. */
   coverOk: z.boolean().optional(),
+  /** As on a book: the language its file is in, once the model said. */
+  lang: BookLang.optional(),
   /** A series read from a catalogue: where (REMOTE_URL), for anyone it's shared with to read it there too. */
   url: z.string().regex(REMOTE_URL).optional(),
   series: z.string().nullish(),

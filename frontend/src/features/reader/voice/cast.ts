@@ -4,13 +4,15 @@ import type { BookColor } from '../../../data/colors';
 import { readLocal, writeLocal } from '../../../lib/store';
 import { keptCast, loadCast } from '../ai';
 import { readSetting, TWO_COLORS } from '../settings';
-import { BUILT_IN, ENGINE, type Engine, type SamplePart, type VoiceInfo } from './catalog';
+import type { Lang } from '@breader/shared/voices';
+import { castVoicesIn, ENGINE, type Engine, type SamplePart, type VoiceInfo } from './catalog';
 import { playSample } from './speaker';
 import type { Marks, Two } from './two';
 
 /*
- * Character voices: every person in a book read by a voice of their own, from Phonon's 37: the
- * 25 readers and the 12 character voices (a wizard, an ogre, a boy…; catalog.ts). A woman or a
+ * Character voices: every person in a book read by a voice of their own, from its language's
+ * voices: in English Phonon's 37, the 25 readers and the 12 character voices (a wizard, an ogre, a
+ * boy…; catalog.ts), and in the others their readers. A woman or a
  * girl has a woman's voice, and a man or a boy a man's. The marker gives everyone a voice
  * (ai/tools/casting.ts) and marks each line with who says it, so a book can hand every name its
  * own voice.
@@ -33,9 +35,9 @@ export const KINDS: Kind[] = ['F', 'M', 'N'];
 export const KIND_NAME: Record<Kind, string> = { F: 'Woman', M: 'Man', N: 'Someone' };
 export const KIND_PLURAL: Record<Kind, string> = { F: 'Women', M: 'Men', N: 'Others' };
 
-/** A model's voices for people of a kind. */
-export function voicesOf(kind: Kind, engine: Engine): VoiceInfo[] {
-  const all = BUILT_IN.filter((v) => v.engine === engine);
+/** A model's voices in a language, for people of a kind. */
+export function voicesOf(kind: Kind, engine: Engine, lang: Lang): VoiceInfo[] {
+  const all = castVoicesIn(lang).filter((v) => v.engine === engine);
   if (kind === 'N') return all;
   return all.filter((v) => v.gender === kind);
 }
@@ -252,13 +254,13 @@ export function freeColors(cast: Cast[]): BookColor[] {
 /** The voices of someone's kind that nobody in `cast` reads in, in the model they're of. */
 export function freeVoices(cast: Cast[], who: Cast): VoiceInfo[] {
   const used = new Set(cast.map((x) => x.v.key));
-  return voicesOf(who.c.kind, who.v.engine).filter((v) => !used.has(v.key));
+  return voicesOf(who.c.kind, who.v.engine, who.v.lang).filter((v) => !used.has(v.key));
 }
 
 /** Whether two people can have each other's voices: different ones, each fitting the other's kind. */
 export function canSwapVoices(a: Cast, b: Cast) {
   if (a.v.key === b.v.key) return false;
-  const fits = (x: Cast, v: VoiceInfo) => voicesOf(x.c.kind, v.engine).some((f) => f.key === v.key);
+  const fits = (x: Cast, v: VoiceInfo) => voicesOf(x.c.kind, v.engine, x.v.lang).some((f) => f.key === v.key);
   return fits(a, b.v) && fits(b, a.v);
 }
 
@@ -279,13 +281,13 @@ export function castColors(book: string): Map<number, BookColor> {
  * by hand too: the people here by line count, so the ones with most to say get the first voices,
  * kept for them in every book of the series, and everyone else back to the AI's picks.
  */
-export function reshuffle(book: string, people: Character[]) {
+export function reshuffle(book: string, people: Character[], lang: Lang) {
   const scope = scopeOf(book);
   const seed = (state.seeds[scope] ?? 0) + 1;
   const dealt: Record<string, Record<Engine, string>> = {};
   const handed: Record<Kind, number> = { F: 0, M: 0, N: 0 };
   for (const c of people) {
-    const fit = voicesOf(c.kind, ENGINE);
+    const fit = voicesOf(c.kind, ENGINE, lang);
     const at = handed[c.kind] + seed;
     handed[c.kind] += 1;
     dealt[c.id] = { [ENGINE]: fit[at % fit.length].key };
@@ -330,7 +332,7 @@ const voiceIn = (fit: VoiceInfo[], key: string | undefined) => fit.find((v) => v
  * count, so the people with most to say get the first voices. Two share a voice only once the
  * women's or the men's run out.
  */
-export function castOf(book: string, people: Character[], engine: Engine, s: CastState = state): Cast[] {
+export function castOf(book: string, people: Character[], engine: Engine, lang: Lang, s: CastState = state): Cast[] {
   const scope = scopeOf(book, s);
   const seed = s.seeds[scope] ?? 0;
   const picks = s.picks[scope] ?? {};
@@ -339,7 +341,7 @@ export function castOf(book: string, people: Character[], engine: Engine, s: Cas
   const handed: Record<Kind, number> = { F: 0, M: 0, N: 0 };
   const out: Cast[] = [];
   for (const c of people) {
-    const fit = voicesOf(c.kind, engine);
+    const fit = voicesOf(c.kind, engine, lang);
     const color = colors.get(c.id) ?? null;
     const own = voiceIn(fit, picks[c.id]?.[engine]);
     if (own) {
@@ -374,10 +376,10 @@ export function castOf(book: string, people: Character[], engine: Engine, s: Cas
  * another book of the series, or else the AI's pick, from the voice `marks`. Without them, only
  * the people met so far. Anyone missing reads in her voice or his.
  */
-export function castVoices(book: string, engine: Engine, marks: Pick<Marks, 'picks' | 'ids'> | null): Map<number, VoiceInfo> {
+export function castVoices(book: string, engine: Engine, marks: Pick<Marks, 'picks' | 'ids'> | null, lang: Lang): Map<number, VoiceInfo> {
   const out = new Map<number, VoiceInfo>();
   if (marks) {
-    const all = voicesOf('N', engine);
+    const all = voicesOf('N', engine, lang);
     const scope = scopeOf(book);
     const picks = state.picks[scope] ?? {};
     const dealt = state.dealt[scope] ?? {};
@@ -391,7 +393,7 @@ export function castVoices(book: string, engine: Engine, marks: Pick<Marks, 'pic
     }
   }
   const people = charactersOf(keptCast(book)) ?? [];
-  for (const x of castOf(book, people, engine)) out.set(x.c.key, x.v);
+  for (const x of castOf(book, people, engine, lang)) out.set(x.c.key, x.v);
   return out;
 }
 

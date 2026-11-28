@@ -4,7 +4,8 @@ import { Mp3Encoder } from '@breezystack/lamejs';
 import * as ort from 'onnxruntime-node';
 import { Phonon, PHONON_RATE } from '@breader/shared/speech';
 import { findPanels, takesOf } from '@breader/shared/panels';
-import { SPEECH_MODEL, type VoiceFiles } from '../speech/files.ts';
+import type { Lang } from '@breader/shared/voices';
+import { isSpeechModel, type VoiceFiles } from '../speech/files.ts';
 import { PANELS } from './models.ts';
 
 /*
@@ -24,7 +25,7 @@ import { PANELS } from './models.ts';
  * measured on the laptop yet.
  */
 
-/** Every voice is Phonon's (SPEECH_MODEL, models.ts): one model, each voice a file loaded into it. */
+/** Every voice is Phonon's (models.ts): its language's model, each voice a file loaded into it. */
 export type Body =
   | { type: 'load'; voice: string; files: VoiceFiles }
   | { type: 'say'; voice: string; files: VoiceFiles; text: string }
@@ -60,8 +61,8 @@ const KBPS = 48;
 const { threads } = workerData as { threads: number };
 
 const sessions = new Map<string, Promise<ort.InferenceSession>>();
-/** Phonon, once a voice was wanted, for the rest of this worker's life. */
-let phonon: Promise<Phonon> | null = null;
+/** Phonon in each language a voice was wanted in, for the rest of this worker's life. */
+const phonons = new Map<Lang, Promise<Phonon>>();
 
 const open = (key: string, file: string) => {
   let s = sessions.get(key);
@@ -83,24 +84,26 @@ const open = (key: string, file: string) => {
 async function drop(keys: string[]) {
   for (const key of keys) {
     // Phonon's memory goes only with this thread, so the pool ends the worker instead (serve.ts).
-    if (key === SPEECH_MODEL) continue;
+    if (isSpeechModel(key)) continue;
     const s = sessions.get(key);
     sessions.delete(key);
     await s?.then((x) => x.release()).catch(() => {});
   }
 }
 
-/** Phonon started from its files, once. */
+/** Phonon in the voice's language, started from its files, once. */
 function phononFrom(files: VoiceFiles) {
+  let phonon = phonons.get(files.lang);
   if (!phonon) {
     const p = (async () => {
       const [wasm, model, tokenizer, config] = await Promise.all([files.wasm, files.model, files.tokenizer, files.config].map((f) => readFile(f)));
-      return Phonon.load({ wasm, model, tokenizer, config });
+      return Phonon.load({ wasm, model, tokenizer, config }, files.lang);
     })();
     phonon = p;
+    phonons.set(files.lang, p);
     // One that failed to start is tried afresh next time.
     p.catch(() => {
-      if (phonon === p) phonon = null;
+      if (phonons.get(files.lang) === p) phonons.delete(files.lang);
     });
   }
   return phonon;

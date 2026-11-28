@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { namesOf, sameSeries, type MangaFound } from '@breader/shared';
 import { MemoryStore } from '../src/lib/cache.ts';
 import { cliproxyKeys } from '../src/lib/cliproxy.ts';
-import { BACKUP_MS, makeTidier, parseJson, type Tidier } from '../src/lib/tidier.ts';
+import { BACKUP_MS, makeTidier, ModelsOffline, parseJson, type Tidier } from '../src/lib/tidier.ts';
 import { checkedFills } from '../src/jobs/fill.ts';
 import { checkedOut, makeCurate, tabKey, type Checks, type Tab } from '../src/manga/curate.ts';
 import { checkedGroups, groupKey, makeSame, type Groups } from '../src/manga/same.ts';
@@ -178,6 +178,31 @@ describe('the tidier: Codex first, NVIDIA behind it', () => {
   it('Codex alone, without an NVIDIA key, says why it failed', async () => {
     const tidier = makeTidier(env, sides({ codex: 429 }).fetcher, null)!;
     await expect(tidier.json('s', 'p', ask)).rejects.toThrow('Codex answered 429');
+  });
+
+  it('says the models are offline when neither could be connected to, or both said they are down', async () => {
+    const refused = (async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    const noLine = makeTidier(env, refused, 'nv-key')!;
+    await expect(noLine.json('s', 'p', ask)).rejects.toBeInstanceOf(ModelsOffline);
+
+    const bothDown = makeTidier(env, sides({ codex: 503, nvidia: 502 }).fetcher, 'nv-key')!;
+    await expect(bothDown.json('s', 'p', ask)).rejects.toThrow('No model could be reached. NVIDIA answered 502');
+  });
+
+  it('is not offline when a model was there but couldn’t answer', async () => {
+    const refusedOne = makeTidier(env, sides({ codex: 503, nvidia: 500 }).fetcher, 'nv-key')!;
+    await expect(refusedOne.json('s', 'p', ask)).rejects.not.toBeInstanceOf(ModelsOffline);
+
+    const notJson = { choices: [{ message: { content: 'not json' } }] };
+    const talked = makeTidier(env, sides({ codex: notJson, nvidia: 503 }).fetcher, 'nv-key')!;
+    await expect(talked.json('s', 'p', ask)).rejects.not.toBeInstanceOf(ModelsOffline);
+
+    const slow = (async () => {
+      throw new DOMException('timed out', 'TimeoutError');
+    }) as unknown as typeof fetch;
+    await expect(makeTidier(env, slow, 'nv-key')!.json('s', 'p', ask)).rejects.not.toBeInstanceOf(ModelsOffline);
   });
 
   it('reads JSON with or without fences', () => {

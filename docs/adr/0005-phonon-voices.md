@@ -53,4 +53,6 @@
 - A release after this one: remove the voice upload routes, `ListedVoice`/`VoiceEngine` in the
   protocol and the old voice columns (migrations only add).
 
-- Hindi and other languages: Phonon has no Hindi model. A second model, picked by the book's language.
+- Other languages: French, German, Spanish and Portuguese read in Phonon 40m since 2026-11-28, a
+  model picked by the book's language (ADR 0006, `docs/adr/0006-book-languages.md`). Phonon has no
+  Hindi model.

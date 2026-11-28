@@ -676,6 +676,9 @@ export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
 
 export type Library = ReturnType<typeof useLibrary>;
 
+/** One of the reader's own books as the library has it now, outside React. */
+export const recordNow = (id: string): BookRecord | undefined => view.records.find((r) => r.id === id);
+
 /** Lines saved by earlier builds when a position sat on an untitled page. */
 const UNTITLED = /^(Section \d+|Cover|Illustration|Opening|Part \d+)$/;
 

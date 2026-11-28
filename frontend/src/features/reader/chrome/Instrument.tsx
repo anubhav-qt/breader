@@ -258,7 +258,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
               {panel === 'toc' ? (
                 <ContentsPanel book={book} title={title} loc={loc} canRemove={canRemove} onGo={(it) => { openPanel(null); onGo(it); }} onRemove={onRemove} />
               ) : panel === 'voice' && (narration || immersion) ? (
-                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canPace={!!immersion} two={two} music={music} onAi={letAi} aiElsewhere={aiElsewhere} ai={aiProgress} bookId={bookId} castReady={castReady} />
+                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canPace={!!immersion} two={two} music={music} onAi={letAi} aiElsewhere={aiElsewhere} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
               ) : panel === 'sleep' && sleep ? (
                 <SleepPanel asked={sleep.asked} chapters={chapters} playing={!!narration?.playing} onBack={sleep.back} onAwake={sleep.awake} />
               ) : panel === 'find' && search ? (

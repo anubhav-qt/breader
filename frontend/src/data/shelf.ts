@@ -418,6 +418,15 @@ export function tokenForFile(fileId: string): string | null {
   return null;
 }
 
+/** The language a shared library's copy of this file is in, as last fetched (server jobs/langs.ts). */
+export function sharedLangOf(fileId: string): string | undefined {
+  for (const lib of Object.values(shared.libs)) {
+    const lang = lib.books.find((b) => b.fileId === fileId)?.lang;
+    if (lang) return lang;
+  }
+  return undefined;
+}
+
 let feedFetching: Promise<void> | null = null;
 
 /** The public feed again, and the libraries' books for their rows; one ask at a time. */
@@ -614,6 +623,7 @@ export function shelfRecord(b: ShelfBook): BookRecord {
     ...(b.seriesIndex != null ? { seriesIndex: b.seriesIndex } : {}),
     ...(b.genre ? { genre: b.genre } : {}),
     ...(b.adult !== undefined ? { adult: b.adult } : {}),
+    ...(b.lang ? { lang: b.lang } : {}),
   };
 }
 

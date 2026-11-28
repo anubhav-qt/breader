@@ -164,3 +164,7 @@
   .hdr-ab { bottom: calc(76px + var(--pv-room, 0px) + env(safe-area-inset-bottom)); }
   :root:has(.hdr-ab) body .toast-host { bottom: calc(130px + var(--pv-room, 0px) + env(safe-area-inset-bottom)); }
 }
+
+/* The book's language, when it can't be told: six short names, three to a row. */
+.ab-langs .step-b { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ab-langs .choice { min-height: 48px; }

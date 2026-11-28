@@ -76,6 +76,21 @@ interface Door {
 /** A call that came back but wasn't an answer: the model was there, so Codex isn't down. */
 class NotJson extends Error {}
 
+/** A model that couldn't be connected to, or whose service said it's down. */
+class Unreachable extends Error {}
+
+/** Every model tried couldn't be connected to, or said it's down: none can answer now (jobs/langs.ts). */
+export class ModelsOffline extends Error {}
+
+/** Statuses that say the service is down, not that this call was refused. */
+const DOWN = new Set([502, 503, 504]);
+
+/** Whether a fetch that threw never reached the model: anything but running out of time. */
+function neverConnected(err: unknown): boolean {
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return false;
+  return true;
+}
+
 function codexDoor(env: { ADMIN_TOKEN?: string; CLIPROXY_URL?: string }): Door | null {
   const proxy = cliproxyFor(env);
   if (!proxy || !env.ADMIN_TOKEN) return null;
@@ -146,7 +161,32 @@ export function makeTidier(
   }
 
   async function ask<T>(door: Door, system: string, prompt: string, o: Asking): Promise<Told<T>> {
-    const res = await fetcher(door.url, {
+    let res: Response;
+    try {
+      res = await post(door, system, prompt, o);
+    } catch (err) {
+      if (!neverConnected(err)) throw err;
+      throw new Unreachable(`${door.name} couldn’t be reached: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    if (!res.ok) {
+      const why = (await res.text().catch(() => '')).slice(0, 200);
+      const said = `${door.name} answered ${res.status}: ${why}`;
+      if (DOWN.has(res.status)) throw new Unreachable(said);
+      throw new Error(said);
+    }
+    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string | null } }> };
+    const text = body.choices?.[0]?.message?.content ?? '';
+    try {
+      return { value: parseJson<T>(text), model: door.model(o.thinking) };
+    } catch (err) {
+      log.warn({ err, text: text.slice(0, 200) }, `${door.name}’s answer wasn’t JSON`);
+      throw new NotJson(`${door.name}’s answer wasn’t JSON`);
+    }
+  }
+
+  /** One call to a door. */
+  function post(door: Door, system: string, prompt: string, o: Asking): Promise<Response> {
+    return fetcher(door.url, {
       method: 'POST',
       headers: { authorization: `Bearer ${door.key}`, 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -160,18 +200,6 @@ export function makeTidier(
       }),
       signal: AbortSignal.timeout(o.timeout),
     });
-    if (!res.ok) {
-      const why = (await res.text().catch(() => '')).slice(0, 200);
-      throw new Error(`${door.name} answered ${res.status}: ${why}`);
-    }
-    const body = (await res.json()) as { choices?: Array<{ message?: { content?: string | null } }> };
-    const text = body.choices?.[0]?.message?.content ?? '';
-    try {
-      return { value: parseJson<T>(text), model: door.model(o.thinking) };
-    } catch (err) {
-      log.warn({ err, text: text.slice(0, 200) }, `${door.name}’s answer wasn’t JSON`);
-      throw new NotJson(`${door.name}’s answer wasn’t JSON`);
-    }
   }
 
   /** The doors to try for one call, in order. */
@@ -191,11 +219,14 @@ export function makeTidier(
       // on an answer waits only so long anyway (manga/same.ts).
       return turn(async () => {
         let last: unknown = null;
+        /** Whether every door so far couldn't be reached. */
+        let offline = true;
         for (const door of doors()) {
           try {
             return await ask<T>(door, system, prompt, o);
           } catch (err) {
             last = err;
+            if (!(err instanceof Unreachable)) offline = false;
             const down = door === codex && !(err instanceof NotJson);
             if (down && now() >= backupUntil) {
               backupUntil = now() + BACKUP_MS;
@@ -203,6 +234,7 @@ export function makeTidier(
             }
           }
         }
+        if (offline) throw new ModelsOffline(`No model could be reached. ${(last as Error).message}`, { cause: last });
         throw last;
       }, o.later === true);
     },

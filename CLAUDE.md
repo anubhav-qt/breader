@@ -45,9 +45,18 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - The ThinkPad's voices and panel model run in the `engine` service (ADR 0002,
   `docs/adr/0002-one-engine.md`, `server/src/engine/`). The API's scheduler hands it each job:
   reading aloud first, then panels. The server image is Debian (`node:24-trixie-slim`) for native ONNX.
-  Every voice is Phonon 31M (ADR 0005, `docs/adr/0005-phonon-voices.md`, `shared/src/speech.ts`),
+  Every voice is Phonon (ADR 0005, `docs/adr/0005-phonon-voices.md`, `shared/src/speech.ts`),
   WebAssembly on one thread, the same code on devices and in the engine; letting go of it ends its worker.
-  37 voices: the list shows 25 readers, the 12 character voices are for the AI cast. No uploads. The player sets the speed.
+  English is Phonon 31M: 37 voices, the list shows 25 readers, the 12 character voices are for the AI cast.
+  French, German, Spanish and Portuguese are Phonon 40m, a model each, 65 readers (ADR 0006,
+  `docs/adr/0006-book-languages.md`). A book reads in its own language's voices: the `ai-langs` job
+  (`server/src/jobs/langs.ts`) tells it from a few passages into `library_items.lang`; play waits for it
+  (`voice/lang.ts`); another language gets the browser's own voice if it has one (`voice/browser.ts`).
+  When it can't be told (`und`: both models unreachable, `ModelsOffline` in `lib/tidier.ts`, or no
+  words), the app asks the reader, kept on that device (`chrome/AskLanguage.tsx`); they change it in
+  Read aloud's Language step or the book's ⋯ (`langByHand`, `gallery/LanguageField.tsx`).
+  Every voice choice is kept per language (`voice/prefs.ts`). Models come from R2 `breader-models`
+  (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
   The admin page's Infra tab shows the voice's speed there.
 - Search and screen readers: `index.html` carries the empty library's words for crawlers that run
@@ -68,7 +77,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   keeps the calls 10 minutes, then NVIDIA is asked again (`ai/tools/backup.ts`, `balancer.ts`,
   `harness.ts`). Codex leads gathering a soundtrack, NVIDIA behind it
   (`CODEX_STAGES`, `shared/src/admin.ts`); downloading the tracks is code. Casting the voices tries
-  the first model 3 times, the second twice, then Codex (`LEADS`, `ai/tools/casting.ts`).
+  the first model 3 times, the second twice, then Codex (`LEADS`, `ai/tools/casting.ts`), from the
+  book's language's voices only (`castLang`).
   A first and second saved before 2026-11-28 reset to Super VL, then Ultra (`MODELS_ROUND`). NVIDIA searches the web
   through SearXNG (`SEARXNG_URL`), Codex with its own `web_search` on `/v1/responses`
   (`ai/tools/web.ts`). Plan and decisions: `docs/codex-plan.md`.

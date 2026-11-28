@@ -21,15 +21,15 @@ process.env.AI_WORK = join(work, 'work');
 process.env.AI_OUT = join(work, 'out');
 const { Balancer } = await import('../balancer.ts');
 const { castPass } = await import('../cast.ts');
-const { addSeriesVoices, castVoices, seriesVoices, voiceProblems, withRandomVoices } = await import('../casting.ts');
+const { addSeriesVoices, castLang, castVoices, seriesVoices, systemFor, voiceProblems, withRandomVoices } = await import('../casting.ts');
 type Voices = import('../casting.ts').Voices;
-const { builtInVoice } = await import('../../../shared/src/voices.ts');
+const { builtInVoice, readersIn, voiceId } = await import('../../../shared/src/voices.ts');
 /** Someone's Phonon voice's id, or '' for none. */
 const phonon = (v: AiFile['voices']['cast'][number]['voice']) => (v && 'phonon' in v ? v.phonon : '');
 const { startBook } = await import('../fetch.ts');
 const { checkFile } = await import('../import.ts');
 const { castByFile, castOf, LADDER, PRIMARY } = await import('../kimi.ts');
-const { bookDir, OUT, readJson, WORK } = await import('../lib.ts');
+const { bookDir, OUT, QUEUE, readJson, WORK, writeJson } = await import('../lib.ts');
 const { markBook } = await import('../mark.ts');
 const { bySeries, matchCast, needs, voicesThrough, withNotes } = await import('../marker.ts');
 const { writeNotes } = await import('../notes.ts');
@@ -124,6 +124,8 @@ test('the cast comes from the book alone, and research.md says so', async () => 
 });
 
 test('then marked and packed into a file the server takes', async () => {
+  // In the queue with no language told yet, so it's cast in English.
+  writeJson(QUEUE, { made: b.added, books: [b], skipped: [] });
   await markBook(b.key, lb, top, {});
   assert.ok(existsSync(outFile));
   const f = readJson<AiFile>(outFile);
@@ -159,7 +161,7 @@ test('wrong answers about the voices go to the first model 3 times, the second t
     },
   };
   try {
-    await assert.rejects(castVoices(book, wrong as unknown as InstanceType<typeof Balancer>), /still have no voices after 6 tries/);
+    await assert.rejects(castVoices(book, wrong as unknown as InstanceType<typeof Balancer>, 'en'), /still have no voices after 6 tries/);
   } finally {
     writeFileSync(file, before);
   }
@@ -185,20 +187,20 @@ test('then notes, merged into the server’s file with anyone they added to the 
 test('a book marked before there were voices gets them at random, a woman’s for a woman and a man’s for a man', () => {
   const row = readJson<AiFile>(outFile);
   const bare: AiFile = { ...row, voices: { ...row.voices, cast: row.voices.cast.map(({ voice: _, ...p }) => p) } };
-  const { file, given } = withRandomVoices(bare);
+  const { file, given } = withRandomVoices(bare, 'en');
   assert.equal(given, 4);
   assert.deepEqual(checkFile(`${sha256}.json`, file).problems, []);
   const voiced = file.voices.cast.filter((p) => p.voice);
   assert.deepEqual(voiced.map((p) => p.id), ['elena', 'marlo', 'masked-knight', 'ines'], 'the generic speakers get none');
   assert.equal(new Set(voiced.map((p) => phonon(p.voice))).size, 4, 'no one shares a voice while there are others');
   assert.ok(voiced.every((p) => !builtInVoice('phonon', phonon(p.voice))?.character), 'never a character voice at random');
-  assert.equal(withRandomVoices(file).given, 0, 'and anyone with voices keeps them');
+  assert.equal(withRandomVoices(file, 'en').given, 0, 'and anyone with voices keeps them');
 });
 
 test('voices from before Phonon are left as they are, at random and through a series', () => {
   const row = readJson<AiFile>(outFile);
   const old: AiFile = { ...row, voices: { ...row.voices, cast: row.voices.cast.map((p) => (p.voice ? { ...p, voice: { piper: 'lessac', kokoro: 'af_heart' } } : p)) } };
-  const { file, given } = withRandomVoices(old);
+  const { file, given } = withRandomVoices(old, 'en');
   assert.equal(given, 0);
   assert.deepEqual(file.voices.cast, old.voices.cast);
   const earlier = new Map<string, Voices>();
@@ -219,14 +221,76 @@ test('the next volume reads everyone in the voices they have in the one before, 
     return p;
   });
   next.push({ id: 'tobin', name: 'Tobin', g: 'M' });
-  const { cast, changed } = seriesVoices(next, earlier);
+  const { cast, changed } = seriesVoices(next, earlier, 'en');
   assert.equal(changed, 3);
   assert.deepEqual(cast.find((p) => p.id === 'elena')?.voice, { phonon: 'everly' });
   const marlo = cast.find((p) => p.id === 'marlo')!;
   assert.notDeepEqual(marlo.voice, earlier.get('marlo'), 'a man’s voices don’t read her');
-  assert.deepEqual(voiceProblems({ gender: 'F' }, { phonon: phonon(marlo.voice) }), []);
+  assert.deepEqual(voiceProblems({ gender: 'F' }, { phonon: phonon(marlo.voice) }, 'en'), []);
   assert.ok(cast.find((p) => p.id === 'tobin')?.voice, 'someone new gets voices at random');
-  assert.equal(seriesVoices(cast, earlier).changed, 0, 'and once they match, nothing changes');
+  assert.equal(seriesVoices(cast, earlier, 'en').changed, 0, 'and once they match, nothing changes');
+});
+
+test('a book is cast in its own language, or in English when Phonon has no voices for it or none is told', () => {
+  assert.equal(castLang('fr'), 'fr');
+  assert.equal(castLang('pt'), 'pt');
+  assert.equal(castLang('it'), 'en', 'a language without Phonon voices');
+  assert.equal(castLang(undefined), 'en', 'none told yet');
+  assert.equal(castLang(null), 'en');
+  assert.equal(castLang(''), 'en');
+});
+
+test('the model sees only the book’s language’s voices, and the character voices only in English', () => {
+  const en = systemFor('en');
+  assert.match(en, /The book is in English/);
+  assert.match(en, /# Character voices/);
+  assert.match(en, /\nsir-bramwell \|/);
+  assert.ok(!en.includes('\nnoemie |'), 'no French voice in English');
+
+  const fr = systemFor('fr');
+  assert.match(fr, /The book is in French/);
+  assert.ok(!fr.includes('Character voices'), 'no character voices outside English');
+  assert.ok(!fr.includes('fennick'), 'nor the boy’s voice');
+  assert.ok(!fr.includes('\neverly |'), 'no English voice in French');
+  for (const v of readersIn('fr')) assert.ok(fr.includes(`\n${voiceId(v)} |`), `${voiceId(v)} is listed`);
+  for (const v of readersIn('de')) assert.ok(!fr.includes(`\n${voiceId(v)} |`), `${voiceId(v)} is German`);
+});
+
+test('a voice in another language doesn’t fit, and a French book gets French voices at random', () => {
+  assert.deepEqual(voiceProblems({ gender: 'F' }, { phonon: 'noemie' }, 'fr'), []);
+  assert.deepEqual(voiceProblems({ gender: 'F' }, { phonon: 'everly' }, 'fr'), ['everly isn’t one of the French voices']);
+  assert.deepEqual(voiceProblems({ gender: 'F' }, { phonon: 'noemie' }, 'en'), ['noemie isn’t one of the English voices']);
+  assert.deepEqual(voiceProblems({ gender: 'M' }, { phonon: 'noemie' }, 'fr'), ['noemie isn’t a man’s voice']);
+  assert.deepEqual(voiceProblems({ gender: 'N' }, { phonon: 'sir-bramwell' }, 'fr'), ['sir-bramwell isn’t one of the French voices']);
+
+  const row = readJson<AiFile>(outFile);
+  // Cast in English before its language was told: those voices count as none in French.
+  const { file, given } = withRandomVoices(row, 'fr');
+  assert.equal(given, 4);
+  const voiced = file.voices.cast.filter((p) => p.voice);
+  assert.deepEqual(voiced.map((p) => p.id), ['elena', 'marlo', 'masked-knight', 'ines'], 'the generic speakers get none');
+  for (const p of voiced) assert.equal(builtInVoice('phonon', phonon(p.voice))?.lang, 'fr', `${p.id} reads in French`);
+  for (const p of voiced) assert.deepEqual(voiceProblems({ gender: p.g }, { phonon: phonon(p.voice) }, 'fr'), [], `${p.id}'s voice fits`);
+  assert.equal(new Set(voiced.map((p) => phonon(p.voice))).size, 4, 'no one shares a voice while there are others');
+  assert.equal(withRandomVoices(file, 'fr').given, 0, 'and anyone with French voices keeps them');
+
+  const old: AiFile = { ...row, voices: { ...row.voices, cast: row.voices.cast.map((p) => (p.voice ? { ...p, voice: { piper: 'lessac', kokoro: 'af_heart' } } : p)) } };
+  assert.equal(withRandomVoices(old, 'fr').given, 0, 'voices from before Phonon are left as they are');
+});
+
+test('a French volume of a series keeps only the series’ French voices', () => {
+  const row = readJson<AiFile>(outFile);
+  const english = new Map<string, Voices>();
+  addSeriesVoices(english, row.voices.cast);
+  const { cast, changed } = seriesVoices(row.voices.cast, english, 'fr');
+  assert.equal(changed, 4, 'English voices don’t carry into French');
+  for (const p of cast.filter((x) => x.voice)) assert.equal(builtInVoice('phonon', phonon(p.voice))?.lang, 'fr');
+
+  const french = new Map<string, Voices>();
+  addSeriesVoices(french, cast);
+  const next = row.voices.cast.map((p) => (p.id === 'elena' ? { ...p, voice: { phonon: 'coralie' } } : p));
+  const again = seriesVoices(next, french, 'fr');
+  assert.deepEqual(again.cast.find((p) => p.id === 'elena')?.voice, french.get('elena'), 'a French voice from before carries on');
 });
 
 /** The server's ai_notes, as much as the voices need: each book's cast, its whole file, and putting one back. */
@@ -275,6 +339,14 @@ test('the marker reads everyone through a series in their first volume’s voice
   const again = new Map(files);
   assert.equal(await voicesThrough(fakeServer(again), series.get('series:the lantern')!), true);
   assert.equal(again.get(two.sha256), after, 'once they match, nothing is put back');
+
+  // Cast in English before its language was told, then told French: its voices go French.
+  const fr: AiFile = { ...one, sha256: 'd'.repeat(64) };
+  const told = new Map([[fr.sha256, fr]]);
+  assert.equal(await voicesThrough(fakeServer(told), [{ ...vol(fr, 1), lang: 'fr' }]), true);
+  const french = told.get(fr.sha256)!.voices.cast.filter((p) => p.voice);
+  assert.ok(french.length > 0);
+  for (const p of french) assert.equal(builtInVoice('phonon', phonon(p.voice))?.lang, 'fr', `${p.id} reads in French`);
 });
 
 test('a book marked somewhere else gets its cast from the server’s file', async () => {

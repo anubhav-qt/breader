@@ -1,15 +1,15 @@
 import { useSyncExternalStore } from 'react';
-import { phononFor } from '@breader/shared/voices';
+import { phononFor, type Lang } from '@breader/shared/voices';
 import { readLocal, writeLocal } from '../../../lib/store';
 import { handheld } from '../../../lib/handheld';
-import { DEFAULT_VOICE, voiceByKey, type Mode, type VoiceInfo } from './catalog';
+import { DEFAULTS, voiceByKey, type Mode, type VoiceInfo } from './catalog';
 import { serverHas, speechAllowed } from './server';
 import { voiceHere } from '../able';
 import type { Two } from './two';
 
 /*
- * How this device reads aloud: Normal or Immersive, the voice picked (the same in both), and how
- * fast. Kept on this device, like the voices' files. Immersive has one pace, in words a minute, for
+ * How this device reads aloud: Normal or Immersive, the voice picked in each language (the same in
+ * both modes; a book reads in its own language's), and how fast. Kept on this device, like the voices' files. Immersive has one pace, in words a minute, for
  * the light (pacing.ts) and the voice alike.
  *
  * Where it reads: a phone or tablet has a switch, Read on server, on to start with. Anything else
@@ -18,8 +18,8 @@ import type { Two } from './two';
 
 export interface VoicePrefs {
   mode: Mode;
-  /** The voice picked (catalog.ts keys). */
-  voice: string;
+  /** The voice picked in each language (catalog.ts keys); none yet, its first. */
+  voice: Partial<Record<Lang, string>>;
   /** Normal's voice speed. */
   rate: number;
   /** Immersive's words a minute, for the light and the voice. */
@@ -28,8 +28,8 @@ export interface VoicePrefs {
   paceKept: boolean;
   /** 1 voice, or 2 (a woman's and a man's) for books an AI has marked, in each mode. */
   count: Record<Mode, 1 | 2>;
-  /** 2 voices: her voice and his. */
-  pair: Record<Two, string>;
+  /** 2 voices: her voice and his, in each language; none yet, its first pair. */
+  pair: Partial<Record<Lang, Record<Two, string>>>;
   /** 2 voices: who reads narration that isn't anyone's point of view. */
   noPov: Two;
   /** How loud the voice is, 0 to 1, and whether it's muted (the keys' up, down and M). */
@@ -43,7 +43,9 @@ export interface VoicePrefs {
   server: boolean;
 }
 
-const KEY = 'breader.voice.v4';
+const KEY = 'breader.voice.v5';
+/** From when there was only English: one voice and one pair (ADR 0006). */
+const ENGLISH_ONLY = 'breader.voice.v4';
 /** From when each mode had its voices, of Piper and Kokoro (ADR 0005). */
 const OLD = 'breader.voice.v3';
 export const RATES = [0.8, 1, 1.25, 1.5, 2];
@@ -65,19 +67,16 @@ export function rateOf(p: VoicePrefs) {
 
 export { handheld };
 
-/** 2 voices' first pair. */
-const DEFAULT_PAIR: Record<Two, string> = { F: 'phonon:everly', M: 'phonon:miles' };
-
 type Old = Omit<Partial<VoicePrefs>, 'voice' | 'pair'> & {
   voice?: Partial<Record<Mode, string>>;
   pair?: Partial<Record<Mode, Partial<Record<Two, string>>>>;
 };
 
 /** Picks from before ADR 0005 become the nearest Phonon voice: the mode in use's, else Normal's. */
-function fromOld(old: Old): Partial<VoicePrefs> {
+function fromOld(old: Old): EnglishOnly {
   const mode = old.mode ?? 'normal';
   const { voice: oldVoice, pair: oldPair, ...rest } = old;
-  const out: Partial<VoicePrefs> = rest;
+  const out: EnglishOnly = rest;
   const voice = phononFor(oldVoice?.[mode] || oldVoice?.normal || '');
   if (voice) out.voice = voice;
   const pair = { ...oldPair?.normal, ...oldPair?.[mode] };
@@ -87,15 +86,34 @@ function fromOld(old: Old): Partial<VoicePrefs> {
   return out;
 }
 
-const stored = readLocal<Partial<VoicePrefs> | null>(KEY, null) ?? fromOld(readLocal<Old>(OLD, {}));
+type EnglishOnly = Omit<Partial<VoicePrefs>, 'voice' | 'pair'> & { voice?: string; pair?: Record<Two, string> };
+
+/** Picks from when there was only English become English's. */
+function fromEnglishOnly(old: EnglishOnly): Partial<VoicePrefs> {
+  const { voice, pair, ...rest } = old;
+  const out: Partial<VoicePrefs> = rest;
+  if (voice) out.voice = { en: voice };
+  if (pair) out.pair = { en: pair };
+  return out;
+}
+
+function storedPrefs(): Partial<VoicePrefs> {
+  const now = readLocal<Partial<VoicePrefs> | null>(KEY, null);
+  if (now) return now;
+  const english = readLocal<EnglishOnly | null>(ENGLISH_ONLY, null);
+  if (english) return fromEnglishOnly(english);
+  return fromEnglishOnly(fromOld(readLocal<Old>(OLD, {})));
+}
+
+const stored = storedPrefs();
 let prefs: VoicePrefs = {
   mode: stored.mode ?? 'normal',
-  voice: stored.voice ?? DEFAULT_VOICE,
+  voice: { ...stored.voice },
   rate: stored.rate ?? 1,
   pace: stored.pace ?? PACE.start,
   paceKept: stored.paceKept ?? false,
   count: { normal: 1, immersive: 1, ...stored.count },
-  pair: { ...DEFAULT_PAIR, ...stored.pair },
+  pair: { ...stored.pair },
   noPov: stored.noPov ?? 'F',
   volume: stored.volume ?? 1,
   muted: stored.muted ?? false,
@@ -150,35 +168,56 @@ export const mayReadOnServer = () => handheld() || !voiceHere();
 
 export const onServer = () => readsOnServer(speechAllowed());
 
-/** The voice it reads with: the one picked, or the first when that one has gone or the server lacks it. */
-export function voiceFor(): VoiceInfo {
-  const picked = voiceByKey(prefs.voice);
-  if (picked && (!onServer() || serverHas(picked))) return picked;
-  return voiceByKey(DEFAULT_VOICE)!;
+/** A voice picked in a language that still speaks it, or null. */
+function stillIn(lang: Lang, key: string | undefined): VoiceInfo | null {
+  if (!key) return null;
+  const v = voiceByKey(key);
+  if (!v || v.lang !== lang || v.character) return null;
+  return v;
 }
 
-/** The voice an audiobook is made with: the one picked, as this device makes them. */
-export const audiobookVoice = (): VoiceInfo => voiceByKey(prefs.voice) ?? voiceByKey(DEFAULT_VOICE)!;
+/** The voice picked in a language: its own pick, or its first when it has none or that one has gone. */
+export function pickedIn(lang: Lang): VoiceInfo {
+  return stillIn(lang, prefs.voice[lang]) ?? voiceByKey(DEFAULTS[lang].voice)!;
+}
+
+/** The voice a book in this language reads with: the one picked, or the first when the server lacks it. */
+export function voiceFor(lang: Lang): VoiceInfo {
+  const picked = pickedIn(lang);
+  if (!onServer() || serverHas(picked)) return picked;
+  return voiceByKey(DEFAULTS[lang].voice)!;
+}
+
+/** Picks a voice for its language. */
+export function pickVoice(v: VoiceInfo) {
+  setVoicePrefs({ voice: { ...prefs.voice, [v.lang]: v.key } });
+}
+
+/** The voice an audiobook in this language is made with: the one picked, as this device makes them. */
+export const audiobookVoice = (lang: Lang): VoiceInfo => pickedIn(lang);
 
 /** A voice can read one side of 2 voices if it's a woman's or a man's. */
 export const sideOf = (v: VoiceInfo): Two => v.gender;
 
 /**
- * The voices 2 voices reads with: the pair picked, or the first pair where one has gone, isn't
- * that side's any more, or the server lacks it.
+ * The voices 2 voices reads with in a language: the pair picked, or its first pair where one has
+ * gone, isn't that side's any more, or the server lacks it.
  */
-export function pairFor(): Record<Two, VoiceInfo> {
+export function pairFor(lang: Lang): Record<Two, VoiceInfo> {
   const pick = (g: Two) => {
-    const v = voiceByKey(prefs.pair[g]);
+    const v = stillIn(lang, prefs.pair[lang]?.[g]);
     if (v && sideOf(v) === g && (!onServer() || serverHas(v))) return v;
-    return voiceByKey(DEFAULT_PAIR[g])!;
+    return voiceByKey(DEFAULTS[lang].pair[g])!;
   };
   return { F: pick('F'), M: pick('M') };
 }
 
-/** Picks a woman's or a man's voice for her side or his. */
+/** Picks a woman's or a man's voice for her side or his, in its language. */
 export function pickSide(v: VoiceInfo) {
-  setVoicePrefs({ pair: { ...prefs.pair, [sideOf(v)]: v.key } });
+  const lang = v.lang;
+  const now = prefs.pair[lang] ?? DEFAULTS[lang].pair;
+  const pair = { ...now, [sideOf(v)]: v.key };
+  setVoicePrefs({ pair: { ...prefs.pair, [lang]: pair } });
 }
 
 /**

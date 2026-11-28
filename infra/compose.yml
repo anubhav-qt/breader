@@ -77,14 +77,14 @@ services:
   # The engine: the voices and the panel model, for the API's scheduler (server/src/engine/, ADR 0002).
   # It sizes itself from this machine's cores and memory (ENGINE_WORKERS, ENGINE_THREADS,
   # ENGINE_MEMORY_MB, ENGINE_LOW_MB override it), and keeps the voices'
-  # files in the voices volume.
+  # files in the voices volume, every voice's fetched ahead while it's quiet (ENGINE_FETCH_AHEAD).
   # Only the API reaches it. More engines, on other machines: ENGINE_URLS, and ENGINE_TOKEN on both.
   engine:
     image: ${IMAGE:?set IMAGE in infra/.env}
     env_file: .env
     command: ["node", "--enable-source-maps", "dist/engine/main.js"]
     # Its logs say they are the engine's.
-    environment: { ROLE: engine }
+    environment: { ROLE: engine, ENGINE_FETCH_AHEAD: "1" }
     volumes: ["voices:/data/voices"]
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8790/health"], interval: 10s }
     restart: unless-stopped

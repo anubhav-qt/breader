@@ -134,8 +134,14 @@ speak); a slow device that isn't signed in reads itself as best it can. Each log
 at the engine, so one reader can't hold up the rest, and past 24 sentences waiting it answers busy.
 Such a device reads only on the laptop, never itself mid-book (it couldn't keep up, and hasn't the
 voice): busy, the app asks again for up to a minute; away or off, reading stops and says so.
-Phonon downloads into the `voices` volume the first time it's asked for, about 70 MB, and each
-voice after it a few KB. A file that brings nothing for 30 s is tried again, 3 times, then the
+Each language's Phonon model downloads into the `voices` volume the first time it's asked for,
+about 65 to 80 MB, and each voice after it a few hundred KB, from Breader's R2 bucket `breader-models`
+(`models.breader.site`; `node infra/models.mjs` puts them there from Hugging Face). The ThinkPad's
+engine fetches every language's files ahead while it's quiet (`ENGINE_FETCH_AHEAD=1` in `compose.yml`).
+A book reads in its own language's voices (ADR 0006): the API's `ai-langs` job asks the tidier's
+model which language each book is in, from a few passages, a few seconds after its file comes in
+(when neither Codex nor NVIDIA can be reached it keeps `und`, the app asks the reader, and the model is
+asked again in 30 minutes). A file that brings nothing for 30 s is tried again, 3 times, then the
 reader sees an error (`STALL_MS`, `server/src/speech/files.ts`). The voices run in the engine (below), on one thread a worker, about 8
 times faster than it's said (an M-series Mac; the ThinkPad not measured yet). A sentence takes
 about half a second on the engine, and a reader's first one starts at once: one worker is always left for

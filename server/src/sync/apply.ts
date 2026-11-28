@@ -46,6 +46,11 @@ async function checkOwnFile(tx: Tx, libraryId: string, fileId: string, kind: 'vo
 
 const voiceGone = () => new ApiError(404, 'not_found', 'That voice isn’t available.');
 
+/** The language a file is in, once the model has said (jobs/langs.ts); null until then. */
+function fileLang(fileId: string) {
+  return sql`(SELECT bl.lang FROM blobs b JOIN book_langs bl ON bl.key = b.sha256 WHERE b.id = ${fileId})`;
+}
+
 /**
  * A book given a different cover waits for the model's yes before it shows (jobs/covers.ts); the
  * same cover again keeps what it had, so one from before the check still shows.
@@ -114,6 +119,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           lastOpened: new Date(b.lastOpened),
           fileId: b.fileId ?? null,
           coverId: b.coverId ?? null,
+          lang: b.fileId ? fileLang(b.fileId) : null,
           origin: b.origin ?? null,
           series: b.series?.trim() || null,
           seriesIndex: b.seriesIndex ?? null,
@@ -140,6 +146,8 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
             fileId: sql`coalesce(excluded.file_id, ${libraryItems.fileId})`,
             coverId: sql`coalesce(excluded.cover_id, ${libraryItems.coverId})`,
             coverWaits: newCoverWaits(sql`excluded.cover_id`),
+            // A new file brings its own language, or none yet; no file keeps the one it had.
+            lang: sql`CASE WHEN excluded.file_id IS NULL THEN ${libraryItems.lang} ELSE excluded.lang END`,
             origin: sql`coalesce(excluded.origin, ${libraryItems.origin})`,
             series: sql`coalesce(excluded.series, ${libraryItems.series})`,
             seriesIndex: sql`CASE WHEN excluded.series IS NULL THEN ${libraryItems.seriesIndex} ELSE excluded.series_index END`,
@@ -165,6 +173,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           coverId: m.coverId ? m.coverId : sql`${libraryItems.coverId}`,
           hasCover: m.coverId ? true : sql`${libraryItems.hasCover}`,
           coverWaits: newCoverWaits(m.coverId ? sql`${m.coverId}::text` : sql`null`),
+          lang: m.fileId ? fileLang(m.fileId) : sql`${libraryItems.lang}`,
           rev,
         })
         .where(item(libraryId, m.bookId))

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { SAY_AS } from '@breader/shared/limits';
+import type { Lang } from '@breader/shared/voices';
 import { springs } from '../../../lib/springs';
 import { readLocal, writeLocal } from '../../../lib/store';
 import { caretAt } from '../dom';
@@ -21,7 +22,7 @@ import { REST_MS, TIP_MS, TipBox, type Tip } from './Tip';
  */
 
 interface Props {
-  narration: { playing: boolean; hush: () => void; resume: () => void };
+  narration: { playing: boolean; hush: () => void; resume: () => void; voiceLang: () => Lang };
   /** The reader's positioned area, which the card is placed in. */
   body: RefObject<HTMLDivElement | null>;
 }
@@ -229,7 +230,7 @@ export function SayAs({ narration, body }: Props) {
     <>
       {open && <div className="i3-scrim" onClick={() => done(null)} />}
       <AnimatePresence>
-        {open && <Card key={`${open.text}@${open.top}`} at={open} area={body} onDone={done} />}
+        {open && <Card key={`${open.text}@${open.top}`} at={open} area={body} lang={narration.voiceLang()} onDone={done} />}
         {tip && !open && <TipBox key={tip.id} tip={tip} area={body} />}
       </AnimatePresence>
     </>
@@ -239,7 +240,7 @@ export function SayAs({ narration, body }: Props) {
 const GAP = 10;
 const EDGE = 12;
 
-function Card({ at, area, onDone }: { at: Picked; area: RefObject<HTMLDivElement | null>; onDone: (say: string | null) => void }) {
+function Card({ at, area, lang, onDone }: { at: Picked; area: RefObject<HTMLDivElement | null>; lang: Lang; onDone: (say: string | null) => void }) {
   const [say, setSay] = useState(() => sayAsFor(at.text) ?? at.text);
   const [hearing, setHearing] = useState<'making' | 'playing' | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
@@ -292,7 +293,7 @@ function Card({ at, area, onDone }: { at: Picked; area: RefObject<HTMLDivElement
     setHearing('making');
     try {
       const p = voicePrefs();
-      const clip = await synth(voiceFor(), words);
+      const clip = await synth(voiceFor(lang), words);
       if (g !== s.gen) return;
       const now = play(clip, 1, rateOf(p));
       s.player = now;

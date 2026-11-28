@@ -152,6 +152,8 @@ export interface BookRecord {
   coverId?: string;
   /** True after the model's yes to its cover, false while it waits or after a no (then it isn't shown), none for one from before the check (server jobs/covers.ts). */
   coverOk?: boolean;
+  /** The language its file is in, as the server's model told it (ISO 639-1 or 639-3; `und` while it can't be told), none until then (server jobs/langs.ts). */
+  lang?: string;
   /** A copy of a book someone shared: the first book's id, however many copies away. Its file stays the sharer's. */
   origin?: string;
   /** The series its file names, and its number in it. */

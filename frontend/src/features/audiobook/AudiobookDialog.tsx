@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BookRecord } from '../../books/types';
 import { saveFile } from '../../books/exportManga';
 import { Modal } from '../../components/Modal';
@@ -7,9 +7,10 @@ import { DotIcon } from '../reader/chrome/parts';
 import { BACK, ON, PAUSE, PLAY } from '../reader/chrome/icons';
 import { voiceByKey } from '../reader/voice/catalog';
 import { audiobookVoice, handheld } from '../reader/voice/prefs';
+import { LANG_CHOICES, OTHER, pickedLang, setPickedLang, speaksNow } from '../reader/voice/lang';
 import { measure, setMode, useSpeed, type Mode } from './speed';
 import {
-  chaptersMade, exportMp3, lengthOf, listenable, MAKER, megabytes, minutes, pause, remove, sizeOf, start,
+  AskLanguage, chaptersMade, exportMp3, lengthOf, listenable, MAKER, megabytes, minutes, pause, remove, sizeOf, start,
   timeToMake, useAudiobook, useStage, type Engine, type Made,
 } from './audiobooks';
 import { ENGINES } from './made';
@@ -124,7 +125,31 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
   const m = ab?.[engine];
   const words = m?.words ?? book.words ?? 0;
   const left = m ? 1 - m.done / m.total : 1;
-  const voice = m ? voiceByKey(m.voice) : audiobookVoice();
+  // A new one's voice: the reader's pick in the book's language, once that's known.
+  const speaks = speaksNow(book);
+  // A book whose language can't be told asks it, kept on this device (voice/lang.ts).
+  const [asking, setAsking] = useState(!m && speaks.kind === 'ask');
+  const [picked, setPicked] = useState(() => pickedLang(book.id));
+  const pickLang = (code: string) => {
+    setPickedLang(book.id, code);
+    setPicked(code);
+    if (code === OTHER) setError('Language not supported yet by Breader.');
+    else setError(null);
+  };
+  let voice = m ? voiceByKey(m.voice) : undefined;
+  if (!m && speaks.kind === 'voices') voice = audiobookVoice(speaks.lang);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
+  // Its size, after the voice's name once the voice is known.
+  let size = megabytes(sizeOf(words));
+  if (voice) size = ` · ${size}`;
+  // Off while it starts, and while asking until a language Breader reads is picked.
+  let ready = !starting;
+  if (asking && !picked) ready = false;
+  if (asking && picked === OTHER) ready = false;
   const est = (md: Mode) => `~${minutes(timeToMake(words * left, engine, md))}`;
   const phone = handheld();
 
@@ -132,10 +157,11 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
     setStarting(true);
     setError(null);
     try {
-      await start(book, engine);
+      await start(book, engine, () => open.current);
       onStarted(engine);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (e instanceof AskLanguage) setAsking(true);
+      else setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStarting(false);
     }
@@ -146,15 +172,20 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
       {m ? (
         <p className="ab-now"><b>{voice?.name ?? 'Its voice'}</b><span>{` · carries on from ${Math.round((1 - left) * 100)}%`}</span></p>
       ) : (
-        <p className="ab-now"><b>{voice?.name}</b><span>{` · ${megabytes(sizeOf(words))}`}</span></p>
+        <p className="ab-now">{voice && <b>{voice.name}</b>}<span>{size}</span></p>
       )}
       <Step n={1} title="Speed">
         <Choice on={mode === 'max'} name="Maximum" line={`${est('max')} · uses the whole ${phone ? 'phone' : 'computer'}`} onPick={() => setMode('max')} />
         <Choice on={mode === 'min'} name="Minimal" line={`${est('min')} · leaves room for other apps`} onPick={() => setMode('min')} />
       </Step>
+      {asking && (
+        <Step n={2} title="Language" className="ab-langs">
+          {LANG_CHOICES.map((c) => <Choice key={c.code} on={picked === c.code} name={c.name} onPick={() => pickLang(c.code)} />)}
+        </Step>
+      )}
       {error && <p className="ab-error" role="alert">{error}</p>}
       <div className="ab-actions">
-        <button type="button" className="btn btn-primary ab-go is-wide" disabled={starting} onClick={() => void go()}>
+        <button type="button" className="btn btn-primary ab-go is-wide" disabled={!ready} onClick={() => void go()}>
           {starting ? (stage ?? 'Starting…') : m ? 'Carry on' : 'Download as audiobook'}
         </button>
         {onBack && <button type="button" className="btn btn-ghost" onClick={onBack}>Back</button>}

@@ -2,7 +2,7 @@
 /*
  * Fetches the files reading aloud needs (shared/src/voice-files.json) into public/tts,
  * checks each against its SHA-256, and splits the big ones into parts under Cloudflare Pages' 25 MiB
- * limit. They're about 480 MB, so they stay out of git.
+ * limit. They're about 390 MB, so they stay out of git.
  *
  *   node scripts/voices.mjs             fetch whatever is missing
  *   node scripts/voices.mjs --if-pages  the same, but only in a Cloudflare Pages build

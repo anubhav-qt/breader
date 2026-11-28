@@ -47,6 +47,8 @@ No ads, no subscriptions, nothing locked away. If it earns a place in your readi
 
 Open source under the [MIT License](LICENSE). Running your own copy is covered in [infra/README.md](infra/README.md).
 
+Reading aloud uses Gradium's Phonon models, unchanged: [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) for English (Apache-2.0), and Phonon 40m for [French](https://huggingface.co/gradium/phonon-40m-fr), [German](https://huggingface.co/gradium/phonon-40m-de), [Spanish](https://huggingface.co/gradium/phonon-40m-es) and [Portuguese](https://huggingface.co/gradium/phonon-40m-pt), by Gradium, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Their voices are [Phonon Voices](https://huggingface.co/gradium/phonon-voices) (Apache-2.0).
+
 ## Contributing
 
 Help is welcome, from a typo to a feature. Start with an issue labelled [good first issue](https://github.com/anubhav-qt/breader/labels/good%20first%20issue), and read [CONTRIBUTING.md](.github/CONTRIBUTING.md) for how to run it and send a change.
