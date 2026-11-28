@@ -89,6 +89,7 @@ export const FEATURES: Feature[] = [
   { id: 'zoom', group: 'Manga', name: 'Zoom', what: 'Tap a panel to bring it close. Tap twice to zoom where you tapped, and drag it about.', where: 'Any manga page' },
   { id: 'direction', group: 'Manga', name: 'Direction', what: 'Left to right (the start) or right to left, one page or two side by side.', where: 'Aa, in a manga' },
   { id: 'offline', group: 'Manga', name: 'Download', what: 'Keep a whole series in this browser to read offline.', where: 'A manga’s ⋯, then Download' },
+  { id: 'hide-adult', group: 'Manga', name: 'Hide 18+', what: 'Hide 18+ manga in Personal, Shared and Public at once, until you show them again. In Public, a library with any 18+ manga goes too. A series in your library opens either way.', where: 'The 18+ icon at the top right, in Personal, Shared or Public', since: day(2026, 11, 28) },
 
   // Sharing
   { id: 'share', group: 'Sharing', name: 'Add to a library', what: 'Tick any library you may change to put a book in it, untick to take it out.', where: 'A book’s ⋯, then Libraries; on a manga’s page, Add to', since: day(2026, 11, 27) },

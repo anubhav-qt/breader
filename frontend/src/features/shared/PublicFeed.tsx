@@ -6,7 +6,8 @@ import { isYours, refreshFeed, shelfRecord, useShared, warmLibrary } from '../..
 import { withReading, type ShelfItem } from '../../data/useLibrary';
 import { Row } from '../gallery/Shelves';
 import type { Shelf } from '../gallery/shelving';
-import { factsLine, feedName, feedOrder, type FeedSort } from './facts';
+import { withoutAdult } from '../../lib/adultShown';
+import { factsLine, feedName, feedOrder, onFeedShelf, type FeedSort } from './facts';
 import '../manga/manga.css';
 import './shared.css';
 
@@ -19,6 +20,8 @@ const NO_AUTHORS = new Map<string, string>();
 
 interface Props {
   category: Category;
+  /** The 18+ switch: off, no library with an 18+ manga shows on manga's shelf. */
+  adult: boolean;
   coversOnly: boolean;
   now: number;
   hidden: boolean;
@@ -32,7 +35,7 @@ interface Props {
  * The public feed: every library its owner made public, one row each with its name, its facts and
  * its covers on the shelf picked. Its name opens it; a cover opens that book's window, a series' stack the library.
  */
-export function PublicFeed({ category, coversOnly, now, hidden, onLibrary, onBook }: Props) {
+export function PublicFeed({ category, adult, coversOnly, now, hidden, onLibrary, onBook }: Props) {
   const sharing = useShared();
   const [text, setText] = useState('');
   const [sort, setSort] = useState<FeedSort>('popular');
@@ -41,18 +44,21 @@ export function PublicFeed({ category, coversOnly, now, hidden, onLibrary, onBoo
 
   const shelves = useMemo(() => {
     const booksOf = (token: string) => sharing.libs[token]?.books ?? [];
-    const onShelf = (l: FeedLibrary) => (category === 'manga' ? l.manga : l.books) > 0;
+    const manga = category === 'manga';
+    const onShelf = (l: FeedLibrary) => onFeedShelf(l, manga, adult);
     const shown = feedOrder(feed.libraries.filter(onShelf), booksOf, text, sort);
     return shown.map((l): Shelf => {
-      const entries = booksOf(l.token)
+      const onThisShelf = booksOf(l.token)
         .map(shelfRecord)
-        .filter((r) => categoryOf(r) === category)
+        .filter((r) => categoryOf(r) === category);
+      // A server from before counts no 18+: its books still say.
+      const entries = withoutAdult(onThisShelf, adult)
         .map((r): ShelfItem => withReading(r, {}, sharing.covers, {}))
         .sort((a, b) => b.addedAt - a.addedAt)
         .map((b) => ({ key: b.id, book: b }));
       return { key: l.token, name: feedName(l), meta: factsLine(l, isYours(sharing, l), now), entries };
     });
-  }, [feed.libraries, sharing, category, text, sort, now]);
+  }, [feed.libraries, sharing, category, adult, text, sort, now]);
 
   // Each row's books are asked for as it comes near the screen, not every public library's at once.
   useEffect(() => {

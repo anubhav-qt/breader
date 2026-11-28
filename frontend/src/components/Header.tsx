@@ -50,6 +50,8 @@ interface Props {
   audiobook?: Elements;
   /** While picking: the bar (BulkBar) that takes the place of books-or-manga and the + button. */
   bulk?: Elements;
+  /** Manga's 18+ switch (AdultSwitch), Browse's own on Browse: the first icon at the end. */
+  adult?: Elements;
 }
 
 /** The shared ones' list opens from an arrow; on phones a pencil, as the button beside it has the arrow. */
@@ -67,7 +69,7 @@ function SharedIcon() {
  * the start (one button for them on phones), with the pencil for the one showing; books-or-manga
  * and the + button, Select, light or dark and settings at the end. On phones books-or-manga floats at the bottom instead (ShelfSwitch).
  */
-export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd, libraries, ownMenu, librariesOpen, onLibrariesOpen, dark, onTheme, settings, onSelect, bulk, audiobook }: Props) {
+export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd, libraries, ownMenu, librariesOpen, onLibrariesOpen, dark, onTheme, settings, onSelect, bulk, audiobook, adult }: Props) {
   const plus: PlusButton = { run: onAdd, pressed: tab === 'browse' };
 
   return (
@@ -95,6 +97,7 @@ export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd
       </div>
       <div className="hdr-actions">
         {bulk ?? <ShelfSwitch category={category} onCategory={onCategory} plus={plus} />}
+        {adult}
         {!bulk && audiobook}
         {/* Where there's nothing to pick it stays, greyed out, so nothing around it moves. */}
         {!bulk && (

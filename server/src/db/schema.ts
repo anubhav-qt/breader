@@ -160,6 +160,10 @@ export const libraryItems = pgTable(
      * file by itself, as the book it was copied from does. Null for every other book.
      */
     fromUploader: boolean('from_uploader'),
+    /** A manga series: true when it's 18+, false when not, null until known (jobs/adult.ts). */
+    adult: boolean('adult'),
+    /** When jobs/adult.ts last asked whether it's 18+; null until it has, so it asks again a month on. */
+    adultAt: at('adult_at'),
     /** The series the book's file names, and its number in it. */
     series: text('series'),
     seriesIndex: doublePrecision('series_index'),

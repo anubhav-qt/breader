@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { animate } from 'motion';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { BulkBar, type BulkAction } from './components/BulkBar';
+import { AdultSwitch } from './components/AdultSwitch';
 import { Header, type Tab } from './components/Header';
 import { IconAddBook, IconLock, IconPeople, IconStar, IconTrash } from './components/icons';
 import { Hint, type HintSpec } from './features/guide/Hint';
@@ -28,10 +29,10 @@ import { normColor } from './data/colors';
 import { canRemove, canShare, mixedCovers, mixedRecords, placeholderRecords, PREVIEW_MODES, sampleRecords, seriesRecords, type PreviewMode } from './data/library';
 import { useMangaPreview } from './data/mangaPreview';
 import type { AccountResponse, FeedLibrary } from '@breader/shared/protocol';
-import { namesOf, type MangaFound } from '@breader/shared/manga';
+import { ADULT_RATINGS, namesOf, type MangaFound } from '@breader/shared/manga';
 import { useLabels } from './data/labels';
 import { addLibrary, changeToken, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
-import { feedName } from './features/shared/facts';
+import { feedName, onFeedShelf } from './features/shared/facts';
 import { LibraryHead } from './features/shared/LibraryHead';
 import { flush, openWithKey } from './data/sync';
 import { useLibrary, withReading, type RemovedBook, type ShelfItem } from './data/useLibrary';
@@ -49,7 +50,7 @@ import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
 import { newId, newLibraryKey } from './lib/key';
-import { genreOf, mangadex, readMangaPrefs, sources, type MangaPrefs } from './lib/mangadex';
+import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
 import { springs } from './lib/springs';
 import { reloadsForPiece } from './lib/stale-build';
 import { readLocal, writeLocal } from './lib/store';
@@ -57,6 +58,7 @@ import './app.css';
 import { Loader } from './components/Loader';
 import { OpeningBack } from './components/OpeningBack';
 import type { Elements } from './lib/elements';
+import { allHidden, useAdultShown, withoutAdult } from './lib/adultShown';
 
 /** The library; a book open (#/read/<id>); or a series' page (#/manga/<id>, by the id of the place it was picked in). */
 type Route = { name: 'library' } | { name: 'read'; id: string } | { name: 'series'; id: string };
@@ -82,7 +84,8 @@ function hashOf(route: Route): string {
 
 /** A series' page: everywhere the series was found, the first the one picked, and what its Back says. */
 /** al: its AniList id, when picked from AniList. fromSeries: opened from another series' page, which Back goes back to. */
-type SeriesAt = { found: MangaFound[]; from: string; al?: number; fromSeries?: boolean };
+/** kept: opened from a library's card, so its 18+ series open whatever Browse's 18+ is. */
+type SeriesAt = { found: MangaFound[]; from: string; al?: number; fromSeries?: boolean; kept?: boolean };
 
 /**
  * What the app keeps with a place in the browser's history, so Back and Forward, and a reload, find
@@ -111,14 +114,17 @@ function seriesRecord(about: About, url: string, color: string): BookRecord {
   const now = Date.now();
   let author = '';
   let genre = '';
+  let adult = false;
   if (about.kind === 'mangadex') {
     const s = about.series;
     author = [...new Set([...s.authors, ...s.artists])].join(', ');
     genre = genreOf(s.tags);
+    adult = ADULT_RATINGS.includes(s.rating);
   } else {
     const s = about.series;
     author = s.authors.join(', ');
     genre = genreOf(s.genres.map((name) => ({ name })));
+    adult = s.adult;
   }
   const rec: BookRecord = {
     id: newId(),
@@ -134,6 +140,7 @@ function seriesRecord(about: About, url: string, color: string): BookRecord {
     progress: 0,
     line: '',
     lastOpened: now,
+    adult,
   };
   if (genre) rec.genre = genre;
   return rec;
@@ -337,6 +344,8 @@ export default function App() {
   /** The + button's question: books or manga. */
   const [choosing, setChoosing] = useState(false);
   const [mdPrefs, setMdPrefs] = useState<MangaPrefs>(readMangaPrefs);
+  /** Browse's 18+ being turned on, by its own 18+ or the header's: Mixed or Only 18+ is asked (Browse.tsx). */
+  const [asking18, setAsking18] = useState(false);
   /** A series' page, over the library, and under the reader while a chapter read from it is open. */
   const [sheet, setSheet] = useState<SeriesAt | null>(() => seriesNow(parseHash()));
   /** A chapter picked on a series' page: where its series opens, this once. */
@@ -374,6 +383,7 @@ export default function App() {
   const dark = theme === 'dark' || (theme === 'auto' && deviceDark);
   const labels = useLabels();
   /** Covers without their titles and how far they're read, books and manga: on until the reader turns it off, then kept on this device. */
+  const [adultShown, flipAdult] = useAdultShown();
   const [coversOnly, setCoversOnly] = useState(() => readLocal<unknown>(COVERS_ONLY, true) !== false);
   const [adding, setAdding] = useState<{ file?: File | null; mode?: 'file' | 'paste' } | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -505,7 +515,7 @@ export default function App() {
   }, []);
 
   /** A series' page, over the library. from: what its Back says. */
-  const openSeries = useCallback((found: MangaFound[], from: string, more: { al?: number; fromSeries?: boolean } = {}) => {
+  const openSeries = useCallback((found: MangaFound[], from: string, more: { al?: number; fromSeries?: boolean; kept?: boolean } = {}) => {
     goTo({ name: 'series', id: found[0].card.id }, { found, from, ...more });
   }, [goTo]);
   const leaveSeries = useCallback(() => {
@@ -617,10 +627,18 @@ export default function App() {
       mine: everything.mine.filter((b) => categoryOf(b) === c),
       shelf: everything.shelf.filter((b) => categoryOf(b) === c),
     });
-    return { books: of('books'), manga: of('manga') };
-  }, [everything]);
+    const manga = of('manga');
+    // 18+ manga hide while the 18+ switch is off.
+    const shownManga = { mine: withoutAdult(manga.mine, adultShown), shelf: withoutAdult(manga.shelf, adultShown) };
+    return { books: of('books'), manga: shownManga };
+  }, [everything, adultShown]);
   const items = shelves[category];
   const allSeries = useMemo(() => seriesNames([...everything.mine, ...everything.shelf]), [everything]);
+  /** The series offered while typing one: none of the hidden 18+ ones while the 18+ switch is off. */
+  const offeredSeries = useMemo(() => {
+    if (adultShown) return allSeries;
+    return seriesNames(withoutAdult([...everything.mine, ...everything.shelf], false));
+  }, [allSeries, everything, adultShown]);
   /** Series from MangaDex in this library, by their MangaDex id. */
   const remoteSeries = useMemo(() => {
     const m = new Map<string, BookRecord>();
@@ -651,10 +669,14 @@ export default function App() {
   }, [goTo]);
 
   /** A series in My manga: its page, from what the card knows until the rest comes. Its other copies are looked for by its name. */
+  // A card in Personal or Shared is in one of the reader's libraries, so its 18+ series opens
+  // whatever Browse's 18+ is; one in a library opened from Public isn't, unless it's theirs too
+  // (MangaPage.tsx looks for it in their own).
+  const fromPublic = tab === 'public';
   const chaptersOf = useCallback((b: BookRecord) => {
     const found = foundOf(b);
-    if (found) openSeries(found, labels.mine);
-  }, [openSeries, labels.mine]);
+    if (found) openSeries(found, labels.mine, { kept: !fromPublic });
+  }, [openSeries, labels.mine, fromPublic]);
 
   /** A series' pages need a library to go to, so a reader without one gets one. Two taps at once make one key. */
   const makingKey = useRef<Promise<void> | null>(null);
@@ -1237,11 +1259,14 @@ export default function App() {
   const shelfCount = useMemo(() => {
     if (!peek || tab !== 'public') return items.shelf.length;
     const which = sharing.showing;
-    if (which === 'own') return lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id) && categoryOf(r) === category).length;
-    return (sharing.libs[which]?.books ?? []).map(shelfRecord).filter((r) => categoryOf(r) === category).length;
-  }, [peek, tab, items.shelf.length, sharing.showing, sharing.libs, lib.records, lapsed, hidden, category]);
+    let onShelf: BookRecord[];
+    if (which === 'own') onShelf = lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id) && categoryOf(r) === category);
+    else onShelf = (sharing.libs[which]?.books ?? []).map(shelfRecord).filter((r) => categoryOf(r) === category);
+    if (category === 'manga') onShelf = withoutAdult(onShelf, adultShown);
+    return onShelf.length;
+  }, [peek, tab, items.shelf.length, sharing.showing, sharing.libs, lib.records, lapsed, hidden, category, adultShown]);
   /** Public's count: the feed's libraries with any on this shelf, as the feed shows them. */
-  const publicCount = sharing.feed.libraries.filter((l) => (category === 'manga' ? l.manga : l.books) > 0).length;
+  const publicCount = sharing.feed.libraries.filter((l) => onFeedShelf(l, category === 'manga', adultShown)).length;
   /** The feed's own facts on the library opened from it. */
   const peeked = peek ? sharing.feed.libraries.find((l) => l.token === peek) : undefined;
   // The feed again each time Public opens; a library opened from it, fresh.
@@ -1385,6 +1410,23 @@ export default function App() {
     });
   }, [keepBooks, lib, say, labels.mine]);
   const manga = category === 'manga';
+  const flipBrowseAdult = () => {
+    if (!mdPrefs.adult) {
+      setAsking18(true);
+      return;
+    }
+    const next = { ...mdPrefs, adult: false, adultOnly: false };
+    writeMangaPrefs(next);
+    setMdPrefs(next);
+  };
+  // Manga's 18+ switch, one for Personal, Shared and Public. On Browse it's Browse's own 18+, the
+  // same as the 18+ under its search: off at once, on asks Mixed or Only 18+ first.
+  let adultSwitch: Elements = null;
+  if (manga && tab === 'browse') {
+    adultSwitch = <AdultSwitch on={mdPrefs.adult} onFlip={flipBrowseAdult} />;
+  } else if (manga) {
+    adultSwitch = <AdultSwitch on={adultShown} onFlip={flipAdult} />;
+  }
 
   /* Picking books in the library showing, to act on them together. */
   const pickedBooks = useMemo(() => {
@@ -1655,6 +1697,11 @@ export default function App() {
   const addTo = (c: Category) => (c === 'manga' ? () => setTab('browse') : () => setAdding({ mode: 'file' }));
   /** An empty library: what it's for and how to fill it (features/guide/Welcome.tsx); someone else's says why it's empty. */
   const emptyOf = (c: Category, t: 'mine' | 'shelf'): Elements => {
+    // Only 18+ manga here, hidden by the switch: blank, not a welcome to an empty library.
+    if (c === 'manga') {
+      const all = everything[t].filter((r) => categoryOf(r) === 'manga');
+      if (allHidden(all, adultShown)) return <div className="gallery-empty" />;
+    }
     if (t === 'shelf') {
       if (showing !== 'own') return emptyShelf();
       return <WelcomeShared manga={c === 'manga'} onShare={addTo(c)} onOpen={() => setLibrariesOpen('key')} onGuide={() => openGuide('sharing')} />;
@@ -1672,6 +1719,7 @@ export default function App() {
         <div className="lib" inert={route.name === 'series'}>
           <Header
             audiobook={<AudiobookNav />}
+            adult={adultSwitch}
             category={category}
             onCategory={setCategory}
             tab={tab}
@@ -1726,7 +1774,7 @@ export default function App() {
             <Gallery
               key={`${c}-${t}-${preview}${t === 'shelf' ? `-${showing}` : ''}`}
               books={shelves[c][t]}
-              seriesNames={allSeries}
+              seriesNames={offeredSeries}
               place={t}
               // Shared libraries are browsed by genre; one's own books, by series.
               view={t === 'shelf' ? 'genre' : 'series'}
@@ -1765,7 +1813,7 @@ export default function App() {
           ))}
           {lib.ready && seen.has('public') && (
             <Suspense fallback={null}>
-              <PublicFeed category={category} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={setPeek} onBook={pickPublic} />
+              <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={setPeek} onBook={pickPublic} />
             </Suspense>
           )}
           {lib.ready && mdOn !== false && seen.has('browse') && (
@@ -1775,6 +1823,8 @@ export default function App() {
                 have={haveSeries}
                 prefs={mdPrefs}
                 onPrefs={setMdPrefs}
+                asking18={asking18}
+                onAsking18={setAsking18}
                 onPick={pickInBrowse}
               />
             </Suspense>
@@ -1790,6 +1840,7 @@ export default function App() {
             found={sheet.found}
             from={sheet.from}
             al={sheet.al}
+            kept={sheet.kept}
             onOpen={(found, card) => openSeries(found, sheet.found[0].card.title, { al: card.id, fromSeries: true })}
             covered={route.name === 'read'}
             prefs={mdPrefs}
@@ -1887,7 +1938,7 @@ export default function App() {
             hasKey={!!lib.key}
             nextColor={lib.nextColor}
             defaultShared={tab === 'shelf' && showing === 'own'}
-            knownSeries={allSeries}
+            knownSeries={offeredSeries}
             genreFor={guessGenre}
             onClose={() => setAdding(null)}
             onAdded={onAdded}

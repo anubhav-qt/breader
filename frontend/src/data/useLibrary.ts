@@ -464,6 +464,7 @@ async function startShelfBook(entry: BookRecord, shared = true): Promise<BookRec
     ...(entry.series ? { series: entry.series, seriesIndex: entry.seriesIndex } : {}),
     // The sharer's genre is the one it comes with; the reader can pick their own.
     ...(entry.genre ? { genre: entry.genre } : {}),
+    ...(entry.adult !== undefined ? { adult: entry.adult } : {}),
   };
   if (cover) {
     await store.set(`cover:${copy.id}`, cover);

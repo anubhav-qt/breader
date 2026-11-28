@@ -182,6 +182,7 @@ export function toWire(r: BookRecord): Book {
     ...(r.series ? { series: clip(r.series, 300) } : {}),
     ...(r.seriesIndex !== undefined ? { seriesIndex: r.seriesIndex } : {}),
     ...(r.genre ? { genre: r.genre } : {}),
+    ...(r.adult !== undefined ? { adult: r.adult } : {}),
   };
 }
 
@@ -210,7 +211,15 @@ export function fromWire(b: SyncedBook, local?: BookRecord): BookRecord {
     ...(b.series ? { series: b.series } : {}),
     ...(b.seriesIndex != null ? { seriesIndex: b.seriesIndex } : {}),
     ...(b.genre ? { genre: b.genre } : {}),
+    ...adultFromWire(b, local),
   };
+}
+
+/** Whether it's 18+: the server's word, or this browser's until the server has one. */
+function adultFromWire(b: SyncedBook, local?: BookRecord): { adult?: boolean } {
+  if (b.adult !== undefined) return { adult: b.adult };
+  if (local?.adult !== undefined) return { adult: local.adult };
+  return {};
 }
 
 export function editFromWire(e: SyncedBook['edit']): BookEdit | null {

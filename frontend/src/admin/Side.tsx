@@ -130,6 +130,7 @@ const JOBS: Record<string, { name: string; about: string }> = {
   'manga-walk': { name: 'Manga walk', about: 'Whenever readers are quiet, saves more series on the ThinkPad, deeper each day: 1,500 Popular, 1,500 Top rated, 1,000 Updated, 1,000 Trending, then 18+ the same. Pictures only once someone reads it.' },
   'ai-fill': { name: 'AI fills blanks', about: 'Every 30 minutes, Codex’s Terra, or NVIDIA when Codex is down, fills in the genres, authors and series nobody gave a book or manga, once per book.' },
   'ai-covers': { name: 'AI checks covers', about: 'Every 30 minutes, Codex’s Terra, or NVIDIA when Codex is down, looks at each book’s cover once and says if it’s really that book’s cover. Until it says yes, the book shows its drawn card. Not manga.' },
+  'manga-adult': { name: 'Manga 18+ marks', about: 'Every 30 minutes, asks MangaDex or the source whether each library manga is 18+, once per series and again each month, for the 18+ switch in the app.' },
   'manga-keep': { name: 'Manga on the SSD', about: 'Every 15 minutes, keeps each library’s manga on the ThinkPad’s SSD: the chapter each is read to and the next ten, 25 for its 2 latest, which go in R2 too.' },
   'yt-dlp': { name: 'yt-dlp update', about: 'Keeps the downloader the music finds its tracks with up to date.' },
 };

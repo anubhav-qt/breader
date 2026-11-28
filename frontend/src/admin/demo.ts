@@ -178,6 +178,7 @@ function statusFor(scene: Scene): Status {
       job('manga-update', 18 * 60),
       job('manga-walk', 2 * 60),
       job('manga-keep', 10 * 60),
+      job('manga-adult', 30 * 60),
       job('ai-fill', 30 * 60),
       job('ai-covers', 30 * 60),
       job('ai-marker', 10),

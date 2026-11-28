@@ -64,6 +64,8 @@ interface Props {
   from: string;
   /** Its AniList id, when it was picked from AniList: what's related to it and like it, at once. */
   al?: number;
+  /** Opened from a library's card (Personal, Shared or Public): it's in a library. */
+  kept?: boolean;
   /** A related or similar series picked, found where it can be read. */
   onOpen: (found: MangaFound[], card: AniCard) => void;
   /** Under the reader, a chapter read from it open over it. */
@@ -122,9 +124,15 @@ function startLang(found: MangaFound[], recordOf: Props['recordOf'], prefs: Mang
   return langs[0];
 }
 
-function SeriesPage({ found: start, prefs, recordOf, placeOf, onRead, onAddTo, from, al, onOpen, covered, onBack }: Props) {
+function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onAddTo, from, al, kept, onOpen, covered, onBack }: Props) {
   const labels = useLabels();
   const main = start[0];
+  // A series in one of the reader's libraries opens, 18+ or not, whatever Browse's 18+ is.
+  const inLibrary = !!kept || start.some((f) => recordOf(f.card.id) !== undefined);
+  const prefs = useMemo(() => {
+    if (!inLibrary || asked.adult) return asked;
+    return { ...asked, adult: true };
+  }, [asked, inLibrary]);
   const pageRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   /** Its title is up in the bar, once the page's own has scrolled under it. */
@@ -452,7 +460,7 @@ function SeriesPage({ found: start, prefs, recordOf, placeOf, onRead, onAddTo, f
           </div>
         )}
         <Links about={a} />
-        {rel && <Related about={rel} prefs={prefs} onOpen={onOpen} />}
+        {rel && <Related about={rel} prefs={asked} onOpen={onOpen} />}
 
         <div className="mds-ch-head is-chapters">
           <span>{count}</span>

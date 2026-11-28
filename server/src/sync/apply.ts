@@ -118,6 +118,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           series: b.series?.trim() || null,
           seriesIndex: b.seriesIndex ?? null,
           genre: b.genre ?? null,
+          adult: b.adult ?? null,
           rev,
         })
         .onConflictDoUpdate({
@@ -144,6 +145,9 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
             seriesIndex: sql`CASE WHEN excluded.series IS NULL THEN ${libraryItems.seriesIndex} ELSE excluded.series_index END`,
             // Set when the book is added; a later put without one (an older app) keeps it.
             genre: sql`coalesce(excluded.genre, ${libraryItems.genre})`,
+            // Said by the app as it adds it; from then on jobs/adult.ts keeps it right, so an app's
+            // later put, which may carry what it was told before, never changes it.
+            adult: sql`coalesce(${libraryItems.adult}, excluded.adult)`,
             rev,
           },
         });

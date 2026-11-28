@@ -173,6 +173,7 @@ export function syncRoutes(deps: Deps) {
             ...(i.series ? { series: i.series } : {}),
             ...(i.seriesIndex !== null ? { seriesIndex: i.seriesIndex } : {}),
             ...(i.genre ? { genre: i.genre } : {}),
+            ...(i.adult !== null ? { adult: i.adult } : {}),
             edit: {
               title: i.editTitle,
               color: i.editColor,

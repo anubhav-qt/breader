@@ -57,7 +57,7 @@ interface Queued extends Held {
 }
 
 /** One copy of a series: a MangaDex series in a language, or a series on a Suwayomi source; its group, if it's read in one. */
-type Copy = { kind: 'mangadex'; series: string; lang: string; group: string | null } | { kind: 'source'; id: string; group: string | null };
+export type Copy = { kind: 'mangadex'; series: string; lang: string; group: string | null } | { kind: 'source'; id: string; group: string | null };
 
 const groupOf = (part: string | undefined) => {
   if (!part) return null;
@@ -69,7 +69,7 @@ const groupOf = (part: string | undefined) => {
 };
 
 /** A copy's url, as the app writes it (frontend books/remote.ts). */
-function copyOf(url: string): Copy | null {
+export function copyOf(url: string): Copy | null {
   const md = /^mangadex:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::([a-z]{2,3}(?:-[a-z]{2,3})?))?(?:#(.+))?$/.exec(url);
   if (md) return { kind: 'mangadex', series: md[1], lang: md[2] ?? 'en', group: groupOf(md[3]) };
   const source = /^(sw:[\w:-]{1,1000})(?:#(.+))?$/.exec(url);

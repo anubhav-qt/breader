@@ -613,6 +613,7 @@ export function shelfRecord(b: ShelfBook): BookRecord {
     ...(b.series ? { series: b.series } : {}),
     ...(b.seriesIndex != null ? { seriesIndex: b.seriesIndex } : {}),
     ...(b.genre ? { genre: b.genre } : {}),
+    ...(b.adult !== undefined ? { adult: b.adult } : {}),
   };
 }
 

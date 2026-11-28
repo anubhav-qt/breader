@@ -159,6 +159,8 @@ export interface BookRecord {
   seriesIndex?: number;
   /** The genres it was added with (shared genres.ts), joined by commas: the uploader's picks. */
   genre?: string;
+  /** A manga series: true when it's 18+, false when not, none until known (server jobs/adult.ts). */
+  adult?: boolean;
 }
 
 /** Changes a reader makes to a book's card: name, colour, favourite. */

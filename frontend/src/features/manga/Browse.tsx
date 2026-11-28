@@ -34,6 +34,9 @@ interface Props {
   have: ReadonlySet<string>;
   prefs: MangaPrefs;
   onPrefs: (p: MangaPrefs) => void;
+  /** 18+ being turned on, here or by the header's 18+: asked whether it's those series alone, or mixed in with the rest. */
+  asking18: boolean;
+  onAsking18: (asking: boolean) => void;
   /** A series picked: everywhere it was found, the first the one it opens at; al: its AniList id, picked from AniList. */
   onPick: (found: MangaFound[], al?: number) => void;
 }
@@ -127,7 +130,7 @@ function messageOf(e: unknown): string {
   return 'Breader couldn’t reach it.';
 }
 
-export function Browse({ hidden, have, prefs, onPrefs, onPick }: Props) {
+export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onPick }: Props) {
   const labels = useLabels();
   const [text, setText] = useState(() => kept?.text ?? '');
   const [q, setQ] = useState(() => kept?.text.trim() ?? '');
@@ -140,8 +143,6 @@ export function Browse({ hidden, have, prefs, onPrefs, onPick }: Props) {
   const restored = useRef(kept?.found);
   const aniRestored = useRef(keptAni?.found);
   const [tries, setTries] = useState(0);
-  /** 18+ being turned on: asked whether it's those series alone, or mixed in with the rest. */
-  const [asking18, setAsking18] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   /** The line of dots, sliding sideways on a phone: whether there's more of it either way. */
@@ -436,6 +437,12 @@ export function Browse({ hidden, have, prefs, onPrefs, onPick }: Props) {
     onPrefs(next);
   };
 
+  /** Off at once; on asks first, Mixed or Only 18+. The header's 18+ does the same (App.tsx). */
+  const flip18 = () => {
+    if (prefs.adult) set({ adult: false, adultOnly: false });
+    else onAsking18(true);
+  };
+
   const flipKind = (kind: MangaKind) => {
     const on = kinds.includes(kind);
     // One kind stays on, as a search for none would find nothing.
@@ -576,7 +583,7 @@ export function Browse({ hidden, have, prefs, onPrefs, onPick }: Props) {
                 <span className="mdx-led" />
                 <span>Doujin</span>
               </button>
-              <button type="button" className="mdx-dot" aria-pressed={prefs.adult} title={prefs.adultOnly ? 'Series for adults only' : 'Series for adults too'} onClick={() => (prefs.adult ? set({ adult: false, adultOnly: false }) : setAsking18(true))}>
+              <button type="button" className="mdx-dot" aria-pressed={prefs.adult} title={prefs.adultOnly ? 'Series for adults only' : 'Series for adults too'} onClick={flip18}>
                 <span className="mdx-led" />
                 <span>{prefs.adultOnly ? '18+ only' : '18+'}</span>
               </button>
@@ -604,12 +611,12 @@ export function Browse({ hidden, have, prefs, onPrefs, onPick }: Props) {
       {createPortal(
         <AnimatePresence>
           {asking18 && (
-            <Modal title="Show 18+ series" onClose={() => setAsking18(false)} width={420}>
+            <Modal title="Show 18+ series" onClose={() => onAsking18(false)} width={420}>
               <div className="rm">
                 <p className="rm-ask">Only series for adults, or mixed in with everything else?</p>
                 <div className="rm-actions">
-                  <button type="button" className="btn btn-quiet" onClick={() => { setAsking18(false); set({ adult: true, adultOnly: false }); }}>Mixed</button>
-                  <button type="button" className="btn btn-primary" onClick={() => { setAsking18(false); set({ adult: true, adultOnly: true }); }}>Only 18+</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: false }); }}>Mixed</button>
+                  <button type="button" className="btn btn-primary" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: true }); }}>Only 18+</button>
                 </div>
               </div>
             </Modal>

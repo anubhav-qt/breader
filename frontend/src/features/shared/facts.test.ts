@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedLibrary, ShelfBook } from '@breader/shared/protocol';
-import { agoLine, countLine, factsLine, feedName, feedOrder } from './facts';
+import { agoLine, countLine, factsLine, feedName, feedOrder, onFeedShelf } from './facts';
 
 const HOUR = 3_600_000;
 const now = Date.UTC(2026, 10, 26, 12);
@@ -86,5 +86,24 @@ describe('feedName', () => {
 
   it('is its short id’s shared library when it has no name', () => {
     expect(feedName(lib('a', { name: null, tag: '3fa94c' }))).toBe('3fa94c’s shared library');
+  });
+});
+
+describe('a library on a shelf of the feed', () => {
+  it('shows where it has some', () => {
+    expect(onFeedShelf(lib('a', { books: 2 }), false, true)).toBe(true);
+    expect(onFeedShelf(lib('a', { manga: 2 }), false, true)).toBe(false);
+    expect(onFeedShelf(lib('a', { manga: 2 }), true, true)).toBe(true);
+    expect(onFeedShelf(lib('a', { books: 2 }), true, true)).toBe(false);
+  });
+
+  it('leaves manga’s shelf while 18+ is off and it has even one 18+ manga', () => {
+    expect(onFeedShelf(lib('a', { manga: 5, adult: 1 }), true, false)).toBe(false);
+    expect(onFeedShelf(lib('a', { manga: 5, adult: 1 }), true, true)).toBe(true);
+    expect(onFeedShelf(lib('a', { manga: 5, adult: 0 }), true, false)).toBe(true);
+    // A server from before says nothing of 18+.
+    expect(onFeedShelf(lib('a', { manga: 5 }), true, false)).toBe(true);
+    // Its books stay on theirs.
+    expect(onFeedShelf(lib('a', { books: 1, manga: 5, adult: 5 }), false, false)).toBe(true);
   });
 });

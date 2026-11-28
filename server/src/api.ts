@@ -9,6 +9,7 @@ import { loadEnv, mangaArchiveMb, mangaCacheMb, onThinkPad } from './env.ts';
 import { pruneStaleFeed } from './jobs/chores.ts';
 import { fillBlanks } from './jobs/fill.ts';
 import { checkCovers } from './jobs/covers.ts';
+import { markAdult } from './jobs/adult.ts';
 import { due, recordError, recordOk } from './jobs/runs.ts';
 import { asJob, readAdminState, runKind, takeCommands } from './lib/admin.ts';
 import { Archive } from './lib/archive.ts';
@@ -303,6 +304,44 @@ if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
   runNow[runKind('manga-keep')] = () => void turn(true);
 }
 
+// Which library manga are 18+, for the app's 18+ switches (jobs/adult.ts): the ones the app didn't
+// say, asked of MangaDex or the source every 30 minutes, the first soon after a start, and a minute
+// after a full run while more wait. Where the manga is kept, so its answers are mostly on disk.
+let adultAt: NodeJS.Timeout | undefined;
+if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
+  let marking = false;
+  /** Marks a run of series, and says whether more are waiting. */
+  const run = async (now = false): Promise<boolean> => {
+    if (marking) return false;
+    marking = true;
+    try {
+      const r = await asJob(primary.pool, 'manga-adult', () => markAdult(primary.pool, manga, prefetching.signal), { evenIfOff: now });
+      if (!r) return false;
+      if (r.asked || r.books) log.info(r, 'marked which library manga are 18+');
+      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-adult', r);
+      return r.more;
+    } catch (err) {
+      log.error({ err }, 'marking 18+ manga failed');
+      report(err, { job: 'manga-adult' });
+      await recordError(primary.pool, 'manga-adult', err).catch(() => {});
+      return false;
+    } finally {
+      marking = false;
+    }
+  };
+  const again = (ms: number) => {
+    adultAt = setTimeout(async () => {
+      const more = await run();
+      if (prefetching.signal.aborted) return;
+      let next = 30 * 60_000;
+      if (more) next = 60_000;
+      again(next);
+    }, ms);
+  };
+  again(4 * 60_000);
+  runNow[runKind('manga-adult')] = () => void run(true);
+}
+
 // What nobody gave a book (its genres, author, series), filled in by the model every 30 minutes, the
 // first soon after a start (jobs/fill.ts). Each book is asked about once, whichever libraries hold it.
 let fillAt: NodeJS.Timeout | undefined;
@@ -386,6 +425,7 @@ const stop = () => {
   clearInterval(warming);
   clearTimeout(prefetchAt);
   clearTimeout(keepAt);
+  clearTimeout(adultAt);
   clearTimeout(walkAt);
   clearTimeout(fillAt);
   clearTimeout(coversAt);

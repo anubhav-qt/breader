@@ -79,6 +79,8 @@ export const Book = z.object({
   seriesIndex: SeriesIndex.nullish(),
   /** The genres whoever added it filed it under (genres.ts), joined by commas; left out, none. */
   genre: GenreList.nullish(),
+  /** A manga series: true when it's 18+, false when it isn't, left out until known (server jobs/adult.ts). */
+  adult: z.boolean().optional(),
 });
 export type Book = z.infer<typeof Book>;
 
@@ -266,6 +268,8 @@ export const ShelfBook = z.object({
   seriesIndex: z.number().nullish(),
   /** The sharer's genres for it, their own picks over the ones it was added with. */
   genre: z.string().nullish(),
+  /** As on a book: an 18+ manga series. */
+  adult: z.boolean().optional(),
 });
 export type ShelfBook = z.infer<typeof ShelfBook>;
 
@@ -391,6 +395,8 @@ export const FeedLibrary = z.object({
   /** Its shared books, and manga, as anyone sees them. */
   books: z.number(),
   manga: z.number(),
+  /** How many of its manga are 18+; left out by a server from before. */
+  adult: z.number().optional(),
   /** How many other libraries keep it in their shared list. */
   saves: z.number(),
   /** When a book last came into it, or it went public if none has since. */

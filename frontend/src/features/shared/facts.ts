@@ -63,3 +63,14 @@ export function feedOrder(
   }
   return shown;
 }
+
+/**
+ * Whether a library in the feed shows on a shelf: it has some there, and on manga's while 18+ is
+ * hidden in Public, none of its manga is 18+ (lib/adultShown.ts).
+ */
+export function onFeedShelf(l: FeedLibrary, manga: boolean, adultShown: boolean): boolean {
+  if (!manga) return l.books > 0;
+  if (l.manga === 0) return false;
+  if (adultShown) return true;
+  return !l.adult;
+}

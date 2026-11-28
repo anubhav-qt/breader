@@ -100,6 +100,13 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   everywhere: their own by the synced setting, one made only to share by `POST /v1/shared/name`.
   On phones (up to 720px) the Personal | Shared | Public switch is one button that opens the other two
   (`frontend/src/components/LibraryPick.tsx`).
+- 18+ manga: one 18+ switch for Personal, Shared and Public, the first icon at the top right on
+  manga (`components/AdultSwitch.tsx`, `lib/adultShown.ts`), on by default, kept on this device. Off hides
+  18+ series on all three; in Public every library with one (`adult` in the feed, `onFeedShelf`). On Browse
+  the icon is Browse's own 18+, the same as the dot under its search: turning either on asks Mixed or Only 18+.
+  A series' mark is `library_items.adult`: the app sets it as it adds one, `jobs/adult.ts` (`manga-adult`,
+  the ThinkPad) asks MangaDex or the source for the rest and again each month (`adult_at`), and only it
+  changes a mark. A series in Personal or Shared opens its page whatever Browse's 18+ is (`kept`, `MangaPage.tsx`).
 - Saving from Public makes the reader's own copy (`libraries.copy_of`, `POST /v1/shared/copy`): it takes in
   what the original adds (`copied_books`, fed) and keeps what it loses. To change the original the reader
   asks (`/v1/shared/ask`, a note up to 500 characters); the owner answers under that library in Shared's
