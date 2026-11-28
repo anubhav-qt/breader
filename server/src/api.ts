@@ -11,6 +11,7 @@ import { fillBlanks } from './jobs/fill.ts';
 import { checkCovers } from './jobs/covers.ts';
 import { markAdult } from './jobs/adult.ts';
 import { checkLangs, imageSampler } from './jobs/langs.ts';
+import { checkAdultBooks } from './jobs/adultBooks.ts';
 import { due, recordError, recordOk } from './jobs/runs.ts';
 import { asJob, readAdminState, runKind, takeCommands } from './lib/admin.ts';
 import { Archive } from './lib/archive.ts';
@@ -130,9 +131,9 @@ let busy: (() => boolean) | null = null;
 if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 // This server says how it is every 30 s, for the admin page's infra map (lib/seen.ts).
 const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
-// Asks the books' language job to run soon (jobs/langs.ts), as a book's file comes in; set below, where it runs.
-const langs = { poke: () => {} };
-const deps = { langs, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen };
+// Asks the jobs that read books' files to run soon (languages, 18+), as a book's file comes in; set below, where they run.
+const bookFiles = { poke: () => {} };
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
@@ -184,6 +185,8 @@ if (manga && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env))) {
 let commands: NodeJS.Timeout | undefined;
 /** What the admin page may ask this process to run now, by command. */
 const runNow: Record<string, () => void> = {};
+/** What each job set up below does as the server stops. */
+const stopping: Array<() => void> = [];
 if (manga && !light) {
   let running = false;
   // `now`: asked for from the admin page, which runs it even while it's switched off there.
@@ -411,38 +414,38 @@ if (tidier) {
   runNow[runKind('ai-covers')] = () => void check(true);
 }
 
-// The language each book is in (jobs/langs.ts, ADR 0006), so it reads aloud in that language's
-// voices. Asked a few seconds after a book's file comes in, and every 30 minutes for any left
-// (books from before, or one no model could answer about), a minute after a full run while more wait.
-let langsAt: NodeJS.Timeout | undefined;
-const sampler = imageSampler();
-if (tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages aren’t asked');
-if (tidier && sampler) {
+/**
+ * A job that reads books' files (their language, whether they're 18+): run a few seconds after a
+ * book's file comes in, and every 30 minutes for any left (books from before, or one no model
+ * could answer about), a minute after a full run while more wait. Returns its poke.
+ */
+function bookFileJob(kind: 'ai-langs' | 'ai-adult', what: string, run: () => Promise<{ asked: number; books: number; more: boolean }>): () => void {
+  let at: NodeJS.Timeout | undefined;
   let checking = false;
   /** Asked for while a run was going: another run follows it soon, for the book that came in. */
   let pokedMeanwhile = false;
-  /** Tells a run of books' languages, and says whether more are waiting. */
+  /** One run, and whether more are waiting. */
   const check = async (now = false): Promise<boolean> => {
     if (checking) return false;
     checking = true;
     try {
-      const r = await asJob(primary.pool, 'ai-langs', () => checkLangs(primary.pool, tidier, storage, sampler, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(primary.pool, kind, run, { evenIfOff: now });
       if (!r) return false;
-      if (r.asked || r.books) log.info(r, 'the model told books’ languages');
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'ai-langs', r);
+      if (r.asked || r.books) log.info(r, `the model told ${what}`);
+      if (!prefetching.signal.aborted) await recordOk(primary.pool, kind, r);
       return r.more;
     } catch (err) {
-      log.error({ err }, 'telling books’ languages failed');
-      report(err, { job: 'ai-langs' });
-      await recordError(primary.pool, 'ai-langs', err).catch(() => {});
+      log.error({ err }, `telling ${what} failed`);
+      report(err, { job: kind });
+      await recordError(primary.pool, kind, err).catch(() => {});
       return false;
     } finally {
       checking = false;
     }
   };
   const again = (ms: number) => {
-    clearTimeout(langsAt);
-    langsAt = setTimeout(() => void turn(), ms);
+    clearTimeout(at);
+    at = setTimeout(() => void turn(), ms);
   };
   /** One run, then the next: soon after a poke, a minute while more wait, else in 30 minutes. */
   const turn = async (now = false) => {
@@ -460,19 +463,33 @@ if (tidier && sampler) {
     }
   };
   again(60_000);
-  langs.poke = () => {
+  stopping.push(() => clearTimeout(at));
+  runNow[runKind(kind)] = () => {
+    if (checking) {
+      pokedMeanwhile = true;
+      return;
+    }
+    void turn(true);
+  };
+  return () => {
     if (checking) {
       pokedMeanwhile = true;
       return;
     }
     again(2_000);
   };
-  runNow[runKind('ai-langs')] = () => {
-    if (checking) {
-      pokedMeanwhile = true;
-      return;
-    }
-    void turn(true);
+}
+
+// The language each book is in (jobs/langs.ts, ADR 0006), so it reads aloud in that language's
+// voices; and whether it's 18+ (jobs/adultBooks.ts), for the 18+ switch. Both read a few passages.
+const sampler = imageSampler();
+if (tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages and 18+ aren’t asked');
+if (tidier && sampler) {
+  const langsPoke = bookFileJob('ai-langs', 'books’ languages', () => checkLangs(primary.pool, tidier, storage, sampler, prefetching.signal));
+  const adultPoke = bookFileJob('ai-adult', 'which books are 18+', () => checkAdultBooks(primary.pool, tidier, storage, sampler, prefetching.signal));
+  bookFiles.poke = () => {
+    langsPoke();
+    adultPoke();
   };
 }
 
@@ -497,7 +514,7 @@ const stop = () => {
   clearTimeout(walkAt);
   clearTimeout(fillAt);
   clearTimeout(coversAt);
-  clearTimeout(langsAt);
+  for (const halt of stopping) halt();
   clearInterval(commands);
   seen.stop();
   prefetching.abort();

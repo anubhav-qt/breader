@@ -216,7 +216,7 @@ describe('the model tells books’ languages', () => {
 
   it('is asked to run soon when a push gives a book its file, and only then', async () => {
     let pokes = 0;
-    const app = makeApp({ ...deps, langs: { poke: () => { pokes += 1; } } });
+    const app = makeApp({ ...deps, bookFiles: { poke: () => { pokes += 1; } } });
     const via = browser(undefined, app);
     const r = await via.post('/v1/libraries', { libraryId: crypto.randomUUID(), key: newLibraryKey() });
     expect(r.status).toBe(201);

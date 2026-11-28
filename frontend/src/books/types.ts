@@ -161,7 +161,10 @@ export interface BookRecord {
   seriesIndex?: number;
   /** The genres it was added with (shared genres.ts), joined by commas: the uploader's picks. */
   genre?: string;
-  /** A manga series: true when it's 18+, false when not, none until known (server jobs/adult.ts). */
+  /**
+   * True when it's 18+, false when not, none until known: a manga series as its site rates it
+   * (server jobs/adult.ts), a book as the model read it (jobs/adultBooks.ts).
+   */
   adult?: boolean;
 }
 
@@ -177,6 +180,8 @@ export interface BookEdit {
   genre?: string;
   /** Lets an AI read along, for Revisit and 2 voices. */
   ai?: boolean;
+  /** The reader's own 18+ mark, over the one it has: false is kept, as it says it isn't. */
+  adult?: boolean;
   /** Someone else turned the AI switch on for it first, as the server says. Never sent back. */
   aiElsewhere?: boolean;
 }

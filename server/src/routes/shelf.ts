@@ -96,6 +96,9 @@ const shown = () => or(
   and(eq(libraryItems.source, 'remote'), isNotNull(libraryItems.url)),
 );
 
+/** A shared book is 18+: by the sharer's own mark, else the one it has. */
+const adultShown = () => sql`coalesce(${libraryItems.editAdult}, ${libraryItems.adult})`;
+
 export function shelfRoutes(deps: Deps) {
   const { db, env, storage } = deps;
   const r = new Hono<AppEnv>();
@@ -185,7 +188,7 @@ export function shelfRoutes(deps: Deps) {
           INSERT INTO library_items (
             library_id, book_id, title, author, format, source, url, shared, shared_only, added_at, words,
             color, has_cover, progress, line, last_opened, file_id, cover_id, cover_ok, cover_waits, lang, origin, series,
-            series_index, genre, adult, rev
+            series_index, genre, adult, edit_adult, rev
           )
           SELECT ${copy.id}, f.book_id, coalesce(f.edit_title, f.title), f.author, f.format, f.source, f.url,
             true, true, f.added_at, f.words, coalesce(f.edit_color, f.color), f.has_cover, 0, f.line, f.added_at,
@@ -193,7 +196,7 @@ export function shelfRoutes(deps: Deps) {
             CASE WHEN f.edit_series IS NOT NULL THEN nullif(f.edit_series, '') ELSE f.series END,
             coalesce(f.edit_series_index, f.series_index),
             CASE WHEN f.edit_genre IS NOT NULL THEN nullif(f.edit_genre, '') ELSE f.genre END,
-            f.adult, ${next}
+            f.adult, f.edit_adult, ${next}
           FROM fresh f
           RETURNING book_id
         )
@@ -336,7 +339,8 @@ export function shelfRoutes(deps: Deps) {
         seriesIndex: sql<number | null>`coalesce(${libraryItems.editSeriesIndex}, ${libraryItems.seriesIndex})`,
         // Likewise the genre: the sharer's own pick, '' for unset, over the one it was added with.
         genre: sql<string | null>`case when ${libraryItems.editGenre} is not null then nullif(${libraryItems.editGenre}, '') else ${libraryItems.genre} end`,
-        adult: libraryItems.adult,
+        // The sharer's own 18+ mark over the one it has.
+        adult: sql<boolean | null>`${adultShown()}`,
       })
       .from(libraryItems)
       .where(and(
@@ -682,7 +686,7 @@ export function shelfRoutes(deps: Deps) {
   });
 
   /**
-   * Every public library: its name, how many books, manga and 18+ manga it shares, how many others keep it in
+   * Every public library: its name, how many books, manga and 18+ of each it shares, how many others keep it in
    * their list, and when a book last came into it. Each comes with a token that only reads it.
    */
   r.get('/shared/feed', async (c) => {
@@ -694,7 +698,8 @@ export function shelfRoutes(deps: Deps) {
         name: sql<unknown>`(SELECT s.prefs -> ${LIBRARY_NAME} FROM library_settings s WHERE s.library_id = ${libraries.id})`,
         books: sql<number>`count(${libraryItems.bookId}) FILTER (WHERE ${libraryItems.format} <> 'CBZ')::int`,
         manga: sql<number>`count(${libraryItems.bookId}) FILTER (WHERE ${libraryItems.format} = 'CBZ')::int`,
-        adult: sql<number>`count(${libraryItems.bookId}) FILTER (WHERE ${libraryItems.adult})::int`,
+        adult: sql<number>`count(${libraryItems.bookId}) FILTER (WHERE ${libraryItems.format} = 'CBZ' AND ${adultShown()})::int`,
+        adultBooks: sql<number>`count(${libraryItems.bookId}) FILTER (WHERE ${libraryItems.format} <> 'CBZ' AND ${adultShown()})::int`,
         lastAdded: sql<Date | null>`max(${libraryItems.addedAt})`,
       })
       .from(libraries)
@@ -714,6 +719,7 @@ export function shelfRoutes(deps: Deps) {
         books: row.books,
         manga: row.manga,
         adult: row.adult,
+        adultBooks: row.adultBooks,
         saves: saves.get(row.id) ?? 0,
         updatedAt,
         own: mine?.id === row.id,

@@ -160,7 +160,10 @@ export const libraryItems = pgTable(
      * file by itself, as the book it was copied from does. Null for every other book.
      */
     fromUploader: boolean('from_uploader'),
-    /** A manga series: true when it's 18+, false when not, null until known (jobs/adult.ts). */
+    /**
+     * True when it's 18+, false when not, null until known: a manga series as its site rates it
+     * (jobs/adult.ts), a book as the model read it from its file (book_adult, jobs/adultBooks.ts).
+     */
     adult: boolean('adult'),
     /** When jobs/adult.ts last asked whether it's 18+; null until it has, so it asks again a month on. */
     adultAt: at('adult_at'),
@@ -186,6 +189,8 @@ export const libraryItems = pgTable(
     editSeriesIndex: doublePrecision('edit_series_index'),
     /** The reader's own genre for it: '' for unset, null to go by the one it was added with. */
     editGenre: text('edit_genre'),
+    /** The reader's own 18+ mark for it: true or false over `adult`, null to go by `adult`. */
+    editAdult: boolean('edit_adult'),
     /**
      * An AI reads the book along with the reader, for Revisit and 2 voices (ai_notes). On here once
      * any library holding the same file said yes (ai_books), and on for good.
@@ -418,6 +423,17 @@ export const coverChecks = pgTable('cover_checks', {
 export const bookLangs = pgTable('book_langs', {
   key: text('key').primaryKey(),
   lang: text('lang').notNull(),
+  by: text('by').notNull(),
+  at: at('at').notNull().defaultNow(),
+});
+
+/**
+ * Whether each book file is 18+, asked of the model once per file, by its SHA-256, whichever
+ * libraries hold it (jobs/adultBooks.ts), with who said it. Copied into those libraries' books as `adult`.
+ */
+export const bookAdult = pgTable('book_adult', {
+  key: text('key').primaryKey(),
+  adult: boolean('adult').notNull(),
   by: text('by').notNull(),
   at: at('at').notNull().defaultNow(),
 });

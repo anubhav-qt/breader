@@ -132,6 +132,7 @@ const JOBS: Record<string, { name: string; about: string }> = {
   'ai-covers': { name: 'AI checks covers', about: 'Every 30 minutes, Codex’s Terra, or NVIDIA when Codex is down, looks at each book’s cover once and says if it’s really that book’s cover. Until it says yes, the book shows its drawn card. Not manga.' },
   'manga-adult': { name: 'Manga 18+ marks', about: 'Every 30 minutes, asks MangaDex or the source whether each library manga is 18+, once per series and again each month, for the 18+ switch in the app.' },
   'ai-langs': { name: 'AI tells languages', about: 'A few seconds after a book comes in, and every 30 minutes for any left, Codex’s Terra, or NVIDIA when Codex is down, reads a few passages from the book and says which language it is in, once per file. The book then reads aloud in that language’s voices. Not manga.' },
+  'ai-adult': { name: 'AI marks 18+ books', about: 'A few seconds after a book comes in, and every 30 minutes for any left, Codex’s Terra, or NVIDIA when Codex is down, reads the book’s name and a few passages and says whether it is 18+, once per file. The 18+ switch then hides it. A reader’s own mark wins. Not manga.' },
   'manga-keep': { name: 'Manga on the SSD', about: 'Every 15 minutes, keeps each library’s manga on the ThinkPad’s SSD: the chapter each is read to and the next ten, 25 for its 2 latest, which go in R2 too.' },
   'yt-dlp': { name: 'yt-dlp update', about: 'Keeps the downloader the music finds its tracks with up to date.' },
 };

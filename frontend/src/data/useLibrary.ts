@@ -213,10 +213,11 @@ const editToWire = (patch: BookEdit): Edit => ({
   ...('seriesIndex' in patch ? { seriesIndex: patch.seriesIndex ?? null } : {}),
   ...('genre' in patch ? { genre: patch.genre ?? null } : {}),
   ...('ai' in patch ? { ai: !!patch.ai } : {}),
+  ...('adult' in patch ? { adult: patch.adult ?? null } : {}),
 });
 
 /** Merges what other browsers did. Changes the server hasn't seen yet (`pending`) win. */
-function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[]): { next: LibraryData; gone: string[] } {
+export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[]): { next: LibraryData; gone: string[] } {
   const pendingIds = (type: Mutation['type']) =>
     new Set(pending.flatMap((m) => (m.type === type && 'bookId' in m ? [m.bookId] : [])));
   const removing = pendingIds('book.remove');
@@ -255,7 +256,12 @@ function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[]): { n
     if (mine?.seriesIndex !== undefined) edit.seriesIndex = mine.seriesIndex ?? undefined;
     if (mine?.genre !== undefined) edit.genre = mine.genre ?? undefined;
     if (mine?.ai !== undefined) edit.ai = mine.ai;
-    for (const k of Object.keys(edit) as Array<keyof BookEdit>) if (edit[k] === undefined || edit[k] === false) delete edit[k];
+    if (mine?.adult !== undefined) edit.adult = mine.adult ?? undefined;
+    for (const k of Object.keys(edit) as Array<keyof BookEdit>) {
+      if (edit[k] === undefined) delete edit[k];
+      // A switch off is no edit; but an 18+ mark of false says it isn't 18+, over the one it has.
+      else if (edit[k] === false && k !== 'adult') delete edit[k];
+    }
     if (Object.keys(edit).length) edits[b.id] = edit;
     else delete edits[b.id];
   }
@@ -704,6 +710,8 @@ export function withReading(
     favorite: !!e.favorite,
     ai: !!e.ai,
     aiElsewhere: !!e.aiElsewhere,
+    // The reader's own 18+ mark over the one it has.
+    ...(e.adult !== undefined ? { adult: e.adult } : {}),
     opened: !!r,
     coverUrl: shownCover(rec, covers),
     // How far it's really read, not a page jumped ahead to (books/mark.ts).

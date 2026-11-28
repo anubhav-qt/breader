@@ -627,10 +627,12 @@ export default function App() {
       mine: everything.mine.filter((b) => categoryOf(b) === c),
       shelf: everything.shelf.filter((b) => categoryOf(b) === c),
     });
-    const manga = of('manga');
-    // 18+ manga hide while the 18+ switch is off.
-    const shownManga = { mine: withoutAdult(manga.mine, adultShown), shelf: withoutAdult(manga.shelf, adultShown) };
-    return { books: of('books'), manga: shownManga };
+    // 18+ books and manga hide while the 18+ switch is off.
+    const shown = (c: Category) => {
+      const all = of(c);
+      return { mine: withoutAdult(all.mine, adultShown), shelf: withoutAdult(all.shelf, adultShown) };
+    };
+    return { books: shown('books'), manga: shown('manga') };
   }, [everything, adultShown]);
   const items = shelves[category];
   const allSeries = useMemo(() => seriesNames([...everything.mine, ...everything.shelf]), [everything]);
@@ -1262,8 +1264,7 @@ export default function App() {
     let onShelf: BookRecord[];
     if (which === 'own') onShelf = lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id) && categoryOf(r) === category);
     else onShelf = (sharing.libs[which]?.books ?? []).map(shelfRecord).filter((r) => categoryOf(r) === category);
-    if (category === 'manga') onShelf = withoutAdult(onShelf, adultShown);
-    return onShelf.length;
+    return withoutAdult(onShelf, adultShown).length;
   }, [peek, tab, items.shelf.length, sharing.showing, sharing.libs, lib.records, lapsed, hidden, category, adultShown]);
   /** Public's count: the feed's libraries with any on this shelf, as the feed shows them. */
   const publicCount = sharing.feed.libraries.filter((l) => onFeedShelf(l, category === 'manga', adultShown)).length;
@@ -1419,14 +1420,10 @@ export default function App() {
     writeMangaPrefs(next);
     setMdPrefs(next);
   };
-  // Manga's 18+ switch, one for Personal, Shared and Public. On Browse it's Browse's own 18+, the
-  // same as the 18+ under its search: off at once, on asks Mixed or Only 18+ first.
-  let adultSwitch: Elements = null;
-  if (manga && tab === 'browse') {
-    adultSwitch = <AdultSwitch on={mdPrefs.adult} onFlip={flipBrowseAdult} />;
-  } else if (manga) {
-    adultSwitch = <AdultSwitch on={adultShown} onFlip={flipAdult} />;
-  }
+  // The 18+ switch, one for books and manga in Personal, Shared and Public. On Browse it's Browse's
+  // own 18+, the same as the 18+ under its search: off at once, on asks Mixed or Only 18+ first.
+  let adultSwitch = <AdultSwitch on={adultShown} onFlip={flipAdult} />;
+  if (manga && tab === 'browse') adultSwitch = <AdultSwitch on={mdPrefs.adult} onFlip={flipBrowseAdult} />;
 
   /* Picking books in the library showing, to act on them together. */
   const pickedBooks = useMemo(() => {
@@ -1697,11 +1694,9 @@ export default function App() {
   const addTo = (c: Category) => (c === 'manga' ? () => setTab('browse') : () => setAdding({ mode: 'file' }));
   /** An empty library: what it's for and how to fill it (features/guide/Welcome.tsx); someone else's says why it's empty. */
   const emptyOf = (c: Category, t: 'mine' | 'shelf'): Elements => {
-    // Only 18+ manga here, hidden by the switch: blank, not a welcome to an empty library.
-    if (c === 'manga') {
-      const all = everything[t].filter((r) => categoryOf(r) === 'manga');
-      if (allHidden(all, adultShown)) return <div className="gallery-empty" />;
-    }
+    // Only 18+ books here, hidden by the switch: blank, not a welcome to an empty library.
+    const all = everything[t].filter((r) => categoryOf(r) === c);
+    if (allHidden(all, adultShown)) return <div className="gallery-empty" />;
     if (t === 'shelf') {
       if (showing !== 'own') return emptyShelf();
       return <WelcomeShared manga={c === 'manga'} onShare={addTo(c)} onOpen={() => setLibrariesOpen('key')} onGuide={() => openGuide('sharing')} />;

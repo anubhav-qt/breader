@@ -110,13 +110,17 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   everywhere: their own by the synced setting, one made only to share by `POST /v1/shared/name`.
   On phones (up to 720px) the Personal | Shared | Public switch is one button that opens the other two
   (`frontend/src/components/LibraryPick.tsx`).
-- 18+ manga: one 18+ switch for Personal, Shared and Public, the first icon at the top right on
-  manga (`components/AdultSwitch.tsx`, `lib/adultShown.ts`), on by default, kept on this device. Off hides
-  18+ series on all three; in Public every library with one (`adult` in the feed, `onFeedShelf`). On Browse
-  the icon is Browse's own 18+, the same as the dot under its search: turning either on asks Mixed or Only 18+.
-  A series' mark is `library_items.adult`: the app sets it as it adds one, `jobs/adult.ts` (`manga-adult`,
-  the ThinkPad) asks MangaDex or the source for the rest and again each month (`adult_at`), and only it
-  changes a mark. A series in Personal or Shared opens its page whatever Browse's 18+ is (`kept`, `MangaPage.tsx`).
+- 18+: one switch for books and manga in Personal, Shared and Public, always the first icon at the top right
+  (`components/AdultSwitch.tsx`, `lib/adultShown.ts`), on by default, kept on this device. Off hides
+  18+ books and series on all three; in Public every library with one on that shelf (`adult` and
+  `adultBooks` in the feed, `onFeedShelf`). On Browse the icon is Browse's own 18+, the same as the dot
+  under its search: turning either on asks Mixed or Only 18+. The mark is `library_items.adult`. A
+  series': the app sets it as it adds one, `jobs/adult.ts` (`manga-adult`, the ThinkPad) asks MangaDex
+  or the source for the rest and again each month (`adult_at`). A book's: `jobs/adultBooks.ts`
+  (`ai-adult`) asks the tidier (Codex Terra at medium) from its title, author and a few passages, once
+  per file (`book_adult`), a few seconds after it comes in. A reader marks any card of theirs 18+ or
+  not in its ⋯ (`edit_adult`, `edit.adult`, false kept), over both; shared libraries and copies show
+  the sharer's. A series in Personal or Shared opens its page whatever Browse's 18+ is (`kept`, `MangaPage.tsx`).
 - Saving from Public makes the reader's own copy (`libraries.copy_of`, `POST /v1/shared/copy`): it takes in
   what the original adds (`copied_books`, fed) and keeps what it loses. To change the original the reader
   asks (`/v1/shared/ask`, a note up to 500 characters); the owner answers under that library in Shared's
@@ -177,6 +181,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Every feature a reader can use goes in the guide (`frontend/src/features/guide/list.ts`): a line on
   what it does and where it is. A new one gets `since` (its day), so readers from before see it as New.
 - Migrations only add (a table, a nullable column). Removals ship a release later.
+- The server ships before the app, so an old tab may pull a new field and drop it. A new field on
+  the pull: raise `FIELDS` (`frontend/src/data/sync.ts`), and every browser pulls its library once.
 - Readers translate the app in their browser. Text in JSX sits alone in its element as one string
   (`<span>Save</span>` beside an icon, `` {`Pages: ${n}`} ``), slots beside other things take
   `Elements` (`lib/elements.ts`); `src/translatable.test.ts` checks it. `lib/translators.ts` keeps

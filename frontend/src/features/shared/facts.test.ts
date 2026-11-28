@@ -106,4 +106,14 @@ describe('a library on a shelf of the feed', () => {
     // Its books stay on theirs.
     expect(onFeedShelf(lib('a', { books: 1, manga: 5, adult: 5 }), false, false)).toBe(true);
   });
+
+  it('leaves books’ shelf while 18+ is off and it has even one 18+ book', () => {
+    expect(onFeedShelf(lib('a', { books: 5, adultBooks: 1 }), false, false)).toBe(false);
+    expect(onFeedShelf(lib('a', { books: 5, adultBooks: 1 }), false, true)).toBe(true);
+    expect(onFeedShelf(lib('a', { books: 5, adultBooks: 0 }), false, false)).toBe(true);
+    // A server from before says nothing of 18+ books.
+    expect(onFeedShelf(lib('a', { books: 5 }), false, false)).toBe(true);
+    // Its manga stay on theirs.
+    expect(onFeedShelf(lib('a', { books: 5, manga: 1, adultBooks: 5 }), true, false)).toBe(true);
+  });
 });

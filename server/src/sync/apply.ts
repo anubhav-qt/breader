@@ -51,6 +51,11 @@ function fileLang(fileId: string) {
   return sql`(SELECT bl.lang FROM blobs b JOIN book_langs bl ON bl.key = b.sha256 WHERE b.id = ${fileId})`;
 }
 
+/** Whether a file is 18+, once the model has said (jobs/adultBooks.ts); null until then, and for manga. */
+function fileAdult(fileId: string) {
+  return sql`(SELECT ba.adult FROM blobs b JOIN book_adult ba ON ba.key = b.sha256 WHERE b.id = ${fileId})`;
+}
+
 /**
  * A book given a different cover waits for the model's yes before it shows (jobs/covers.ts); the
  * same cover again keeps what it had, so one from before the check still shows.
@@ -124,7 +129,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           series: b.series?.trim() || null,
           seriesIndex: b.seriesIndex ?? null,
           genre: b.genre ?? null,
-          adult: b.adult ?? null,
+          adult: b.fileId ? sql`coalesce(${fileAdult(b.fileId)}, ${b.adult ?? null}::boolean)` : (b.adult ?? null),
           rev,
         })
         .onConflictDoUpdate({
@@ -153,9 +158,10 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
             seriesIndex: sql`CASE WHEN excluded.series IS NULL THEN ${libraryItems.seriesIndex} ELSE excluded.series_index END`,
             // Set when the book is added; a later put without one (an older app) keeps it.
             genre: sql`coalesce(excluded.genre, ${libraryItems.genre})`,
-            // Said by the app as it adds it; from then on jobs/adult.ts keeps it right, so an app's
-            // later put, which may carry what it was told before, never changes it.
-            adult: sql`coalesce(${libraryItems.adult}, excluded.adult)`,
+            // Said by the app as it adds a manga, or kept for a book's file; from then on the jobs
+            // keep it right (jobs/adult.ts, jobs/adultBooks.ts), so an app's later put, which may
+            // carry what it was told before, never changes it. A new file brings its own.
+            adult: sql`CASE WHEN excluded.file_id IS NOT NULL AND excluded.file_id IS DISTINCT FROM ${libraryItems.fileId} THEN excluded.adult ELSE coalesce(${libraryItems.adult}, excluded.adult) END`,
             rev,
           },
         });
@@ -174,6 +180,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           hasCover: m.coverId ? true : sql`${libraryItems.hasCover}`,
           coverWaits: newCoverWaits(m.coverId ? sql`${m.coverId}::text` : sql`null`),
           lang: m.fileId ? fileLang(m.fileId) : sql`${libraryItems.lang}`,
+          adult: m.fileId ? fileAdult(m.fileId) : sql`${libraryItems.adult}`,
           rev,
         })
         .where(item(libraryId, m.bookId))
@@ -204,6 +211,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
       if (m.edit.seriesIndex !== undefined) set.editSeriesIndex = m.edit.seriesIndex;
       if (m.edit.genre !== undefined) set.editGenre = m.edit.genre;
       if (m.edit.ai !== undefined) set.ai = m.edit.ai;
+      if (m.edit.adult !== undefined) set.editAdult = m.edit.adult;
       const done = await tx.update(libraryItems).set(set).where(item(libraryId, m.bookId)).returning({ id: libraryItems.bookId });
       if (!done.length) throw notFound();
       // Once on, on for good: a switch turned off goes back on.

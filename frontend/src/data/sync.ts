@@ -35,6 +35,8 @@ interface SyncState {
   rev: number;
   /** The server's sync timeline at the last pull. */
   timeline?: string;
+  /** The FIELDS this browser last pulled with; none before they were counted. */
+  fields?: number;
   registered: boolean;
   /** The whole library still has to be queued: set when a library first gets its key. */
   needsSnapshot: boolean;
@@ -97,6 +99,12 @@ const MIME: Record<Format, string> = {
 };
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const DAY = 86_400_000;
+/**
+ * Raised when the pull gains a field that an older app drops (18+ marks, languages). The server
+ * ships before the app, so a tab still on the old app may pull a book's new field and lose it; a
+ * browser that last pulled with a lower number pulls its whole library once, to have them.
+ */
+const FIELDS = 1;
 
 const fresh = (libraryId: string | null = null): SyncState => ({
   libraryId,
@@ -243,6 +251,7 @@ export function editFromWire(e: SyncedBook['edit']): BookEdit | null {
   if (e.seriesIndex != null) out.seriesIndex = e.seriesIndex;
   if (e.genre != null) out.genre = e.genre;
   if (e.ai) out.ai = true;
+  if (e.adult != null) out.adult = e.adult;
   if (e.aiElsewhere) out.aiElsewhere = true;
   return Object.keys(out).length ? out : null;
 }
@@ -336,7 +345,7 @@ async function queueSnapshotLocked() {
   const muts: NewMutation[] = mine.map((r) => ({ type: 'book.put', book: resend && !r.origin ? { ...toWire(r), fileId: null, coverId: null } : toWire(r) }));
   for (const [bookId, read] of Object.entries(reads)) if (ids.has(bookId)) muts.push({ type: 'read.put', bookId, read: readToWire(read) });
   for (const [bookId, e] of Object.entries(edits)) {
-    if (ids.has(bookId)) muts.push({ type: 'edit.put', bookId, edit: { title: e.title?.trim() || null, color: e.color ?? null, favorite: !!e.favorite, series: e.series ?? null, seriesIndex: e.seriesIndex ?? null, genre: e.genre ?? null, ai: !!e.ai } });
+    if (ids.has(bookId)) muts.push({ type: 'edit.put', bookId, edit: { title: e.title?.trim() || null, color: e.color ?? null, favorite: !!e.favorite, series: e.series ?? null, seriesIndex: e.seriesIndex ?? null, genre: e.genre ?? null, ai: !!e.ai, adult: e.adult ?? null } });
   }
   const prefs = readLocal<Record<string, unknown> | null>(SETTINGS, null);
   if (prefs) muts.push({ type: 'settings.put', prefs });
@@ -460,9 +469,15 @@ async function pushAll() {
   }
 }
 
+/** Where the next pull starts: from the start once after FIELDS was raised, else after the last. */
+export function pullSince(s: Pick<SyncState, 'rev' | 'fields'>): number {
+  if ((s.fields ?? 0) < FIELDS) return 0;
+  return s.rev;
+}
+
 async function pullNow() {
   const s = await read();
-  const res = await signedIn(() => api.get<PullResponse>(`/v1/sync/pull?since=${s.rev}`));
+  const res = await signedIn(() => api.get<PullResponse>(`/v1/sync/pull?since=${pullSince(s)}`));
   if (lost(s, res)) {
     await startResend(res.timeline);
     throw new Resend();
@@ -474,6 +489,7 @@ async function pullNow() {
     if (res.books.length || res.reads.length || res.settings || res.full) await host!.applyLocked(res, cur.outbox);
     settings = !!res.settings && !cur.outbox.some((m) => m.type === 'settings.put');
     cur.rev = res.rev;
+    cur.fields = FIELDS;
     if (res.timeline) cur.timeline = res.timeline;
     await save(cur);
   });
@@ -696,7 +712,7 @@ async function swapLocked(libraryId: string, key: string | null) {
   const pull = await api.get<PullResponse>('/v1/sync/pull?since=0');
   await withData(async () => {
     await host!.replaceLocked(pull, key);
-    await save({ ...fresh(libraryId), registered: true, rev: pull.rev, timeline: pull.timeline });
+    await save({ ...fresh(libraryId), registered: true, rev: pull.rev, fields: FIELDS, timeline: pull.timeline });
   });
   movedAway = false;
   return pull;

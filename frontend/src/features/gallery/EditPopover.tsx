@@ -280,6 +280,13 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
       </div>
       <HexField hex={shownHex} onPick={(color) => onChange({ color })} />
       <LanguageField book={book} />
+      {/* Someone else's book is theirs to mark. */}
+      {book.source !== 'shelf' && (
+        <div className="ep-share">
+          <span className="ep-label" id="ep-adult">18+</span>
+          <button type="button" className="switch" role="switch" aria-checked={!!book.adult} aria-labelledby="ep-adult" onClick={() => onChange({ adult: !book.adult })} />
+        </div>
+      )}
       {onAddTo && (
         <>
           <div className="ep-label" id="ep-libs">Libraries</div>

@@ -46,8 +46,8 @@ export interface Deps {
   reads?: Reads;
   /** How this server says how it is (lib/seen.ts): /health notes the AWS watcher's asks there. Missing in tests. */
   seen?: Pick<Seen, 'heardWatcher'> | null;
-  /** The books' language job (jobs/langs.ts), asked to run soon as a book's file comes in. Missing where it doesn't run. */
-  langs?: { poke(): void } | null;
+  /** The jobs that read books' files (jobs/langs.ts, jobs/adultBooks.ts), asked to run soon as a book's file comes in. Missing where they don't run. */
+  bookFiles?: { poke(): void } | null;
 }
 
 export type LibraryRow = typeof libraries.$inferSelect;

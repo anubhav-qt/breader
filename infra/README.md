@@ -141,7 +141,8 @@ engine fetches every language's files ahead while it's quiet (`ENGINE_FETCH_AHEA
 A book reads in its own language's voices (ADR 0006): the API's `ai-langs` job asks the tidier's
 model which language each book is in, from a few passages, a few seconds after its file comes in
 (when neither Codex nor NVIDIA can be reached it keeps `und`, the app asks the reader, and the model is
-asked again in 30 minutes). A file that brings nothing for 30 s is tried again, 3 times, then the
+asked again in 30 minutes). The `ai-adult` job asks the same model whether each book is 18+, from
+its title, author and a few passages, once per file, for the app's 18+ switch. A file that brings nothing for 30 s is tried again, 3 times, then the
 reader sees an error (`STALL_MS`, `server/src/speech/files.ts`). The voices run in the engine (below), on one thread a worker, about 8
 times faster than it's said (an M-series Mac; the ThinkPad not measured yet). A sentence takes
 about half a second on the engine, and a reader's first one starts at once: one worker is always left for

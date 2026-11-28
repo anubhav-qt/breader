@@ -31,12 +31,12 @@ function Slashed() {
   );
 }
 
-/** An 18+ switch in the header (Personal, Shared and Public's, or Browse's): 18+ manga show while it's on, slashed while off. */
+/** An 18+ switch in the header (Personal, Shared and Public's, or Browse's): 18+ books and manga show while it's on, slashed while off. */
 export function AdultSwitch({ on, onFlip }: { on: boolean; onFlip: () => void }) {
-  let title = 'Show 18+ manga';
+  let title = 'Show 18+';
   let icon = <Slashed />;
   if (on) {
-    title = 'Hide 18+ manga';
+    title = 'Hide 18+';
     icon = (
       <svg {...base}>
         <Glyph />

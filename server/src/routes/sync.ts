@@ -73,7 +73,7 @@ export function syncRoutes(deps: Deps) {
     const libraryId = c.var.library.id;
     // Files whose AI switch is on in this push, to turn on in the other libraries holding them.
     const ai = new Set<string>();
-    // A book's file came in: its language is asked soon (jobs/langs.ts).
+    // A book's file came in: its language and whether it's 18+ are asked soon (jobs/langs.ts, jobs/adultBooks.ts).
     let fileCame = false;
 
     const result = await db.transaction(async (tx): Promise<PushResponse> => {
@@ -122,7 +122,7 @@ export function syncRoutes(deps: Deps) {
       return { rev: applied ? rev : lib.rev, lastMutationId, rejected, ...(await timeline(tx)) };
     });
     await spreadAi(db, ai);
-    if (fileCame) deps.langs?.poke();
+    if (fileCame) deps.bookFiles?.poke();
     return c.json(result);
   });
 
@@ -194,6 +194,7 @@ export function syncRoutes(deps: Deps) {
               seriesIndex: i.editSeriesIndex,
               genre: i.editGenre,
               ai: i.ai,
+              ...(i.editAdult !== null ? { adult: i.editAdult } : {}),
               ...(elsewhere.has(i.bookId) ? { aiElsewhere: true } : {}),
             },
             removedAt: ms(i.removedAt),

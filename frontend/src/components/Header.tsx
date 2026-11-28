@@ -50,7 +50,7 @@ interface Props {
   audiobook?: Elements;
   /** While picking: the bar (BulkBar) that takes the place of books-or-manga and the + button. */
   bulk?: Elements;
-  /** Manga's 18+ switch (AdultSwitch), Browse's own on Browse: the first icon at the end. */
+  /** The 18+ switch (AdultSwitch), Browse's own on Browse: the first icon at the end. */
   adult?: Elements;
 }
 
