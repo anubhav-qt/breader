@@ -73,6 +73,38 @@ test('a digest is read in order, as many parts as fit, each call with the notes 
   assert.equal(digestText(b), '## Parts 1 to 2\n\nnotes on 1 and 2\n\n## Parts 3 to 5\n\nnotes on 3 and 5\n\n## Parts 6 to 6\n\nnotes on 6');
 });
 
+/** What `fn` printed with console.log, line by line, into `lines`. */
+async function logged(fn: () => Promise<unknown>, lines: string[] = []): Promise<string[]> {
+  const was = console.log;
+  console.log = (...args: unknown[]) => lines.push(args.map(String).join(' '));
+  try {
+    await fn();
+  } finally {
+    console.log = was;
+  }
+  return lines;
+}
+
+test('each digest piece is logged as it starts, what it asks for, and how long it took', async () => {
+  const b = book();
+  const lb = new Balancer([rung()], patient);
+  twoPartsAtMost();
+  const lines = (await logged(() => makeDigest(b, lb))).filter((l) => l.startsWith('Long Book: digest'));
+  assert.equal(lines[0], 'Long Book: digest from part 1 of 6 started');
+  assert.ok(lines.includes('Long Book: digest asks for parts 1 to 2 of 6'), lines.join('\n'));
+  assert.ok(lines.some((l) => /^Long Book: digest of parts 1 to 2 of 6 by model-\d+, in \d+s$/.test(l)), lines.join('\n'));
+  assert.ok(lines.includes('Long Book: digest from part 6 of 6 started'));
+});
+
+test('a digest piece that fails says after how long, and why', async () => {
+  const b = book();
+  const lb = new Balancer([rung()], { waitForTopS: 300, strikesToFall: 3, maxTries: 1 });
+  answerWith(() => ({ refuse: 'not today' }));
+  const lines: string[] = [];
+  await assert.rejects(logged(() => makeDigest(b, lb), lines));
+  assert.ok(lines.some((l) => /^Long Book: digest from part 1 failed after \d+s: .*not today/.test(l)), lines.join('\n'));
+});
+
 test('a stopped digest carries on from the next part, and a done one asks nothing', async () => {
   const b = book();
   writeJson(digestFile(b), [{ from: 1, to: 2, notes: 'kept from before', by: 'earlier' }]);

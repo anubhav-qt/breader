@@ -1,7 +1,8 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import type { MarkerProcess } from '@breader/shared/health';
 import { startMarker } from '../src/jobs/marker.ts';
 
 /*
@@ -49,6 +50,7 @@ describe('the AI marker', () => {
     const runs = join(dir, 'runs.txt');
     const lines = () => (existsSync(runs) ? readFileSync(runs, 'utf8').trim().split('\n') : []);
     const stop = new AbortController();
+    onTestFinished(() => stop.abort());
     startMarker({ filesDir: '/data/files', signal: stop.signal, script, againMs: 50 });
     await until(() => lines().length >= 2);
     await sleep(500);
@@ -65,6 +67,7 @@ describe('the AI marker', () => {
     `);
     const pidFile = join(dir, 'pid');
     const stop = new AbortController();
+    onTestFinished(() => stop.abort());
     startMarker({ filesDir: '/data/files', signal: stop.signal, script, againMs: 50 });
     await until(() => existsSync(pidFile));
     const pid = Number(readFileSync(pidFile, 'utf8'));
@@ -73,8 +76,90 @@ describe('the AI marker', () => {
     await until(() => !alive(pid));
   });
 
+  it('says how its process is: as it starts, every so often, why it is stopped, and how it ended', async () => {
+    // Saves what it was doing as it gets SIGTERM, a moment later, then ends as the marker does.
+    const { dir, script } = standIn(`
+      const fs = require('node:fs');
+      const path = require('node:path');
+      fs.writeFileSync(path.join(__dirname, 'pid'), String(process.pid));
+      process.on('SIGTERM', () => {
+        setTimeout(() => {
+          fs.writeFileSync(path.join(__dirname, 'saved'), 'yes');
+          process.exit(143);
+        }, 200);
+      });
+      setInterval(() => {}, 1000);
+    `);
+    const said: MarkerProcess[] = [];
+    const stop = new AbortController();
+    onTestFinished(() => stop.abort());
+    const marker = startMarker({
+      filesDir: '/data/files',
+      signal: stop.signal,
+      script,
+      againMs: 50,
+      everyMs: 100,
+      report: async (p) => {
+        said.push(p);
+      },
+    });
+    await until(() => existsSync(join(dir, 'pid')));
+    const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+    await until(() => said.length >= 3);
+    expect(said[0]).toMatchObject({ running: true, pid, starts: 1 });
+    expect(said.every((p) => p.running && p.pid === pid)).toBe(true);
+    marker.because('another machine took over');
+    stop.abort();
+    await marker.exited();
+    expect(readFileSync(join(dir, 'saved'), 'utf8')).toBe('yes');
+    const last = said[said.length - 1];
+    expect(last).toMatchObject({ running: false, starts: 1, stopping: { why: 'another machine took over' } });
+    expect(last.exit).toMatchObject({ code: 143, signal: null });
+    const count = said.length;
+    await sleep(300);
+    expect(said.length).toBe(count);
+  });
+
+  it('says a crash and the start after it, and runs on when it can\'t say how it is', async () => {
+    const { dir, script } = standIn(`
+      const fs = require('node:fs');
+      const runs = require('node:path').join(__dirname, 'runs.txt');
+      fs.appendFileSync(runs, 'x');
+      if (fs.readFileSync(runs, 'utf8').length < 2) process.exit(3);
+      setInterval(() => {}, 1000);
+    `);
+    const said: MarkerProcess[] = [];
+    let fails = 0;
+    const stop = new AbortController();
+    onTestFinished(() => stop.abort());
+    const marker = startMarker({
+      filesDir: '/data/files',
+      signal: stop.signal,
+      script,
+      againMs: 50,
+      everyMs: 60_000,
+      report: async (p) => {
+        said.push(p);
+        fails++;
+        throw new Error('job_runs is down');
+      },
+    });
+    const runs = () => readFileSync(join(dir, 'runs.txt'), 'utf8');
+    await until(() => said.some((p) => p.starts === 2 && p.running) && runs() === 'xx');
+    expect(said.some((p) => !p.running && p.exit?.code === 3)).toBe(true);
+    expect(fails).toBe(said.length);
+    stop.abort();
+    await marker.exited();
+    expect(said[said.length - 1]).toMatchObject({ running: false, starts: 2, stopping: { why: 'the worker stopped it' } });
+    expect(said[said.length - 1].exit?.signal).toBe('SIGTERM');
+  });
+
   it('does nothing in a build without it', () => {
     const stop = new AbortController();
+    onTestFinished(() => stop.abort());
     expect(() => startMarker({ filesDir: '/data/files', signal: stop.signal, script: '/nowhere/marker.js' })).not.toThrow();
+    const none = startMarker({ filesDir: '/data/files', signal: stop.signal, script: '/nowhere/marker.js' });
+    expect(() => none.because('x')).not.toThrow();
+    return none.exited();
   });
 });

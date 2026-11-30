@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepAt, LADDER, nimRung, PRIMARY, SHRINKS } from './kimi.ts';
 import { chat, CallError, type Failure, type Judge, type Msg, type Reply, type TooLong } from './nim.ts';
-import { callOut, current, partOf, whilePaused } from './jobs.ts';
+import { callOut, current, inFlight, partOf, took, trace, whatOf, whilePaused } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
 import { CODEX_FIRST, proxy } from './proxy.ts';
@@ -356,17 +356,21 @@ export class Balancer {
       // A whole-book step may make the book's digest first: many calls, before this one is out.
       const messages = await sized(keep, fit >= 1);
       s.inFlight++;
-      const back = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label));
+      const flight = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label), whatOf(label));
       const at = new Date().toISOString();
+      const call = callName(r.name, flight.what, tries);
+      trace(`${call}: asked, ${percent(keep)} of the book`);
       let pause = 0;
       try {
-        const reply = await chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) });
+        const reply = await inFlight(flight, () => chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) }));
+        trace(`${call}: answered in ${took(reply.secs * 1000)}, ${reply.text.length} characters`);
         s.strikes = 0;
         s.coolUntil = 0;
         s.gone = false;
         log({ at, ...label, model: r.name, ok: true, level, keep: round(keep), secs: round(reply.secs), firstS: round(reply.firstS), promptTokens: reply.promptTokens, outTokens: reply.outTokens, thinkChars: reply.thinkChars });
         return { reply, rung: r, tries };
       } catch (e) {
+        trace(`${call}: failed in ${took(Date.now() - flight.since)}: ${e instanceof Error ? e.message : String(e)}`);
         if (!(e instanceof CallError)) throw e;
         log({ at, ...label, model: r.name, ok: false, level, keep: round(keep), kind: e.kind, why: e.message, secs: round((Date.now() - Date.parse(at)) / 1000) });
         console.log(`    ${r.name}: ${e.kind} (${e.message.slice(0, 90)})`);
@@ -407,7 +411,7 @@ export class Balancer {
         if (tries >= this.opts.maxTries) throw new Error(`No answer after ${tries} tries; the last: ${r.name} ${e.message}`);
       } finally {
         s.inFlight--;
-        back();
+        flight.end();
       }
       if (pause) await sleep(pause);
     }
@@ -420,6 +424,17 @@ function endpointOf(r: Rung): { url: string; key: string } | undefined {
   const p = proxy();
   if (!p) throw new CallError('gone', 'there’s no CLIProxyAPI for Codex');
   return { url: `${p.url}/v1/chat/completions`, key: p.apiKey };
+}
+
+/** A call as the worker's log names it: its book's title when it's a book's, the model, what for, and which try. */
+function callName(model: string, what: string, tries: number): string {
+  const parts: string[] = [];
+  const title = current()?.title;
+  if (title) parts.push(`${title}:`);
+  parts.push(`call to ${model}`);
+  if (what) parts.push(`(${what})`);
+  if (tries > 1) parts.push(`try ${tries}`);
+  return parts.join(' ');
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;

@@ -8,10 +8,11 @@ import { restoreDrill } from './jobs/drill.ts';
 import { updateExtensions } from './jobs/extensions.ts';
 import { startCliproxy } from './jobs/cliproxy.ts';
 import { holdLease } from './jobs/lease.ts';
-import { startMarker } from './jobs/marker.ts';
+import { MARKER_PROCESS } from '@breader/shared/health';
+import { startMarker, type MarkerHandle } from './jobs/marker.ts';
 import { repairStorage } from './jobs/repair.ts';
 import { updateYtDlp } from './jobs/ytdlp.ts';
-import { due, recordError, recordOk } from './jobs/runs.ts';
+import { due, recordError, recordLive, recordOk } from './jobs/runs.ts';
 import { asJob, runKind, takeCommands, WORKER_JOBS } from './lib/admin.ts';
 import { report, startReporting } from './lib/report.ts';
 import { makeStorage } from './lib/storage.ts';
@@ -49,6 +50,7 @@ const stop = new AbortController();
 
 let leading = false;
 let leadingStop: AbortController | null = null;
+let marker: MarkerHandle | null = null;
 
 /** Starts or stops what only the lease's holder runs: the AI marker and its accounts' proxy. */
 function lead(now: boolean) {
@@ -56,6 +58,7 @@ function lead(now: boolean) {
   leading = now;
   if (!leading) {
     log.info({ machine: env.MACHINE }, 'another machine does the once-only jobs now');
+    marker?.because('another machine took over');
     leadingStop?.abort();
     leadingStop = null;
     return;
@@ -63,7 +66,8 @@ function lead(now: boolean) {
   log.info({ machine: env.MACHINE }, 'this machine does the once-only jobs now');
   leadingStop = new AbortController();
   const proxy = startCliproxy({ filesDir: env.FILES_DIR, adminToken: env.ADMIN_TOKEN, signal: leadingStop.signal });
-  startMarker({ filesDir: env.FILES_DIR, signal: leadingStop.signal, env: proxy ?? undefined });
+  const report = (p: unknown) => recordLive(primary.pool, MARKER_PROCESS, p);
+  marker = startMarker({ filesDir: env.FILES_DIR, signal: leadingStop.signal, env: proxy ?? undefined, report });
   if (copies.length) void feedEvery(primary.pool, copies, folder, leadingStop.signal);
 }
 
@@ -189,8 +193,13 @@ log.info({ files: env.FILES_DIR, machine: env.MACHINE, leading }, 'worker runnin
 
 const shutdown = () => {
   log.info('shutting down');
+  marker?.because('the worker stopped');
   stop.abort();
-  void done.finally(() => Promise.all([primary.pool.end(), mirror.pool.end()]).finally(() => process.exit(0)));
+  // The marker saves what it was doing as it ends, and its end is said, before the pools close.
+  let markerGone = Promise.resolve();
+  if (marker) markerGone = marker.exited();
+  const finished = Promise.all([done, markerGone]);
+  void finished.finally(() => Promise.all([primary.pool.end(), mirror.pool.end()]).finally(() => process.exit(0)));
   setTimeout(() => process.exit(0), 10_000).unref();
 };
 process.on('SIGTERM', shutdown);

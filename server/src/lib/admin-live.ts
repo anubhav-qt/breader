@@ -7,6 +7,7 @@ import { cliproxyFor, listAccounts } from './cliproxy.ts';
 import { readInfra, type HomeBucket } from './infra.ts';
 import { poolMembers } from '../manga/pool.ts';
 import type { Infra } from '@breader/shared/infra';
+import { MARKER_BEAT, MARKER_PROCESS, MARKER_ROWS as HEALTH_ROWS, MARKER_STOP, type MarkerBeat, type MarkerHealth, type MarkerProcess, type MarkerStop } from '@breader/shared/health';
 
 /*
  * The admin page's live view, pushed as it changes (routes/admin.ts, /admin/stream). One hub per
@@ -125,11 +126,13 @@ export async function jobRows(pool: pg.Pool): Promise<JobRow[]> {
 }
 
 /** The marker's own rows, shown on its card rather than with the jobs. */
-const MARKER_ROWS = ['ai-marker', 'nim-models'];
+const MARKER_ROWS = ['ai-marker', 'nim-models', ...HEALTH_ROWS];
+/** Its rows that aren't listed as jobs at all ('ai-marker' is, for its errors). */
+const NOT_JOBS = ['nim-models', ...HEALTH_ROWS];
 
 /** The jobs as the page lists them: running or not, and switched off from it or not. */
 export function jobsOf(rows: JobRow[], state: AdminState) {
-  return rows.filter((j) => j.name !== 'nim-models').map((j) => ({
+  return rows.filter((j) => !NOT_JOBS.includes(j.name)).map((j) => ({
     name: j.name,
     last_ok_at: j.last_ok_at,
     last_error: j.last_error,
@@ -179,9 +182,20 @@ export function markerOf(rows: JobRow[], state: AdminState) {
   return { ...d, queue: ordered, readers, settings: state.marker, stages: state.stages, stagesFor: state.stagesFor, models };
 }
 
+/** Whether the marker works (shared/src/health.ts): its heartbeat, its process, and its last stop. */
+export function healthOf(rows: JobRow[]): MarkerHealth {
+  const detail = (name: string) => rows.find((j) => j.name === name)?.detail ?? null;
+  return {
+    beat: detail(MARKER_BEAT) as MarkerBeat | null,
+    process: detail(MARKER_PROCESS) as MarkerProcess | null,
+    stop: detail(MARKER_STOP) as MarkerStop | null,
+  };
+}
+
 export interface Snapshot {
   status: SlowStatus & { jobs: ReturnType<typeof jobsOf> };
   marker: ReturnType<typeof markerOf>;
+  health: MarkerHealth;
   accounts: AiAccount[] | null;
   /** The servers, copies and R2, for the infra map (lib/infra.ts); null when it couldn't be read. */
   infra: Infra | null;
@@ -211,7 +225,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
   const proxy = env.ROLE === 'laptop' ? cliproxyFor(env) : null;
   const pages = new Set<(json: string) => void>();
   let slow: SlowStatus | null = null;
-  let fast: { jobs: ReturnType<typeof jobsOf>; marker: ReturnType<typeof markerOf> } | null = null;
+  let fast: { jobs: ReturnType<typeof jobsOf>; marker: ReturnType<typeof markerOf>; health: MarkerHealth } | null = null;
   let accounts: AiAccount[] | null = null;
   let infra: Infra | null = null;
   const bucket = homeBucket();
@@ -225,7 +239,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
 
   const snapshot = (): Snapshot | null => {
     if (!slow || !fast) return null;
-    return { status: { ...slow, jobs: fast.jobs }, marker: fast.marker, accounts, infra };
+    return { status: { ...slow, jobs: fast.jobs }, marker: fast.marker, health: fast.health, accounts, infra };
   };
 
   const send = () => {
@@ -239,7 +253,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
 
   const readFast = async () => {
     const [rows, state] = await Promise.all([jobRows(pool), readAdminState(pool)]);
-    fast = { jobs: jobsOf(rows, state), marker: markerOf(rows, state) };
+    fast = { jobs: jobsOf(rows, state), marker: markerOf(rows, state), health: healthOf(rows) };
     send();
   };
   const readInfraNow = async (): Promise<Infra | null> => {
@@ -362,7 +376,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
     async read(): Promise<Snapshot> {
       const [s, rows, state, i] = await Promise.all([slowStatus(deps, startedAt), jobRows(pool), readAdminState(pool).catch(() => null), readInfraNow()]);
       const st = state ?? ADMIN_DEFAULTS;
-      return { status: { ...s, jobs: jobsOf(rows, st) }, marker: markerOf(rows, st), accounts, infra: i };
+      return { status: { ...s, jobs: jobsOf(rows, st) }, marker: markerOf(rows, st), health: healthOf(rows), accounts, infra: i };
     },
     close: stop,
   };

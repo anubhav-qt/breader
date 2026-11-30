@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Stopped } from './jobs.ts';
+import { Stopped, streamed } from './jobs.ts';
 import { AI } from './lib.ts';
 import { unseal } from './seal.ts';
 
@@ -281,6 +281,7 @@ async function once(model: string, messages: Msg[], o: ChatOptions): Promise<Rep
           if (first) arm(o.idleS ?? 240, 'the answer stalled');
           text += d.content ?? '';
           thinkChars += think.length;
+          streamed(d.content?.length ?? 0, think.length);
           if (ch.finish_reason) finish = ch.finish_reason;
         }
       }

@@ -4,6 +4,7 @@ import { Logo } from '../components/Logo';
 import { springs } from '../lib/springs';
 import { demoAdmin, type Scene } from './demo';
 import { liveAdmin, savedToken, saveToken } from './live';
+import { healthLines } from './health';
 import { MarkerCard } from './Marker';
 import { ago, mb, span, until, useClock } from './format';
 import { Label, Percent, Seg } from './parts';
@@ -167,7 +168,7 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
           {/* One screen: the page never scrolls, each pane scrolls by itself. */}
           <div className="adm-board" data-pane={pane}>
             <div className="adm-col is-wide" data-for="marker">
-              {snap.marker ? <MarkerCard m={snap.marker} admin={admin} /> : <p className="adm-none">The AI marker isn’t running here.</p>}
+              {snap.marker ? <MarkerCard m={snap.marker} health={snap.health} admin={admin} /> : <p className="adm-none">The AI marker isn’t running here.</p>}
             </div>
             <div className="adm-col" data-for="health">
               <Glance snap={snap} />
@@ -252,9 +253,10 @@ function needsOf(s: Snapshot, admin: Admin, go: Go): Need[] {
     out.push({ key: `job-${j.name}`, text: `${JOB_NAMES[j.name] ?? j.name} failed ${ago(j.last_error_at)}: ${j.last_error}`, act: { label: 'Run now', run: () => admin.runJob(j.name) } });
   }
   const m = s.marker;
+  let liveAt: string | null = null;
+  if (m) liveAt = m.at;
+  for (const line of healthLines(s.health, liveAt, Date.now())) out.push(line);
   if (m) {
-    const quiet = (Date.now() - new Date(m.at).getTime()) / 1000;
-    if (quiet > 180) out.push({ key: 'quiet', text: `AI marker silent for ${span(quiet)}` });
     if (m.limitedUntil) out.push({ key: 'codex', text: `Codex, NVIDIA’s backup, is out, back ${until(m.limitedUntil)}`, act: { label: 'Connect another', run: jumpTo('adm-acc-h') } });
     for (const q of m.queue) {
       if (!q.failed) continue;

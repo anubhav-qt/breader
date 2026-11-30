@@ -4,6 +4,7 @@ import { format } from 'node:util';
 import type pg from 'pg';
 import { MARKER_TASKS, nextFirst, queueKey, type AdminState } from '../../shared/src/admin.ts';
 import type { AiFile } from '../../shared/src/ai.ts';
+import { BEAT_S, MARKER_BEAT, MARKER_STOP, type MarkerStop, type StoppedBook } from '../../shared/src/health.ts';
 import type { Command } from '../../server/src/lib/admin.ts';
 import { recordError, recordLive, recordOk } from '../../server/src/jobs/runs.ts';
 import { Balancer, jitter } from './balancer.ts';
@@ -14,7 +15,8 @@ import { prodClient, prodPool } from './env.ts';
 import { castFromFile, fetchBook } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
-import { current, newJob, note, pauses, paused, runIn, stopIfStopped, whilePaused, type JobCtx, type LogLine } from './jobs.ts';
+import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
+import { current, newJob, note, pauses, paused, runIn, stopIfStopped, took, whilePaused, type JobCtx, type LogLine } from './jobs.ts';
 import { castByFile, castOf, fitBy, LADDER, marksLedger, mins, notesBy, notesLedger, notesLedgerFile, PRIMARY, setModels } from './kimi.ts';
 import { bookDir, isFetched, loadBook, marksFiles, OUT, QUEUE, readJson, WORK, writeJson, type Book, type QueueBook } from './lib.ts';
 import { listBooks } from './library.ts';
@@ -93,6 +95,16 @@ const WATCHED_LIVE_S = 1;
 const WATCHED_FOR_S = 45;
 /** How many lines of a book's log the page gets. */
 const LOG_SHOWN = 20;
+/** What the heartbeat calls each thing that can fail (health.ts). */
+const LIVE_WRITE = 'writing the live view';
+const BEAT_WRITE = 'writing the heartbeat';
+const STEPS = 'following the steps';
+const JOB_RUNS = 'writing how a book went';
+const LAST_STOP = 'saving the last stop';
+/** What it was doing when it last stopped, kept here until it's in job_runs. */
+const STOP_FILE = join(WORK, 'last-stop.json');
+/** How long saving it may take as it stops: the worker waits 10 s at most. */
+const SAVE_MS = 4_000;
 
 export type Phase = 'marks' | 'music' | 'notes';
 
@@ -123,7 +135,7 @@ interface Failed {
 }
 
 /** A book being worked on: what for, since when, and its parts once it's fetched. */
-interface Job {
+export interface Job {
   b: QueueBook;
   phase: Phase;
   since: number;
@@ -775,9 +787,10 @@ function start(b: QueueBook, phase: Phase, work: () => Promise<void>, pool: pg.P
       failuresOf(phase).delete(b.sha256);
       running.delete(b.sha256);
       ended.add(b.sha256);
+      if (job.step) console.log(`${clock()} ${b.title}: ${phase} step ${job.step} done in ${took(Date.now() - job.stepSince)}`);
       console.log(`${clock()} ${b.title}: ${phase} done, in ${mins((Date.now() - t0) / 1000)}`);
       wake();
-      await recordOk(pool, JOB, liveNow()).catch(() => {});
+      await recordOk(pool, JOB, liveNow()).catch((err: unknown) => failed(JOB_RUNS, err));
     })
     .catch(async (e: unknown) => {
       if (job.cut === 'stop') {
@@ -800,8 +813,10 @@ function start(b: QueueBook, phase: Phase, work: () => Promise<void>, pool: pg.P
       f.next = Date.now() + secs * 1000;
       f.why = why.slice(0, 300);
       list.set(b.sha256, f);
-      console.log(`${clock()} ${b.title}: ${phase} failed (${f.count} in a row), again in ${mins(secs)}: ${why}`);
-      await recordError(pool, JOB, new Error(`${b.title}: ${phase}: ${why}`)).catch(() => {});
+      let step = 'its start';
+      if (job.step) step = `step ${job.step}, ${took(Date.now() - job.stepSince)} in`;
+      console.log(`${clock()} ${b.title}: ${phase} failed at ${step} (${f.count} in a row), again in ${mins(secs)}: ${why}`);
+      await recordError(pool, JOB, new Error(`${b.title}: ${phase}: ${why}`)).catch((err: unknown) => failed(JOB_RUNS, err));
     })
     .finally(() => {
       running.delete(b.sha256);
@@ -985,11 +1000,7 @@ export interface Working {
 function workingOf(j: Job): Working {
   const upload = uploading.has(j.b.key);
   const parts = partsOf(j);
-  const step = stepKey(j.phase, progressOf(j.b.key, j.phase, parts).step, upload);
-  if (step !== j.step) {
-    j.step = step;
-    j.stepSince = Date.now();
-  }
+  const step = trackStep(j);
   // Every step before this one is done, short ones too, however long ago: only research is ever left out.
   const skipped: string[] = [];
   if (!upload && !researchOn()) skipped.push('research');
@@ -1010,6 +1021,32 @@ function workingOf(j: Job): Working {
   if (upload) w.upload = true;
   if (parts && PART_STEPS.has(step)) w.parts = partStates(j, parts);
   return w;
+}
+
+/**
+ * Brings a book's step up to date from what's on disk, and says in its log when one ends and the
+ * next starts, with how long it took. Looked at with every live view and heartbeat, so a step
+ * shorter than that may go by unseen, and each time is right to about BEAT_S.
+ */
+export function trackStep(j: Job): string {
+  const step = stepKey(j.phase, progressOf(j.b.key, j.phase, partsOf(j)).step, uploading.has(j.b.key));
+  if (step === j.step) return step;
+  const now = Date.now();
+  let line = `${j.phase} step ${step} started`;
+  if (j.step) line = `${j.phase} step ${j.step} done in ${took(now - j.stepSince)}, step ${step} started`;
+  console.log(`${clock()} ${j.b.title}: ${line}`);
+  note(j.ctx, line);
+  j.step = step;
+  j.stepSince = now;
+  return step;
+}
+
+/** The step a call's book is on, for the heartbeat; null for a call that isn't a book's. */
+function stepOf(ctx: JobCtx): string | null {
+  const j = running.get(ctx.id ?? '');
+  if (!j) return null;
+  if (!j.step) return null;
+  return j.step;
 }
 
 /**
@@ -1160,15 +1197,107 @@ async function liveLoop(pool: pg.Pool) {
           await recordLive(pool, JOB, live);
           last = now;
           wrote = Date.now();
+          liveAt = wrote;
         }
       }
-    } catch {
-      /* tried again in a moment */
+      worked(LIVE_WRITE);
+    } catch (e) {
+      // Tried again in a moment; said in the log and on the heartbeat meanwhile.
+      failed(LIVE_WRITE, e);
     }
     let secs = LIVE_S;
     if (Date.now() < watchedUntil) secs = WATCHED_LIVE_S;
     await sleep(secs * 1000);
   }
+}
+
+/** When the live view was last written, for the heartbeat. */
+let liveAt: number | null = null;
+
+/**
+ * The heartbeat (health.ts), every BEAT_S, apart from the live view: small, so it gets through
+ * when the live view doesn't, and says why that one fails. Each book's step is followed here too.
+ */
+async function beatLoop(pool: pg.Pool) {
+  for (;;) {
+    try {
+      for (const j of running.values()) trackStep(j);
+      worked(STEPS);
+    } catch (e) {
+      failed(STEPS, e);
+    }
+    try {
+      await recordLive(pool, MARKER_BEAT, beatNow(liveAt, stepOf));
+      worked(BEAT_WRITE);
+    } catch (e) {
+      failed(BEAT_WRITE, e);
+    }
+    await sleep(BEAT_S * 1000);
+  }
+}
+
+/** A book being worked on as it was when the marker stopped: its step and its whole log, latest first. */
+function stoppedBook(j: Job): StoppedBook {
+  return {
+    id: j.b.sha256,
+    title: j.b.title,
+    task: j.phase,
+    step: j.step,
+    stepSince: new Date(j.stepSince).toISOString(),
+    log: j.ctx.log.slice().reverse(),
+  };
+}
+
+/** Says what a saved stop held, in the worker's log. */
+function sayStop(stop: MarkerStop) {
+  console.log(`${clock()} Stopped (${stop.why}): ${stop.books.length} books, ${stop.calls.length} calls out`);
+  for (const b of stop.books) console.log(`  ${b.title}: ${b.task}, step ${b.step || 'none yet'}`);
+  for (const c of stop.calls) {
+    let got = 'not counted';
+    if (c.counted) got = `${c.chars} characters, ${c.think} of thinking`;
+    console.log(`  ${c.book ?? 'no book'}: ${c.model} (${c.what}), out ${took(Date.parse(stop.at) - Date.parse(c.since))}, ${got}`);
+  }
+}
+
+let stopping = false;
+
+/**
+ * Saves what it was doing, then ends: on disk first, then in job_runs for the admin page, within
+ * SAVE_MS. One that doesn't get to job_runs goes there as the next marker starts (sendLastStop).
+ * The exit code isn't 0, so the worker starts it again unless the worker stopped it itself.
+ */
+async function stopFor(why: string, code: number, pool: pg.Pool) {
+  if (stopping) return;
+  stopping = true;
+  const stop = stopNow(why, [...running.values()].map(stoppedBook), stepOf);
+  sayStop(stop);
+  await saveStop(stop, STOP_FILE, (s) => recordLive(pool, MARKER_STOP, s), SAVE_MS);
+  process.exit(code);
+}
+
+/** A stop the last marker kept on disk but couldn't save in job_runs, saved now. */
+async function sendLastStop(pool: pg.Pool) {
+  try {
+    const stop = await resendStop(STOP_FILE, (s) => recordLive(pool, MARKER_STOP, s));
+    if (!stop) return;
+    console.log(`${clock()} The last stop, saved now:`);
+    sayStop(stop);
+    worked(LAST_STOP);
+  } catch (e) {
+    failed(LAST_STOP, e);
+  }
+}
+
+/** Saves what it's doing before it ends: when the worker stops it, and when it crashes. */
+function stopsSaved(pool: pg.Pool) {
+  process.once('SIGTERM', () => void stopFor('SIGTERM', 143, pool));
+  process.once('SIGINT', () => void stopFor('SIGINT', 130, pool));
+  const crashed = (e: unknown) => {
+    console.error(e);
+    void stopFor(`crashed: ${message(e)}`, 1, pool);
+  };
+  process.on('uncaughtException', crashed);
+  process.on('unhandledRejection', crashed);
 }
 
 /** Waits `ms`, or less when wake() is called meanwhile. */
@@ -1424,12 +1553,15 @@ export async function runMarker(dry: boolean) {
   const pool = prodPool('breader-ai-marker');
   let refused = '';
   let alive = 0;
+  stopsSaved(pool);
   logIntoJobs();
+  await sendLastStop(pool);
   applySettings(await readControl(pool));
   woken = false;
   const at = control.marker.atOnce;
   console.log(`${clock()} The marker is running: a look about every ${POLL_S} s, up to ${at.marks} books marked, ${at.music} scored and ${at.notes} given notes at once.`);
   void liveLoop(pool);
+  void beatLoop(pool);
   void controlLoop(pool, applySettings, asked);
   void modelsLoop(pool);
   for (;;) {
@@ -1442,13 +1574,13 @@ export async function runMarker(dry: boolean) {
       }
     } catch (e) {
       console.log(`${clock()} ${message(e)}`);
-      await recordError(pool, JOB, e).catch(() => {});
+      await recordError(pool, JOB, e).catch((err: unknown) => failed(JOB_RUNS, err));
     }
     // A key NVIDIA refuses stops everything without failing anything, so it's said out loud.
     const now = Balancer.refused().join(' and ');
     if (now && now !== refused) {
       console.log(`${clock()} NVIDIA refuses the key for ${now}; asking again about every hour.`);
-      await recordError(pool, JOB, new Error(`NVIDIA refuses the key for ${now}. Put a new one in ai/.env and seal it again: npm --prefix ai run seal.`)).catch(() => {});
+      await recordError(pool, JOB, new Error(`NVIDIA refuses the key for ${now}. Put a new one in ai/.env and seal it again: npm --prefix ai run seal.`)).catch((err: unknown) => failed(JOB_RUNS, err));
     }
     refused = now;
     await rest(jitter(POLL_S) * 1000);

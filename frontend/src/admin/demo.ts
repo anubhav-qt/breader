@@ -2,6 +2,7 @@ import type { AiAccount } from '@breader/shared/accounts';
 import type { FeedbackItem } from '@breader/shared/feedback';
 import { modelName } from './format';
 import type { Infra } from '@breader/shared/infra';
+import type { CallNow, MarkerHealth, MarkerStop, Trouble } from '@breader/shared/health';
 import { STEPS, type Admin, type Job, type Marker, type MarkerSettings, type ModelLine, type Models, type PartState, type ReaderLine, type Snapshot, type Stage, type StagePick, type Status, type Task, type Waiting, type Working } from './types';
 
 /*
@@ -265,6 +266,42 @@ function markerFor(scene: Scene): Marker | null {
   return marker;
 }
 
+/** The marker's heartbeat, process and last stop: a call out for each book it's on, and a stop two hours ago. */
+function healthFor(scene: Scene, marker: Marker | null): MarkerHealth {
+  const call = (w: Working, i: number): CallNow => {
+    const c: CallNow = { id: w.id, book: w.title, task: w.task, step: w.step, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', account: 'NVIDIA', what: `part ${i + 4}`, since: at(-200 - 40 * i), firstAt: at(-150), lastAt: at(-2), chars: 2400 + 700 * i, think: 9100, counted: true };
+    if (scene === 'trouble' && i === 0) {
+      c.what = 'research';
+      c.since = at(-25 * 60);
+      c.firstAt = null;
+      c.lastAt = null;
+      c.chars = 0;
+      c.think = 0;
+    }
+    return c;
+  };
+  const calls = (marker?.working ?? []).map(call);
+  const troubles: Trouble[] = [];
+  if (scene === 'trouble') troubles.push({ where: 'reading the admin page', message: 'Connection terminated due to connection timeout', since: at(-300), at: at(-2), times: 4 });
+  const up = at(-2 * 3600 + 30);
+  const stopAt = at(-2 * 3600);
+  const first = marker?.working[0];
+  let stop: MarkerStop | null = null;
+  if (first) stop = {
+    at: stopAt,
+    why: 'SIGTERM',
+    pid: 41,
+    up: at(-30 * 3600),
+    books: [{ id: first.id, title: first.title, task: first.task, step: first.step, stepSince: at(-2 * 3600 - 600), log: [{ at: at(-2 * 3600 - 20), text: 'digest asks for parts 1 to 40 of 778' }, { at: at(-2 * 3600 - 600), text: 'marks step cast started' }] }],
+    calls: [{ ...call(first, 0), since: at(-2 * 3600 - 20), firstAt: null, lastAt: null, chars: 0, think: 0, what: 'digest from part 1' }],
+  };
+  return {
+    beat: { at: at(0), pid: 77, up, lagMs: 12, liveAt: at(0), troubles, calls },
+    process: { at: at(-5), running: true, pid: 77, since: up, starts: 2, stopping: { at: stopAt, why: 'the worker stopped' }, exit: { at: stopAt, code: 143, signal: null } },
+    stop,
+  };
+}
+
 function accountsFor(scene: Scene): AiAccount[] {
   const first: AiAccount = {
     id: 'antigravity-first.json',
@@ -328,7 +365,7 @@ export function demoAdmin(scene: Scene): Admin {
   let timer = 0;
 
   const infra = infraFor(scene);
-  const snapshot = (): Snapshot => structuredClone({ status, marker, accounts, infra });
+  const snapshot = (): Snapshot => structuredClone({ status, marker, health: healthFor(scene, marker), accounts, infra });
   const push = () => {
     const s = snapshot();
     watchers.forEach((on) => on(s));

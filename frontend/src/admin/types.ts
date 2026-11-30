@@ -2,6 +2,7 @@ import type { AiAccount } from '@breader/shared/accounts';
 import type { FeedbackItem } from '@breader/shared/feedback';
 import type { Stage, StagePick } from '@breader/shared/admin';
 import type { Infra } from '@breader/shared/infra';
+import type { MarkerHealth } from '@breader/shared/health';
 
 export type { Stage, StagePick };
 
@@ -244,6 +245,8 @@ export interface Status {
 export interface Snapshot {
   status: Status;
   marker: Marker | null;
+  /** Whether the marker works: its heartbeat, its process and its last stop; missing from an older server. */
+  health?: MarkerHealth;
   accounts: AiAccount[] | null;
   /** The servers, copies and stores, for the infra map (Infra.tsx); missing from an older server. */
   infra?: Infra | null;

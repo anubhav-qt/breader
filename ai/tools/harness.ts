@@ -4,7 +4,7 @@ import type { Static, TSchema } from 'typebox';
 import { runAgentLoopContinue, type AgentLoopConfig, type AgentMessage, type AgentTool, type StreamFn } from '../pi/pi-agent/src/index.ts';
 import { estimateContextTokens, estimateMessageTokens, streamSimple, toToolDeclaration, Type, type AssistantMessage, type Message, type Model, type UserMessage } from '../pi/pi-ai/src/index.ts';
 import { backoffS, jitter, log } from './balancer.ts';
-import { callOut, current, stopIfStopped, whilePaused } from './jobs.ts';
+import { callOut, current, inFlight, stopIfStopped, took, trace, whatOf, whilePaused, type Flight } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { CODEX_STAGES, nimAlias } from '../../shared/src/admin.ts';
 import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
@@ -585,7 +585,18 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
   const skip = new Map<string, string>();
   let startedAt = 0;
   // The call out, counted as the marker's book's while it is (jobs.ts).
-  let back: (() => void) | null = null;
+  let flight: Flight | null = null;
+  // The stream of the call out, read inside its flight so what comes back is counted.
+  const stream: StreamFn = (model, context, options) => {
+    const f = flight;
+    if (!f) return using.stream(model, context, options);
+    return inFlight(f, () => using.stream(model, context, options));
+  };
+  let what = whatOf(task.label);
+  if (!what) what = task.chat;
+  const title = current()?.title;
+  let named = 'call to';
+  if (title) named = `${title}: call to`;
   const config: AgentLoopConfig = {
     model: using.models[0],
     reasoning: THINKING,
@@ -598,14 +609,19 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
       await whilePaused();
       const model = await choose(using.models, skip);
       startedAt = Date.now();
-      back?.();
-      back = callOut(model.id, accountOf(model.id), null);
+      flight?.end();
+      // Codex goes through pi's own stream, which isn't counted.
+      flight = callOut(model.id, accountOf(model.id), null, what, model.provider === NIM_PROVIDER);
+      trace(`${named} ${model.id} (${what}): asked`);
       return { model };
     },
     // One turn at a time: the run keeps it, and looks at the chat's size, before the next.
     finishTurn: (turn) => {
       const m = turn.message;
       logCall(task.label, m, startedAt);
+      const secs = took(Date.now() - startedAt);
+      if (m.stopReason === 'error') trace(`${named} ${m.model} (${what}): failed in ${secs}: ${m.errorMessage ?? 'no reason given'}`);
+      else trace(`${named} ${m.model} (${what}): ${m.stopReason} in ${secs}`);
       if (m.stopReason !== 'error' && m.stopReason !== 'aborted') {
         COOLING.delete(m.model);
         task.answeredBy?.add(m.model);
@@ -643,10 +659,10 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
     for (;;) {
       let fresh: AgentMessage[];
       try {
-        fresh = await runAgentLoopContinue({ messages: [...messages], tools }, config, noEvents, current()?.controller.signal, using.stream);
+        fresh = await runAgentLoopContinue({ messages: [...messages], tools }, config, noEvents, current()?.controller.signal, stream);
       } finally {
-        back?.();
-        back = null;
+        flight?.end();
+        flight = null;
       }
       const answer = answerIn(fresh);
       if (answer && answer.stopReason === 'error') {

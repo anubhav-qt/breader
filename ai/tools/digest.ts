@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
-import type { Balancer, Sized } from './balancer.ts';
+import type { Answer, Balancer, Sized } from './balancer.ts';
 import { bookText, digestFile, digestPieces, digestText, webFile, type DigestPiece } from './kimi.ts';
 import { writeJson, type Book } from './lib.ts';
+import { took } from './jobs.ts';
 import type { Msg } from './nim.ts';
 
 /*
@@ -56,17 +57,29 @@ async function make(book: Book, lb: Balancer) {
     if (pieces.length) done = pieces[pieces.length - 1].to;
     const left = parts.filter((n) => n > done);
     if (!left.length) return;
+    const last = parts[parts.length - 1];
+    const t0 = Date.now();
+    console.log(`${book.title}: digest from part ${left[0]} of ${last} started`);
     // The parts of the try that was answered: each try is cut to fit its model.
     let sent: number[] = [];
-    const { reply, rung } = await lb.chat((keep) => {
-      sent = nextParts(book, left, keep);
-      return prompt(book, sent, pieces);
-    }, { book: book.key, digest: left[0] });
+    let answer: Answer;
+    try {
+      answer = await lb.chat((keep) => {
+        sent = nextParts(book, left, keep);
+        console.log(`${book.title}: digest asks for parts ${sent[0]} to ${sent[sent.length - 1]} of ${last}`);
+        return prompt(book, sent, pieces);
+      }, { book: book.key, digest: left[0] });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      console.log(`${book.title}: digest from part ${left[0]} failed after ${took(Date.now() - t0)}: ${why}`);
+      throw e;
+    }
+    const { reply, rung } = answer;
     const notes = reply.text.trim();
     if (!notes) throw new Error(`${book.title}: ${rung.name} wrote no notes on parts ${sent[0]} to ${sent[sent.length - 1]}`);
     pieces.push({ from: sent[0], to: sent[sent.length - 1], notes, by: rung.name });
     writeJson(digestFile(book), pieces);
-    console.log(`${book.title}: digest of parts ${sent[0]} to ${sent[sent.length - 1]} of ${parts[parts.length - 1]} by ${rung.name}`);
+    console.log(`${book.title}: digest of parts ${sent[0]} to ${sent[sent.length - 1]} of ${last} by ${rung.name}, in ${took(Date.now() - t0)}`);
   }
 }
 

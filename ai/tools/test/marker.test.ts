@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { QueueBook } from '../lib.ts';
-import type { OnServer } from '../marker.ts';
+import type { Job, OnServer } from '../marker.ts';
 
 /*
  * What the marker picks next: marks before notes, notes in the order the owner asked for, and a
@@ -13,7 +13,7 @@ import type { OnServer } from '../marker.ts';
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { bookDir, writeJson } = await import('../lib.ts');
-const { byWithNotes, failures, firstBooks, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, stepKey, toMark, toNote } = await import('../marker.ts');
+const { byWithNotes, failures, firstBooks, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, stepKey, toMark, toNote, trackStep } = await import('../marker.ts');
 const { control } = await import('../control.ts');
 const { queueKey } = await import('../../../shared/src/admin.ts');
 const { stageOf } = await import('../mark.ts');
@@ -203,6 +203,29 @@ test('the admin page: each step by its key, and each part as it stands', () => {
   const ctx = newJob(b.key, b.title, 'marks');
   ctx.parts.set(3, 1);
   assert.deepEqual(partStates({ b, phase: 'marks', ctx }, [1, 2, 3, 4]), ['done', 'backup', 'now', 'wait']);
+});
+
+test('each step a book goes through is logged as it starts, and how long the last one took', () => {
+  const b = book('Stepping');
+  const ctx = newJob(b.key, b.title, 'marks');
+  const job: Job = { b, phase: 'marks', since: Date.now(), ctx, step: '', stepSince: 0 };
+  const lines: string[] = [];
+  const was = console.log;
+  console.log = (line: string) => lines.push(line);
+  try {
+    assert.equal(trackStep(job), 'fetch');
+    assert.equal(trackStep(job), 'fetch');
+    job.stepSince -= 65_000;
+    job.parts = [1, 2];
+    assert.equal(trackStep(job), 'cast');
+  } finally {
+    console.log = was;
+  }
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /Stepping: marks step fetch started$/);
+  assert.match(lines[1], /Stepping: marks step fetch done in 1m 5s, step cast started$/);
+  assert.deepEqual(ctx.log.map((l) => l.text), ['marks step fetch started', 'marks step fetch done in 1m 5s, step cast started']);
+  assert.equal(job.step, 'cast');
 });
 
 test('the live view: the queue, marks first, then notes, with how the failed ones went', () => {

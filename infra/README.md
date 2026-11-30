@@ -714,6 +714,9 @@ a new NVIDIA key or a new `ADMIN_TOKEN`, run `npm --prefix ai run seal` on a mac
 commit the file. Without a key that opens, it stays off and the status page says why. It keeps the
 books it reads, and what it makes from them, under `ai/` in the `files` volume, never anywhere
 else. It shows on the status page as "AI marker", which also says when NVIDIA refuses the key.
+Each step, model call and digest piece is in the worker's log with its time, and anything that
+keeps failing is said there until it works again. Stopped, it saves what it was doing within
+Docker's 10 s (compose sets no `stop_grace_period`); the admin page shows it after the restart.
 What it would start now, and its lines:
 
 ```sh

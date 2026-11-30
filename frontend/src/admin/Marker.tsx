@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../lib/springs';
+import type { CallNow, MarkerHealth, MarkerProcess, MarkerStop } from '@breader/shared/health';
 import { ago, modelName, span, toneOf, until } from './format';
+import { callAge, callLine, callsOut } from './health';
 import { ModelsDialog, StagesDialog } from './Models';
 import { Dots, Label, Monogram, PartDots, Percent, Seg, Stepper, Switch } from './parts';
 import { pickable, statsLine, statsOf } from './stats';
-import { stepsFor, TASK_NAMES, type Admin, type Marker, type MarkerSettings, type Models, type ReaderLine, type Task, type Waiting, type Working } from './types';
+import { STEPS, stepsFor, TASK_NAMES, type Admin, type Marker, type MarkerSettings, type Models, type ReaderLine, type Task, type Waiting, type Working } from './types';
 
 /*
  * The AI marker: how far through the library it is, each book it's on, step by step, with what
@@ -31,13 +33,20 @@ function percentOf(w: Working) {
   return Math.floor((100 * (at + part)) / steps.length);
 }
 
-export function MarkerCard({ m, admin }: { m: Marker; admin: Admin }) {
+/** A last stop older than this isn't shown. */
+const STOP_SHOWN_MS = 24 * 3600 * 1000;
+
+export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHealth; admin: Admin }) {
   const [open, setOpen] = useState<string | null>(() => (m.working[0] ? keyOf(m.working[0]) : null));
   const [setting, setSetting] = useState(false);
   const [filter, setFilter] = useState<'all' | Task>('all');
   const [dialog, setDialog] = useState<Dialog>(null);
   const paused = m.settings.paused;
   const stagesOf = (id: string, title: string) => () => setDialog({ kind: 'stages', book: { id, title } });
+  const now = Date.now();
+  const calls = callsOut(health, now);
+  let stop: MarkerStop | null = null;
+  if (health?.stop && now - Date.parse(health.stop.at) < STOP_SHOWN_MS) stop = health.stop;
 
   // One dot a book, while there's room for them; past that, a meter out of a hundred.
   let library = <Dots on={m.finished} of={m.books} label="Books done" />;
@@ -91,10 +100,13 @@ export function MarkerCard({ m, admin }: { m: Marker; admin: Admin }) {
             onOpen={() => setOpen(open === keyOf(w) ? null : keyOf(w))}
             onStages={stagesOf(w.id, w.title)}
             own={!!m.stagesFor?.[w.id]}
+            calls={calls.filter((c) => c.id === w.id)}
             admin={admin}
           />
         ))}
       </div>
+
+      {stop && <LastStop stop={stop} process={health?.process ?? null} />}
 
       {m.readers && m.readers.length > 0 && <FirstBooks readers={m.readers} admin={admin} />}
 
@@ -152,7 +164,7 @@ function nowLine(w: Working, paused: boolean): string {
 }
 
 /** A book being worked on: one line, and opened, every step of its task. */
-function WorkingBook({ w, paused, open, onOpen, onStages, own, admin }: { w: Working; paused: boolean; open: boolean; onOpen: () => void; onStages: () => void; own: boolean; admin: Admin }) {
+function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: { w: Working; paused: boolean; open: boolean; onOpen: () => void; onStages: () => void; own: boolean; calls: CallNow[]; admin: Admin }) {
   const all = stepsFor(w);
   const steps = all.filter((s) => !w.skipped.includes(s.key));
   const at = Math.max(0, steps.findIndex((s) => s.key === w.step));
@@ -217,6 +229,7 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, admin }: { w: Wor
                   );
                 })}
               </ol>
+              {calls.length > 0 && <Calls calls={calls} />}
               <div className="adm-log">
                 <Label side={<span className="adm-dim">{ago(w.since)}</span>}>Log</Label>
                 <ol>
@@ -242,6 +255,63 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, admin }: { w: Wor
 }
 
 /** A waiting book, with why it's waiting and what can be done about it. */
+/** Calls out: how long each has been out, its model, what for, and what came back. */
+function Calls({ calls, at }: { calls: CallNow[]; at?: string }) {
+  let now = Date.now();
+  if (at) now = Date.parse(at);
+  return (
+    <div className="adm-log">
+      <Label>Calls</Label>
+      <ol>
+        {calls.map((c, i) => (
+          <li key={`${c.model}.${c.what}.${i}`}>
+            <time>{callAge(c, now)}</time>
+            <span>{callLine(c)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** What the marker was doing when it last stopped: why, and each book's step, calls and log. */
+function LastStop({ stop, process }: { stop: MarkerStop; process: MarkerProcess | null }) {
+  let why = stop.why;
+  const stopping = process?.stopping;
+  if (stopping && Math.abs(Date.parse(stopping.at) - Date.parse(stop.at)) < 60_000) why = `${why} · ${stopping.why}`;
+  const loose = stop.calls.filter((c) => c.id === null);
+  return (
+    <div className="adm-stop">
+      <Label side={<span className="adm-dim">{ago(stop.at)}</span>}>Last stop</Label>
+      <p className="adm-sub">{why}</p>
+      {stop.books.map((b) => {
+        const step = STEPS_BY_KEY.get(`${b.task}.${b.step}`) ?? b.step;
+        return (
+          <div key={`${b.id}.${b.task}`} className="adm-stop-book">
+            <p className="adm-stop-title">{`${b.title} · ${TASK_NAMES[b.task as Task] ?? b.task} · ${step}`}</p>
+            {stop.calls.some((c) => c.id === b.id) && <Calls calls={stop.calls.filter((c) => c.id === b.id)} at={stop.at} />}
+            <div className="adm-log">
+              <Label>Log</Label>
+              <ol>
+                {b.log.slice(0, 8).map((l, i) => (
+                  <li key={`${l.at}.${i}`} className={l.bad ? 'is-bad' : undefined}>
+                    <time>{ago(l.at)}</time>
+                    <span>{l.text}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        );
+      })}
+      {loose.length > 0 && <Calls calls={loose} at={stop.at} />}
+    </div>
+  );
+}
+
+/** Each task's step names, by "task.key". */
+const STEPS_BY_KEY = new Map(Object.entries(STEPS).flatMap(([task, steps]) => steps.map((st) => [`${task}.${st.key}`, st.name] as const)));
+
 function QueueRow({ q, first, off, own, onStages, admin }: { q: Waiting; first: boolean; off: boolean; own: boolean; onStages: () => void; admin: Admin }) {
   let why: string | null = null;
   if (q.held) why = 'Kept back';

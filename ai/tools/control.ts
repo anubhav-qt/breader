@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { ADMIN_DEFAULTS, type AdminState } from '../../shared/src/admin.ts';
 import { readAdminState, takeCommands, type Command } from '../../server/src/lib/admin.ts';
+import { failed, worked } from './health.ts';
 
 /*
  * The admin page's say over the marker (shared/src/admin.ts): its settings, and the books kept back
@@ -10,6 +11,8 @@ import { readAdminState, takeCommands, type Command } from '../../server/src/lib
  */
 
 const LOOK_MS = 2_000;
+/** What the heartbeat calls this loop when it fails (health.ts). */
+const LOOKING = 'reading the admin page';
 export const MARKER_COMMANDS = ['retry', 'stop', 'redo', 'watching', 'models'];
 
 /** The page's settings as last read. */
@@ -33,8 +36,10 @@ export async function controlLoop(pool: pg.Pool, changed: (s: AdminState) => voi
         changed(s);
       }
       for (const c of await takeCommands(pool, MARKER_COMMANDS)) asked(c);
-    } catch {
-      /* the next look */
+      worked(LOOKING);
+    } catch (e) {
+      // Looked at again in a moment; said in the log and on the heartbeat meanwhile.
+      failed(LOOKING, e);
     }
     await sleep(LOOK_MS);
   }
@@ -44,8 +49,9 @@ export async function controlLoop(pool: pg.Pool, changed: (s: AdminState) => voi
 export async function readControl(pool: pg.Pool): Promise<AdminState> {
   try {
     control = await readAdminState(pool);
-  } catch {
-    /* the defaults, until the loop reads them */
+  } catch (e) {
+    // The defaults, until the loop reads them.
+    failed(LOOKING, e);
   }
   return control;
 }

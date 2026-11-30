@@ -11,6 +11,7 @@ import {
   type TranscriptContext,
 } from '../pi/pi-ai/src/index.ts';
 import { nimAlias } from '../../shared/src/admin.ts';
+import { streamed } from './jobs.ts';
 import { NIM_BASE, nvidiaKey } from './nim.ts';
 
 /*
@@ -139,6 +140,7 @@ export function gather(g: Gathered, chunk: Chunk) {
   const thought = d.reasoning_content ?? d.reasoning;
   if (thought) g.thinking += thought;
   if (d.content) g.text += d.content;
+  let chars = d.content?.length ?? 0;
   for (const piece of d.tool_calls ?? []) {
     const i = piece.index ?? g.calls.length;
     if (!g.calls[i]) g.calls[i] = { id: '', name: '', arguments: '' };
@@ -146,7 +148,9 @@ export function gather(g: Gathered, chunk: Chunk) {
     if (piece.id) call.id = piece.id;
     if (piece.function?.name) call.name += piece.function.name;
     if (piece.function?.arguments) call.arguments += piece.function.arguments;
+    chars += piece.function?.arguments?.length ?? 0;
   }
+  streamed(chars, thought?.length ?? 0);
   if (choice.finish_reason) g.finish = choice.finish_reason;
 }
 

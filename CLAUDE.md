@@ -109,6 +109,14 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   hold them, in calls that fit (`settleCall`, `ai/tools/mark.ts`).
 - The AI marker cuts someone else's words quoted inside a line into their voice (`nest`,
   `ai/tools/marks.ts`) and rereads lines whose speech tag names someone else (`ai/tools/tags.ts`).
+- The marker's health, apart from its live view (`shared/src/health.ts`): it beats every 10 s
+  (`ai-marker-beat`: calls out with what streamed back, counts only; what keeps failing; event-loop
+  delay; `ai/tools/health.ts`), the worker says how its process is every 30 s (`ai-marker-process`,
+  `server/src/jobs/marker.ts`), and on SIGTERM or a crash it saves each book's step, log and calls
+  (`ai-marker-stop`, on disk first in `last-stop.json`, sent at the next start). The admin page tells
+  frozen, stopped, worker silent, can't report and long calls apart (`frontend/src/admin/health.ts`).
+  Each step, call and digest piece logs its start, end and time (`trace`, `ai/tools/jobs.ts`); text
+  into job_runs is made safe for Postgres (`jsonFor`, `server/src/jobs/runs.ts`). Docker gives 10 s to stop.
 - Public feed: a library made public (`libraries.public_at`, Shared's list, the globe) shows in
   Public (`GET /v1/shared/feed`, `frontend/src/features/shared/PublicFeed.tsx`). Its feed token only
   reads (`publicToken`, `server/src/lib/shelf.ts`); only an owner or a made-to-share key holder flips it. One with no name shows as
