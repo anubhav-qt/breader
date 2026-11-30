@@ -53,11 +53,12 @@ export const ALL_STAGES: Stage[] = [...new Set(Object.values(STAGES).flat())];
 export const HARNESS_STAGES: readonly Stage[] = ['research', 'music.gather'];
 /**
  * Stages Codex leads, NVIDIA's models behind it when Codex can't answer: the owner's choice, on
- * 2026-11-26 for the soundtrack, as Codex gathered fuller ones. Casting the voices is NVIDIA's
+ * 2026-11-26 for the soundtrack, as Codex gathered fuller ones, and on 2026-11-30 for research, as
+ * NVIDIA's research calls hung for hours. Casting the voices is NVIDIA's
  * first, Codex only after wrong answers (LEADS, ai/tools/casting.ts). A stage's pick still goes
  * ahead of it.
  */
-export const CODEX_STAGES: readonly Stage[] = ['music.gather'];
+export const CODEX_STAGES: readonly Stage[] = ['research', 'music.gather'];
 
 /**
  * Who does a stage: one of NVIDIA's models, ahead of the usual order. No model is the usual order:

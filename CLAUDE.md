@@ -75,7 +75,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Ultra (the admin picks per stage, NVIDIA only). Codex (`gpt-6.1-terra` at medium, through the
   worker's CLIProxyAPI, `ai/tools/proxy.ts`) is the backup: once every NVIDIA model is down it
   keeps the calls 10 minutes, then NVIDIA is asked again (`ai/tools/backup.ts`, `balancer.ts`,
-  `harness.ts`). Codex leads gathering a soundtrack, NVIDIA behind it
+  `harness.ts`). Codex leads research and gathering a soundtrack, NVIDIA behind it
   (`CODEX_STAGES`, `shared/src/admin.ts`); downloading the tracks is code. Casting the voices tries
   the first model 3 times, the second twice, then Codex (`LEADS`, `ai/tools/casting.ts`), from the
   book's language's voices only (`castLang`).

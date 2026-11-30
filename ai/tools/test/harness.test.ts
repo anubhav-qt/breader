@@ -135,11 +135,11 @@ function brainOf(models: Array<{ id: string }>): Brain {
   return { models, apiKey: '', stream: null, opensAt: async () => null } as unknown as Brain;
 }
 
-test('the soundtrack asks Codex first and NVIDIA behind it; every other stage NVIDIA first', () => {
+test('research and the soundtrack ask Codex first and NVIDIA behind it; every other stage NVIDIA first', () => {
   const all = ladder();
   const ids = (b: Brain) => b.models.map((m) => m.id);
   assert.deepEqual(ids(routed(brainOf(all), { soundtrack: 'spice-and-wolf' })), [all[2].id, all[3].id, all[0].id, all[1].id]);
-  assert.deepEqual(ids(routed(brainOf(all), { research: 'spice-and-wolf' })), all.map((m) => m.id));
+  assert.deepEqual(ids(routed(brainOf(all), { research: 'spice-and-wolf' })), [all[2].id, all[3].id, all[0].id, all[1].id]);
   assert.deepEqual(ids(routed(brainOf(all), { part: 3 })), all.map((m) => m.id));
   const nvidiaOnly = all.slice(0, 2);
   assert.deepEqual(ids(routed(brainOf(nvidiaOnly), { soundtrack: 'x' })), nvidiaOnly.map((m) => m.id), 'no Codex: NVIDIA alone');
