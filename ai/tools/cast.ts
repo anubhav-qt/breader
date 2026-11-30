@@ -58,15 +58,15 @@ export async function castPass(book: Book, lb: Balancer) {
   const hasWeb = existsSync(webFile(book));
   let web = '';
   if (hasWeb) web = readFileSync(webFile(book), 'utf8').trim();
-  const user = (level: number) => {
+  const user = (keep: number) => {
     let heading = '# The whole book';
-    if (level > 0) heading = '# The book, cut down for this call';
-    const parts = [`${heading}\n\n${bookText(book, keptParts(book, null, level))}`];
+    if (keep < 1) heading = '# The book, cut down for this call';
+    const parts = [`${heading}\n\n${bookText(book, keptParts(book, null, keep))}`];
     if (hasWeb) parts.push(`# Research from the web\n\n${web}`);
     parts.push(`# The cast so far (id | voice | name | role)\n\n${castText(book)}`, `# Your task\n\n${TASK}`);
     return parts.join('\n\n');
   };
-  const { reply, rung } = await lb.chat((level) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(level) }], { book: book.key, cast: 'pass' });
+  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, cast: 'pass' });
 
   const castLines: string[] = [];
   const notes: string[] = [];

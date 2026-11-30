@@ -162,20 +162,20 @@ test('notes calls wait while a book is being marked, then go', async (t) => {
   assert.ok(r.secs <= 11, `waited ${r.secs} s after the hold`);
 });
 
-/** A call in sizes: its one message says how small it was asked. */
-const sized = (level: number) => [{ role: 'user' as const, content: `size ${level}` }];
+/** A call in sizes: its one message says the share of the book it was asked with. */
+const sized = (keep: number) => [{ role: 'user' as const, content: `size ${keep}` }];
 const sizesAsked = (r: Rung) => calls.filter((c) => c.model === r.model).map((c) => c.user);
 
 test('a call in sizes that gets refused is asked again smaller, and answers when it is small enough', async (t) => {
   virtualTime(t);
   const { kimi, nemo } = rungs();
   answerWith((model, user) => {
-    if (model === kimi.model && user !== 'size 2') return 400;
+    if (model === kimi.model && user !== 'size 0.6') return 400;
     return `${model} read ${user}`;
   });
   const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, {}));
-  assert.equal(r.value?.reply.text, `${kimi.model} read size 2`);
-  assert.deepEqual(sizesAsked(kimi), ['size 0', 'size 1', 'size 2']);
+  assert.equal(r.value?.reply.text, `${kimi.model} read size 0.6`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 0.8', 'size 0.6']);
   assert.equal(who(nemo), 0, 'the top model is asked smaller before any other model');
   assert.ok(r.secs <= 1);
 });
@@ -188,19 +188,89 @@ test('refused at every size, a call goes to the next model, which starts at full
     return `${model} read ${user}`;
   });
   const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, {}));
-  assert.equal(r.value?.reply.text, `${nemo.model} read size 0`);
-  assert.deepEqual(sizesAsked(kimi), ['size 0', 'size 1', 'size 2', 'size 3']);
+  assert.equal(r.value?.reply.text, `${nemo.model} read size 1`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 0.8', 'size 0.6', 'size 0.4']);
+});
+
+/** NVIDIA's refusal of a prompt longer than the model takes, over `limit` by double. */
+const tooLongBy = (limit: number) => ({ refuse: `This model's maximum context length is ${limit} tokens. However, your messages resulted in ${limit * 2} tokens.` });
+/** Codex's, which doesn't say by how much. */
+const tooLongUnsaid = { refuse: 'Your input exceeds the context window of this model. Please adjust your input and try again.' };
+const shareOf = (user: string) => Number(user.replace('size ', ''));
+
+test('a call too long for a model is cut to fit by the share its refusal names, leaving room for the answer', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  const fits = (0.5 * 0.85);
+  answerWith((model, user) => {
+    if (shareOf(user) > fits) return tooLongBy(1000);
+    return `${model} read ${user}`;
+  });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, { book: 'too-long-1' }));
+  assert.equal(r.value?.reply.text, `${kimi.model} read size ${fits}`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', `size ${fits}`]);
+  assert.equal(who(nemo), 0, 'cut to fit before any other model');
+});
+
+test('the cut is kept for the model and the book, so the book’s next call starts at a size that fits', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  const fits = (0.5 * 0.85);
+  answerWith((model, user) => {
+    if (shareOf(user) > fits) return tooLongBy(1000);
+    return `${model} read ${user}`;
+  });
+  const lb = new Balancer([kimi], patient);
+  await run(t, lb.chat(sized, { book: 'too-long-2' }));
+  const again = await run(t, lb.chat(sized, { book: 'too-long-2' }));
+  assert.equal(again.value?.tries, 1);
+  const other = await run(t, lb.chat(sized, { book: 'another-book' }));
+  assert.equal(other.value?.tries, 2, 'another book starts whole');
+  assert.deepEqual(sizesAsked(kimi), ['size 1', `size ${fits}`, `size ${fits}`, 'size 1', `size ${fits}`]);
+});
+
+test('a refusal that says it is too long but not by how much halves the book until it fits', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  answerWith((model, user) => {
+    if (shareOf(user) > 0.2) return tooLongUnsaid;
+    return `${model} read ${user}`;
+  });
+  const r = await run(t, new Balancer([kimi], patient).chat(sized, { book: 'too-long-3' }));
+  assert.equal(r.value?.reply.text, `${kimi.model} read size 0.125`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 0.5', 'size 0.25', 'size 0.125']);
+});
+
+test('a model that takes no cut of the book is passed over after six, and the next starts whole', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerWith((model, user) => {
+    if (model === kimi.model) return tooLongUnsaid;
+    return `${model} read ${user}`;
+  });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, { book: 'too-long-4' }));
+  assert.equal(r.value?.reply.text, `${nemo.model} read size 1`);
+  assert.equal(who(kimi), 7);
+});
+
+test('a call that does not come in sizes is not cut: too long goes to the next model', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerByModel({ [kimi.model]: [tooLongBy(1000)], [nemo.model]: ['from nemotron'] });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(ask, { book: 'too-long-5' }));
+  assert.equal(r.value?.reply.text, 'from nemotron');
+  assert.equal(who(kimi), 1);
 });
 
 test('three empty answers at a size, and the call is asked a size smaller', async (t) => {
   virtualTime(t);
   const { kimi, nemo } = rungs();
   answerWith((model, user) => {
-    if (model === kimi.model && user === 'size 0') return '';
+    if (model === kimi.model && user === 'size 1') return '';
     return `${model} read ${user}`;
   });
   const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, {}));
-  assert.equal(r.value?.reply.text, `${kimi.model} read size 1`);
-  assert.deepEqual(sizesAsked(kimi), ['size 0', 'size 0', 'size 0', 'size 1']);
+  assert.equal(r.value?.reply.text, `${kimi.model} read size 0.8`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 1', 'size 1', 'size 0.8']);
   assert.equal(who(nemo), 0);
 });

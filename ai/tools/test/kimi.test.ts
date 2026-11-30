@@ -6,14 +6,14 @@ import { test } from 'node:test';
 import type { Book } from '../lib.ts';
 
 /*
- * A call asked again smaller (balancer.ts, Sized): which parts of the book it keeps at each level,
+ * A call asked again smaller (balancer.ts, Sized): which parts of the book it keeps at each share,
  * and how the parts left out are said. A made-up book of five parts, a hundred words each, and
  * one empty part that never counts.
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { bookDir, partName, writeJson } = await import('../lib.ts');
-const { bookText, context, keptParts, SHRINKS } = await import('../kimi.ts');
+const { bookText, context, keepAt, keptParts, SHRINKS } = await import('../kimi.ts');
 
 const WORDS = [100, 100, 100, 0, 100, 100];
 
@@ -49,26 +49,32 @@ function book(): Book {
 
 const b = book();
 
-test('level 0 keeps every part with words', () => {
-  assert.deepEqual(keptParts(b, null, 0), [1, 2, 3, 5, 6]);
-  assert.deepEqual(keptParts(b, 3, 0), [1, 2, 3, 5, 6]);
+test('a share of 1 keeps every part with words', () => {
+  assert.deepEqual(keptParts(b, null, 1), [1, 2, 3, 5, 6]);
+  assert.deepEqual(keptParts(b, 3, 1), [1, 2, 3, 5, 6]);
 });
 
 test('each level keeps a fifth less of the book, from the start when there is no focus', () => {
   assert.equal(SHRINKS, 3);
-  assert.deepEqual(keptParts(b, null, 1), [1, 2, 3, 5]);
-  assert.deepEqual(keptParts(b, null, 2), [1, 2, 3]);
-  assert.deepEqual(keptParts(b, null, 3), [1, 2]);
+  assert.deepEqual([0, 1, 2, 3].map(keepAt), [1, 0.8, 0.6, 0.4]);
+  assert.deepEqual(keptParts(b, null, keepAt(1)), [1, 2, 3, 5]);
+  assert.deepEqual(keptParts(b, null, keepAt(2)), [1, 2, 3]);
+  assert.deepEqual(keptParts(b, null, keepAt(3)), [1, 2]);
 });
 
 test('with a focus, the parts nearest it are kept, in the book’s order', () => {
-  assert.deepEqual(keptParts(b, 5, 2), [3, 5, 6]);
-  assert.deepEqual(keptParts(b, 5, 3), [5, 6]);
-  assert.deepEqual(keptParts(b, 3, 3), [2, 3]);
+  assert.deepEqual(keptParts(b, 5, 0.6), [3, 5, 6]);
+  assert.deepEqual(keptParts(b, 5, 0.4), [5, 6]);
+  assert.deepEqual(keptParts(b, 3, 0.4), [2, 3]);
 });
 
 test('a level past the smallest keeps as much as the smallest', () => {
-  assert.deepEqual(keptParts(b, null, 9), keptParts(b, null, SHRINKS));
+  assert.equal(keepAt(9), keepAt(SHRINKS));
+});
+
+test('however small the share, the focus part stays', () => {
+  assert.deepEqual(keptParts(b, 5, 0.01), [5]);
+  assert.deepEqual(keptParts(b, null, 0.01), [1]);
 });
 
 test('the parts left out are said once per gap, one part or a run of them', () => {
@@ -82,12 +88,12 @@ test('the parts left out are said once per gap, one part or a run of them', () =
 });
 
 test('a book kept whole has no line about parts left out', () => {
-  assert.doesNotMatch(bookText(b, keptParts(b, null, 0)), /left out/);
+  assert.doesNotMatch(bookText(b, keptParts(b, null, 1)), /left out/);
 });
 
 test('a smaller call says the book is cut down, and keeps the research whole', () => {
   assert.match(context(b), /^# The whole book\n/);
-  const small = context(b, 1, 3);
+  const small = context(b, 1, 0.4);
   assert.match(small, /^# The book, cut down for this call\n/);
   assert.match(small, /# Research notes\n\n\(none\)/);
   assert.match(small, /Parts 3 to 6 are left out/);

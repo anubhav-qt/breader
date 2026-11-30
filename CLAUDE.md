@@ -100,6 +100,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   show until a no; `coverOk` on the wire is true, false (waits or no) or left out (old). Manga (uploaded too), samples and previews aren't checked.
   Covers go at 512px, behind the server's other model calls (`later`, `lib/tidier.ts`); one with no answer waits 6 hours.
   50 a run, every 30 minutes, or a minute after a full run the model answered in.
+- A book too long for a model is cut to fit it: the parts nearest the one being worked on, by the
+  share the model's refusal names (85%, the rest for the answer), or by half when it names none, kept
+  per model and book for the next calls (`FITS`, `ai/tools/balancer.ts`; `fitOf`, `ai/tools/nim.ts`).
 - The AI marker cuts someone else's words quoted inside a line into their voice (`nest`,
   `ai/tools/marks.ts`) and rereads lines whose speech tag names someone else (`ai/tools/tags.ts`).
 - Public feed: a library made public (`libraries.public_at`, Shared's list, the globe) shows in

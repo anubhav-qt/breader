@@ -99,13 +99,13 @@ function errorsFor(book: Book, n: number): string[] {
   return validate(book, false).errors.filter((e) => e.startsWith(name) || e.startsWith('cast.json') || (e.startsWith('not in cast.json') && e.includes(name)));
 }
 
-/** What the model gets to mark part n, the book cut down to `level` (kimi.ts, context). */
-function partPrompt(book: Book, n: number, level: number): Msg[] {
+/** What the model gets to mark part n, the book cut down to the share `keep` (kimi.ts, context). */
+function partPrompt(book: Book, n: number, keep: number): Msg[] {
   const part = book.parts[n - 1];
   const quotes = book.segs.filter((g) => inPart(part, [g.s, g.b])).length;
   const prev = n > 1 && existsSync(marksFile(book, n - 1)) ? readFileSync(marksFile(book, n - 1), 'utf8').trim() : '';
   const user = [
-    context(book, n, level),
+    context(book, n, keep),
     `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,
     prev ? `# Marks of part ${n - 1} (done already)\n\n${prev}` : '',
     `# Mark part ${n}\n\nPart ${n} is paragraphs ${posText(part.from)} to ${posText(part.to)}, with ${quotes} numbered quotes. Here it is again:\n\n${text(book, n)}`,
@@ -134,7 +134,7 @@ function stamp(book: Book, n: number, model: string, secs: number, fresh: boolea
 export async function markParts(book: Book, ns: number[], lb: Balancer, alsoFix: number[] = []): Promise<number[]> {
   const answered: number[] = [];
   const answers = await Promise.allSettled(ns.map(async (n) => {
-    const { reply, rung } = await lb.chat((level) => partPrompt(book, n, level), { book: book.key, part: n, round: 1 }, garbled);
+    const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, keep), { book: book.key, part: n, round: 1 }, garbled);
     const { marks, cast } = split(reply.text);
     writeFileSync(marksFile(book, n), marks);
     const merged = mergeCast(book, cast, rung.name);
@@ -165,14 +165,14 @@ async function fixParts(book: Book, ns: number[], lb: Balancer) {
       const errors = errorsFor(book, n);
       return `## Part ${n}\n\nIts marks:\n${readFileSync(marksFile(book, n), 'utf8').trim()}\n\ncheck's ${errors.length === 1 ? 'error' : `${errors.length} errors`}:\n${errors.slice(0, 80).join('\n')}`;
     });
-    const user = (level: number) => [
-      context(book, bad[0], level),
+    const user = (keep: number) => [
+      context(book, bad[0], keep),
       `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,
       `# Fix these\n\ncheck found errors in the marks of ${bad.length === 1 ? 'this part' : `these ${bad.length} parts`}. Fix them, and send back the whole fixed marks file for each part, each starting with a line like:\n=== part ${bad[0]} ===\nThen the cast lines for anyone new.\n\n${sections.join('\n\n')}`,
     ].join('\n\n');
     let answer;
     try {
-      answer = await lb.chat((level) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(level) }], { book: book.key, fix: bad.join(','), round }, garbled);
+      answer = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, fix: bad.join(','), round }, garbled);
     } catch (e) {
       console.log(`  fix, round ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
       return;
@@ -237,12 +237,12 @@ async function settle(book: Book, lb: Balancer) {
     if (x.note) return `U${x.i} ${x.line}    (${x.note})`;
     return `U${x.i} ${x.line}`;
   });
-  const user = (level: number) => [
-    context(book, null, level),
+  const user = (keep: number) => [
+    context(book, null, keep),
     `# The cast (id | voice | name | role)\n\n${castText(book)}`,
     `# Settle these\n\nThese ${items.length} marks are unsure, or their speech tag names someone else (said in brackets after them). Read each one's paragraph again, with everything the book says around it, and decide. A tag names who speaks unless it's about someone else. Answer with one line per item, its number and then the mark, fixed or kept, with ? only if two readings still fit:\nU1 12:2.1 marlo\nAnswer with those lines only, plus cast lines for anyone new.\n\n${listed.join('\n')}`,
   ].join('\n\n');
-  const { reply, rung } = await lb.chat((level) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(level) }], { book: book.key, settle: items.length });
+  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, settle: items.length });
   // The last answer, to see why lines stayed unsure. Marks and cast lines only, never the book's text.
   writeFileSync(join(bookDir(book.key), 'settle-answer.txt'), reply.text);
   const files = [...new Set(items.map((x) => x.file))];

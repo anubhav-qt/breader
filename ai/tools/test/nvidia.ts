@@ -3,8 +3,8 @@
  * never reach the network or use the real key.
  */
 
-/** An HTTP status, or the answer's text ('' is an empty answer). */
-export type Say = number | string;
+/** An HTTP status, a 400 with the model's own words, or the answer's text ('' is an empty answer). */
+export type Say = number | string | { refuse: string };
 
 /** Every call made, in order: the model and the end of the last message. */
 export const calls: Array<{ model: string; user: string }> = [];
@@ -17,6 +17,7 @@ export function answerWith(answer: (model: string, user: string) => Say) {
     calls.push({ model: body.model, user });
     const say = answer(body.model, user);
     if (typeof say === 'number') return new Response('{"error":"from the test"}', { status: say });
+    if (typeof say === 'object') return new Response(JSON.stringify({ message: say.refuse }), { status: 400 });
     const chunk = { choices: [{ delta: { content: say }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } };
     return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { status: 200 });
   }) as typeof fetch;

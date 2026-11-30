@@ -74,9 +74,10 @@ export type Failure = 'rate' | 'busy' | 'slow' | 'empty' | 'cut' | 'bad' | 'gone
 export class CallError extends Error {
   /**
    * room: when a call asked for more than its prompt leaves of the model's limit, the most it can
-   * ask for.
+   * ask for. tooLong: when the prompt itself is more than the model takes, how far it must shrink
+   * to fit (fitOf).
    */
-  constructor(public kind: Failure, message: string, public retryAfterS?: number, public room?: number) {
+  constructor(public kind: Failure, message: string, public retryAfterS?: number, public room?: number, public tooLong?: TooLong) {
     super(message);
   }
 }
@@ -104,6 +105,35 @@ function roomLeft(body: string): number | undefined {
   if (shared) return Number(shared[1]) - Number(shared[2]);
   const cap = body.match(CAP);
   if (cap) return Number(cap[1]);
+  return undefined;
+}
+
+/**
+ * A prompt longer than the model takes. NVIDIA says by how much: "This model's maximum context
+ * length is 1000000 tokens. However, your messages resulted in 1264098 tokens". Codex through
+ * CLIProxyAPI says "Your input exceeds the context window of this model", and once a text is
+ * past its longest string, "string too long. Expected a string with maximum length N, but got a
+ * string with length M".
+ */
+const CONTEXT_LIMIT = /maximum context length is (\d+) tokens\. However, your messages resulted in (\d+) tokens/;
+const STRING_LIMIT = /string too long\. Expected a string with maximum length (\d+), but got a string with length (\d+)/;
+const TOO_LONG = /exceeds the context window|string too long/i;
+
+/** How far a prompt must shrink to fit: the model's limit over what it came to, null when unsaid. */
+export interface TooLong {
+  ratio: number | null;
+}
+
+/** How far a refused prompt must shrink, or undefined when the refusal isn't about its length. */
+export function fitOf(body: string): TooLong | undefined {
+  for (const pattern of [CONTEXT_LIMIT, STRING_LIMIT]) {
+    const m = body.match(pattern);
+    if (!m) continue;
+    const limit = Number(m[1]);
+    const got = Number(m[2]);
+    if (limit > 0 && got > limit) return { ratio: limit / got };
+  }
+  if (TOO_LONG.test(body)) return { ratio: null };
   return undefined;
 }
 
@@ -217,7 +247,7 @@ async function once(model: string, messages: Msg[], o: ChatOptions): Promise<Rep
     if (!res.ok || !res.body) {
       const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ');
       const after = Number(res.headers.get('retry-after'));
-      throw new CallError(kindOf(res.status), `HTTP ${res.status} ${body.slice(0, 160)}`, after > 0 ? after : undefined, roomLeft(body));
+      throw new CallError(kindOf(res.status), `HTTP ${res.status} ${body.slice(0, 160)}`, after > 0 ? after : undefined, roomLeft(body), fitOf(body));
     }
     const reader = res.body.getReader();
     const dec = new TextDecoder();

@@ -87,16 +87,20 @@ export const wholeBook = (book: Book) => book.parts.filter((p) => p.words > 0).m
 const KEEP = [1, 0.8, 0.6, 0.4];
 export const SHRINKS = KEEP.length - 1;
 
+/** The share of the book a call keeps at a level, past the smallest as at the smallest. */
+export const keepAt = (level: number) => KEEP[Math.min(level, SHRINKS)];
+
 /**
- * The parts a call keeps at a level: every one at level 0; after that, the ones nearest part
- * `focus` (or from the start, with no focus) up to that level's share of the book's words.
+ * The parts a call keeps of the book: every one at a share of 1 or more; under that, the ones
+ * nearest part `focus` (or from the start, with no focus) up to that share of the book's words.
+ * Part `focus` (or the first) always stays, however small the share.
  */
-export function keptParts(book: Book, focus: number | null, level: number): number[] {
+export function keptParts(book: Book, focus: number | null, keep: number): number[] {
   const parts = book.parts.filter((p) => p.words > 0);
-  if (level <= 0) return parts.map((p) => p.n);
+  if (keep >= 1) return parts.map((p) => p.n);
   let words = 0;
   for (const p of parts) words += p.words;
-  const budget = words * KEEP[Math.min(level, SHRINKS)];
+  const budget = words * keep;
   const nearest = [...parts];
   if (focus !== null) nearest.sort((a, b) => Math.abs(a.n - focus) - Math.abs(b.n - focus));
   const kept = new Set<number>();
@@ -137,15 +141,15 @@ export function bookText(book: Book, kept: number[]): string {
 export const webFile = (book: { key: string }) => join(bookDir(book.key), 'web.md');
 
 /**
- * The whole book and its research notes: the start of every call. At a level above 0 the book
+ * The whole book and its research notes: the start of every call. Under a share of 1 the book
  * is cut down to the parts nearest `focus` (keptParts); the research is always whole.
  */
-export function context(book: Book, focus: number | null = null, level = 0): string {
+export function context(book: Book, focus: number | null = null, keep = 1): string {
   const dir = bookDir(book.key);
   const research = existsSync(join(dir, 'research.md')) ? readFileSync(join(dir, 'research.md'), 'utf8').trim() : '(none)';
   let heading = '# The whole book';
-  if (level > 0) heading = '# The book, cut down for this call';
-  const out = [`${heading}\n\n${bookText(book, keptParts(book, focus, level))}`, `# Research notes\n\n${research}`];
+  if (keep < 1) heading = '# The book, cut down for this call';
+  const out = [`${heading}\n\n${bookText(book, keptParts(book, focus, keep))}`, `# Research notes\n\n${research}`];
   if (existsSync(webFile(book))) out.push(`# Research from the web\n\n${readFileSync(webFile(book), 'utf8').trim()}`);
   return out.join('\n\n');
 }

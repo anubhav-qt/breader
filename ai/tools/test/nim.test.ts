@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CallError, chat } from '../nim.ts';
+import { CallError, chat, fitOf } from '../nim.ts';
 
 /*
  * A call asks for as long an answer as the model can give. Kimi K3 counts the prompt in its limit
@@ -141,4 +141,18 @@ test('an answer the judge finds fine comes back whole', async () => {
   const reply = await chat('moonshotai/kimi-k3', ask, { maxTokens: LIMIT, judge: () => null });
   assert.equal(sent.n, 200);
   assert.equal(reply.text.split('\n').length, 200);
+});
+
+test('a prompt too long for the model says how far it must shrink, when the refusal says', () => {
+  const nvidia = 'HTTP 400 {"message":"This model\'s maximum context length is 1000000 tokens. However, your messages resulted in 1264098 tokens. Please reduce the length of the messages."}';
+  assert.equal(fitOf(nvidia)?.ratio, 1_000_000 / 1_264_098);
+  const codexString = '{"error":{"message":"Invalid \'input[1].content[0].text\': string too long. Expected a string with maximum length 10485760, but got a string with length 20971520 instead."}}';
+  assert.equal(fitOf(codexString)?.ratio, 0.5);
+  const codexWindow = '{"error":{"message":"Your input exceeds the context window of this model. Please adjust your input and try again."}}';
+  assert.deepEqual(fitOf(codexWindow), { ratio: null });
+});
+
+test('a refusal about anything else is not about the prompt\'s length', () => {
+  assert.equal(fitOf('{"error":"from the test"}'), undefined);
+  assert.equal(fitOf('This model configuration accepts at most 1048576 combined input and output tokens. However, your request has 129334 input tokens and asks for 1048576 output tokens.'), undefined);
 });

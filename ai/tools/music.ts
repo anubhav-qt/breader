@@ -397,8 +397,8 @@ function catalogText(tracks: CatalogTrack[]): string {
 
 const ask = (user: string[]): Msg[] => [{ role: 'system', content: DIRECT_SYSTEM }, { role: 'user', content: user.join('\n\n') }];
 
-function base(book: Book, tracks: CatalogTrack[], focus: number | null, level: number): string[] {
-  return [context(book, focus, level), `# The soundtrack (number | title | album | kind | length | use | sound)\n\n${catalogText(tracks)}`];
+function base(book: Book, tracks: CatalogTrack[], focus: number | null, keep: number): string[] {
+  return [context(book, focus, keep), `# The soundtrack (number | title | album | kind | length | use | sound)\n\n${catalogText(tracks)}`];
 }
 
 interface CueLine {
@@ -465,11 +465,11 @@ function goodLines(book: Book, part: Part, lines: CueLine[], tracks: number): Cu
   return out;
 }
 
-/** What the model gets to score part n, the book cut down to `level` (kimi.ts, context). */
-function partUser(book: Book, tracks: CatalogTrack[], plan: string, n: number, level: number): string[] {
+/** What the model gets to score part n, the book cut down to the share `keep` (kimi.ts, context). */
+function partUser(book: Book, tracks: CatalogTrack[], plan: string, n: number, keep: number): string[] {
   const part = book.parts[n - 1];
   return [
-    ...base(book, tracks, n, level),
+    ...base(book, tracks, n, keep),
     `# The plan for the whole book\n\n${plan}`,
     `# Your task: part ${n}\n\nPart ${n} is paragraphs ${posText(part.from)} to ${posText(part.to)}. Here it is again:\n\n${text(book, n)}\n\n${PART_TASK}`,
   ];
@@ -477,7 +477,7 @@ function partUser(book: Book, tracks: CatalogTrack[], plan: string, n: number, l
 
 /** One call plans the score for the whole book. Saved to music/plan.txt. */
 async function makePlan(book: Book, tracks: CatalogTrack[], lb: Balancer, led: MusicLedger): Promise<string> {
-  const { reply, rung } = await lb.chat((level) => ask([...base(book, tracks, null, level), `# Your task: the plan\n\n${PLAN_TASK}`]), { book: book.key, music: 'plan' });
+  const { reply, rung } = await lb.chat((keep) => ask([...base(book, tracks, null, keep), `# Your task: the plan\n\n${PLAN_TASK}`]), { book: book.key, music: 'plan' });
   const plan = reply.text.trim();
   writeFileSync(planFile(book), `${plan}\n`);
   led.plan = done(rung.name, reply.secs);
@@ -512,7 +512,7 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
   if (todo.length) {
     console.log(`${book.title}: scoring parts ${todo.join(', ')}, all at once`);
     const results = await Promise.allSettled(todo.map(async (n) => {
-      const { reply, rung } = await lb.chat((level) => ask(partUser(book, tracks, plan, n, level)), { book: book.key, music: n });
+      const { reply, rung } = await lb.chat((keep) => ask(partUser(book, tracks, plan, n, keep)), { book: book.key, music: n });
       writeFileSync(partFile(book, n), reply.text);
       led.parts[n] = done(rung.name, reply.secs);
       saveLedger(book, led);
@@ -533,13 +533,13 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
   for (const part of book.parts) {
     if (part.words <= 0) continue;
     const fix = async (answer: string, problems: string[], round: number): Promise<string | null> => {
-      const user = (level: number) => [
-        ...partUser(book, tracks, plan, part.n, level),
+      const user = (keep: number) => [
+        ...partUser(book, tracks, plan, part.n, keep),
         `# Your lines\n\n${answer.trim()}`,
         `# Fix them\n\n${FIX_TASK}\n\n${problems.join('\n')}`,
       ];
       try {
-        const { reply, rung } = await lb.chat((level) => ask(user(level)), { book: book.key, music: `fix-${part.n}`, round });
+        const { reply, rung } = await lb.chat((keep) => ask(user(keep)), { book: book.key, music: `fix-${part.n}`, round });
         model = rung.name;
         secs += reply.secs;
         return reply.text;

@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LADDER, nimRung, PRIMARY, SHRINKS } from './kimi.ts';
-import { chat, CallError, type Failure, type Judge, type Msg, type Reply } from './nim.ts';
+import { keepAt, LADDER, nimRung, PRIMARY, SHRINKS } from './kimi.ts';
+import { chat, CallError, type Failure, type Judge, type Msg, type Reply, type TooLong } from './nim.ts';
 import { callOut, current, partOf, whilePaused } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
@@ -32,6 +32,9 @@ import { CODEX_STAGES } from '../../shared/src/admin.ts';
  *   it kept refusing whole often enough that this goes before any other model. Only at the
  *   smallest does it ask the next model on the ladder, which starts at full size again. When no
  *   model is left for it, the call fails.
+ * - A model that says the call is longer than it takes is asked again with the book cut to fit:
+ *   by the share its refusal names, with room left for the answer, or by half when it names none.
+ *   The cut is kept for that model and book, so the book's next calls start at a size that fits.
  * - Every Balancer in a process shares each model's state (calls in flight, cooldown): they all
  *   call the same model with the same key.
  * - A `low` Balancer's calls wait while Balancer.holdLow is on. The marker turns it on while a book
@@ -115,6 +118,21 @@ interface State {
   gone: boolean;
 }
 
+/** Times one call is cut to fit a model before that model is passed over for it. */
+const FIT_TRIES = 6;
+/** Of what a model says it takes, the share a cut-to-fit call fills: the rest is the answer's. */
+const FIT_ROOM = 0.85;
+
+/** How far to cut a call a model said is too long. */
+function cutFor(tooLong: TooLong): number {
+  if (tooLong.ratio === null) return 0.5;
+  return tooLong.ratio * FIT_ROOM;
+}
+
+/** The share of each book that fits each model, once one said a call was too long. */
+const FITS = new Map<string, number>();
+const fitKey = (model: string, book: unknown) => `${model}\n${String(book)}`;
+
 /** Each model's state, by model, shared by every Balancer in the process. */
 const STATES = new Map<string, State>();
 const stateOf = (r: Rung): State => {
@@ -170,8 +188,8 @@ export interface Answer {
   tries: number;
 }
 
-/** A call that comes in sizes: the whole of it at level 0, smaller at each level up to SHRINKS. */
-export type Sized = (level: number) => Msg[];
+/** A call that comes in sizes: the share of the book it keeps, 1 for the whole of it (kimi.ts, keptParts). */
+export type Sized = (keep: number) => Msg[];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Half to one and a half times n. */
@@ -318,26 +336,43 @@ export class Balancer {
     const empties = new Map<string, number>();
     // How small each model is asked: each starts at full size.
     const levels = new Map<string, number>();
+    // How much of the book fits each model, kept across calls when the call names its book.
+    const fits = new Map<string, number>();
+    const cutsToFit = new Map<string, number>();
+    const book = label.book;
     for (let tries = 1; ; tries++) {
       const r = await this.next(() => this.ladderFor(label), skip);
       const s = stateOf(r);
       const level = levels.get(r.model) ?? 0;
+      let fit = fits.get(r.model);
+      if (fit === undefined && book !== undefined) fit = FITS.get(fitKey(r.model, book));
+      if (fit === undefined) fit = 1;
+      const keep = keepAt(level) * fit;
       s.inFlight++;
       const back = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label));
       const at = new Date().toISOString();
       let pause = 0;
       try {
-        const reply = await chat(r.model, sized(level), { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) });
+        const reply = await chat(r.model, sized(keep), { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) });
         s.strikes = 0;
         s.coolUntil = 0;
         s.gone = false;
-        log({ at, ...label, model: r.name, ok: true, level, secs: round(reply.secs), firstS: round(reply.firstS), promptTokens: reply.promptTokens, outTokens: reply.outTokens, thinkChars: reply.thinkChars });
+        log({ at, ...label, model: r.name, ok: true, level, keep: round(keep), secs: round(reply.secs), firstS: round(reply.firstS), promptTokens: reply.promptTokens, outTokens: reply.outTokens, thinkChars: reply.thinkChars });
         return { reply, rung: r, tries };
       } catch (e) {
         if (!(e instanceof CallError)) throw e;
-        log({ at, ...label, model: r.name, ok: false, level, kind: e.kind, why: e.message, secs: round((Date.now() - Date.parse(at)) / 1000) });
+        log({ at, ...label, model: r.name, ok: false, level, keep: round(keep), kind: e.kind, why: e.message, secs: round((Date.now() - Date.parse(at)) / 1000) });
         console.log(`    ${r.name}: ${e.kind} (${e.message.slice(0, 90)})`);
-        if (e.kind === 'bad' || e.kind === 'empty') {
+        const fitted = cutsToFit.get(r.model) ?? 0;
+        if (e.tooLong && smallest > 0 && fitted < FIT_TRIES) {
+          const smaller = fit * cutFor(e.tooLong);
+          fits.set(r.model, smaller);
+          if (book !== undefined) FITS.set(fitKey(r.model, book), smaller);
+          cutsToFit.set(r.model, fitted + 1);
+          console.log(`    ${r.name}: too long for it, asking again with ${percent(keepAt(level) * smaller)} of the book`);
+        } else if (e.tooLong && smallest > 0) {
+          skip.set(r.model, `${r.name} couldn't take even ${percent(keep)} of the book (${e.message.slice(0, 120)})`);
+        } else if (e.kind === 'bad' || e.kind === 'empty') {
           let why = `${r.name} refused it (${e.message.slice(0, 120)})`;
           let refused = true;
           if (e.kind === 'empty') {
@@ -381,6 +416,7 @@ function endpointOf(r: Rung): { url: string; key: string } | undefined {
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
+const percent = (share: number) => `${Math.round(share * 1000) / 10}%`;
 /** One line in the call log: timings and token counts, never text. */
 export function log(entry: Record<string, unknown>) {
   try { appendFileSync(LOG, `${JSON.stringify(entry)}\n`); } catch { /* logging never stops a run */ }
