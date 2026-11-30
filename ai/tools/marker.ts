@@ -7,12 +7,13 @@ import type { AiFile } from '../../shared/src/ai.ts';
 import { BEAT_S, MARKER_BEAT, MARKER_STOP, type MarkerStop, type StoppedBook } from '../../shared/src/health.ts';
 import type { Command } from '../../server/src/lib/admin.ts';
 import { recordError, recordLive, recordOk } from '../../server/src/jobs/runs.ts';
-import { Balancer, jitter } from './balancer.ts';
+import { Balancer } from './balancer.ts';
+import { jitter } from './cooling.ts';
 import { castPass } from './cast.ts';
 import { addSeriesVoices, castLang, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
 import { control, controlLoop, readControl } from './control.ts';
 import { prodClient, prodPool } from './env.ts';
-import { castFromFile, fetchBook } from './fetch.ts';
+import { castFromFile, fetchBook, openBook, startCast } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
 import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
@@ -147,6 +148,8 @@ export interface Job {
   stepSince: number;
   /** Cut off from the admin page: stopped, or to do its step again. */
   cut?: 'stop' | 'redo';
+  /** The step to do again: the one it was on when the admin page asked, whatever it gets to before it ends. */
+  redo?: string;
 }
 
 /**
@@ -523,8 +526,7 @@ function researchOn(): boolean {
 }
 
 async function markJob(b: QueueBook, lbs: Balancers) {
-  if (!isFetched(b.key)) await fetchBook(b);
-  const book = loadBook(b.key);
+  const book = await openBook(b);
   await research(b, 'marks');
   stopIfStopped();
   if (!existsSync(castByFile(book))) await castPass(book, lbs.lb);
@@ -603,8 +605,7 @@ async function serverFile(b: QueueBook): Promise<AiFile> {
 
 /** The book, fetched if it isn't, and checked to read the same as when it was marked, so what's added lands on the right paragraphs. */
 async function sameBook(b: QueueBook, row: AiFile, what: string): Promise<Book> {
-  if (!isFetched(b.key)) await fetchBook(b);
-  const book = loadBook(b.key);
+  const book = await openBook(b);
   if (book.sections.map((s) => s.print).join(' ') !== row.sections.join(' ')) {
     throw new Error(`it reads differently here than when it was marked, so its ${what} would land on the wrong paragraphs`);
   }
@@ -799,9 +800,14 @@ function start(b: QueueBook, phase: Phase, work: () => Promise<void>, pool: pg.P
         return;
       }
       if (job.cut === 'redo') {
-        undoStep(b, phase, job.step);
         failuresOf(phase).delete(b.sha256);
-        console.log(`${clock()} ${b.title}: ${phase} does its step again, from the admin page`);
+        try {
+          undoStep(b, phase, job.redo ?? job.step);
+          console.log(`${clock()} ${b.title}: ${phase} does its step again, from the admin page`);
+        } catch (undoing) {
+          // It still starts again, from what the step left.
+          console.log(`${clock()} ${b.title}: its step couldn’t be cleared, so it carries on from there: ${message(undoing)}`);
+        }
         wake();
         return;
       }
@@ -1053,17 +1059,22 @@ function stepOf(ctx: JobCtx): string | null {
 /**
  * Clears what a book's step made, so it does it again from its start (the admin page's Redo step).
  * A step that keeps nothing of its own, or keeps it with its series (research, the soundtrack),
- * just starts again, carrying on its chat.
+ * just starts again, carrying on its chat. What says a step is done goes before what it made, so a
+ * clearing cut off partway still leaves the step to do. A book too long to read whole keeps its
+ * digest: it carries on from the parts already read.
  */
-function undoStep(b: QueueBook, phase: Phase, step: string) {
+export function undoStep(b: QueueBook, phase: Phase, step: string) {
   const dir = bookDir(b.key);
   const gone = (...names: string[]) => {
     for (const name of names) rmSync(join(dir, name), { recursive: true, force: true });
   };
   if (step === 'research') gone('research-by.json', 'web.md');
   if (phase === 'marks') {
-    if (step === 'cast') gone('cast-by.json', 'cast.json');
-    if (step === 'mark') gone('marks', 'marked-by.json', 'failed');
+    if (step === 'cast') {
+      gone('cast-by.json');
+      startCast(b);
+    }
+    if (step === 'mark') gone('marked-by.json', 'marks', 'failed');
     return;
   }
   if (phase === 'music') {
@@ -1339,7 +1350,7 @@ function applySettings(s: AdminState) {
 }
 
 /** What the admin page asks once: a failed book tried now, a book stopped, or its step done again. */
-function asked(c: Command) {
+export function asked(c: Command) {
   if (c.kind === 'watching') {
     watchedUntil = Date.now() + WATCHED_FOR_S * 1000;
     return;
@@ -1364,8 +1375,10 @@ function asked(c: Command) {
   const j = running.get(id);
   if (!j || j.phase !== task) return;
   if (c.kind === 'stop') j.cut = 'stop';
-  else if (c.kind === 'redo') j.cut = 'redo';
-  else return;
+  else if (c.kind === 'redo') {
+    j.redo = trackStep(j);
+    j.cut = 'redo';
+  } else return;
   j.ctx.controller.abort();
 }
 

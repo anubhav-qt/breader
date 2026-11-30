@@ -73,7 +73,8 @@ Status: steps 1 to 4 built on branch `feat/codex`, not shipped. Written 2026-11-
    are gone from the harness, the marker and the admin picker (NVIDIA only).
 8. Codex is the backup: when every NVIDIA model is cooling or gone it keeps the calls 10 minutes
    (`ai/tools/backup.ts`), then NVIDIA's cooldowns are forgotten and it is asked again. A call
-   NVIDIA turns away goes to Codex without opening the window.
+   NVIDIA turns away goes to Codex without opening the window. On too many requests NVIDIA's other
+   model takes the calls at once; every backoff is 15 minutes at most (`ai/tools/cooling.ts`).
 9. The server's small jobs (fill, same, curate) ask Codex's Terra at medium first, NVIDIA's Super VL
    behind it for 10 minutes once Codex is down (`server/src/lib/tidier.ts`).
 10. NVIDIA searches through SearXNG (`SEARXNG_URL`). Not in the ThinkPad's compose yet.

@@ -5,7 +5,7 @@ import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { AiFile } from '../../shared/src/ai.ts';
 import { prodEnv } from './env.ts';
 import { extract } from './extract.ts';
-import { bookDir, loadQueue, OUT, QUEUE, readJson, ROOT, writeJson, type Book, type QueueBook } from './lib.ts';
+import { bookDir, isFetched, loadBook, loadQueue, OUT, QUEUE, readJson, ROOT, writeJson, writeText, type Book, type QueueBook } from './lib.ts';
 import type { Cast } from './validate.ts';
 
 /*
@@ -138,6 +138,41 @@ Speech habits, who calls whom what, who is disguised as what.
 `;
 
 /**
+ * Starts a book's cast.json afresh: the generic speakers, and everyone from another volume in its
+ * series when there is one. Says where they came from, or ''.
+ */
+export function startCast(b: QueueBook): string {
+  const earlier = seriesCast(b);
+  // Where another volume named them is that volume's; here they start with the name they have.
+  const carried: Cast['people'] = [];
+  for (const p of earlier?.people ?? []) {
+    const copy = { ...p };
+    delete copy.names;
+    carried.push(copy);
+  }
+  writeJson(join(bookDir(b.key), 'cast.json'), { people: [...GENERIC, ...carried] });
+  if (!earlier) return '';
+  return `cast.json starts with ${carried.length} people from ${earlier.from.title}. Check each one still fits this book.`;
+}
+
+/**
+ * The files a book's work needs, made where they're missing: what's there stays as it is. Looked
+ * at each time a book is opened, so one left without some (a stop partway, a step done again)
+ * carries on.
+ */
+export function startFiles(b: QueueBook, book: Book): string {
+  const dir = bookDir(b.key);
+  let seeded = '';
+  if (!existsSync(join(dir, 'meta.json'))) writeJson(join(dir, 'meta.json'), { parts: book.parts.length, words: book.words, style: book.style });
+  if (!existsSync(join(dir, 'cast.json'))) seeded = startCast(b);
+  if (!existsSync(join(dir, 'notes.json'))) writeJson(join(dir, 'notes.json'), { earlier: [], people: [], places: [], terms: [] });
+  if (!existsSync(join(dir, 'research.md'))) writeText(join(dir, 'research.md'), RESEARCH(book));
+  if (!existsSync(join(dir, 'ledger.md'))) writeText(join(dir, 'ledger.md'), LEDGER(book));
+  mkdirSync(join(dir, 'marks'), { recursive: true });
+  return seeded;
+}
+
+/**
  * Extracts a book's file into its folder and starts the files the work needs. `seeded` says where
  * its cast came from, when it came from another volume.
  */
@@ -149,29 +184,19 @@ export async function startBook(b: QueueBook, bytes: Uint8Array): Promise<{ book
   writeFileSync(join(dir, `source.${EXT[b.format]}`), bytes);
 
   const book = await extract(b.key, b.sha256, bytes, b.format, b.title);
-  writeJson(join(dir, 'meta.json'), { parts: book.parts.length, words: book.words, style: book.style });
-
-  let seeded = '';
-  if (!existsSync(join(dir, 'cast.json'))) {
-    const earlier = seriesCast(b);
-    // Where another volume named them is that volume's; here they start with the name they have.
-    const carried: Cast['people'] = [];
-    for (const p of earlier?.people ?? []) {
-      const copy = { ...p };
-      delete copy.names;
-      carried.push(copy);
-    }
-    writeJson(join(dir, 'cast.json'), { people: [...GENERIC, ...carried] });
-    if (earlier) seeded = `cast.json starts with ${carried.length} people from ${earlier.from.title}. Check each one still fits this book.`;
-  }
-  if (!existsSync(join(dir, 'notes.json'))) writeJson(join(dir, 'notes.json'), { earlier: [], people: [], places: [], terms: [] });
-  if (!existsSync(join(dir, 'research.md'))) writeFileSync(join(dir, 'research.md'), RESEARCH(book));
-  if (!existsSync(join(dir, 'ledger.md'))) writeFileSync(join(dir, 'ledger.md'), LEDGER(book));
-  mkdirSync(join(dir, 'marks'), { recursive: true });
+  const seeded = startFiles(b, book);
   return { book, seeded };
 }
 
 /** Downloads a book from R2 and starts its folder (startBook). */
 export async function fetchBook(b: QueueBook): Promise<{ book: Book; seeded: string }> {
   return startBook(b, await download(b));
+}
+
+/** A book ready to work on: fetched when it isn't here yet, with every file its work starts from. */
+export async function openBook(b: QueueBook): Promise<Book> {
+  if (!isFetched(b.key)) await fetchBook(b);
+  const book = loadBook(b.key);
+  startFiles(b, book);
+  return book;
 }

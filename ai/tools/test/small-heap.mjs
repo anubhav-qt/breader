@@ -1,11 +1,12 @@
 /*
- * A huge book's calls in a small heap (memory.test.ts): 60 calls at once, each 8 MB of text, to a
- * server that takes a while to answer. Without the memory check they'd all be out together.
+ * A huge book's calls in a small heap (memory.test.ts): 60 calls at once, each 16 MB of text, to a
+ * server that takes a while to answer. Without the memory check NVIDIA's 12 places (places.ts) would
+ * all be out together.
  */
 import { createServer } from 'node:http';
 
 const CALLS = 60;
-const TEXT_CHARS = 8 * 2 ** 20;
+const TEXT_CHARS = 16 * 2 ** 20;
 
 const server = createServer((req, res) => {
   req.resume();

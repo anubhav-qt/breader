@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Style } from './quotes.ts';
@@ -118,9 +118,19 @@ export interface Book {
 }
 
 export const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T;
-export function writeJson(file: string, value: unknown) {
+/**
+ * A file written whole or not at all: beside itself first, then moved into place. A run cut off
+ * while it writes leaves the file as it was, never half of it for the next run to trip on.
+ */
+export function writeText(file: string, text: string) {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+  const beside = `${file}.new`;
+  writeFileSync(beside, text);
+  renameSync(beside, file);
+}
+
+export function writeJson(file: string, value: unknown) {
+  writeText(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 export const partName = (n: number) => String(n).padStart(4, '0');

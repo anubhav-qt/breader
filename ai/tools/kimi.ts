@@ -11,15 +11,16 @@ import type { Cast } from './validate.ts';
  * answers with, and the pack's "by" (who marked which parts, and who wrote the notes).
  */
 
-// A book's parts all go at once, so each model takes as many calls as a long book has parts. The
-// first model takes the calls; the second steps in only while it's down. Which two is the admin
+// A book's parts all go at once, but NVIDIA takes 12 calls at once, both models together
+// (places.ts): each model may take all 12. The first model takes the calls; the second steps in
+// while it's down, or at once when it says too many requests. Which two is the admin
 // page's to say (shared/src/admin.ts, first and second), from every model NVIDIA lists (models.ts).
 // maxTokens: every model answers with at most 130,000 tokens. NVIDIA caps Kimi at 131,072 since
 // 2026-10-11, and Kimi counts the prompt in a limit of its own. A call turned down for asking too
 // much is asked again for what the refusal allows (nim.ts), so a cap NVIDIA moves again, or a
 // model with a smaller one, costs one refused call, not the call.
 const MAX_TOKENS = 130_000;
-const IN_FLIGHT = 24;
+const IN_FLIGHT = 12;
 
 /** What some models are asked with besides the prompt, by NVIDIA id. */
 const EXTRA: Record<string, Record<string, unknown>> = {

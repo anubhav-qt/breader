@@ -13,8 +13,10 @@ import { answerByModel, answerWith, calls } from './nvidia.ts';
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
-const { Balancer, jitter } = await import('../balancer.ts');
+const { Balancer } = await import('../balancer.ts');
+const { jitter } = await import('../cooling.ts');
 const { memory } = await import('../memory.ts');
+const { newJob, runIn, Stopped } = await import('../jobs.ts');
 
 /** Rungs with names of their own, since every Balancer in a process shares a model's state. */
 let made = 0;
@@ -59,27 +61,57 @@ test('jitter is half to one and a half times as long', (t) => {
   assert.ok(jitter(60) > 89.9 && jitter(60) < 90);
 });
 
-test('a 429 cools the model, and the same call answers once it has waited', async (t) => {
+test('a 429 sends the call to the second model at once', async (t) => {
   virtualTime(t);
   const { kimi, nemo } = rungs();
   answerByModel({ [kimi.model]: [429, 'ok'], [nemo.model]: ['from nemotron'] });
   const r = await run(t, new Balancer([kimi, nemo], patient).chat(ask, {}));
-  assert.equal(r.value?.reply.text, 'ok');
+  assert.equal(r.value?.reply.text, 'from nemotron');
   assert.equal(r.value?.tries, 2);
-  assert.ok(r.secs >= 60 && r.secs <= 62, `waited ${r.secs} s`);
-  assert.equal(who(nemo), 0, 'a minute is worth waiting for the top model');
+  assert.ok(r.secs <= 2, `waited ${r.secs} s`);
 });
 
-test('429 after 429: the waits double up to the cap, and a patient call never gives up', async (t) => {
+test('the first model takes the calls again once its wait after a 429 is over', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerByModel({ [kimi.model]: [429, 'ok'], [nemo.model]: ['from nemotron'] });
+  const lb = new Balancer([kimi, nemo], patient);
+  await run(t, lb.chat(ask, {}));
+  await run(t, new Promise((r) => setTimeout(r, 61_000)));
+  const r = await run(t, lb.chat(ask, {}));
+  assert.equal(r.value?.reply.text, 'ok');
+  assert.equal(who(nemo), 1);
+});
+
+test('a 429 on a balancer with one model waits it out, then the same call answers', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  answerByModel({ [kimi.model]: [429, 'ok'] });
+  const r = await run(t, new Balancer([kimi], patient).chat(ask, {}));
+  assert.equal(r.value?.reply.text, 'ok');
+  assert.ok(r.secs >= 60 && r.secs <= 62, `waited ${r.secs} s`);
+});
+
+test('429 after 429: the waits double, never over 15 minutes, and a patient call never gives up', async (t) => {
   virtualTime(t);
   const { kimi } = rungs();
   answerByModel({ [kimi.model]: [429, 429, 429, 429, 429, 429, 429, 429, 'ok'] });
   const r = await run(t, new Balancer([kimi], patient).chat(ask, {}));
   assert.equal(r.value?.reply.text, 'ok');
   assert.equal(r.value?.tries, 9);
-  // 60, 120, 240, 480, 960, then the cap of 1,800 three times.
-  const want = 60 + 120 + 240 + 480 + 960 + 1800 * 3;
+  // 60, 120, 240, 480, then 600 (two thirds of the cap, so the jitter's top is 900) four times.
+  const want = 60 + 120 + 240 + 480 + 600 * 4;
   assert.ok(r.secs >= want && r.secs <= want + 10, `waited ${r.secs} s, wanted about ${want}`);
+});
+
+test('both models saying 429 each wait their own backoff, and the call goes to whichever is free first', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerByModel({ [kimi.model]: [429, 429, 'ok'], [nemo.model]: [429, 'from nemotron'] });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(ask, {}));
+  // Kimi 60 s, Nemotron 60 s: Kimi is the top, asked again first, and cools 120 s; Nemotron answers.
+  assert.equal(r.value?.reply.text, 'from nemotron');
+  assert.ok(r.secs >= 60 && r.secs <= 64, `waited ${r.secs} s`);
 });
 
 test('a call that is not patient stops after its tries', async (t) => {
@@ -422,4 +454,53 @@ test('a call that waits for the book’s digest gives its place to the digest’
   assert.ok(r.settled, 'no call waits forever on a place it holds itself');
   assert.equal(digested.length, 1);
   assert.equal(r.value?.reply.text, `${one.model} read size ${0.5 * 0.85}`);
+});
+
+test('a book stopped while its call waits out a 429 gives up at once, not when the wait ends', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  answerByModel({ [kimi.model]: [429, 'ok'] });
+  const job = newJob('stop-in-wait', 'Stop in wait', 'marks');
+  const call = runIn(job, () => new Balancer([kimi], patient).chat(ask, {}));
+  setTimeout(() => job.controller.abort(), 5_000);
+  const r = await run(t, call);
+  assert.ok(r.error instanceof Stopped, `ended with ${r.error?.message}`);
+  assert.ok(r.secs <= 7, `took ${r.secs} s`);
+  assert.equal(who(kimi), 1);
+});
+
+test('a book stopped while its call waits for memory builds no text, and gives its place back', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  const one = { ...kimi, maxInFlight: 2 };
+  slowAnswers(30);
+  t.mock.method(memory, 'now', () => ({ usedMb: 900, limitMb: 1000, rssMb: 1000 }));
+  const lb = new Balancer([one], patient);
+  const out = lb.chat(ask, {});
+  const job = newJob('stop-in-memory', 'Stop in memory', 'marks');
+  let built = 0;
+  const counted: Sized = () => {
+    built++;
+    return ask;
+  };
+  const waiting = runIn(job, () => lb.chat(counted, {}));
+  setTimeout(() => job.controller.abort(), 5_000);
+  const r = await run(t, waiting);
+  assert.ok(r.error instanceof Stopped, `ended with ${r.error?.message}`);
+  assert.equal(built, 0, 'its text was never built');
+  await run(t, out);
+  const next = await run(t, lb.chat(ask, {}), 60);
+  assert.ok(next.settled, 'its place and its memory went back');
+});
+
+test('NVIDIA takes 12 calls at once, both models together, and the rest wait their turn', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  const held = slowAnswers(30);
+  const lb = new Balancer([{ ...kimi, maxInFlight: 20 }, { ...nemo, maxInFlight: 20, primary: true }], patient);
+  const all = Promise.all(Array.from({ length: 30 }, (_, i) => lb.chat([{ role: 'user', content: `call ${i}` }], {})));
+  const r = await run(t, all);
+  assert.ok(r.settled);
+  assert.equal(r.value?.length, 30);
+  assert.equal(held.most, 12);
 });

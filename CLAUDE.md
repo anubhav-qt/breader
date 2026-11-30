@@ -75,7 +75,11 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Ultra (the admin picks per stage, NVIDIA only). Codex (`gpt-6.1-terra` at medium, through the
   worker's CLIProxyAPI, `ai/tools/proxy.ts`) is the backup: once every NVIDIA model is down it
   keeps the calls 10 minutes, then NVIDIA is asked again (`ai/tools/backup.ts`, `balancer.ts`,
-  `harness.ts`). Codex leads research and gathering a soundtrack, NVIDIA behind it
+  `harness.ts`). Each model's backoff is one for the whole worker (`ai/tools/cooling.ts`): doubling,
+  jitter, 15 minutes at most (Retry-After too); on too many requests the other model takes the
+  calls at once. Calls out together that fail count once, and only an answer to a call asked since
+  the last failure clears it. NVIDIA takes 12 calls at once, both models and the harness together
+  (`ai/tools/places.ts`); Codex is not counted. Codex leads research and gathering a soundtrack, NVIDIA behind it
   (`CODEX_STAGES`, `shared/src/admin.ts`); downloading the tracks is code. Casting the voices tries
   the first model 3 times, the second twice, then Codex (`LEADS`, `ai/tools/casting.ts`), from the
   book's language's voices only (`castLang`).
@@ -133,6 +137,11 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   and another is asked. The beat carries the heap, said from 80% full.
   Each step, call and digest piece logs its start, end and time (`trace`, `ai/tools/jobs.ts`); text
   into job_runs is made safe for Postgres (`jsonFor`, `server/src/jobs/runs.ts`). Docker gives 10 s to stop.
+  A stop ends every wait at once (`waitFor`, `ai/tools/jobs.ts`) and never closes parts in code. Files are
+  written whole or not at all (`writeText`, `lib.ts`); `book.json` last, as it says a book is fetched.
+  Each start makes any file the book's work needs that's missing (`openBook`, `startFiles`, `fetch.ts`).
+  Redo step clears the step the book was on when asked (`Job.redo`, `undoStep`, `marker.ts`): the cast
+  starts afresh, a long book keeps its digest. Commands are read before settings (`control.ts`).
 - Public feed: a library made public (`libraries.public_at`, Shared's list, the globe) shows in
   Public (`GET /v1/shared/feed`, `frontend/src/features/shared/PublicFeed.tsx`). Its feed token only
   reads (`publicToken`, `server/src/lib/shelf.ts`); only an owner or a made-to-share key holder flips it. One with no name shows as

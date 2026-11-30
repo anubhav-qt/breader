@@ -28,14 +28,20 @@ export async function controlLoop(pool: pg.Pool, changed: (s: AdminState) => voi
   let last = JSON.stringify(control);
   for (;;) {
     try {
-      const s = await readAdminState(pool);
-      const now = JSON.stringify(s);
-      if (now !== last) {
-        control = s;
-        last = now;
-        changed(s);
+      // Commands first: the page keeps a book back before it asks for its stop, so the settings
+      // read after a stop always have it, and no round starts the book again in between.
+      const commands = await takeCommands(pool, MARKER_COMMANDS);
+      try {
+        const s = await readAdminState(pool);
+        const now = JSON.stringify(s);
+        if (now !== last) {
+          control = s;
+          last = now;
+          changed(s);
+        }
+      } finally {
+        for (const c of commands) asked(c);
       }
-      for (const c of await takeCommands(pool, MARKER_COMMANDS)) asked(c);
       worked(LOOKING);
     } catch (e) {
       // Looked at again in a moment; said in the log and on the heartbeat meanwhile.

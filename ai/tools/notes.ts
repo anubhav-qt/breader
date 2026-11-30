@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AiFile } from '../../shared/src/ai.ts';
 import type { Balancer } from './balancer.ts';
 import { current } from './jobs.ts';
 import { castOf, castText, context, isCastLine, mergeCast, mins, notesDone, notesLedger, notesLedgerFile, packBy, LADDER, text, type Done, type NotesLedger } from './kimi.ts';
 import { wholeBook } from './digest.ts';
-import { AI, blockAt, bookDir, cmp, count, inPart, loadBook, loadQueue, OUT, parsePos, partName, posText, QUEUE, readJson, writeJson, type Book, type Pos, type QueueBook } from './lib.ts';
+import { AI, blockAt, bookDir, cmp, count, inPart, loadBook, loadQueue, OUT, parsePos, partName, posText, QUEUE, readJson, writeJson, writeText, type Book, type Pos, type QueueBook } from './lib.ts';
 import type { Msg } from './nim.ts';
 import { garbledLines } from './garbled.ts';
 import { closeFacts, lost, mendLine, mendName, mendText, type Fact } from './notesMend.ts';
@@ -411,7 +411,7 @@ async function makeRoster(book: Book, lb: Balancer, earlier: Earlier, led: Notes
   if (cut.size) console.log(`  entries: ${cut.size} left out that check couldn’t clear`);
 
   mkdirSync(dirOf(book), { recursive: true });
-  writeFileSync(rosterFile(book), `${draftText(d)}\n`);
+  writeText(rosterFile(book), `${draftText(d)}\n`);
   led.roster = done(rung.name, secs);
   save(book, led);
   console.log(`${tag}: ${d.size} entries (${['person', 'place', 'term'].map((k) => `${[...d.values()].filter((e) => e.kind === k).length} ${PLURAL[k as Kind]}`).join(', ')})`);
@@ -702,7 +702,7 @@ function keptInResearch(book: Book, earlier: Earlier, led: NotesLedger) {
     md = md.slice(0, at).trimEnd() + (next >= 0 ? `\n\n${md.slice(next + 1)}` : '');
   }
   md = `${md.trimEnd()}\n\n${head}\n\nBy notes, ${new Date().toISOString().slice(0, 10)}.\n\n${rows.length ? rows.join('\n') : 'None.'}\n`;
-  writeFileSync(file, md);
+  writeText(file, md);
   return rows.length;
 }
 
@@ -741,7 +741,7 @@ export async function writeNotes(key: string, lb: Balancer, top: Balancer, flags
           const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, roster, earlier, keep), { book: book.key, notes: n }, notGarbled);
           const said = parse(reply.text);
           const merged = mergeCast(book, said.cast, rung.name);
-          writeFileSync(partFile(book, n), reply.text);
+          writeText(partFile(book, n), reply.text);
           led.parts[n] = done(rung.name, reply.secs);
           save(book, led);
           const lines = [...said.pieces.values()];

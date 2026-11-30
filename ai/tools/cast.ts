@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Balancer } from './balancer.ts';
 import { bookSection, castByFile, castOf, castText, isCastLine, mergeCast, mins, webFile, type Done } from './kimi.ts';
 import { wholeBook } from './digest.ts';
-import { AI, blockAt, bookDir, parsePos, writeJson, type Book } from './lib.ts';
+import { AI, blockAt, bookDir, parsePos, writeJson, writeText, type Book } from './lib.ts';
 import { validate } from './validate.ts';
 
 /*
@@ -78,7 +78,7 @@ export async function castPass(book: Book, lb: Balancer) {
   const research = notes.join('\n').trim();
   let from = 'From the book alone';
   if (hasWeb) from = 'From the book, with research from the web (web.md)';
-  writeFileSync(join(bookDir(book.key), 'research.md'), `# Research: ${book.title}\n\n${from}, by ${rung.name}.\n\n${research}\n`);
+  writeText(join(bookDir(book.key), 'research.md'), `# Research: ${book.title}\n\n${from}, by ${rung.name}.\n\n${research}\n`);
 
   const merged = mergeCast(book, castLines, rung.name);
   const dropped = dropBadChanges(book);

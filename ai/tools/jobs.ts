@@ -70,14 +70,32 @@ export function paused(group: string | undefined): boolean {
   return pauses.groups.has(group);
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits `ms`. A job stopped meanwhile gives up at once, not when the wait would have ended. */
+export function waitFor(ms: number): Promise<void> {
+  const signal = current()?.controller.signal;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Stopped());
+      return;
+    }
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new Stopped());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
 
 /** Waits while the job's task is paused, and gives up when it's stopped. */
 export async function whilePaused() {
   for (;;) {
     stopIfStopped();
     if (!paused(current()?.group)) return;
-    await sleep(PAUSED_LOOK_MS);
+    await waitFor(PAUSED_LOOK_MS);
   }
 }
 

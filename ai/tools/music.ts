@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Type } from '../pi/pi-ai/src/index.ts';
 import type { Balancer } from './balancer.ts';
 import { brain, byLine, routed, runAgent, tool, type Brain } from './harness.ts';
 import { context, longName, mins, text, type Done, type Ledger } from './kimi.ts';
 import { wholeBook } from './digest.ts';
-import { blockAt, bookDir, cmp, count, hasText, inPart, partName, parsePos, posText, readJson, slug, writeJson, type Book, type Part, type Pos, type QueueBook } from './lib.ts';
+import { blockAt, bookDir, cmp, count, hasText, inPart, partName, parsePos, posText, readJson, slug, writeJson, writeText, type Book, type Part, type Pos, type QueueBook } from './lib.ts';
 import { garbledLines } from './garbled.ts';
-import { current } from './jobs.ts';
+import { current, whilePaused } from './jobs.ts';
 import type { Msg } from './nim.ts';
 import { noHarness } from './proxy.ts';
 import { oneAtATime, seriesName, seriesResearch } from './research.ts';
@@ -498,7 +498,7 @@ async function makePlan(book: Book, tracks: CatalogTrack[], lb: Balancer, led: M
   const sized = wholeBook(book, lb, (keep, fits) => ask([...base(book, tracks, null, keep, fits), `# Your task: the plan\n\n${PLAN_TASK}`]));
   const { reply, rung } = await lb.chat(sized, { book: book.key, music: 'plan' });
   const plan = reply.text.trim();
-  writeFileSync(planFile(book), `${plan}\n`);
+  writeText(planFile(book), `${plan}\n`);
   led.plan = done(rung.name, reply.secs);
   saveLedger(book, led);
   console.log(`  music plan: ${rung.name}, ${mins(reply.secs)}`);
@@ -520,7 +520,7 @@ export async function fixPart(book: Book, part: Part, tracks: number, fix: (answ
     const has = readAnswer(book, part, fixed, tracks);
     console.log(`  music part ${part.n}, fix ${round}: ${had.bad} bad lines before, ${has.bad} after`);
     if (has.bad >= had.bad || has.good * 2 < had.good) return;
-    writeFileSync(partFile(book, part.n), fixed);
+    writeText(partFile(book, part.n), fixed);
     answer = fixed;
     had = has;
   }
@@ -533,7 +533,7 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
     console.log(`${book.title}: scoring parts ${todo.join(', ')}, all at once`);
     const results = await Promise.allSettled(todo.map(async (n) => {
       const { reply, rung } = await lb.chat((keep) => ask(partUser(book, tracks, plan, n, keep)), { book: book.key, music: n }, notGarbled);
-      writeFileSync(partFile(book, n), reply.text);
+      writeText(partFile(book, n), reply.text);
       led.parts[n] = done(rung.name, reply.secs);
       saveLedger(book, led);
       const said = parseCues(reply.text);
@@ -676,7 +676,10 @@ export async function scoreBook(b: QueueBook, book: Book, lb: Balancer, flags: R
     console.log(`${tag}: its tracks aren’t kept in the file store (--no-store)`);
   } else {
     musicStage.set(book.key, 'Keeping its tracks in the file store');
-    for (const t of score.tracks) await store(t.id);
+    for (const t of score.tracks) {
+      await whilePaused();
+      await store(t.id);
+    }
     led.stored = new Date().toISOString();
     saveLedger(book, led);
   }

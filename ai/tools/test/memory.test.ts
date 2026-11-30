@@ -19,13 +19,13 @@ function runIn(heapMb: number, mode: string) {
 }
 
 test('more text than the heap holds, asked all at once, is answered without running out of memory', () => {
-  const r = runIn(400, 'checked');
+  const r = runIn(220, 'checked');
   assert.equal(r.status, 0, r.stderr.slice(0, 500));
   assert.match(r.stdout, /all 60 answered/);
 });
 
 test('the same calls unchecked do run out of it: the check is what saves them', () => {
-  const r = runIn(400, 'unchecked');
+  const r = runIn(220, 'unchecked');
   assert.notEqual(r.status, 0);
   assert.match(r.stderr + r.stdout, /heap out of memory/);
 });

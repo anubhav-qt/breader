@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { Balancer } from './balancer.ts';
 import { castLang, castVoices } from './casting.ts';
 import { castText, context, isCastLine, keptParts, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
 import { mend, mendPart, onOneLine, readMarks, withFixes, without } from './marks.ts';
-import { AI, blockAt, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, type Book } from './lib.ts';
+import { AI, blockAt, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, writeText, type Book } from './lib.ts';
+import { stopIfStopped } from './jobs.ts';
 import type { Msg } from './nim.ts';
 import { packBook } from './pack.ts';
 import { validate } from './validate.ts';
@@ -122,7 +123,7 @@ function badLines(book: Book, n: number): Map<number, string> {
 function takeOut(book: Book, n: number): number {
   const file = marksFile(book, n);
   const bad = [...badLines(book, n).keys()];
-  if (bad.length) writeFileSync(file, without(readFileSync(file, 'utf8'), bad));
+  if (bad.length) writeText(file, without(readFileSync(file, 'utf8'), bad));
   return bad.length;
 }
 
@@ -189,9 +190,9 @@ export async function markParts(book: Book, ns: number[], lb: Balancer, alsoFix:
     const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, keep), { book: book.key, part: n, round: 1 }, garbled);
     const { marks, cast } = split(reply.text);
     const clean = mendPart(book, n, marks);
-    writeFileSync(marksFile(book, n), clean);
+    writeText(marksFile(book, n), clean);
     const merged = mergeCast(book, cast, rung.name);
-    if (merged.same.size) writeFileSync(marksFile(book, n), renameIds(clean, merged.same));
+    if (merged.same.size) writeText(marksFile(book, n), renameIds(clean, merged.same));
     stamp(book, n, rung.name, reply.secs, true);
     answered.push(n);
     console.log(`  part ${n}: ${rung.name}, ${mins(reply.secs)} (${mins(reply.firstS)} before the first token), ${count(reply.promptTokens)} tokens in, ${count(reply.outTokens)} out; ${linesIn(book, n)}, ${merged.added} new in the cast${merged.notes.length ? ` (${merged.notes.join('; ')})` : ''}, ${errorsFor(book, n).length} errors`);
@@ -199,6 +200,8 @@ export async function markParts(book: Book, ns: number[], lb: Balancer, alsoFix:
   answers.forEach((a, i) => {
     if (a.status === 'rejected') console.log(`  part ${ns[i]}: no answer (${a.reason instanceof Error ? a.reason.message : String(a.reason)})`);
   });
+  // Stopped, the answers missing aren't failures: what's here waits as it is for the next start.
+  stopIfStopped();
   const all = [...new Set([...alsoFix, ...answered])].sort((a, b) => a - b);
   await fixParts(book, all, lb);
   return [...ns, ...alsoFix].filter((n) => !all.includes(n) || errorsFor(book, n).length);
@@ -237,6 +240,8 @@ async function fixParts(book: Book, ns: number[], lb: Balancer) {
     answers.forEach((a, i) => {
       if (a.status === 'rejected') console.log(`  fix, round ${round}, parts ${calls[i].join(', ')}: no answer (${a.reason instanceof Error ? a.reason.message : String(a.reason)})`);
     });
+    // A stop must not close parts in code: that's for what the models couldn't put right.
+    stopIfStopped();
     console.log(`  fix, round ${round}: ${was} things wrong before it, ${wrong()} after`);
     if (wrong() >= was) break;
   }
@@ -313,12 +318,12 @@ async function fixSome(book: Book, bad: number[], round: number, lb: Balancer) {
     const old = readFileSync(file, 'utf8');
     takeOut(book, n);
     const fix = renameIds(split(body.join('\n')).marks, merged.same);
-    writeFileSync(file, withFixes(book, n, renameIds(readFileSync(file, 'utf8'), merged.same), fix));
+    writeText(file, withFixes(book, n, renameIds(readFileSync(file, 'utf8'), merged.same), fix));
     takeOut(book, n);
     if (wrongIn(book, n) < before.get(n)!) {
       stamp(book, n, rung.name, reply.secs, false);
     } else {
-      writeFileSync(file, old);
+      writeText(file, old);
     }
   }
   console.log(`  fix, round ${round}: ${rung.name}, ${mins(reply.secs)}, parts ${bad.join(', ')}; wrong still: ${bad.map((n) => `part ${n} ${wrongIn(book, n)}`).join(', ')}`);
@@ -341,13 +346,13 @@ function closePart(book: Book, n: number) {
   if (missing.length) {
     const file = marksFile(book, n);
     const fix = missing.map((id) => `${id} unknown ?`).join('\n');
-    writeFileSync(file, withFixes(book, n, readFileSync(file, 'utf8'), fix));
+    writeText(file, withFixes(book, n, readFileSync(file, 'utf8'), fix));
   }
   const unknown = [...strangers(book, n).keys()];
   const merged = mergeCast(book, unknown.map((id) => `cast ${id} N minor | ${nameFrom(id)} | | Only in the marks of part ${n}`), 'check');
   if (merged.same.size) {
     const file = marksFile(book, n);
-    writeFileSync(file, renameIds(readFileSync(file, 'utf8'), merged.same));
+    writeText(file, renameIds(readFileSync(file, 'utf8'), merged.same));
   }
   console.log(`  part ${n}, closed in code: ${gone} lines taken out, ${missing.length} quotes unknown, ${unknown.length} speakers added`);
 }
@@ -433,7 +438,7 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
   };
   const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, settle: all.length });
   // The last answer, to see why lines stayed unsure. Marks and cast lines only, never the book's text.
-  writeFileSync(join(bookDir(book.key), 'settle-answer.txt'), reply.text);
+  writeText(join(bookDir(book.key), 'settle-answer.txt'), reply.text);
   const files = [...new Set(items.map((x) => x.file))];
   const before = new Map(files.map((f) => [f, readFileSync(f, 'utf8')]));
   const lines = new Map(files.map((f) => [f, before.get(f)!.split(/\r?\n/)]));
@@ -460,18 +465,18 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
   const castBefore = readFileSync(cast, 'utf8');
   const merged = mergeCast(book, castLines, rung.name);
   const settledText = (f: string) => renameIds(lines.get(f)!.join('\n'), merged.same);
-  for (const f of files) writeFileSync(f, settledText(f));
+  for (const f of files) writeText(f, settledText(f));
   let errors = validate(book, false).errors;
   // A file the answer broke goes back to what it was, and the rest of the answer stays.
   const broken = files.filter((f) => errors.some((e) => e.includes(`marks/${basename(f)}`)));
-  for (const f of broken) writeFileSync(f, before.get(f)!);
+  for (const f of broken) writeText(f, before.get(f)!);
   if (broken.length) {
     console.log(`  ${rung.name}'s answer made errors in ${broken.length} of ${files.length} parts, so those were left as they were. The first: ${errors[0]}`);
     errors = validate(book, false).errors;
   }
   if (errors.length) {
-    for (const f of files) writeFileSync(f, before.get(f)!);
-    writeFileSync(cast, castBefore);
+    for (const f of files) writeText(f, before.get(f)!);
+    writeText(cast, castBefore);
     console.log(`  ${rung.name}'s answer made ${errors.length} errors, so it was left out. The first: ${errors[0]}`);
     return items;
   }
@@ -486,7 +491,7 @@ export function acceptUnknown(book: Book) {
     if (!existsSync(file)) continue;
     const marks = readFileSync(file, 'utf8');
     const accepted = marks.replace(/^(\d+:\d+\.\d+ unknown) \?$/gm, '$1');
-    if (accepted !== marks) writeFileSync(file, accepted);
+    if (accepted !== marks) writeText(file, accepted);
   }
 }
 
@@ -502,7 +507,7 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
   // time leaves a gap, which check calls skipped: both are fine here.
   const marked = Object.keys(ledger(book)).map(Number);
   for (const n of withErrors(book, marked)) {
-    writeFileSync(marksFile(book, n), mendPart(book, n, readFileSync(marksFile(book, n), 'utf8')));
+    writeText(marksFile(book, n), mendPart(book, n, readFileSync(marksFile(book, n), 'utf8')));
   }
   const broken = withErrors(book, marked);
   const mine = new Set(broken.map((n) => `marks/${partName(n)}.txt`));
@@ -537,7 +542,7 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
       const old = new Map(redo.map((n) => [n, readFileSync(marksFile(book, n), 'utf8')]));
       const oldLedger = ledger(book);
       const failed = await markParts(book, redo, top);
-      for (const n of failed) writeFileSync(marksFile(book, n), old.get(n)!);
+      for (const n of failed) writeText(marksFile(book, n), old.get(n)!);
       if (failed.length) {
         writeJson(ledgerFile(book), { ...ledger(book), ...Object.fromEntries(failed.map((n) => [n, oldLedger[n]])) });
         console.log(`${tag}: ${who} couldn't redo parts ${failed.join(', ')}, so they keep the fallback's marks.`);

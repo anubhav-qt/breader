@@ -3,11 +3,13 @@ import { join } from 'node:path';
 import type { Static, TSchema } from 'typebox';
 import { runAgentLoopContinue, type AgentLoopConfig, type AgentMessage, type AgentTool, type StreamFn } from '../pi/pi-agent/src/index.ts';
 import { estimateContextTokens, estimateMessageTokens, streamSimple, toToolDeclaration, Type, type AssistantMessage, type Message, type Model, type UserMessage } from '../pi/pi-ai/src/index.ts';
-import { backoffS, jitter, log } from './balancer.ts';
-import { callOut, current, inFlight, passOver, signalOf, stopIfStopped, took, trace, whatOf, whilePaused, type Flight } from './jobs.ts';
+import { log } from './balancer.ts';
+import { giveNvidia, nvidiaFree, takeNvidia } from './places.ts';
+import { answered, cool as coolModel, coolingLeft, coolingOf, jitter, limitedNow, roundOf } from './cooling.ts';
+import { callOut, current, inFlight, passOver, signalOf, stopIfStopped, took, trace, waitFor, whatOf, whilePaused, type Flight } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { CODEX_STAGES, nimAlias } from '../../shared/src/admin.ts';
-import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
+import { checkBackup, onBackup, startBackup } from './backup.ts';
 import { LADDER } from './kimi.ts';
 import { accountOf, accountsOpenAt, codexModels, noHarness, proxy, THINKING } from './proxy.ts';
 import { NIM_PROVIDER, nimModel, nimStream } from './nimtools.ts';
@@ -37,9 +39,10 @@ import { pickFor, stageOf } from './stages.ts';
  * - Every tool call gets a result, and a tool that fails says what to do instead (Anthropic,
  *   "Writing effective tools for agents"). Every call is logged to the NIM calls' log: timings
  *   and tokens, never text.
- * - Failures are waited out the way the NIM balancer's are (and AWS's "Exponential backoff and
- *   jitter"): a failing model cools down, the wait doubling with each failure in a row up to a
- *   cap, with random jitter, and the next model takes the calls while the first cools for long.
+ * - Failures are waited out the way the NIM balancer's are, in the same cooldowns (cooling.ts, AWS's
+ *   "Exponential backoff and jitter"): a failing model cools down, the wait doubling with each
+ *   failure in a row up to a cap (15 minutes for too many requests), with random jitter, and the
+ *   next model takes the calls while the first cools for long, or at once on too many requests.
  *   NVIDIA's first model is tried again, then its second; once both are cooling, Codex takes the
  *   calls for 10 minutes (backup.ts). A Codex limit hit cools every Codex model, since they share
  *   it, until the account fills again. With the network down, it keeps looking until it's back.
@@ -51,7 +54,9 @@ import { pickFor, stageOf } from './stages.ts';
 const WAIT_FOR_FIRST_S = 120;
 const STRIKES_TO_FALL = 2;
 /** First cooldown and cap, in seconds, for each kind of failure that waits. */
-const COOL = { rate: [60, 1800], busy: [30, 600] } as const;
+const COOL = { rate: [60, 900], busy: [30, 600] } as const;
+/** How long a call waits, about, before looking again for a place at NVIDIA (places.ts). */
+const FULL_LOOK_MS = 5_000;
 /** The longest wait before looking again. */
 const LOOK_AGAIN_MS = 60_000;
 /** A chat is compacted past this many tokens, or sooner on a model whose window can't take that and an answer. */
@@ -61,7 +66,6 @@ const KEEP_SHARE = 0.2;
 
 const CHATS = join(WORK, 'chats');
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const round = (n: number) => Math.round(n * 10) / 10;
 
 export interface Task {
@@ -201,51 +205,28 @@ export function failureOf(message: string): Failure {
   return 'bad';
 }
 
-interface Cooling {
-  strikes: number;
-  until: number;
-}
-
-/** Each model's cooldown, shared by every run in the process: they all call the same accounts. */
-const COOLING = new Map<string, Cooling>();
-
-function coolingOf(id: string): Cooling {
-  let c = COOLING.get(id);
-  if (!c) {
-    c = { strikes: 0, until: 0 };
-    COOLING.set(id, c);
-  }
-  return c;
-}
-
-/** A model hit a limit or found the server busy: it cools, longer with each failure in a row. */
-export function cool(id: string, kind: 'rate' | 'busy') {
-  const c = coolingOf(id);
-  c.strikes++;
+/**
+ * A model hit a limit or found the server busy: it cools, longer with each failure in a row. A call
+ * asked in an earlier `round` (roundOf) than the model's last failure doesn't count again.
+ */
+export function cool(id: string, kind: 'rate' | 'busy', round?: number) {
   const [base, cap] = COOL[kind];
-  c.until = Date.now() + backoffS(c.strikes, base, cap) * 1000;
+  coolModel(id, { base, cap, limited: kind === 'rate' }, round);
 }
 
-/** A Codex limit is the account's: every Codex model cools, until `until` when the account says, else as a rate failure does. */
+/**
+ * A Codex limit is the account's: every Codex model cools, until `until` when the account says,
+ * else as a rate failure does. Never longer than a rate failure's cap: it's asked again then.
+ */
 export function coolCodex(models: Array<{ id: string }>, until: number | null) {
+  const [base, cap] = COOL.rate;
   for (const m of models) {
     if (accountOf(m.id) !== 'Codex') continue;
-    if (until === null) {
-      cool(m.id, 'rate');
-      continue;
-    }
-    const c = coolingOf(m.id);
-    c.strikes++;
-    c.until = until;
+    let waitS: number | undefined;
+    if (until !== null) waitS = Math.max(1, (until - Date.now()) / 1000);
+    coolModel(m.id, { base, cap, limited: true, waitS });
   }
 }
-
-/** When Codex's window ends, NVIDIA's models are tried again afresh. */
-whenBackupEnds(() => {
-  for (const id of [...COOLING.keys()]) {
-    if (accountOf(id) === 'NVIDIA') COOLING.delete(id);
-  }
-});
 
 /** The models in the order to try them now: Codex first while it has the calls (backup.ts). */
 export function inTurn<M extends { id: string }>(models: M[], now: number): M[] {
@@ -262,40 +243,59 @@ export function pick<M extends { id: string }>(models: M[], skip: Map<string, st
   const usable = models.filter((m) => !skip.has(m.id));
   if (!usable.length) throw new Error(`Every model turned the request away: ${[...skip.values()].join('; ')}`);
   const first = usable[0];
-  const firstCooling = coolingOf(first.id);
-  if (firstCooling.until <= now) return first;
-  const left = firstCooling.until - now;
-  const worthWaiting = left <= WAIT_FOR_FIRST_S * 1000 && firstCooling.strikes < STRIKES_TO_FALL;
-  if (worthWaiting) return Math.min(left, LOOK_AGAIN_MS);
+  const left = coolingLeft(first.id, now);
+  if (!left) return first;
+  if (worthWaiting(first.id, left, now)) return Math.min(left, LOOK_AGAIN_MS);
   let wait = left;
   for (const m of usable.slice(1)) {
-    const until = coolingOf(m.id).until;
-    if (until <= now) return m;
-    wait = Math.min(wait, until - now);
+    const cooling = coolingLeft(m.id, now);
+    if (!cooling) return m;
+    wait = Math.min(wait, cooling);
   }
   return Math.min(wait, LOOK_AGAIN_MS);
+}
+
+/**
+ * Whether the first model, cooling for `left` ms, is worth waiting for: not when it said too many
+ * requests (the next takes the call at once), nor for long, nor after failing again and again.
+ */
+function worthWaiting(id: string, left: number, now: number): boolean {
+  if (limitedNow(id, now)) return false;
+  if (left > WAIT_FOR_FIRST_S * 1000) return false;
+  return coolingOf(id).strikes < STRIKES_TO_FALL;
 }
 
 /** Whether every NVIDIA model is cooling: down, not just turning one request away. */
 export function nvidiaDown(models: Array<{ id: string }>, now: number): boolean {
   const nvidia = models.filter((m) => accountOf(m.id) === 'NVIDIA');
-  return nvidia.every((m) => coolingOf(m.id).until > now);
+  return nvidia.every((m) => coolingLeft(m.id, now) > 0);
 }
 
 /**
  * The model to call, waiting while every one is cooling. Codex taking a call while NVIDIA is down
- * opens its window (backup.ts); taking one NVIDIA turned away doesn't.
+ * opens its window (backup.ts); taking one NVIDIA turned away doesn't. An NVIDIA model comes with
+ * one of NVIDIA's places held (places.ts), taken in the same tick it was seen free: the caller gives
+ * it back with giveNvidia as the call ends.
  */
 export async function choose<M extends { id: string }>(models: M[], skip: Map<string, string>): Promise<M> {
   for (;;) {
     const now = Date.now();
     checkBackup(now);
     const picked = pick(inTurn(models, now), skip, now);
-    if (typeof picked !== 'number') {
-      if (accountOf(picked.id) === 'Codex' && nvidiaDown(models, now)) startBackup(now);
+    if (typeof picked !== 'number' && accountOf(picked.id) === 'NVIDIA') {
+      // NVIDIA full isn't NVIDIA down: the call waits for a place, never going to Codex for it.
+      if (!nvidiaFree()) {
+        await waitFor(jitter(FULL_LOOK_MS));
+        continue;
+      }
+      takeNvidia();
       return picked;
     }
-    await sleep(jitter(picked));
+    if (typeof picked !== 'number') {
+      if (nvidiaDown(models, now)) startBackup(now);
+      return picked;
+    }
+    await waitFor(jitter(picked));
   }
 }
 
@@ -586,6 +586,10 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
   // The models the admin page stopped this call on: another is asked first, till it's answered.
   const stoppedOn = new Map<string, string>();
   let startedAt = 0;
+  // The call out holds one of NVIDIA's places (places.ts), given back as it ends.
+  let holding = false;
+  // The model's round as the call out was asked (cooling.ts).
+  let round = 0;
   // The call out, counted as the marker's book's while it is (jobs.ts).
   let flight: Flight | null = null;
   // The stream of the call out, read inside its flight so what comes back is counted, and
@@ -613,7 +617,10 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
       await whilePaused();
       const ids = using.models.map((m) => m.id);
       const model = await choose(using.models, passOver(ids, skip, stoppedOn));
+      if (holding) giveNvidia();
+      holding = accountOf(model.id) === 'NVIDIA';
       startedAt = Date.now();
+      round = roundOf(model.id);
       flight?.end();
       // Codex goes through pi's own stream, which isn't counted.
       flight = callOut(model.id, accountOf(model.id), null, what, model.provider === NIM_PROVIDER);
@@ -628,7 +635,7 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
       if (m.stopReason === 'error') trace(`${named} ${m.model} (${what}): failed in ${secs}: ${m.errorMessage ?? 'no reason given'}`);
       else trace(`${named} ${m.model} (${what}): ${m.stopReason} in ${secs}`);
       if (m.stopReason !== 'error' && m.stopReason !== 'aborted') {
-        COOLING.delete(m.model);
+        answered(m.model, round);
         task.answeredBy?.add(m.model);
       }
       return { action: 'end' };
@@ -656,7 +663,7 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
       await codexLimited(using);
       return;
     }
-    cool(m.model, kind);
+    cool(m.model, kind, round);
   }
 
   /** One call, and the tool calls in its answer run: the answer and their results. A failed call is waited out and made again. */
@@ -670,6 +677,8 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
         if (flight) stopped = flight.stopped;
         flight?.end();
         flight = null;
+        if (holding) giveNvidia();
+        holding = false;
       }
       const answer = answerIn(fresh);
       if (answer && answer.stopReason === 'error') {
@@ -679,7 +688,7 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
       if (answer && answer.stopReason === 'aborted' && stopped && !current()?.controller.signal.aborted) {
         // Stopped from the admin page: its model cools, and the call is made again.
         console.log(`    ${answer.model}: ${stopped}`);
-        cool(answer.model, 'busy');
+        cool(answer.model, 'busy', round);
         stoppedOn.set(answer.model, stopped);
         continue;
       }

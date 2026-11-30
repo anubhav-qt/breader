@@ -2,11 +2,13 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepAt, LADDER, nimRung, PRIMARY, SHRINKS } from './kimi.ts';
 import { chat, CallError, type Failure, type Judge, type Msg, type Reply, type TooLong } from './nim.ts';
-import { callOut, current, inFlight, partOf, passOver, signalOf, took, trace, whatOf, whilePaused } from './jobs.ts';
+import { callOut, current, inFlight, partOf, passOver, signalOf, stopIfStopped, took, trace, waitFor, whatOf, whilePaused } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { fitFor, keepFit } from './fits.ts';
 import { roomForText, textDone } from './memory.ts';
-import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
+import { checkBackup, onBackup, startBackup } from './backup.ts';
+import { answered, cool, coolingLeft, coolingOf, jitter, limitedNow, roundOf } from './cooling.ts';
+import { giveNvidia, nvidiaFree, takeNvidia } from './places.ts';
 import { CODEX_FIRST, proxy } from './proxy.ts';
 import { pickFor, stageOf } from './stages.ts';
 import { CODEX_STAGES } from '../../shared/src/admin.ts';
@@ -19,12 +21,12 @@ import { CODEX_STAGES } from '../../shared/src/admin.ts';
  *   minute per model, far more than a book needs (one call a part), so there's no minute window.
  * - The trouble is queues (minutes before the first token), "overloaded", 504s at 300 s, and
  *   outages that last hours (Kimi K3, 9 to 11 September 2026). So every failure cools its model
- *   down, doubling with each failure in a row, and a success resets it.
- * - Every wait has random jitter (half to one and a half times as long), so calls that failed
- *   together don't all come back at the same moment.
+ *   down, doubling with each failure in a row up to a cap (15 minutes for too many requests), with
+ *   random jitter, and an answer to a call asked since the last failure resets it (cooling.ts).
  * - The top model is worth waiting for. A weaker one only takes a call when the top one is cooling
- *   for longer than `waitForTopS`, or has failed `strikesToFall` times in a row. Primary rungs at
- *   the top are all "the top": equals, and the one with the fewest calls in flight takes the next.
+ *   for longer than `waitForTopS`, or has failed `strikesToFall` times in a row, or at once when
+ *   it said too many requests. Primary rungs at the top are all "the top": equals, and the one
+ *   with the fewest calls in flight takes the next.
  * - A model that says it isn't open to the key (401, 403, 404) is dropped for the run. A patient
  *   run (the marker, which never ends) asks it again an hour later instead.
  * - An empty answer or a refused request (another 4xx) is about one prompt, not the model. That
@@ -41,11 +43,12 @@ import { CODEX_STAGES } from '../../shared/src/admin.ts';
  *   a size that fits.
  *   A call about the whole book reads its digest instead (digest.ts).
  * - Every Balancer in a process shares each model's state (calls in flight, cooldown): they all
- *   call the same model with the same key.
+ *   call the same model with the same key. NVIDIA takes 12 calls at once, both models together
+ *   (places.ts): a call waits for a place, and a full NVIDIA never hands calls to Codex. The harness (harness.ts) shares the cooldowns too.
  * - A `low` Balancer's calls wait while Balancer.holdLow is on. The marker turns it on while a book
  *   is being marked, so a new book's marks go before anyone's notes.
  * - Inside one of the marker's jobs (jobs.ts), a call waits while the admin page has it paused, gives
- *   up when the book is stopped, and counts as the book's while it's out.
+ *   up the moment the book is stopped, even mid-wait, and counts as the book's while it's out.
  * - The admin page can pick another NVIDIA model for a stage (stages.ts). That one goes first for
  *   the stage's calls, the usual ones behind it.
  * - Codex (GPT-6.1 Terra at medium, through CLIProxyAPI) is the backup, after NVIDIA's first and
@@ -99,7 +102,7 @@ export interface Options {
 
 /** First cooldown and cap, in seconds, per kind of failure. */
 const COOL: Record<Failure, [number, number]> = {
-  rate: [60, 1800],
+  rate: [60, 900],
   busy: [60, 900],
   slow: [30, 600],
   empty: [0, 0],
@@ -118,8 +121,6 @@ const GONE_S = 3600;
 interface State {
   name: string;
   inFlight: number;
-  coolUntil: number;
-  strikes: number;
   /** It refused the key: off for the run, or cooling until it's asked again when patient. */
   gone: boolean;
 }
@@ -135,32 +136,40 @@ function cutFor(tooLong: TooLong): number {
   return tooLong.ratio * FIT_ROOM;
 }
 
+/** Whether a model has a place for one more call: its own, and NVIDIA's when it's NVIDIA's. */
+function hasPlace(r: Rung): boolean {
+  if (stateOf(r).inFlight >= r.maxInFlight) return false;
+  if (r.codex) return true;
+  return nvidiaFree();
+}
+
+/** Takes a place on the model, in the same tick it was seen free. */
+function takePlace(r: Rung) {
+  stateOf(r).inFlight++;
+  if (!r.codex) takeNvidia();
+}
+
+function givePlace(r: Rung) {
+  stateOf(r).inFlight--;
+  if (!r.codex) giveNvidia();
+}
+
 /** Each model's state, by model, shared by every Balancer in the process. */
 const STATES = new Map<string, State>();
 const stateOf = (r: Rung): State => {
   let s = STATES.get(r.model);
   if (!s) {
-    s = { name: r.name, inFlight: 0, coolUntil: 0, strikes: 0, gone: false };
+    s = { name: r.name, inFlight: 0, gone: false };
     STATES.set(r.model, s);
   }
   return s;
 };
 
-/** When Codex's window ends, NVIDIA's models are tried again afresh. */
-whenBackupEnds(() => {
-  for (const [model, s] of STATES) {
-    if (model === CODEX_FIRST) continue;
-    s.coolUntil = 0;
-    s.strikes = 0;
-  }
-});
-
 /** Whether every NVIDIA rung is cooling or refusing the key: down, not just turning one call away. */
 function nvidiaDown(ladder: Rung[], now: number): boolean {
   const nvidia = ladder.filter((r) => !r.codex);
   return nvidia.every((r) => {
-    const s = stateOf(r);
-    return s.gone || s.coolUntil > now;
+    return stateOf(r).gone || coolingLeft(r.model, now) > 0;
   });
 }
 
@@ -200,11 +209,6 @@ export type Sized = ((keep: number, fits: boolean) => Msg[] | Promise<Msg[]>) & 
   ready?: () => Promise<void>;
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Half to one and a half times n. */
-export const jitter = (n: number) => n * (0.5 + Math.random());
-/** A wait after `strikes` failures in a row: `base` doubling with each, up to `cap`, with jitter. */
-export const backoffS = (strikes: number, base: number, cap: number) => jitter(Math.min(cap, base * 2 ** (strikes - 1)));
 const LOG = join(WORK, '_calls.jsonl');
 
 export class Balancer {
@@ -268,28 +272,37 @@ export class Balancer {
       throw new Error(`No model left to ask: ${why.join('; ')}.`);
     }
 
-    const open = top.filter((r) => st(r).coolUntil <= now && st(r).inFlight < r.maxInFlight);
+    const open = top.filter((r) => coolingLeft(r.model, now) === 0 && hasPlace(r));
     if (open.length) return open.reduce((a, b) => (st(b).inFlight < st(a).inFlight ? b : a));
     let wait = Infinity;
     let worthWaiting = false;
     for (const r of top) {
-      const s = st(r);
-      const cooling = Math.max(0, s.coolUntil - now);
+      const cooling = coolingLeft(r.model, now);
       // Busy with other calls isn't a failure: wait for it rather than fall.
       if (!cooling) { wait = Math.min(wait, 5000); worthWaiting = true; continue; }
       wait = Math.min(wait, cooling);
-      if (cooling <= this.opts.waitForTopS * 1000 && s.strikes < this.opts.strikesToFall) worthWaiting = true;
+      if (this.worthWaitingFor(r, cooling, now)) worthWaiting = true;
     }
     if (!worthWaiting) {
       for (const r of rest) {
         const s = st(r);
-        const cooling = Math.max(0, s.coolUntil - now);
-        if (!cooling && s.inFlight < r.maxInFlight) return r;
+        const cooling = coolingLeft(r.model, now);
+        if (!cooling && hasPlace(r)) return r;
         if (!cooling) { wait = Math.min(wait, 5000); break; }
         wait = Math.min(wait, cooling);
       }
     }
     return Math.min(wait, 60_000);
+  }
+
+  /**
+   * Whether a top model cooling for `cooling` ms is worth waiting for: not when it said too many
+   * requests (the next one takes the calls at once), nor for long, nor after failing again and again.
+   */
+  private worthWaitingFor(r: Rung, cooling: number, now: number): boolean {
+    if (limitedNow(r.model, now)) return false;
+    if (cooling > this.opts.waitForTopS * 1000) return false;
+    return coolingOf(r.model).strikes < this.opts.strikesToFall;
   }
 
   /**
@@ -301,7 +314,7 @@ export class Balancer {
     for (;;) {
       await whilePaused();
       if (this.opts.low && Balancer.holdLow) {
-        await sleep(jitter(10_000));
+        await waitFor(jitter(10_000));
         continue;
       }
       const now = Date.now();
@@ -311,29 +324,23 @@ export class Balancer {
       const r = this.pick(rungs, now, passOver(open, skip, stoppedOn));
       if (typeof r !== 'number') {
         if (r.codex && nvidiaDown(rungs, now)) startBackup(now);
-        stateOf(r).inFlight++;
+        takePlace(r);
         return r;
       }
-      await sleep(jitter(r));
+      await waitFor(jitter(r));
     }
   }
 
-  private cool(r: Rung, e: CallError) {
-    const s = stateOf(r);
+  /** A call asked in `round` failed: its model cools, when it's a failure that waits (cooling.ts). */
+  private cool(r: Rung, e: CallError, round: number) {
     if (e.kind === 'gone') {
-      s.gone = true;
-      if (this.opts.patient) s.coolUntil = Date.now() + jitter(GONE_S) * 1000;
+      stateOf(r).gone = true;
+      if (this.opts.patient) coolingOf(r.model).until = Date.now() + jitter(GONE_S) * 1000;
       return;
     }
     const [base, cap] = COOL[e.kind];
     if (!base) return;
-    // Calls already in flight when the model started cooling fail together: that's one strike.
-    if (s.coolUntil > Date.now()) return;
-    s.strikes++;
-    let secs: number;
-    if (e.retryAfterS) secs = e.retryAfterS + Math.random() * 10;
-    else secs = backoffS(s.strikes, base, cap);
-    s.coolUntil = Date.now() + secs * 1000;
+    cool(r.model, { base, cap, limited: e.kind === 'rate', retryAfterS: e.retryAfterS }, round);
   }
 
   /**
@@ -362,6 +369,7 @@ export class Balancer {
       // Holds one of the model's places from here (next): each way out below gives it back.
       const r = await this.next(() => this.ladderFor(label), skip, stoppedOn);
       const s = stateOf(r);
+      const asked = roundOf(r.model);
       const level = levels.get(r.model) ?? 0;
       let fit = fits.get(r.model);
       if (fit === undefined && book !== undefined) fit = fitFor(r.model, book);
@@ -369,7 +377,7 @@ export class Balancer {
       const keep = keepAt(level) * fit;
       if (fit < 1 && sized.ready && !ready) {
         // The book's digest is many calls of its own: it's waited for without holding a place.
-        s.inFlight--;
+        givePlace(r);
         await sized.ready();
         ready = true;
         tries--;
@@ -378,10 +386,12 @@ export class Balancer {
       await roomForText();
       let messages: Msg[];
       try {
+        // Stopped while it waited for memory: its place and room go back before any text is built.
+        stopIfStopped();
         messages = await sized(keep, fit >= 1);
       } catch (e) {
         textDone();
-        s.inFlight--;
+        givePlace(r);
         throw e;
       }
       const flight = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label), whatOf(label));
@@ -393,8 +403,7 @@ export class Balancer {
         const signal = signalOf(flight, current()?.controller.signal);
         const reply = await inFlight(flight, () => chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal, endpoint: endpointOf(r) }));
         trace(`${call}: answered in ${took(reply.secs * 1000)}, ${reply.text.length} characters`);
-        s.strikes = 0;
-        s.coolUntil = 0;
+        answered(r.model, asked);
         s.gone = false;
         log({ at, ...label, model: r.name, ok: true, level, keep: round(keep), secs: round(reply.secs), firstS: round(reply.firstS), promptTokens: reply.promptTokens, outTokens: reply.outTokens, thinkChars: reply.thinkChars });
         return { reply, rung: r, tries };
@@ -402,7 +411,7 @@ export class Balancer {
         if (flight.stopped && !current()?.controller.signal.aborted) {
           // Stopped from the admin page: it cools as a slow one does, and another model is asked.
           trace(`${call}: ${flight.stopped} after ${took(Date.now() - flight.since)}`);
-          this.cool(r, new CallError('slow', flight.stopped));
+          this.cool(r, new CallError('slow', flight.stopped), asked);
           stoppedOn.set(r.model, `${r.name} was ${flight.stopped}`);
           continue;
         }
@@ -446,15 +455,15 @@ export class Balancer {
             skip.set(r.model, why);
           }
         } else {
-          this.cool(r, e);
+          this.cool(r, e, asked);
         }
         if (tries >= this.opts.maxTries) throw new Error(`No answer after ${tries} tries; the last: ${r.name} ${e.message}`);
       } finally {
         textDone();
-        s.inFlight--;
+        givePlace(r);
         flight.end();
       }
-      if (pause) await sleep(pause);
+      if (pause) await waitFor(pause);
     }
   }
 }

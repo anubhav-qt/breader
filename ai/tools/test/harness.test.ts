@@ -15,6 +15,8 @@ import type { Brain } from '../harness.ts';
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
+const { cool: coolFor, coolingLeft } = await import('../cooling.ts');
+const { giveNvidia, NVIDIA_AT_ONCE, nvidiaOut, takeNvidia } = await import('../places.ts');
 const { byLine, choose, cool, coolCodex, failureOf, inTurn, nvidiaDown, pick, routed, tool, withCodexThinking } = await import('../harness.ts');
 const { BACKUP_MS, checkBackup, onBackup, resetBackup } = await import('../backup.ts');
 const { Type } = await import('../../pi/pi-ai/src/index.ts');
@@ -60,10 +62,26 @@ test('the first model takes the call while it isn’t cooling', (t) => {
 test('Flash cooling a little while is waited for', (t) => {
   pinned(t);
   const [flash, pro] = models();
+  cool(flash.id, 'busy');
+  // Half a minute's cooldown, and only one failure: worth waiting for.
+  assert.equal(pick([flash, pro], new Map(), 0), 30_000);
+  assert.equal(pick([flash, pro], new Map(), 30_000), flash);
+});
+
+test('Flash saying too many requests: the next model takes the call at once, and Flash again once it has waited', (t) => {
+  pinned(t);
+  const [flash, pro] = models();
   cool(flash.id, 'rate');
-  // A minute's cooldown, and only one failure: worth waiting for.
-  assert.equal(pick([flash, pro], new Map(), 0), 60_000);
+  assert.equal(pick([flash, pro], new Map(), 0), pro);
   assert.equal(pick([flash, pro], new Map(), 60_000), flash);
+});
+
+test('a Codex limit hours away is asked again after 15 minutes at most', (t) => {
+  pinned(t);
+  const all = ladder();
+  coolCodex(all, 3 * 3600_000);
+  assert.equal(pick(all.slice(2, 3), new Map(), 0), 60_000, 'looks again a minute at most');
+  assert.equal(pick(all.slice(2, 3), new Map(), 900_000), all[2]);
 });
 
 test('Flash failing again, the next model that isn’t cooling takes the call', (t) => {
@@ -203,6 +221,7 @@ test('Codex taking a call while NVIDIA is down keeps the calls for 10 minutes, t
 
   t.mock.timers.setTime(BACKUP_MS);
   assert.equal(await choose(all, new Map()), all[0], 'the window ended: NVIDIA first again');
+  giveNvidia();
   assert.equal(onBackup(Date.now()), false);
 });
 
@@ -211,12 +230,13 @@ test('the window’s end forgets NVIDIA’s cooldowns, so its first model is ask
   resetBackup();
   t.after(resetBackup);
   const all = ladder();
-  // Half an hour of cooling for the first, longer than the window.
-  for (let i = 0; i < 6; i++) cool(all[0].id, 'rate');
+  // The 15 minutes' cooling the first may have, longer than the window.
+  coolFor(all[0].id, { base: 60, cap: 900, limited: true, waitS: 900 });
   cool(all[1].id, 'rate');
   cool(all[1].id, 'rate');
   assert.equal(await choose(all, new Map()), all[2]);
   t.mock.timers.setTime(BACKUP_MS);
+  assert.ok(coolingLeft(all[0].id, Date.now()) > 0, 'still cooling as the window ends');
   checkBackup(Date.now());
   assert.equal(pick(all, new Map(), Date.now()), all[0], 'its cooling is forgotten');
 });
@@ -295,4 +315,27 @@ test('a tool hands back its whole result, however long', async () => {
   const t = tool('show', 'Shows it all.', Type.Object({}), () => long);
   const result = await t.execute('call-1', {});
   assert.deepEqual(result.content, [{ type: 'text', text: long }]);
+});
+
+test('NVIDIA full: the call waits for a place, never going to Codex for it, and takes it as one comes free', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(Math, 'random', () => 0.5);
+  resetBackup();
+  t.after(resetBackup);
+  const all = ladder();
+  for (let i = 0; i < NVIDIA_AT_ONCE; i++) takeNvidia();
+  let got: { id: string } | null = null;
+  void choose(all, new Map()).then((m) => { got = m; });
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(5_000);
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.equal(got, null, 'still waiting');
+  giveNvidia();
+  t.mock.timers.tick(5_000);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(got, all[0]);
+  assert.equal(nvidiaOut(), NVIDIA_AT_ONCE, 'it holds the place it took');
+  for (let i = 0; i < NVIDIA_AT_ONCE; i++) giveNvidia();
+  assert.equal(onBackup(Date.now()), false);
 });

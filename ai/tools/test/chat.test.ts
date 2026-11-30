@@ -17,6 +17,7 @@ process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { COMPACT_AT, compactAt, keptFrom, runAgent, tool } = await import('../harness.ts');
 const { createAssistantMessageEventStream, Type } = await import('../../pi/pi-ai/src/index.ts');
 const { flights, stopCall } = await import('../jobs.ts');
+const { nvidiaOut } = await import('../places.ts');
 
 const NO_USAGE = {
   input: 0,
@@ -208,6 +209,7 @@ test('a run that fails is carried on by the next from where its chat stopped, lo
   });
   await assert.rejects(runAgent(shelving('resume', 'shelf', shelf, 2), first.brain), /Every model turned the request away: pretend-model: 401 Unauthorized/);
   assert.deepEqual(shelf, ['first']);
+  assert.equal(nvidiaOut(), 0, 'the failed run gave its NVIDIA place back');
   // And a power cut mid-write left a line cut short.
   appendFileSync(join(process.env.AI_WORK!, 'chats', 'resume.jsonl'), '{"kind":"message","n":3,"mess');
 
@@ -217,6 +219,7 @@ test('a run that fails is carried on by the next from where its chat stopped, lo
   });
   const summary = await runAgent(shelving('resume', 'shelf', shelf, 2), second.brain);
   assert.equal(summary, 'Shelved.');
+  assert.equal(nvidiaOut(), 0, 'the finished run gave its NVIDIA place back');
   assert.deepEqual(shelf, ['first', 'second'], 'the book shelved before the failure isn’t shelved again');
   // The same chat: its first brief, and the call made before the failure.
   const sent = second.calls[0];
@@ -337,6 +340,7 @@ test('a call stopped from the admin page is made again, by a model that isn’t 
   assert.equal(stopCall(key, 'stopped from the admin page'), true);
   assert.equal(await run, 'Finished by the next one.');
   assert.deepEqual(asked, ['pretend-hang', 'pretend-next']);
+  assert.equal(nvidiaOut(), 0, 'each model’s place was given back');
   assert.equal(stopCall(key, 'again'), false, 'a call that’s back can’t be stopped');
   assert.ok(![...flights].some((f) => f.key === key));
 });

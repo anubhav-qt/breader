@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type pg from 'pg';
 import { recordLive } from '../../server/src/jobs/runs.ts';
-import { jitter } from './balancer.ts';
+import { jitter } from './cooling.ts';
 import { control } from './control.ts';
 import { readJson, WORK, writeJson } from './lib.ts';
 import { CallError, chat, NIM_BASE, nvidiaKey, type Failure } from './nim.ts';

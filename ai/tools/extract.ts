@@ -204,9 +204,10 @@ export async function extract(key: string, sha256: string, bytes: Uint8Array, fo
   };
 
   const dir = bookDir(key);
-  writeJson(join(dir, 'book.json'), book);
   rmSync(join(dir, 'text'), { recursive: true, force: true });
   mkdirSync(join(dir, 'text'), { recursive: true });
   for (const p of book.parts) writeFileSync(join(dir, 'text', `${partName(p.n)}.md`), renderPart(book, p));
+  // Last: it's what says the book is here (isFetched), so a fetch cut off partway is made again.
+  writeJson(join(dir, 'book.json'), book);
   return book;
 }

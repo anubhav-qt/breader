@@ -13,7 +13,7 @@ import type { Job, OnServer } from '../marker.ts';
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { bookDir, writeJson } = await import('../lib.ts');
-const { byWithNotes, failures, can, firstBooks, hold, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, running, stepKey, toMark, toNote, trackStep } = await import('../marker.ts');
+const { asked, byWithNotes, failures, can, firstBooks, hold, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, running, stepKey, toMark, toNote, trackStep } = await import('../marker.ts');
 const { control } = await import('../control.ts');
 const { queueKey } = await import('../../../shared/src/admin.ts');
 const { stageOf } = await import('../mark.ts');
@@ -257,6 +257,27 @@ test('each step a book goes through is logged as it starts, and how long the las
   assert.match(lines[0], /Stepping: marks step fetch started$/);
   assert.match(lines[1], /Stepping: marks step fetch done in 1m 5s, step cast started$/);
   assert.deepEqual(ctx.log.map((l) => l.text), ['marks step fetch started', 'marks step fetch done in 1m 5s, step cast started']);
+  assert.equal(job.step, 'cast');
+});
+
+test('a step asked to be done again is the one the book was on when asked, whatever it gets to before it ends', () => {
+  const b = book('Redone');
+  const ctx = newJob(b.key, b.title, 'marks');
+  const job: Job = { b, phase: 'marks', since: Date.now(), ctx, step: '', stepSince: 0 };
+  running.set(b.sha256, job);
+  const was = console.log;
+  console.log = () => {};
+  try {
+    asked({ id: 1, kind: 'redo', args: { id: b.sha256, task: 'marks' } } as unknown as Parameters<typeof asked>[0]);
+    job.parts = [1, 2];
+    trackStep(job);
+  } finally {
+    console.log = was;
+    running.delete(b.sha256);
+  }
+  assert.equal(job.cut, 'redo');
+  assert.equal(ctx.controller.signal.aborted, true);
+  assert.equal(job.redo, 'fetch');
   assert.equal(job.step, 'cast');
 });
 

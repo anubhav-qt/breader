@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Type } from '../pi/pi-ai/src/index.ts';
 import { brain, byLine, runAgent, tool, type Brain } from './harness.ts';
 import { mins, webFile } from './kimi.ts';
-import { bookDir, count, loadQueue, QUEUE, readJson, slug, WORK, writeJson, type QueueBook } from './lib.ts';
+import { bookDir, count, loadQueue, QUEUE, readJson, slug, WORK, writeJson, writeText, type QueueBook } from './lib.ts';
 import { readPageTool, webSearchTool } from './web.ts';
 
 /*
@@ -217,7 +217,7 @@ export async function researchBook(b: QueueBook, given?: Brain): Promise<void> {
 
     const head = `# From the web: ${name}\n\nResearched by ${byLine(answeredBy)}, ${r.made.slice(0, 10)}, from ${r.sources.length} pages. It may say more than this book shows: notes keep to what the book shows, and where the web and the book disagree, the book wins.`;
     mkdirSync(bookDir(b.key), { recursive: true });
-    writeFileSync(webFile(b), `${head}\n\n${render(r, volume, false)}\n`);
+    writeText(webFile(b), `${head}\n\n${render(r, volume, false)}\n`);
     const done: ResearchDone = { at: r.made, pages: r.sources.length };
     writeJson(researchByFile(b), done);
     console.log(`${b.title}: researched from the web in ${mins((Date.now() - started) / 1000)}, ${r.sources.length} pages read in all`);
