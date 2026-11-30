@@ -17,7 +17,7 @@ import { Loader } from '../../components/Loader';
  * The Manga shelf's Browse, opened by its button in the header: one search across every place Breader's computer looks (MangaDex
  * and its Suwayomi sources), by name or by what's popular, just updated or top rated, in a language. The
  * same series found in several places is one card (found.ts), saying where under the title. Under
- * the search, one line holds the order, the kinds to show, Doujinshi, 18+ and the language, each a
+ * the search, one line holds the order, the kinds to show, 18+ and the language, each a
  * dot that lights when it's on, sliding sideways where it doesn't all fit. Series for adults show only once 18+ is on, which asks
  * whether they show alone or mixed in with the rest. Picking one opens its
  * page (MangaPage.tsx), to pick a copy, read it or add it to My manga.
@@ -161,7 +161,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const aniSort: AniListSort | null = !q && isAni(prefs.sort) ? prefs.sort : null;
   let sort: MangaSort = prefs.sort === 'trending' ? 'popular' : prefs.sort;
   if (q) sort = 'relevance';
-  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, doujinshi: prefs.doujinshi, kinds });
+  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniKey = JSON.stringify({ sort: aniSort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniPage = (page: number) => anilist.list({ sort: aniSort ?? 'popular', page, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniQKey = JSON.stringify({ q, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
@@ -190,7 +190,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
    * A lot of results from every place, from where the search had got to. Only series that can be
    * read here show, and a slow place shows with the next lot, so a lot can be short or even empty.
    */
-  const searchOf = (next: string | null) => ({ q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, doujinshi: prefs.doujinshi, kinds, next: next ?? undefined });
+  const searchOf = (next: string | null) => ({ q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, next: next ?? undefined });
   const fetchLot = async (next: string | null): Promise<Lot> => {
     const r = await mangadex.search(searchOf(next));
     return { items: r.items, next: r.next };
@@ -579,10 +579,6 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
                 </button>
               ))}
               <span className="mdx-rule" />
-              <button type="button" className="mdx-dot" aria-pressed={prefs.doujinshi} disabled={!!aniSort} title={aniSort ? 'AniList’s lists have no doujinshi' : 'Doujinshi (fan-made works) and anthologies too'} onClick={() => set({ doujinshi: !prefs.doujinshi })}>
-                <span className="mdx-led" />
-                <span>Doujin</span>
-              </button>
               <button type="button" className="mdx-dot" aria-pressed={prefs.adult} title={prefs.adultOnly ? 'Series for adults only' : 'Series for adults too'} onClick={flip18}>
                 <span className="mdx-led" />
                 <span>{prefs.adultOnly ? '18+ only' : '18+'}</span>

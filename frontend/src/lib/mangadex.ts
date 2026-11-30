@@ -191,7 +191,7 @@ export const sources = {
 
 /**
  * How this device looks for manga: in what language and order, which kinds, whether 18+ series (or
- * only they) and doujinshi (and anthologies) show, and data saver.
+ * only they) show, and data saver.
  */
 /** Browse's orders: the sites', and AniList's Trending. */
 export type BrowseSort = MangaSort | 'trending';
@@ -201,8 +201,6 @@ export interface MangaPrefs {
   adult: boolean;
   /** With 18+ on, those series alone, not mixed in with the rest. */
   adultOnly: boolean;
-  /** Doujinshi (fan-made works) and anthologies show in the results too. */
-  doujinshi: boolean;
   /** At least one, in MANGA_KINDS' order. */
   kinds: MangaKind[];
   /** Browse's order: Popular, Trending and Top rated are AniList's lists, Updated the sites'. */
@@ -211,7 +209,7 @@ export interface MangaPrefs {
 }
 
 const PREFS = 'breader.mangadex.v1';
-const DEFAULTS: MangaPrefs = { lang: 'en', adult: false, adultOnly: false, doujinshi: false, kinds: [...MANGA_KINDS], sort: 'popular', saver: false };
+const DEFAULTS: MangaPrefs = { lang: 'en', adult: false, adultOnly: false, kinds: [...MANGA_KINDS], sort: 'popular', saver: false };
 
 export function readMangaPrefs(): MangaPrefs {
   const prefs = { ...DEFAULTS, ...readLocal<Partial<MangaPrefs>>(PREFS, {}) };
