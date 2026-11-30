@@ -140,16 +140,55 @@ export function bookText(book: Book, kept: number[]): string {
 /** A book's research from the web (research.ts), or null when it has none. */
 export const webFile = (book: { key: string }) => join(bookDir(book.key), 'web.md');
 
+/** A book's digest: notes on it, for steps about the whole book once it's too long for a model (digest.ts). */
+export const digestFile = (book: { key: string }) => join(bookDir(book.key), 'digest.json');
+
+/** A piece of a book's digest: notes on parts `from` to `to`, by model `by`. */
+export interface DigestPiece {
+  from: number;
+  to: number;
+  notes: string;
+  by: string;
+}
+
+/** The pieces of a book's digest made so far, in the book's order. */
+export function digestPieces(book: Book): DigestPiece[] {
+  if (!existsSync(digestFile(book))) return [];
+  return readJson<DigestPiece[]>(digestFile(book));
+}
+
+/** A book's digest as one text, or null until it covers the whole book. */
+export function digestText(book: Book): string | null {
+  const pieces = digestPieces(book);
+  const last = book.parts.filter((p) => p.words > 0).at(-1);
+  if (!pieces.length || !last || pieces[pieces.length - 1].to < last.n) return null;
+  return pieces.map((p) => `## Parts ${p.from} to ${p.to}\n\n${p.notes}`).join('\n\n');
+}
+
 /**
- * The whole book and its research notes: the start of every call. Under a share of 1 the book
- * is cut down to the parts nearest `focus` (keptParts); the research is always whole.
+ * The book as a call reads it. Under a share of 1 it's cut down to the parts nearest `focus`
+ * (keptParts). A call about the whole book (no focus) that the book doesn't fit reads its digest
+ * instead, which digest.ts makes before it.
  */
-export function context(book: Book, focus: number | null = null, keep = 1): string {
-  const dir = bookDir(book.key);
-  const research = existsSync(join(dir, 'research.md')) ? readFileSync(join(dir, 'research.md'), 'utf8').trim() : '(none)';
+export function bookSection(book: Book, focus: number | null, keep: number, fits: boolean): string {
+  if (focus === null && !fits) {
+    const digest = digestText(book);
+    if (digest === null) throw new Error(`${book.title} is too long for the model, and its digest isn’t made yet.`);
+    return `# The book, in notes: it's too long to send whole\n\n${digest}`;
+  }
   let heading = '# The whole book';
   if (keep < 1) heading = '# The book, cut down for this call';
-  const out = [`${heading}\n\n${bookText(book, keptParts(book, focus, keep))}`, `# Research notes\n\n${research}`];
+  return `${heading}\n\n${bookText(book, keptParts(book, focus, keep))}`;
+}
+
+/**
+ * The book and its research notes: the start of every call (bookSection). The research is always
+ * whole.
+ */
+export function context(book: Book, focus: number | null = null, keep = 1, fits = true): string {
+  const dir = bookDir(book.key);
+  const research = existsSync(join(dir, 'research.md')) ? readFileSync(join(dir, 'research.md'), 'utf8').trim() : '(none)';
+  const out = [bookSection(book, focus, keep, fits), `# Research notes\n\n${research}`];
   if (existsSync(webFile(book))) out.push(`# Research from the web\n\n${readFileSync(webFile(book), 'utf8').trim()}`);
   return out.join('\n\n');
 }

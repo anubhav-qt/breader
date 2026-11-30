@@ -35,6 +35,7 @@ import { CODEX_STAGES } from '../../shared/src/admin.ts';
  * - A model that says the call is longer than it takes is asked again with the book cut to fit:
  *   by the share its refusal names, with room left for the answer, or by half when it names none.
  *   The cut is kept for that model and book, so the book's next calls start at a size that fits.
+ *   A call about the whole book reads its digest instead (digest.ts).
  * - Every Balancer in a process shares each model's state (calls in flight, cooldown): they all
  *   call the same model with the same key.
  * - A `low` Balancer's calls wait while Balancer.holdLow is on. The marker turns it on while a book
@@ -188,8 +189,12 @@ export interface Answer {
   tries: number;
 }
 
-/** A call that comes in sizes: the share of the book it keeps, 1 for the whole of it (kimi.ts, keptParts). */
-export type Sized = (keep: number) => Msg[];
+/**
+ * A call that comes in sizes: the share of the book it keeps, 1 for the whole of it (kimi.ts,
+ * keptParts), and whether the whole book fits the model it goes to. A whole-book step reads the
+ * book's digest once it doesn't (digest.ts).
+ */
+export type Sized = (keep: number, fits: boolean) => Msg[] | Promise<Msg[]>;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Half to one and a half times n. */
@@ -348,12 +353,14 @@ export class Balancer {
       if (fit === undefined && book !== undefined) fit = FITS.get(fitKey(r.model, book));
       if (fit === undefined) fit = 1;
       const keep = keepAt(level) * fit;
+      // A whole-book step may make the book's digest first: many calls, before this one is out.
+      const messages = await sized(keep, fit >= 1);
       s.inFlight++;
       const back = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label));
       const at = new Date().toISOString();
       let pause = 0;
       try {
-        const reply = await chat(r.model, sized(keep), { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) });
+        const reply = await chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) });
         s.strikes = 0;
         s.coolUntil = 0;
         s.gone = false;

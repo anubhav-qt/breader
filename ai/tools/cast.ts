@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Balancer } from './balancer.ts';
-import { bookText, castByFile, castOf, castText, isCastLine, keptParts, mergeCast, mins, webFile, type Done } from './kimi.ts';
+import { bookSection, castByFile, castOf, castText, isCastLine, mergeCast, mins, webFile, type Done } from './kimi.ts';
+import { wholeBook } from './digest.ts';
 import { AI, blockAt, bookDir, parsePos, writeJson, type Book } from './lib.ts';
 import { validate } from './validate.ts';
 
@@ -58,15 +59,14 @@ export async function castPass(book: Book, lb: Balancer) {
   const hasWeb = existsSync(webFile(book));
   let web = '';
   if (hasWeb) web = readFileSync(webFile(book), 'utf8').trim();
-  const user = (keep: number) => {
-    let heading = '# The whole book';
-    if (keep < 1) heading = '# The book, cut down for this call';
-    const parts = [`${heading}\n\n${bookText(book, keptParts(book, null, keep))}`];
+  const user = (keep: number, fits: boolean) => {
+    const parts = [bookSection(book, null, keep, fits)];
     if (hasWeb) parts.push(`# Research from the web\n\n${web}`);
     parts.push(`# The cast so far (id | voice | name | role)\n\n${castText(book)}`, `# Your task\n\n${TASK}`);
     return parts.join('\n\n');
   };
-  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, cast: 'pass' });
+  const sized = wholeBook(book, lb, (keep, fits) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep, fits) }]);
+  const { reply, rung } = await lb.chat(sized, { book: book.key, cast: 'pass' });
 
   const castLines: string[] = [];
   const notes: string[] = [];

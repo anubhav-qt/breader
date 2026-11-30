@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { AiFile } from '../../shared/src/ai.ts';
 import type { Balancer } from './balancer.ts';
 import { castOf, castText, context, isCastLine, mergeCast, mins, notesDone, notesLedger, notesLedgerFile, packBy, LADDER, text, type Done, type NotesLedger } from './kimi.ts';
+import { wholeBook } from './digest.ts';
 import { AI, blockAt, bookDir, cmp, count, inPart, loadBook, loadQueue, OUT, parsePos, partName, posText, QUEUE, readJson, writeJson, type Book, type Pos, type QueueBook } from './lib.ts';
 import type { Msg } from './nim.ts';
 import { packBook } from './pack.ts';
@@ -333,8 +334,8 @@ function earlierOf(book: Book): Earlier {
 /* ---- Calls ---- */
 
 /** What every notes call starts with, the book cut down to the share `keep` around part `focus` (kimi.ts, context). */
-function base(book: Book, earlier: Earlier, focus: number | null = null, keep = 1): string[] {
-  return [context(book, focus, keep), `# The cast (id | voice | name | role)\n\n${castText(book)}`, earlier.text].filter(Boolean);
+function base(book: Book, earlier: Earlier, focus: number | null = null, keep = 1, fits = true): string[] {
+  return [context(book, focus, keep, fits), `# The cast (id | voice | name | role)\n\n${castText(book)}`, earlier.text].filter(Boolean);
 }
 const ask = (user: string[]): Msg[] => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user.join('\n\n') }];
 const tokens = (r: { promptTokens: number; outTokens: number; secs: number; firstS: number }) =>
@@ -360,7 +361,8 @@ function rosterProblems(book: Book, d: Draft, clashes: string[]): Array<[string,
 async function makeRoster(book: Book, lb: Balancer, earlier: Earlier, led: NotesLedger): Promise<Draft> {
   const tag = book.title;
   const task = `${ROSTER_TASK}${earlier.text ? ' Anyone or anything from an earlier volume keeps its id, and its first name line is where this book first names it.' : ''}`;
-  const { reply, rung } = await lb.chat((keep) => ask([...base(book, earlier, null, keep), `# Your task: the entries\n\n${task}`]), { book: book.key, notes: 'roster' });
+  const sized = wholeBook(book, lb, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# Your task: the entries\n\n${task}`]));
+  const { reply, rung } = await lb.chat(sized, { book: book.key, notes: 'roster' });
   let said = parse(reply.text);
   mergeCast(book, said.cast, rung.name);
   const people = () => new Set(castOf(book).people.map((p) => p.id));
@@ -371,10 +373,10 @@ async function makeRoster(book: Book, lb: Balancer, earlier: Earlier, led: Notes
   for (let round = 1; round <= ROUNDS; round++) {
     const problems = rosterProblems(book, d, said.clashes);
     if (!problems.length) break;
-    const user = (keep: number) => [...base(book, earlier, null, keep), `# Your list of entries\n\n${draftText(d)}`, `# Fix it\n\ncheck found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`} with the list:\n${problems.map(([id, p]) => `${id} ${p}`).join('\n')}\n\nSend the whole list back, fixed: every entry, name and merge line, and cast lines for anyone new.`];
+    const user = (keep: number, fits: boolean) => [...base(book, earlier, null, keep, fits), `# Your list of entries\n\n${draftText(d)}`, `# Fix it\n\ncheck found ${problems.length === 1 ? 'a problem' : `${problems.length} problems`} with the list:\n${problems.map(([id, p]) => `${id} ${p}`).join('\n')}\n\nSend the whole list back, fixed: every entry, name and merge line, and cast lines for anyone new.`];
     let answer;
     try {
-      answer = await lb.chat((keep) => ask(user(keep)), { book: book.key, notes: 'roster-fix', round });
+      answer = await lb.chat(wholeBook(book, lb, (keep, fits) => ask(user(keep, fits))), { book: book.key, notes: 'roster-fix', round });
     } catch (e) {
       console.log(`  entries, fix ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
       break;
@@ -506,7 +508,7 @@ async function fix(book: Book, d: Draft, lb: Balancer, earlier: Earlier, led: No
     });
     let answer;
     try {
-      answer = await lb.chat((keep) => ask([...base(book, earlier, null, keep), `# The entries\n\n${draftText(d)}`, `# Fix these\n\n${FIX_TASK}\n\n${sections.join('\n\n')}`]), { book: book.key, notes: label, round });
+      answer = await lb.chat(wholeBook(book, lb, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# The entries\n\n${draftText(d)}`, `# Fix these\n\n${FIX_TASK}\n\n${sections.join('\n\n')}`])), { book: book.key, notes: label, round });
     } catch (e) {
       console.log(`  ${label}, round ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
       break;
@@ -550,7 +552,8 @@ function clear(book: Book, d: Draft, earlier: Earlier, fallback?: Draft): string
 
 /** One call reads the whole notes as a reader would, and fixes what it finds. `top`: Kimi's, waited for however long it takes. */
 async function review(book: Book, d: Draft, earlier: Earlier, led: NotesLedger, top: Balancer) {
-  const { reply, rung } = await top.chat((keep) => ask([...base(book, earlier, null, keep), `# The notes\n\n${draftText(d)}`, `# Your task: read them as a reader would\n\n${REVIEW_TASK}`]), { book: book.key, notes: 'review' });
+  const sized = wholeBook(book, top, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# The notes\n\n${draftText(d)}`, `# Your task: read them as a reader would\n\n${REVIEW_TASK}`]));
+  const { reply, rung } = await top.chat(sized, { book: book.key, notes: 'review' });
   const said = parse(reply.text);
   mergeCast(book, said.cast, rung.name);
   const r = apply(d, said);

@@ -103,6 +103,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - A book too long for a model is cut to fit it: the parts nearest the one being worked on, by the
   share the model's refusal names (85%, the rest for the answer), or by half when it names none, kept
   per model and book for the next calls (`FITS`, `ai/tools/balancer.ts`; `fitOf`, `ai/tools/nim.ts`).
+  Whole-book steps (cast pass, music plan, Revisit entries and review) read the book's digest then:
+  notes made in order, as many parts at a call as fit, each with the notes so far (`ai/tools/digest.ts`,
+  `digest.json` in the book's folder, carried on after a stop). Settling unsure marks still reads the cut book.
 - The AI marker cuts someone else's words quoted inside a line into their voice (`nest`,
   `ai/tools/marks.ts`) and rereads lines whose speech tag names someone else (`ai/tools/tags.ts`).
 - Public feed: a library made public (`libraries.public_at`, Shared's list, the globe) shows in

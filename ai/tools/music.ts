@@ -5,6 +5,7 @@ import { Type } from '../pi/pi-ai/src/index.ts';
 import type { Balancer } from './balancer.ts';
 import { brain, byLine, routed, runAgent, tool, type Brain } from './harness.ts';
 import { context, longName, mins, text, type Done, type Ledger } from './kimi.ts';
+import { wholeBook } from './digest.ts';
 import { blockAt, bookDir, cmp, count, hasText, inPart, partName, parsePos, posText, readJson, slug, writeJson, type Book, type Part, type Pos, type QueueBook } from './lib.ts';
 import type { Msg } from './nim.ts';
 import { noHarness } from './proxy.ts';
@@ -397,8 +398,8 @@ function catalogText(tracks: CatalogTrack[]): string {
 
 const ask = (user: string[]): Msg[] => [{ role: 'system', content: DIRECT_SYSTEM }, { role: 'user', content: user.join('\n\n') }];
 
-function base(book: Book, tracks: CatalogTrack[], focus: number | null, keep: number): string[] {
-  return [context(book, focus, keep), `# The soundtrack (number | title | album | kind | length | use | sound)\n\n${catalogText(tracks)}`];
+function base(book: Book, tracks: CatalogTrack[], focus: number | null, keep: number, fits = true): string[] {
+  return [context(book, focus, keep, fits), `# The soundtrack (number | title | album | kind | length | use | sound)\n\n${catalogText(tracks)}`];
 }
 
 interface CueLine {
@@ -477,7 +478,8 @@ function partUser(book: Book, tracks: CatalogTrack[], plan: string, n: number, k
 
 /** One call plans the score for the whole book. Saved to music/plan.txt. */
 async function makePlan(book: Book, tracks: CatalogTrack[], lb: Balancer, led: MusicLedger): Promise<string> {
-  const { reply, rung } = await lb.chat((keep) => ask([...base(book, tracks, null, keep), `# Your task: the plan\n\n${PLAN_TASK}`]), { book: book.key, music: 'plan' });
+  const sized = wholeBook(book, lb, (keep, fits) => ask([...base(book, tracks, null, keep, fits), `# Your task: the plan\n\n${PLAN_TASK}`]));
+  const { reply, rung } = await lb.chat(sized, { book: book.key, music: 'plan' });
   const plan = reply.text.trim();
   writeFileSync(planFile(book), `${plan}\n`);
   led.plan = done(rung.name, reply.secs);
