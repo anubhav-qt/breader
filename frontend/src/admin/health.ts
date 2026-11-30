@@ -1,4 +1,4 @@
-import type { CallNow, MarkerHealth } from '@breader/shared/health';
+import type { CallNow, MarkerHealth, MarkerProcess } from '@breader/shared/health';
 import { modelName, span } from './format';
 
 /*
@@ -81,8 +81,31 @@ function beating(h: MarkerHealth, liveAt: string | null, now: number): HealthLin
   return out;
 }
 
+/** A crash this recent is said, whatever the marker does now. */
+export const CRASH_SHOWN_S = 15 * 60;
+
+/** Its last crash, when it's recent: not a stop the worker asked for, nor its ending by itself. */
+function crashed(p: MarkerProcess | null, now: number): HealthLine | null {
+  const exit = p?.exit;
+  if (!exit?.why) return null;
+  if (exit.code === 0) return null;
+  if (exit.signal === 'SIGTERM' || exit.code === 143) return null;
+  const age = ageOf(exit.at, now);
+  if (age > CRASH_SHOWN_S) return null;
+  let how = `code ${exit.code}`;
+  if (exit.signal) how = exit.signal;
+  return { key: 'crash', text: `AI marker crashed ${span(age)} ago (${how}): ${exit.why}` };
+}
+
 /** What needs looking at about the marker, worst first; nothing while it works. */
 export function healthLines(h: MarkerHealth | null | undefined, liveAt: string | null, now: number): HealthLine[] {
+  const lines = stateLines(h, liveAt, now);
+  const crash = crashed(h?.process ?? null, now);
+  if (crash) lines.push(crash);
+  return lines;
+}
+
+function stateLines(h: MarkerHealth | null | undefined, liveAt: string | null, now: number): HealthLine[] {
   const liveAge = ageOf(liveAt, now);
   // From a server or marker from before the heartbeat: the live view's age is all there is.
   if (!h || (!h.beat && !h.process)) {

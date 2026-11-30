@@ -114,6 +114,25 @@ describe('healthLines', () => {
   });
 });
 
+describe('a crash', () => {
+  const crash = (more: Partial<NonNullable<MarkerProcess['exit']>>) =>
+    proc({ running: false, exit: { at: ago(120), code: null, signal: 'SIGABRT', why: 'FATAL ERROR: heap out of memory', ...more } });
+
+  it('is said for 15 minutes, by its error line, whatever the marker does now', () => {
+    expect(texts(health({ process: crash({}) }))).toEqual(['AI marker crashed 2 min ago (SIGABRT): FATAL ERROR: heap out of memory']);
+    const beatLate = health({ beat: beat({ at: ago(300) }), process: crash({ code: 1, signal: null }) });
+    expect(texts(beatLate)).toEqual(['AI marker stopped, starting again', 'AI marker crashed 2 min ago (code 1): FATAL ERROR: heap out of memory']);
+    expect(texts(health({ process: crash({ at: ago(1000) }) }))).toEqual([]);
+  });
+
+  it('a stop the worker asked for, its ending by itself, or one with no error line, is no crash', () => {
+    expect(texts(health({ process: crash({ signal: 'SIGTERM' }) }))).toEqual([]);
+    expect(texts(health({ process: crash({ signal: null, code: 143 }) }))).toEqual([]);
+    expect(texts(health({ process: crash({ signal: null, code: 0 }) }))).toEqual([]);
+    expect(texts(health({ process: crash({ why: undefined }) }))).toEqual([]);
+  });
+});
+
 describe('the calls out', () => {
   it('shows them only while the heartbeat is fresh', () => {
     const calls = [call()];

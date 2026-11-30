@@ -206,10 +206,8 @@ export const STAGES: Record<Task, Stage[]> = {
   music: ['research', 'music.gather', 'music.plan', 'music.score', 'music.check'],
   notes: ['research', 'notes.roster', 'notes.write', 'notes.check', 'notes.review'],
 };
-/** Stages done with tools, in the harness rather than the balancer. */
-export const TOOL_STAGES: Stage[] = ['research', 'music.gather'];
-/** Stages Codex leads, NVIDIA's models behind it (shared/src/admin.ts, CODEX_STAGES). */
-export const CODEX_STAGES: Stage[] = ['music.gather'];
+/** Stages done with tools, in the harness rather than the balancer, and the stages Codex leads: the marker's own lists. */
+export { CODEX_STAGES, HARNESS_STAGES as TOOL_STAGES } from '@breader/shared/admin';
 
 /** A stage's step, as STEPS names it. */
 export function stageStep(stage: Stage): Step {

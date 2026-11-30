@@ -16,6 +16,24 @@ import { log } from '../log.ts';
  */
 
 const AGAIN_MS = 60_000;
+/** How much of its latest error output is kept, to name a crash by. */
+const TAIL_KEPT = 8000;
+/** How long a crash's line may be. */
+const WHY_KEPT = 500;
+
+/**
+ * The line a crash is named by, from the end of its error output: the latest that says it's an
+ * error (V8's "FATAL ERROR: ... heap out of memory", a thrown Error), else the last line there is.
+ */
+export function crashLine(tail: string): string {
+  const lines = tail.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+  let why = '';
+  for (const line of lines) {
+    if (/FATAL ERROR|error|out of memory|Aborted/i.test(line)) why = line;
+  }
+  if (!why && lines.length) why = lines[lines.length - 1];
+  return why.slice(0, WHY_KEPT);
+}
 
 export interface MarkerOptions {
   filesDir: string;
@@ -73,7 +91,13 @@ export function startMarker(o: MarkerOptions): MarkerHandle {
   const run = () => {
     child = spawn(process.execPath, ['--enable-source-maps', script], {
       env: { ...process.env, ...o.env, AI_WORK: join(o.filesDir, 'ai/work'), AI_OUT: join(o.filesDir, 'ai/out') },
-      stdio: 'inherit',
+      // Its error output still goes to the worker's, and its end is kept to name a crash by.
+      stdio: ['inherit', 'inherit', 'pipe'],
+    });
+    let tail = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      tail = (tail + chunk.toString('utf8')).slice(-TAIL_KEPT);
     });
     ended = new Promise((resolve) => {
       gone = resolve;
@@ -84,10 +108,12 @@ export function startMarker(o: MarkerOptions): MarkerHandle {
     state.starts++;
     void say();
     child.on('error', (err) => log.warn({ err }, 'the AI marker could not start'));
-    child.on('exit', (code, signal) => {
+    // 'close', not 'exit': its error output has all come in by then.
+    child.on('close', (code, signal) => {
       child = null;
       state.running = false;
       state.exit = { at: new Date().toISOString(), code, signal };
+      if (code !== 0) state.exit.why = crashLine(tail);
       const said = say();
       void said.finally(gone);
       if (o.signal.aborted) return;

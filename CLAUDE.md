@@ -112,7 +112,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - The marker's health, apart from its live view (`shared/src/health.ts`): it beats every 10 s
   (`ai-marker-beat`: calls out with what streamed back, counts only; what keeps failing; event-loop
   delay; `ai/tools/health.ts`), the worker says how its process is every 30 s (`ai-marker-process`,
-  `server/src/jobs/marker.ts`), and on SIGTERM or a crash it saves each book's step, log and calls
+  `server/src/jobs/marker.ts`, a crash named by its error output's line, `crashLine`), and on SIGTERM or a crash it saves each book's step, log and calls
   (`ai-marker-stop`, on disk first in `last-stop.json`, sent at the next start). The admin page tells
   frozen, stopped, worker silent, can't report and long calls apart (`frontend/src/admin/health.ts`).
   Each step, call and digest piece logs its start, end and time (`trace`, `ai/tools/jobs.ts`); text

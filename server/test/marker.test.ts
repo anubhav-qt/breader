@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { MarkerProcess } from '@breader/shared/health';
-import { startMarker } from '../src/jobs/marker.ts';
+import { crashLine, startMarker } from '../src/jobs/marker.ts';
 
 /*
  * How the worker runs the AI marker, with a stand-in for its script: its work goes in the files
@@ -152,6 +152,38 @@ describe('the AI marker', () => {
     await marker.exited();
     expect(said[said.length - 1]).toMatchObject({ running: false, starts: 2, stopping: { why: 'the worker stopped it' } });
     expect(said[said.length - 1].exit?.signal).toBe('SIGTERM');
+  });
+
+  it('names a crash by its error output, still passed on to the worker\'s', async () => {
+    const { script } = standIn(`
+      process.stderr.write('marks step research started\\n');
+      process.stderr.write('FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\\n');
+      process.stderr.write(' 1: 0x1 node::Abort()\\n');
+      process.abort();
+    `);
+    const said: MarkerProcess[] = [];
+    const stop = new AbortController();
+    onTestFinished(() => stop.abort());
+    startMarker({
+      filesDir: '/data/files',
+      signal: stop.signal,
+      script,
+      againMs: 60_000,
+      report: async (p) => {
+        said.push(p);
+      },
+    });
+    await until(() => said.some((p) => p.exit !== undefined));
+    const exit = said.find((p) => p.exit)!.exit!;
+    expect(exit.signal).toBe('SIGABRT');
+    expect(exit.why).toBe('FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory');
+  });
+
+  it('a crash\'s line: the latest that says it\'s an error, else the last there is', () => {
+    expect(crashLine('a\nTypeError: x is not a function\n    at y (z.js:1)\n')).toBe('TypeError: x is not a function');
+    expect(crashLine('step one\nstep two\n\n')).toBe('step two');
+    expect(crashLine('')).toBe('');
+    expect(crashLine(`Error: ${'e'.repeat(900)}`)).toHaveLength(500);
   });
 
   it('does nothing in a build without it', () => {

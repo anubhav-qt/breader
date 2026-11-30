@@ -102,7 +102,8 @@ export interface MarkerProcess {
   starts: number;
   /** Why the worker last stopped it, and how it last ended. */
   stopping?: { at: string; why: string };
-  exit?: { at: string; code: number | null; signal: string | null };
+  /** How it last ended, and, when it crashed, the line its error output named it by. */
+  exit?: { at: string; code: number | null; signal: string | null; why?: string };
 }
 
 export interface MarkerHealth {
