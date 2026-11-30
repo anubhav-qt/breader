@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CallError, chat, fitOf } from '../nim.ts';
+import { CallError, chat, fitOf, MAX_BODY } from '../nim.ts';
 
 /*
  * A call asks for as long an answer as the model can give. Kimi K3 counts the prompt in its limit
@@ -145,14 +145,64 @@ test('an answer the judge finds fine comes back whole', async () => {
 
 test('a prompt too long for the model says how far it must shrink, when the refusal says', () => {
   const nvidia = 'HTTP 400 {"message":"This model\'s maximum context length is 1000000 tokens. However, your messages resulted in 1264098 tokens. Please reduce the length of the messages."}';
-  assert.equal(fitOf(nvidia)?.ratio, 1_000_000 / 1_264_098);
+  assert.equal(fitOf(nvidia, 1000)?.ratio, 1_000_000 / 1_264_098);
   const codexString = '{"error":{"message":"Invalid \'input[1].content[0].text\': string too long. Expected a string with maximum length 10485760, but got a string with length 20971520 instead."}}';
-  assert.equal(fitOf(codexString)?.ratio, 0.5);
+  assert.equal(fitOf(codexString, 1000)?.ratio, 0.5);
   const codexWindow = '{"error":{"message":"Your input exceeds the context window of this model. Please adjust your input and try again."}}';
-  assert.deepEqual(fitOf(codexWindow), { ratio: null });
+  assert.deepEqual(fitOf(codexWindow, 1000), { ratio: null });
 });
 
 test('a refusal about anything else is not about the prompt\'s length', () => {
-  assert.equal(fitOf('{"error":"from the test"}'), undefined);
-  assert.equal(fitOf('This model configuration accepts at most 1048576 combined input and output tokens. However, your request has 129334 input tokens and asks for 1048576 output tokens.'), undefined);
+  assert.equal(fitOf('{"error":"from the test"}', 1000), undefined);
+  assert.equal(fitOf('This model configuration accepts at most 1048576 combined input and output tokens. However, your request has 129334 input tokens and asks for 1048576 output tokens.', 1000), undefined);
+});
+
+const PAYLOAD = '{"error":{"message":"Please make sure your payload is below 26214400 bytes in size. If larger assets are required please refer to our Assets API.","type":"invalid_request_error"}}';
+
+test('a body over NVIDIA’s bytes says how far it must shrink, from how much was sent', () => {
+  assert.equal(fitOf(PAYLOAD, 52_428_800)?.ratio, 0.5);
+  // It got no more than it says it takes: cut, but by how much is unsaid.
+  assert.deepEqual(fitOf(PAYLOAD, 20_000_000), { ratio: null });
+});
+
+test('a refusal about the body’s bytes fails the call as too long, with the bytes it sent', async () => {
+  let sent = 0;
+  process.env.NVIDIA_NIM_API_KEY = 'test-key';
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    sent = Buffer.byteLength(String(init?.body));
+    const limit = Math.floor(sent / 4);
+    return refuse(`Please make sure your payload is below ${limit} bytes in size.`);
+  }) as typeof fetch;
+  // é is two bytes: a share of the characters would be another number.
+  const long = [{ role: 'user' as const, content: 'é'.repeat(1000) }];
+  await assert.rejects(chat('moonshotai/kimi-k3', long, { maxTokens: 100 }), (e) => {
+    assert.ok(e instanceof CallError);
+    assert.equal(e.kind, 'bad');
+    assert.equal(e.tooLong?.ratio, Math.floor(sent / 4) / sent);
+    return true;
+  });
+  assert.ok(sent > 2000);
+});
+
+test('a body over 24 MiB is never sent: it fails as too long, by the bytes it came to', async () => {
+  const asked: number[] = [];
+  kimi(asked);
+  // Two bytes each: over the limit in bytes, under it in characters.
+  const long = [{ role: 'user' as const, content: 'é'.repeat(MAX_BODY * 0.75) }];
+  await assert.rejects(chat('moonshotai/kimi-k3', long, { maxTokens: 100 }), (e) => {
+    assert.ok(e instanceof CallError);
+    assert.equal(e.kind, 'bad');
+    const ratio = e.tooLong?.ratio ?? 0;
+    assert.ok(ratio > 0.66 && ratio < 0.667, `a ratio of ${ratio}`);
+    return true;
+  });
+  assert.deepEqual(asked, []);
+});
+
+test('a body just under 24 MiB is sent', async () => {
+  const asked: number[] = [];
+  kimi(asked);
+  const under = [{ role: 'user' as const, content: 'x'.repeat(MAX_BODY - 1000) }];
+  await chat('moonshotai/kimi-k3', under, { maxTokens: 100 });
+  assert.deepEqual(asked, [100]);
 });

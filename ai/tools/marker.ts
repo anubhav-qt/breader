@@ -16,7 +16,7 @@ import { castFromFile, fetchBook } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
 import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
-import { current, newJob, note, pauses, paused, runIn, stopIfStopped, took, whilePaused, type JobCtx, type LogLine } from './jobs.ts';
+import { current, newJob, note, pauses, paused, runIn, stopCall, stopIfStopped, took, whilePaused, type JobCtx, type LogLine } from './jobs.ts';
 import { castByFile, castOf, fitBy, LADDER, marksLedger, mins, notesBy, notesLedger, notesLedgerFile, PRIMARY, setModels } from './kimi.ts';
 import { bookDir, isFetched, loadBook, marksFiles, OUT, QUEUE, readJson, WORK, writeJson, type Book, type QueueBook } from './lib.ts';
 import { listBooks } from './library.ts';
@@ -153,7 +153,7 @@ export interface Job {
  * Books being worked on, by SHA-256; books that failed, with when to try them again and why; and
  * books finished since the last look at the server, which hasn't caught up with them yet.
  */
-const running = new Map<string, Job>();
+export const running = new Map<string, Job>();
 export const failures = new Map<string, Failed>();
 /** Music's failures, apart, so a book whose music keeps failing still gets its notes. */
 export const musicFailures = new Map<string, Failed>();
@@ -475,11 +475,11 @@ async function importFile(sha256: string) {
 
 /**
  * Whether NVIDIA is busy with marks: a book being marked that isn't being researched on the web,
- * while marks aren't paused. With `firstOnly`, a first book being marked.
+ * while marks aren't paused.
  */
-function marking(firstOnly = false): boolean {
+function marking(): boolean {
   if (paused('marks')) return false;
-  return [...running.values()].some((j) => j.phase === 'marks' && !researching.has(j.b.key) && (!firstOnly || isFirst(j.b)));
+  return [...running.values()].some((j) => j.phase === 'marks' && !researching.has(j.b.key));
 }
 
 /** Whether a first book's music or notes are being worked on. */
@@ -489,10 +489,11 @@ function firstAfterMarks(): boolean {
 
 /**
  * Holds music's and notes' calls back while a book is being marked, so a new book's marks go
- * first: except a first book's, which wait only for another first book's marks.
+ * first: except a first book's, which wait for no one's marks, so one reader's first book gets its
+ * music while another reader's is marked.
  */
-function hold() {
-  Balancer.holdLow = marking(true) || (marking() && !firstAfterMarks());
+export function hold() {
+  Balancer.holdLow = marking() && !firstAfterMarks();
 }
 
 /**
@@ -1125,11 +1126,11 @@ function waiting(b: QueueBook, task: Phase, waitsFor: string | null): Waiting {
 
 /**
  * What a book's music or notes wait for besides their series, or null when they can start: a book
- * being marked (for a first book, only another first book), or music being scored.
+ * being marked, or music being scored (for a first book, only another first book's music).
  */
 function gateOf(b: QueueBook, phase: Phase): string | null {
   const first = isFirst(b);
-  if (marking(first)) return 'marks';
+  if (!first && marking()) return 'marks';
   if (phase === 'notes' && [...running.values()].some((j) => scoring(j) && (!first || isFirst(j.b)))) return 'music';
   return null;
 }
@@ -1347,6 +1348,11 @@ function asked(c: Command) {
     askModels(typeof c.args.id === 'string' ? c.args.id : undefined);
     return;
   }
+  if (c.kind === 'stop-call') {
+    const key = String(c.args.key ?? '');
+    if (!stopCall(key, 'stopped from the admin page')) console.log(`${clock()} The call the admin page stopped was back already`);
+    return;
+  }
   const id = String(c.args.id ?? '');
   const task = c.args.task as Phase;
   if (c.kind === 'retry') {
@@ -1477,7 +1483,7 @@ async function round(lbs: Balancers, pool: pg.Pool) {
   // Uploaded music needs no model, so it goes in while books are being marked too.
   if (can.uploads && m.tasks.music) await startUploads(books, pool);
   // Music only while no book is being marked, past its research; notes only while no book's music
-  // is being scored either. A first book's wait only for other first books (gateOf).
+  // is being scored either. A first book's wait for no marks (gateOf).
   if (m.tasks.music) {
     for (const b of ready(toMusic(books, server), 'music').filter((o) => !gateOf(o, 'music')).slice(0, free('music'))) {
       start(b, 'music', () => musicJob(b, lbs), pool);

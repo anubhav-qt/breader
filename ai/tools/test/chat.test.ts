@@ -16,6 +16,7 @@ import type { Brain, Numbered, Task } from '../harness.ts';
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { COMPACT_AT, compactAt, keptFrom, runAgent, tool } = await import('../harness.ts');
 const { createAssistantMessageEventStream, Type } = await import('../../pi/pi-ai/src/index.ts');
+const { flights, stopCall } = await import('../jobs.ts');
 
 const NO_USAGE = {
   input: 0,
@@ -293,4 +294,49 @@ test('a chat past its limit is compacted: what folds leaves what’s sent, the f
   assert.equal(file.match(/"name":"look"/g)?.length, 4, 'the file keeps every turn');
   assert.match(file, /"kind":"fold"/);
   assert.match(file, /"kind":"finished","ask":"look","summary":"Done looking\."/);
+});
+
+test('a call stopped from the admin page is made again, by a model that isn’t cooling', async () => {
+  const hang = { ...model(1_000_000, 32_000), id: 'pretend-hang', name: 'pretend-hang' };
+  const next = { ...model(1_000_000, 32_000), id: 'pretend-next', name: 'pretend-next' };
+  const asked: string[] = [];
+  const brain: Brain = {
+    models: [hang, next],
+    apiKey: 'none',
+    opensAt: async () => null,
+    stream: (used, _context, options) => {
+      asked.push(used.id);
+      const s = createAssistantMessageEventStream();
+      if (used.id === 'pretend-hang') {
+        // Never answers: it ends only when its call is stopped.
+        const message = answer(used.id, {});
+        s.push({ type: 'start', partial: message });
+        options?.signal?.addEventListener('abort', () => {
+          message.stopReason = 'aborted';
+          message.errorMessage = 'Request was aborted';
+          s.push({ type: 'error', reason: 'aborted', error: message });
+        });
+        return s;
+      }
+      const message = answer(used.id, { calls: [['finish', { summary: 'Finished by the next one.' }]] });
+      s.push({ type: 'start', partial: message });
+      s.push({ type: 'done', reason: 'toolUse', message });
+      return s;
+    },
+  };
+  const task: Task = { chat: 'stopped-call', ask: 'one', system: 'You finish.', brief: () => 'Finish.', tools: [], unfinished: () => null, label: { job: 'test' } };
+  const run = runAgent(task, brain);
+  let key = '';
+  for (let i = 0; i < 200 && !key; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    for (const f of flights) {
+      if (f.model === 'pretend-hang') key = f.key;
+    }
+  }
+  assert.ok(key, 'the hanging call is out');
+  assert.equal(stopCall(key, 'stopped from the admin page'), true);
+  assert.equal(await run, 'Finished by the next one.');
+  assert.deepEqual(asked, ['pretend-hang', 'pretend-next']);
+  assert.equal(stopCall(key, 'again'), false, 'a call that’s back can’t be stopped');
+  assert.ok(![...flights].some((f) => f.key === key));
 });

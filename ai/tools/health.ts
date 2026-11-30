@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { CallNow, MarkerBeat, MarkerStop, StoppedBook, Trouble } from '../../shared/src/health.ts';
 import { cut, flights, type Flight, type JobCtx } from './jobs.ts';
+import { memory } from './memory.ts';
 
 /*
  * The marker's own health, for the admin page (shared/src/health.ts): what keeps failing, the
@@ -79,6 +80,7 @@ export function callView(f: Flight, stepOf: (job: JobCtx) => string | null): Cal
   let step: string | null = null;
   if (f.job) step = stepOf(f.job);
   return {
+    key: f.key,
     id: f.job?.id ?? null,
     book: f.job?.title ?? null,
     task: f.job?.group ?? null,
@@ -123,6 +125,7 @@ export function beatNow(liveAt: number | null, stepOf: (job: JobCtx) => string |
     pid: process.pid,
     up: UP,
     lagMs: lagMs(),
+    heap: memory.now(),
     liveAt: iso(liveAt),
     troubles: troublesNow(),
     calls: callsNow(stepOf),

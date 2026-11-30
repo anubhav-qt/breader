@@ -102,19 +102,35 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   50 a run, every 30 minutes, or a minute after a full run the model answered in.
 - A book too long for a model is cut to fit it: the parts nearest the one being worked on, by the
   share the model's refusal names (85%, the rest for the answer), or by half when it names none, kept
-  per model and book for the next calls (`FITS`, `ai/tools/balancer.ts`; `fitOf`, `ai/tools/nim.ts`).
+  per model and book on disk for the next calls and restarts (`ai/work/fits.json`, `ai/tools/fits.ts`; `fitOf`,
+  `ai/tools/nim.ts`). A body over 24 MiB is cut before it's sent (`MAX_BODY`). A call takes its place on a model in
+  the same tick it's picked, and builds its text only once there's memory for it (`ai/tools/memory.ts`): while the
+  heap is over 60% full it waits for a call out to end. Why: `docs/large-books-plan.md`, Phase 0.
+  An answer cut off at its longest twice is asked a size smaller. A part is asked for with its quotes'
+  numbers listed (`quotesAsked`, `ai/tools/mark.ts`), plain slips are put right in code (`mendPart`, `marks.ts`),
+  fix calls take 8 parts and answer with only what's missing or wrong (`fixSome`), and what's left is closed in
+  code (`closePart`: bad lines go, a quote no one was found for is unknown), so no slip fails a book. One
+  part's marks are checked alone (`validate`'s `only`): checking all of them for each part froze the marker.
   Whole-book steps (cast pass, music plan, Revisit entries and review) read the book's digest then:
   notes made in order, as many parts at a call as fit, each with the notes so far (`ai/tools/digest.ts`,
   `digest.json` in the book's folder, carried on after a stop). Settling unsure marks takes the parts that
   hold them, in calls that fit (`settleCall`, `ai/tools/mark.ts`).
+  Music and Revisit notes are guarded the same way: an answer mostly of lines in no shape is asked again (`ai/tools/garbled.ts`), near
+  lines and style slips are put right in code (`parseCues`, `ai/tools/notesMend.ts`), fixes go 20 entries at a call, an entry or part
+  sent back short only patches what it had, and what's left is closed in code (`goodLines`, `clear`, `notes.ts`).
+- A book with marks on the server is never marked again (`needs`, `ai/tools/marker.ts`), wherever they were made.
+  A reader's first book (`firstBooks`) gets its music and notes beside other books' marks (`gateOf`).
 - The AI marker cuts someone else's words quoted inside a line into their voice (`nest`,
   `ai/tools/marks.ts`) and rereads lines whose speech tag names someone else (`ai/tools/tags.ts`).
 - The marker's health, apart from its live view (`shared/src/health.ts`): it beats every 10 s
   (`ai-marker-beat`: calls out with what streamed back, counts only; what keeps failing; event-loop
   delay; `ai/tools/health.ts`), the worker says how its process is every 30 s (`ai-marker-process`,
-  `server/src/jobs/marker.ts`, a crash named by its error output's line, `crashLine`), and on SIGTERM or a crash it saves each book's step, log and calls
+  `server/src/jobs/marker.ts`, a crash named by its error output's line, `crashLine`, with its last 20 lines and
+  Node's report of the memory it filled, `markerReport.ts`), and on SIGTERM or a crash it saves each book's step, log and calls
   (`ai-marker-stop`, on disk first in `last-stop.json`, sent at the next start). The admin page tells
   frozen, stopped, worker silent, can't report and long calls apart (`frontend/src/admin/health.ts`).
+  Its Stop call button ends one call (`POST /admin/calls/stop`, `stopCall`, `ai/tools/jobs.ts`): its model cools
+  and another is asked. The beat carries the heap, said from 80% full.
   Each step, call and digest piece logs its start, end and time (`trace`, `ai/tools/jobs.ts`); text
   into job_runs is made safe for Postgres (`jsonFor`, `server/src/jobs/runs.ts`). Docker gives 10 s to stop.
 - Public feed: a library made public (`libraries.public_at`, Shared's list, the globe) shows in

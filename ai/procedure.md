@@ -386,6 +386,7 @@ One line per mark. Blank lines and lines starting with `#` are ignored.
 | `12:3.1 -` | Quote 1 of 12:3 isn't speech |
 | `12:5 "I should never have come back" elena think` | Speech the tool didn't number, by its exact words. `think` marks a thought |
 | `12:9@2 "No" marlo` | The second "No" in 12:9 |
+| `12:7 whole elena` | The whole paragraph is Elena's speech, in one the tool numbered nothing in |
 | `12:4.1 marlo` and `12:4 "never come back" elena` | Quote 1 is Marlo's, but the words he quotes Elena saying are hers |
 | `rest -` | Every quote in this part not marked above isn't speech. Only for front matter and nonfiction |
 

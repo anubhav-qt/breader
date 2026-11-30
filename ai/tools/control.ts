@@ -13,7 +13,7 @@ import { failed, worked } from './health.ts';
 const LOOK_MS = 2_000;
 /** What the heartbeat calls this loop when it fails (health.ts). */
 const LOOKING = 'reading the admin page';
-export const MARKER_COMMANDS = ['retry', 'stop', 'redo', 'watching', 'models'];
+export const MARKER_COMMANDS = ['retry', 'stop', 'redo', 'watching', 'models', 'stop-call'];
 
 /** The page's settings as last read. */
 export let control: AdminState = ADMIN_DEFAULTS;

@@ -97,10 +97,15 @@ export function makeDigest(book: Book, lb: Balancer): Promise<void> {
   return p;
 }
 
-/** A call about the whole book: as it is while the book fits the model, after its digest once it doesn't. */
+/**
+ * A call about the whole book: as it is while the book fits the model, after its digest once it
+ * doesn't. The balancer waits for the digest (`ready`) without holding a model's place.
+ */
 export function wholeBook(book: Book, lb: Balancer, sized: Sized): Sized {
-  return async (keep, fits) => {
+  const whole: Sized = async (keep, fits) => {
     if (!fits) await makeDigest(book, lb);
     return sized(keep, fits);
   };
+  whole.ready = () => makeDigest(book, lb);
+  return whole;
 }

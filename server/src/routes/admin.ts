@@ -19,6 +19,8 @@ const JobName = z.string().refine((n) => ADMIN_JOBS.includes(n), 'No such job.')
 const JobOn = z.object({ on: z.boolean() });
 const FeedbackId = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const ModelCheck = z.object({ id: z.string().regex(/^[\w.-]+\/[\w.:-]+$/).optional() });
+/** A call out, by its name in the marker's process (ai/tools/jobs.ts, Flight.key). */
+const StopCall = z.object({ key: z.string().regex(/^\d{1,10}\.\d{1,15}$/) });
 /** How many books asked to go next are remembered, the latest first. */
 const NEXT_KEPT = 200;
 /** A comment down the stream this often, so nothing between here and the page takes it for idle. */
@@ -125,6 +127,14 @@ export function adminRoutes(deps: Deps) {
     checkToken(c);
     const { id } = parse(ModelCheck, await readJson(c));
     await addCommand(pool, 'models', id ? { id } : {});
+    return c.json({ ok: true }, 202);
+  });
+
+  // A call out stopped by the marker: it fails, its model cools, and its step asks again.
+  r.post('/admin/calls/stop', control, async (c) => {
+    checkToken(c);
+    const { key } = parse(StopCall, await readJson(c));
+    await addCommand(pool, 'stop-call', { key });
     return c.json({ ok: true }, 202);
   });
 

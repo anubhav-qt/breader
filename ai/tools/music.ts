@@ -7,6 +7,8 @@ import { brain, byLine, routed, runAgent, tool, type Brain } from './harness.ts'
 import { context, longName, mins, text, type Done, type Ledger } from './kimi.ts';
 import { wholeBook } from './digest.ts';
 import { blockAt, bookDir, cmp, count, hasText, inPart, partName, parsePos, posText, readJson, slug, writeJson, type Book, type Part, type Pos, type QueueBook } from './lib.ts';
+import { garbledLines } from './garbled.ts';
+import { current } from './jobs.ts';
 import type { Msg } from './nim.ts';
 import { noHarness } from './proxy.ts';
 import { oneAtATime, seriesName, seriesResearch } from './research.ts';
@@ -408,7 +410,11 @@ interface CueLine {
   track: number;
 }
 
-const LINE = /^(\d+:\d+)\s+(silence|\d+)\s*(?:\|.*)?$/i;
+const LINE = /^(\d+:\d+)\s+(silence|[1-9]\d*)\s*(?:\|.*)?$/i;
+/** A line close to its shape: brackets, bold, "track 7", another mark before the why. */
+const NEAR = /^\[?(\d+:\d+)\]?\s*[|:,]?\s*(?:track\s*)?#?\[?(silence|[1-9]\d*)\]?\.?\s*(?:[|:,(–—-].*)?$/i;
+/** How many times a part's lines are asked for again. */
+const FIX_ROUNDS = 3;
 
 /** A part's lines in the model's answer, and how many of its lines fit no shape. */
 export function parseCues(answer: string): { lines: CueLine[]; odd: number } {
@@ -417,7 +423,7 @@ export function parseCues(answer: string): { lines: CueLine[]; odd: number } {
   for (const raw of answer.split(/\r?\n/)) {
     const t = raw.trim().replace(/^[-*]\s+/, '');
     if (!t || t.startsWith('```')) continue;
-    const m = t.match(LINE);
+    const m = t.match(LINE) ?? t.replace(/\*\*|`/g, '').match(NEAR);
     if (!m) {
       odd++;
       continue;
@@ -445,10 +451,21 @@ export function cueProblems(book: Book, part: Part, lines: CueLine[], odd: numbe
   return out;
 }
 
-/** What's wrong with a part's answer, each a line for the model. */
-function answerProblems(book: Book, part: Part, answer: string, tracks: number): string[] {
+const notGarbled = garbledLines('cues', (line) => parseCues(line).lines.length === 1);
+
+/** A part's lines in the book's order, one per paragraph: the last said. */
+export function inOrder(lines: CueLine[]): CueLine[] {
+  const byPlace = new Map(lines.map((l) => [posText(parsePos(l.at)!), l]));
+  return [...byPlace.values()].sort((a, b) => cmp(parsePos(a.at)!, parsePos(b.at)!));
+}
+
+/** A part's answer read: its lines in order, what's wrong with them for the model, and how many lines are bad. */
+function readAnswer(book: Book, part: Part, answer: string, tracks: number) {
   const said = parseCues(answer);
-  return cueProblems(book, part, said.lines, said.odd, tracks);
+  const lines = inOrder(said.lines);
+  const problems = cueProblems(book, part, lines, said.odd, tracks);
+  const good = goodLines(book, part, lines, tracks).length;
+  return { problems, good, bad: said.odd + lines.length - good };
 }
 
 /** A part's good lines: in the part, at a paragraph with text, a track the soundtrack has, in order. */
@@ -489,22 +506,23 @@ async function makePlan(book: Book, tracks: CatalogTrack[], lb: Balancer, led: M
 }
 
 /**
- * A part's lines fixed for as long as each fix leaves fewer problems, each one saved as it comes.
- * `fix` asks the model, and gives back its answer, or null when there's none. A fix that doesn't
- * leave fewer is let go, and the part keeps the lines it had.
+ * A part's lines fixed while each fix leaves fewer bad ones, up to FIX_ROUNDS times, each one saved
+ * as it comes. `fix` asks the model, and gives back its answer, or null when there's none. A fix
+ * that doesn't leave fewer, or came back with under half the good lines, is let go, and the part
+ * keeps the lines it had.
  */
 export async function fixPart(book: Book, part: Part, tracks: number, fix: (answer: string, problems: string[], round: number) => Promise<string | null>) {
   let answer = readFileSync(partFile(book, part.n), 'utf8');
-  let problems = answerProblems(book, part, answer, tracks);
-  for (let round = 1; problems.length > 0; round++) {
-    const fixed = await fix(answer, problems, round);
+  let had = readAnswer(book, part, answer, tracks);
+  for (let round = 1; had.problems.length > 0 && round <= FIX_ROUNDS; round++) {
+    const fixed = await fix(answer, had.problems, round);
     if (fixed === null) return;
-    const left = answerProblems(book, part, fixed, tracks);
-    console.log(`  music part ${part.n}, fix ${round}: ${problems.length} problems before, ${left.length} after`);
-    if (left.length >= problems.length) return;
+    const has = readAnswer(book, part, fixed, tracks);
+    console.log(`  music part ${part.n}, fix ${round}: ${had.bad} bad lines before, ${has.bad} after`);
+    if (has.bad >= had.bad || has.good * 2 < had.good) return;
     writeFileSync(partFile(book, part.n), fixed);
     answer = fixed;
-    problems = left;
+    had = has;
   }
 }
 
@@ -514,7 +532,7 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
   if (todo.length) {
     console.log(`${book.title}: scoring parts ${todo.join(', ')}, all at once`);
     const results = await Promise.allSettled(todo.map(async (n) => {
-      const { reply, rung } = await lb.chat((keep) => ask(partUser(book, tracks, plan, n, keep)), { book: book.key, music: n });
+      const { reply, rung } = await lb.chat((keep) => ask(partUser(book, tracks, plan, n, keep)), { book: book.key, music: n }, notGarbled);
       writeFileSync(partFile(book, n), reply.text);
       led.parts[n] = done(rung.name, reply.secs);
       saveLedger(book, led);
@@ -532,8 +550,8 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
   musicStage.set(book.key, 'Fixing what the check found');
   let model = '';
   let secs = 0;
-  for (const part of book.parts) {
-    if (part.words <= 0) continue;
+  const fixes = await Promise.allSettled(book.parts.map(async (part) => {
+    if (part.words <= 0) return;
     const fix = async (answer: string, problems: string[], round: number): Promise<string | null> => {
       const user = (keep: number) => [
         ...partUser(book, tracks, plan, part.n, keep),
@@ -541,17 +559,20 @@ async function scoreParts(book: Book, tracks: CatalogTrack[], plan: string, lb: 
         `# Fix them\n\n${FIX_TASK}\n\n${problems.join('\n')}`,
       ];
       try {
-        const { reply, rung } = await lb.chat((keep) => ask(user(keep)), { book: book.key, music: `fix-${part.n}`, round });
+        const { reply, rung } = await lb.chat((keep) => ask(user(keep)), { book: book.key, music: `fix-${part.n}`, round }, notGarbled);
         model = rung.name;
         secs += reply.secs;
         return reply.text;
       } catch (e) {
+        // A book stopped or let go stops here; anything else keeps the good lines.
+        if (current()?.controller.signal.aborted) throw e;
         console.log(`  music part ${part.n}, fix ${round}: no answer (${e instanceof Error ? e.message : String(e)}); its good lines stay`);
         return null;
       }
     };
     await fixPart(book, part, tracks.length, fix);
-  }
+  }));
+  for (const f of fixes) if (f.status === 'rejected') throw f.reason;
   led.fixed = done(model || (led.plan?.model ?? ''), secs);
   saveLedger(book, led);
 }
@@ -562,7 +583,7 @@ export function buildScore(book: Book, tracks: CatalogTrack[], answers: Map<numb
   for (const part of book.parts) {
     const answer = answers.get(part.n);
     if (answer === undefined) continue;
-    all.push(...goodLines(book, part, parseCues(answer).lines, tracks.length));
+    all.push(...goodLines(book, part, inOrder(parseCues(answer).lines), tracks.length));
   }
   const used: number[] = [];
   const cues: Score['cues'] = [];

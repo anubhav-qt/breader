@@ -16,7 +16,7 @@ import { answerByModel, answerWith } from './nvidia.ts';
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { cleanText, jsonFor } = await import('../../../server/src/jobs/runs.ts');
-const { callOut, cut, flights, inFlight, newJob, note, runIn, streamed, took, whatOf } = await import('../jobs.ts');
+const { callOut, cut, flights, inFlight, newJob, note, passOver, runIn, stopCall, streamed, took, whatOf } = await import('../jobs.ts');
 const { beatNow, callsNow, clearTroubles, failed, resendStop, saveStop, stopNow, troublesNow, within, worked } = await import('../health.ts');
 const { chat } = await import('../nim.ts');
 const { gather } = await import('../nimtools.ts');
@@ -209,6 +209,52 @@ test('each of the balancer\'s calls is logged as it\'s asked, and as it ends: ho
   assert.match(ours[2], /call to second \(part 7\) try 2: asked/);
   assert.match(ours[3], /call to second \(part 7\) try 2: answered in \d+s, 10 characters$/);
   assert.equal(job.calls, 0);
+});
+
+test('a balancer call stopped from the admin page cools its model, and the next one is asked', async () => {
+  const fetched: string[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    fetched.push(body.model);
+    if (body.model === 'test/stuck') {
+      // Never answers: it ends only when its call is stopped.
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+    }
+    const chunk = { choices: [{ delta: { content: 'from the next' }, finish_reason: 'stop' }] };
+    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { status: 200 });
+  }) as typeof fetch;
+  const lb = new Balancer([rung('stuck'), { ...rung('next'), primary: false }], { waitForTopS: 300, strikesToFall: 3, maxTries: 5 });
+  const job = newJob('k4', 'Stopped Book', 'marks', 'sha4');
+  let lines: string[] = [];
+  const asked = traced(() => runIn(job, () => lb.chat([{ role: 'user', content: 'x' }], { book: 'k4', part: 2 }))).then((l) => {
+    lines = l;
+  });
+  let key = '';
+  for (let i = 0; i < 200 && !key; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    for (const f of flights) {
+      if (f.model === 'stuck') key = f.key;
+    }
+  }
+  assert.equal(stopCall(key, 'stopped from the admin page'), true);
+  await asked;
+  assert.deepEqual(fetched, ['test/stuck', 'test/next']);
+  const ours = lines.filter((l) => l.includes('Stopped Book: call to'));
+  assert.match(ours[1], /call to stuck \(part 2\): stopped from the admin page after \d+s$/);
+  assert.match(ours[3], /call to next \(part 2\) try 2: answered in \d+s/);
+  assert.equal(job.calls, 0);
+});
+
+test('a stopped call passes over its model while another is left to ask, and asks it again when none is', () => {
+  const none = new Map<string, string>();
+  const stuck = new Map([['a', 'a was stopped']]);
+  assert.deepEqual([...passOver(['a', 'b'], none, stuck).keys()], ['a']);
+  assert.deepEqual([...passOver(['a'], none, stuck).keys()], []);
+  const refused = new Map([['b', 'b refused it']]);
+  assert.deepEqual([...passOver(['a', 'b'], refused, stuck).keys()], ['b']);
+  assert.deepEqual([...passOver(['a', 'b', 'c'], refused, stuck).keys()], ['b', 'a']);
 });
 
 test('a stop is kept on disk, then in job_runs, and off the disk once it\'s there', async () => {

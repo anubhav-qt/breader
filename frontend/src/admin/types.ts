@@ -272,6 +272,8 @@ export interface Admin {
   /** A working book: back to the queue, kept back, or its step from the start. */
   stop: (id: string, task: Task) => void;
   redoStep: (id: string, task: Task) => void;
+  /** A call out stopped: it fails, and its step asks again. */
+  stopCall: (key: string) => void;
   /** A reader's first book picked here, or (null) left to them. */
   first: (library: string, id: string | null) => void;
   runJob: (name: string) => void;

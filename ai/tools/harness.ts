@@ -4,7 +4,7 @@ import type { Static, TSchema } from 'typebox';
 import { runAgentLoopContinue, type AgentLoopConfig, type AgentMessage, type AgentTool, type StreamFn } from '../pi/pi-agent/src/index.ts';
 import { estimateContextTokens, estimateMessageTokens, streamSimple, toToolDeclaration, Type, type AssistantMessage, type Message, type Model, type UserMessage } from '../pi/pi-ai/src/index.ts';
 import { backoffS, jitter, log } from './balancer.ts';
-import { callOut, current, inFlight, stopIfStopped, took, trace, whatOf, whilePaused, type Flight } from './jobs.ts';
+import { callOut, current, inFlight, passOver, signalOf, stopIfStopped, took, trace, whatOf, whilePaused, type Flight } from './jobs.ts';
 import { WORK } from './lib.ts';
 import { CODEX_STAGES, nimAlias } from '../../shared/src/admin.ts';
 import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
@@ -583,14 +583,18 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
   }
 
   const skip = new Map<string, string>();
+  // The models the admin page stopped this call on: another is asked first, till it's answered.
+  const stoppedOn = new Map<string, string>();
   let startedAt = 0;
   // The call out, counted as the marker's book's while it is (jobs.ts).
   let flight: Flight | null = null;
-  // The stream of the call out, read inside its flight so what comes back is counted.
+  // The stream of the call out, read inside its flight so what comes back is counted, and
+  // aborted when the admin page stops the call.
   const stream: StreamFn = (model, context, options) => {
     const f = flight;
     if (!f) return using.stream(model, context, options);
-    return inFlight(f, () => using.stream(model, context, options));
+    const signal = signalOf(f, options?.signal);
+    return inFlight(f, () => using.stream(model, context, { ...options, signal }));
   };
   let what = whatOf(task.label);
   if (!what) what = task.chat;
@@ -607,7 +611,8 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
     convertToLlm: (all) => all,
     prepareRequest: async () => {
       await whilePaused();
-      const model = await choose(using.models, skip);
+      const ids = using.models.map((m) => m.id);
+      const model = await choose(using.models, passOver(ids, skip, stoppedOn));
       startedAt = Date.now();
       flight?.end();
       // Codex goes through pi's own stream, which isn't counted.
@@ -658,9 +663,11 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
   async function turn(messages: AgentMessage[]): Promise<AgentMessage[]> {
     for (;;) {
       let fresh: AgentMessage[];
+      let stopped: string | null = null;
       try {
         fresh = await runAgentLoopContinue({ messages: [...messages], tools }, config, noEvents, current()?.controller.signal, stream);
       } finally {
+        if (flight) stopped = flight.stopped;
         flight?.end();
         flight = null;
       }
@@ -669,10 +676,18 @@ export async function runAgent(task: Task, given?: Brain): Promise<string> {
         await afterFailure(answer);
         continue;
       }
+      if (answer && answer.stopReason === 'aborted' && stopped && !current()?.controller.signal.aborted) {
+        // Stopped from the admin page: its model cools, and the call is made again.
+        console.log(`    ${answer.model}: ${stopped}`);
+        cool(answer.model, 'busy');
+        stoppedOn.set(answer.model, stopped);
+        continue;
+      }
       if (answer && answer.stopReason === 'aborted') {
         stopIfStopped();
         throw new Error('The run was stopped.');
       }
+      stoppedOn.clear();
       return fresh;
     }
   }

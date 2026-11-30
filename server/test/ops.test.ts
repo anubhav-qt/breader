@@ -201,6 +201,17 @@ describe('admin controls', () => {
     expect((await post('/admin/queue', { action: 'next', id: 'not-a-book', task: 'notes' })).status).toBe(400);
   });
 
+  it('asks the marker to stop a call by its key, and takes nothing else for one', async () => {
+    await fresh();
+    expect((await post('/admin/calls/stop', { key: '4242.17' })).status).toBe(202);
+    expect(await commands()).toEqual([{ kind: 'stop-call', args: { key: '4242.17' } }]);
+    for (const key of ['', '17', '42.', '.17', '42.17.1', 'a.b', ' 42.17', '42.17\n', '12345678901.1', '1.1234567890123456', 42.17, null]) {
+      expect((await post('/admin/calls/stop', { key })).status, JSON.stringify(key)).toBe(400);
+    }
+    expect((await post('/admin/calls/stop', {})).status).toBe(400);
+    expect(await commands()).toHaveLength(1);
+  });
+
   it('runs a job now, and switches it off and on', async () => {
     await fresh();
     expect((await post('/admin/jobs/backup/run', {})).status).toBe(202);

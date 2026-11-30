@@ -154,6 +154,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-log li:first-child { animation: adm-in 260ms ease; }
 .adm-log time { color: var(--ink-2); }
 .adm-log li.is-bad span { color: var(--danger); }
+.adm-log li.adm-call { grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; }
 @keyframes adm-in { from { opacity: 0; transform: translateY(-3px); } }
 .adm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .adm-acts.is-ask > span { flex-basis: 100%; font: var(--ui-w) 12px/1.4 var(--ui); }
@@ -273,6 +274,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
   .adm-work-t b { font-size: 22px; }
   .adm-work-b { padding: 2px 14px 16px; }
   .adm-log li { grid-template-columns: 70px minmax(0, 1fr); }
+  .adm-log li.adm-call { grid-template-columns: 70px minmax(0, 1fr) auto; }
   .adm-q { flex-wrap: wrap; }
   .adm-q-acts { width: 100%; padding-left: 42px; flex-wrap: wrap; }
   .adm-firsts li { flex-direction: column; align-items: stretch; gap: 8px; }

@@ -3,8 +3,8 @@
  * never reach the network or use the real key.
  */
 
-/** An HTTP status, a 400 with the model's own words, or the answer's text ('' is an empty answer). */
-export type Say = number | string | { refuse: string };
+/** An HTTP status, a 400 with the model's own words, an answer cut off at its longest, or the answer's text ('' is an empty answer). */
+export type Say = number | string | { refuse: string } | { cut: string };
 
 /** Every call made, in order: the model and the end of the last message. */
 export const calls: Array<{ model: string; user: string }> = [];
@@ -17,10 +17,15 @@ export function answerWith(answer: (model: string, user: string) => Say) {
     calls.push({ model: body.model, user });
     const say = answer(body.model, user);
     if (typeof say === 'number') return new Response('{"error":"from the test"}', { status: say });
+    if (typeof say === 'object' && 'cut' in say) return answered(say.cut, 'length');
     if (typeof say === 'object') return new Response(JSON.stringify({ message: say.refuse }), { status: 400 });
-    const chunk = { choices: [{ delta: { content: say }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } };
-    return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { status: 200 });
+    return answered(say, 'stop');
   }) as typeof fetch;
+}
+
+function answered(text: string, finish: 'stop' | 'length') {
+  const chunk = { choices: [{ delta: { content: text }, finish_reason: finish }], usage: { prompt_tokens: 10, completion_tokens: 5 } };
+  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { status: 200 });
 }
 
 /** Answers by model, each call taking the next one in its list, the last one again and again. */

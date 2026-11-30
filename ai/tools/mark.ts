@@ -3,7 +3,8 @@ import { basename, join } from 'node:path';
 import { Balancer } from './balancer.ts';
 import { castLang, castVoices } from './casting.ts';
 import { castText, context, isCastLine, keptParts, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
-import { AI, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, type Book } from './lib.ts';
+import { mend, mendPart, onOneLine, readMarks, withFixes, without } from './marks.ts';
+import { AI, blockAt, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, type Book } from './lib.ts';
 import type { Msg } from './nim.ts';
 import { packBook } from './pack.ts';
 import { validate } from './validate.ts';
@@ -13,8 +14,9 @@ import { validate } from './validate.ts';
  * to 5, after research (step 2), whether Antigravity did it by hand or cast.ts read the cast from
  * the book. Each call gets the rules, the whole book, research.md, the cast so far and the
  * previous part's marks if there are any, and answers with a part's marks plus any new people.
- * Every part goes at once, since the whole book is there to read. Then check, and a call to fix
- * every part with errors together, again and again while each leaves fewer. Kimi K3 marks the
+ * Every part goes at once, since the whole book is there to read. Then check, and calls that answer
+ * with only what's missing or wrong, a few parts each, again and again while each round leaves less;
+ * what's left then is closed in code (closePart), never failing the book. Kimi K3 marks the
  * parts; Nemotron 3 Ultra takes over only while it's down, and its parts are marked again by Kimi
  * before the book is packed. Who marked each part is kept in marked-by.json. Nothing it prints
  * has the book's text in it.
@@ -96,26 +98,76 @@ function split(answer: string) {
 /** check's errors that are about part n, or the cast. */
 function errorsFor(book: Book, n: number): string[] {
   const name = `marks/${partName(n)}.txt`;
-  return validate(book, false).errors.filter((e) => e.startsWith(name) || e.startsWith('cast.json') || (e.startsWith('not in cast.json') && e.includes(name)));
+  return validate(book, false, [n]).errors.filter((e) => e.startsWith(name) || e.startsWith('cast.json') || (e.startsWith('not in cast.json') && e.includes(name)));
+}
+
+/** How much is wrong with part n's marks: its errors, and each quote with no mark. */
+function wrongIn(book: Book, n: number): number {
+  const missing = readMarks(book, [n]).missing.length;
+  return errorsFor(book, n).length + missing;
+}
+
+/** The numbers of part n's lines that can't be used, with the error each has. */
+function badLines(book: Book, n: number): Map<number, string> {
+  const at = new RegExp(`^marks/${partName(n)}\\.txt:(\\d+): (.*)$`);
+  const bad = new Map<number, string>();
+  for (const e of errorsFor(book, n)) {
+    const m = e.match(at);
+    if (m) bad.set(Number(m[1]), m[2]);
+  }
+  return bad;
+}
+
+/** Writes part n's marks without the lines that can't be used. Returns how many went. */
+function takeOut(book: Book, n: number): number {
+  const file = marksFile(book, n);
+  const bad = [...badLines(book, n).keys()];
+  if (bad.length) writeFileSync(file, without(readFileSync(file, 'utf8'), bad));
+  return bad.length;
+}
+
+/** The speakers in part n's marks who aren't in the cast, with the lines they have: "merus (line 26)". */
+function strangers(book: Book, n: number): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  for (const e of errorsFor(book, n)) {
+    const m = e.match(/^not in cast\.json: (\S+) \(marks\/\d+\.txt:(\d+)\)$/);
+    if (m) out.set(m[1], [...(out.get(m[1]) ?? []), Number(m[2])]);
+  }
+  return out;
+}
+
+/** The parts of `ns` with errors in their marks, of those that have any. */
+function withErrors(book: Book, ns: number[]): number[] {
+  return ns.filter((n) => existsSync(marksFile(book, n)) && errorsFor(book, n).length);
+}
+
+/**
+ * The quotes a part's marks have to have, by their numbers: left to find them itself, a model
+ * missed 1 in 8 of a long book's and numbered others that aren't there.
+ */
+export function quotesAsked(ids: string[]): string {
+  if (!ids.length) return '# Its quotes\n\nThis part has no numbered quotes. Any speech in it is marked by its exact words, or "12:7 whole elena" when a whole paragraph is one line of speech.';
+  return `# Its quotes\n\nThis part has ${ids.length} numbered quotes, and no others. Each gets its own line, a speaker or -, with its number just as it is here:\n${ids.join(', ')}`;
 }
 
 /** What the model gets to mark part n, the book cut down to the share `keep` (kimi.ts, context). */
 function partPrompt(book: Book, n: number, keep: number): Msg[] {
   const part = book.parts[n - 1];
-  const quotes = book.segs.filter((g) => inPart(part, [g.s, g.b])).length;
+  const quotes = book.segs.filter((g) => inPart(part, [g.s, g.b])).map((g) => `${g.s}:${g.b}.${g.n}`);
   const prev = n > 1 && existsSync(marksFile(book, n - 1)) ? readFileSync(marksFile(book, n - 1), 'utf8').trim() : '';
   const user = [
     context(book, n, keep),
     `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,
     prev ? `# Marks of part ${n - 1} (done already)\n\n${prev}` : '',
-    `# Mark part ${n}\n\nPart ${n} is paragraphs ${posText(part.from)} to ${posText(part.to)}, with ${quotes} numbered quotes. Here it is again:\n\n${text(book, n)}`,
+    `# Mark part ${n}\n\nPart ${n} is paragraphs ${posText(part.from)} to ${posText(part.to)}. Here it is again:\n\n${text(book, n)}`,
+    quotesAsked(quotes),
   ].filter(Boolean).join('\n\n');
   return [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }];
 }
 
 function linesIn(book: Book, n: number): string {
   const part = book.parts[n - 1];
-  const spans = validate(book, false).marks.spans.filter((sp) => inPart(part, [sp.s, sp.b]));
+  const spans = validate(book, false, [n]).marks.spans.filter((sp) => inPart(part, [sp.s, sp.b]));
   return `${spans.length} lines, ${spans.filter((s) => s.unsure).length} unsure`;
 }
 
@@ -127,7 +179,7 @@ function stamp(book: Book, n: number, model: string, secs: number, fresh: boolea
 }
 
 /**
- * Marks parts all at once, a call each, then fixes every part with errors together (fixParts),
+ * Marks parts all at once, a call each, then fixes the parts with errors (fixParts),
  * along with any in `alsoFix` (parts a stopped run left with errors). Returns the parts that
  * failed: no answer, or errors still. A failed part's marks file is left as it is, for the caller.
  */
@@ -136,9 +188,10 @@ export async function markParts(book: Book, ns: number[], lb: Balancer, alsoFix:
   const answers = await Promise.allSettled(ns.map(async (n) => {
     const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, keep), { book: book.key, part: n, round: 1 }, garbled);
     const { marks, cast } = split(reply.text);
-    writeFileSync(marksFile(book, n), marks);
+    const clean = mendPart(book, n, marks);
+    writeFileSync(marksFile(book, n), clean);
     const merged = mergeCast(book, cast, rung.name);
-    if (merged.same.size) writeFileSync(marksFile(book, n), renameIds(marks, merged.same));
+    if (merged.same.size) writeFileSync(marksFile(book, n), renameIds(clean, merged.same));
     stamp(book, n, rung.name, reply.secs, true);
     answered.push(n);
     console.log(`  part ${n}: ${rung.name}, ${mins(reply.secs)} (${mins(reply.firstS)} before the first token), ${count(reply.promptTokens)} tokens in, ${count(reply.outTokens)} out; ${linesIn(book, n)}, ${merged.added} new in the cast${merged.notes.length ? ` (${merged.notes.join('; ')})` : ''}, ${errorsFor(book, n).length} errors`);
@@ -151,64 +204,152 @@ export async function markParts(book: Book, ns: number[], lb: Balancer, alsoFix:
   return [...ns, ...alsoFix].filter((n) => !all.includes(n) || errorsFor(book, n).length);
 }
 
+/** How many parts a fix call takes, neighbours together, so a call cut to fit has the book around all of them. */
+const FIXED_AT_ONCE = 8;
+
+/** How often the parts with errors are fixed, at most. What's left after that is closed in code (closePart). */
+const FIX_ROUNDS = 5;
+
+/** How much of a paragraph a fix call says beside what's wrong in it: the call has the book too. */
+const PARAGRAPH_SAID = 600;
+
+/** The parts in fix calls. */
+export function fixBatches(ns: number[]): number[][] {
+  const calls: number[][] = [];
+  for (let i = 0; i < ns.length; i += FIXED_AT_ONCE) calls.push(ns.slice(i, i + FIXED_AT_ONCE));
+  return calls;
+}
+
 /**
- * One call for every part check found errors in, with their marks and the errors, to fix them
- * together, then another for whatever is left, for as long as each round leaves fewer errors. A
- * part's fixed marks are kept only when they have fewer errors than before.
+ * Fix calls for every part check found errors in, all at once, then others for whatever is left,
+ * for as long as each round leaves less wrong. A part with no answer, or that stays wrong, is
+ * closed in code, so a model's slips never keep a book from its readers.
  */
 async function fixParts(book: Book, ns: number[], lb: Balancer) {
-  for (let round = 2; ; round++) {
-    const bad = ns.filter((n) => errorsFor(book, n).length);
+  for (let round = 2; round < 2 + FIX_ROUNDS; round++) {
+    const bad = withErrors(book, ns);
     if (!bad.length) return;
     stageOf.set(book.key, `Fixing what the check found (round ${round - 1})`);
-    const sections = bad.map((n) => {
-      const errors = errorsFor(book, n);
-      return `## Part ${n}\n\nIts marks:\n${readFileSync(marksFile(book, n), 'utf8').trim()}\n\ncheck's ${errors.length === 1 ? 'error' : `${errors.length} errors`}:\n${errors.slice(0, 80).join('\n')}`;
+    const wrong = () => bad.reduce((sum, n) => sum + wrongIn(book, n), 0);
+    const was = wrong();
+    const calls = fixBatches(bad);
+    const answers = await Promise.allSettled(calls.map((some) => fixSome(book, some, round, lb)));
+    answers.forEach((a, i) => {
+      if (a.status === 'rejected') console.log(`  fix, round ${round}, parts ${calls[i].join(', ')}: no answer (${a.reason instanceof Error ? a.reason.message : String(a.reason)})`);
     });
-    const user = (keep: number) => [
-      context(book, bad[0], keep),
-      `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,
-      `# Fix these\n\ncheck found errors in the marks of ${bad.length === 1 ? 'this part' : `these ${bad.length} parts`}. Fix them, and send back the whole fixed marks file for each part, each starting with a line like:\n=== part ${bad[0]} ===\nThen the cast lines for anyone new.\n\n${sections.join('\n\n')}`,
-    ].join('\n\n');
-    let answer;
-    try {
-      answer = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, fix: bad.join(','), round }, garbled);
-    } catch (e) {
-      console.log(`  fix, round ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
-      return;
-    }
-    const { reply, rung } = answer;
-    const byPart = new Map<number, string[]>();
-    const castLines: string[] = [];
-    let at: number | null = null;
-    for (const raw of reply.text.split(/\r?\n/)) {
-      const t = raw.trim();
-      const h = t.match(/^=+\s*part\s+(\d+)\s*=+$/i);
-      if (h) { at = Number(h[1]); byPart.set(at, []); }
-      else if (isCastLine(t)) castLines.push(t);
-      else if (at !== null) byPart.get(at)!.push(raw);
-    }
-    const before = new Map(bad.map((n) => [n, errorsFor(book, n).length]));
-    const merged = mergeCast(book, castLines, rung.name);
-    for (const [n, body] of byPart) {
-      if (!bad.includes(n)) continue;
-      const old = readFileSync(marksFile(book, n), 'utf8');
-      writeFileSync(marksFile(book, n), renameIds(split(body.join('\n')).marks, merged.same));
-      if (errorsFor(book, n).length < before.get(n)!) {
-        stamp(book, n, rung.name, reply.secs, false);
-      } else {
-        writeFileSync(marksFile(book, n), old);
-      }
-    }
-    console.log(`  fix, round ${round}: ${rung.name}, ${mins(reply.secs)}, parts ${bad.join(', ')}; errors left: ${bad.map((n) => `part ${n} ${errorsFor(book, n).length}`).join(', ')}`);
-    let was = 0;
-    let left = 0;
-    for (const n of bad) {
-      was += before.get(n)!;
-      left += errorsFor(book, n).length;
-    }
-    if (left >= was) return;
+    console.log(`  fix, round ${round}: ${was} things wrong before it, ${wrong()} after`);
+    if (wrong() >= was) break;
   }
+  for (const n of withErrors(book, ns)) closePart(book, n);
+}
+
+/** A paragraph's words for a fix call, after its number. */
+function said(book: Book, at: string): string {
+  const [s, b] = at.split(':').map((n) => parseInt(n, 10));
+  const words = onOneLine(blockAt(book, [s, b])?.text ?? '');
+  return `[${s}:${b}] ${words.slice(0, PARAGRAPH_SAID)}`;
+}
+
+/** A numbered quote's own words for a fix call, then its paragraph, which may have more than one. */
+function quoteSaid(book: Book, id: string): string {
+  const g = book.segs.find((seg) => `${seg.s}:${seg.b}.${seg.n}` === id)!;
+  const words = onOneLine((blockAt(book, [g.s, g.b])?.text ?? '').slice(g.start, g.end));
+  return `${id} is ${words.slice(0, PARAGRAPH_SAID)}\n  in ${said(book, id)}`;
+}
+
+/** What a fix call is asked about part n: the lines it can't use, the speakers not in the cast, the quotes with no mark. */
+function fixAsk(book: Book, n: number): string {
+  const lines = readFileSync(marksFile(book, n), 'utf8').split(/\r?\n/);
+  const bad = badLines(book, n);
+  const good = lines.filter((line, i) => line.trim() && !bad.has(i + 1));
+  const out = [`## Part ${n}\n\nIts marks so far:\n${good.join('\n')}`];
+  if (bad.size) {
+    const each = [...bad].map(([line, why]) => {
+      const words = lines[line - 1].trim();
+      const at = words.match(/^\d+:\d+/);
+      return `${words}\n  ${why}${at ? `\n  ${said(book, at[0])}` : ''}`;
+    });
+    out.push(`Lines taken out, since they can't be used. Write each one right if the paragraph has speech with no line of its own, and leave it out if it doesn't:\n${each.join('\n')}`);
+  }
+  const unknown = strangers(book, n);
+  if (unknown.size) {
+    const each = [...unknown].map(([id, at]) => `${id}: ${at.map((line) => lines[line - 1].trim()).join('; ')}`);
+    out.push(`Speakers who aren't in the cast. Add a cast line for each, or mark the lines again with the id the cast has:\n${each.join('\n')}`);
+  }
+  const { missing } = readMarks(book, [n]);
+  if (missing.length) {
+    out.push(`Quotes with no mark. Each needs a line:\n${missing.map((id) => quoteSaid(book, id)).join('\n')}`);
+  }
+  return out.join('\n\n');
+}
+
+/**
+ * One fix call: it answers with only the lines that are missing or wrong, which go into the marks
+ * each part has. Whole files came back longer than an answer may be, and with new slips in them.
+ */
+async function fixSome(book: Book, bad: number[], round: number, lb: Balancer) {
+  const asked = bad.map((n) => fixAsk(book, n)).join('\n\n');
+  const user = (keep: number) => [
+    context(book, bad, keep),
+    `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,
+    `# Fix these\n\ncheck found things wrong in the marks of ${bad.length === 1 ? 'this part' : `these ${bad.length} parts`}. Answer with only the lines that are missing or have to change, never the lines that are right already. Start each part's lines with a line like:\n=== part ${bad[0]} ===\nSpeech the tool didn't number is marked by its exact words, or with "12:7 whole elena" when the whole paragraph is one line of speech. Then the cast lines for anyone new.\n\n${asked}`,
+  ].join('\n\n');
+  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, fix: bad.join(','), round }, garbled);
+  const byPart = new Map<number, string[]>();
+  const castLines: string[] = [];
+  let at: number | null = bad.length === 1 ? bad[0] : null;
+  for (const raw of reply.text.split(/\r?\n/)) {
+    const t = raw.trim();
+    const h = t.match(/^=+\s*part\s+(\d+)\s*=+$/i);
+    if (h) at = Number(h[1]);
+    else if (isCastLine(t)) castLines.push(t);
+    else if (at !== null) byPart.set(at, [...(byPart.get(at) ?? []), raw]);
+  }
+  const before = new Map(bad.map((n) => [n, wrongIn(book, n)]));
+  const merged = mergeCast(book, castLines, rung.name);
+  for (const [n, body] of byPart) {
+    if (!bad.includes(n)) continue;
+    const file = marksFile(book, n);
+    const old = readFileSync(file, 'utf8');
+    takeOut(book, n);
+    const fix = renameIds(split(body.join('\n')).marks, merged.same);
+    writeFileSync(file, withFixes(book, n, renameIds(readFileSync(file, 'utf8'), merged.same), fix));
+    takeOut(book, n);
+    if (wrongIn(book, n) < before.get(n)!) {
+      stamp(book, n, rung.name, reply.secs, false);
+    } else {
+      writeFileSync(file, old);
+    }
+  }
+  console.log(`  fix, round ${round}: ${rung.name}, ${mins(reply.secs)}, parts ${bad.join(', ')}; wrong still: ${bad.map((n) => `part ${n} ${wrongIn(book, n)}`).join(', ')}`);
+}
+
+/** A person's name from an id no one gave a cast line: "half-orc-scout" is "Half Orc Scout". */
+function nameFrom(id: string): string {
+  return id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+
+/**
+ * What the fix calls left wrong in part n, put right with nothing made up: a line that can't be
+ * used goes, so the narrator reads it; a quote no one was found for is an unknown voice, asked
+ * about again with the unsure lines (settle); and a speaker with no cast line gets one, in the
+ * narrator's voice.
+ */
+function closePart(book: Book, n: number) {
+  const gone = takeOut(book, n);
+  const { missing } = readMarks(book, [n]);
+  if (missing.length) {
+    const file = marksFile(book, n);
+    const fix = missing.map((id) => `${id} unknown ?`).join('\n');
+    writeFileSync(file, withFixes(book, n, readFileSync(file, 'utf8'), fix));
+  }
+  const unknown = [...strangers(book, n).keys()];
+  const merged = mergeCast(book, unknown.map((id) => `cast ${id} N minor | ${nameFrom(id)} | | Only in the marks of part ${n}`), 'check');
+  if (merged.same.size) {
+    const file = marksFile(book, n);
+    writeFileSync(file, renameIds(readFileSync(file, 'utf8'), merged.same));
+  }
+  console.log(`  part ${n}, closed in code: ${gone} lines taken out, ${missing.length} quotes unknown, ${unknown.length} speakers added`);
 }
 
 /** A line to settle: where it is in its marks file, the part it's in, and why it's asked about. */
@@ -226,7 +367,7 @@ export interface Unsure {
  * call has the parts that hold its lines, and the parts nearest them, as many as fit, and the
  * lines in parts it couldn't take go in the next call.
  */
-async function settle(book: Book, lb: Balancer) {
+export async function settle(book: Book, lb: Balancer) {
   const c = validate(book, false);
   const why = new Map<string, string>();
   for (const sp of c.marks.spans) {
@@ -258,6 +399,19 @@ export function settleCall(book: Book, all: Unsure[], keep: number): { parts: nu
   const parts = keptParts(book, holding, keep);
   const items = all.filter((x) => parts.includes(x.part));
   return { parts, items };
+}
+
+/**
+ * A settle answer that leaves out which words it's about ("marlo ?", or "12:7 marlo ?" for a line
+ * made from its words), with the line's own quote number or words put before it.
+ */
+export function withQuote(line: string, answer: string): string {
+  const about = line.match(/^\d+:\d+(?:\.\d+|(?:@\d+)? ".*") /);
+  const speaker = answer.replace(/^\d+:\d+ /, '');
+  if (!about || !/^\S+(?: think)?(?: \?)?$/.test(speaker)) return answer;
+  // Only a numbered quote can be "-", not speech.
+  if (speaker === '-' && about[0].includes('"')) return answer;
+  return about[0] + speaker;
 }
 
 /** One settle call: the lines in the parts it could take, which it returns. */
@@ -293,7 +447,8 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
     const item = m && items[Number(m[1]) - 1];
     if (!item) continue;
     // The note in brackets, if the answer copied it, isn't part of the mark.
-    const mark = m[2].replace(/\s+\([^()]*\)\s*$/, '');
+    const answer = m[2].replace(/\s+\([^()]*\)\s*$/, '');
+    const mark = mend(book, item.part, withQuote(item.line, answer));
     // The answer has to be about the same quote, or the same paragraph for one added by its words.
     const same = (a: string) => a.match(/^(\d+:\d+(?:\.\d+)?)/)?.[1];
     if (same(mark) !== same(item.line)) continue;
@@ -301,12 +456,19 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
     if (!/\s\?(\s|$)|\?$/.test(mark)) settled++;
     lines.get(item.file)![item.n - 1] = mark;
   }
-  for (const f of files) writeFileSync(f, lines.get(f)!.join('\n'));
   const cast = join(bookDir(book.key), 'cast.json');
   const castBefore = readFileSync(cast, 'utf8');
   const merged = mergeCast(book, castLines, rung.name);
-  for (const f of files) writeFileSync(f, renameIds(lines.get(f)!.join('\n'), merged.same));
-  const errors = validate(book, false).errors;
+  const settledText = (f: string) => renameIds(lines.get(f)!.join('\n'), merged.same);
+  for (const f of files) writeFileSync(f, settledText(f));
+  let errors = validate(book, false).errors;
+  // A file the answer broke goes back to what it was, and the rest of the answer stays.
+  const broken = files.filter((f) => errors.some((e) => e.includes(`marks/${basename(f)}`)));
+  for (const f of broken) writeFileSync(f, before.get(f)!);
+  if (broken.length) {
+    console.log(`  ${rung.name}'s answer made errors in ${broken.length} of ${files.length} parts, so those were left as they were. The first: ${errors[0]}`);
+    errors = validate(book, false).errors;
+  }
   if (errors.length) {
     for (const f of files) writeFileSync(f, before.get(f)!);
     writeFileSync(cast, castBefore);
@@ -315,6 +477,17 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
   }
   console.log(`  ${rung.name} settled ${settled} of ${items.length} unsure or tagged lines, ${changed} of them changed, in ${mins(reply.secs)}.`);
   return items;
+}
+
+/** A quote still given to no one after settling keeps the unknown voice for good: nothing more can be asked about it. */
+export function acceptUnknown(book: Book) {
+  for (const { n } of book.parts) {
+    const file = marksFile(book, n);
+    if (!existsSync(file)) continue;
+    const marks = readFileSync(file, 'utf8');
+    const accepted = marks.replace(/^(\d+:\d+\.\d+ unknown) \?$/gm, '$1');
+    if (accepted !== marks) writeFileSync(file, accepted);
+  }
 }
 
 /**
@@ -327,7 +500,11 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
   stageOf.set(key, 'Checking the marks');
   // Parts a stopped run left with errors go straight to the fix. A part that failed for good last
   // time leaves a gap, which check calls skipped: both are fine here.
-  const broken = Object.keys(ledger(book)).map(Number).filter((n) => existsSync(marksFile(book, n)) && errorsFor(book, n).length);
+  const marked = Object.keys(ledger(book)).map(Number);
+  for (const n of withErrors(book, marked)) {
+    writeFileSync(marksFile(book, n), mendPart(book, n, readFileSync(marksFile(book, n), 'utf8')));
+  }
+  const broken = withErrors(book, marked);
   const mine = new Set(broken.map((n) => `marks/${partName(n)}.txt`));
   const start = validate(book, false).errors.filter((e) => !e.startsWith('parts skipped') && ![...mine].some((m) => e.includes(m)));
   if (start.length) throw new Error(`${tag}: check has ${start.length} errors before marking; fix them first. The first: ${start[0]}`);
@@ -375,6 +552,7 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
   // nearly all (Mushoku Vol. 12: 0 of 18, then 17 of 18). So whatever is left gets a second go.
   stageOf.set(key, 'Settling unsure lines (2 of 2)');
   await settle(book, lb);
+  acceptUnknown(book);
   stageOf.set(key, 'Casting the voices');
   const told = loadQueue().books.find((b) => b.key === key)?.lang;
   await castVoices(book, lb, castLang(told));

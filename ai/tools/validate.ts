@@ -109,7 +109,7 @@ const HINTS: Array<[RegExp, string]> = [
   [/\b(the reader|this chapter|this book|this volume|the story|the narrative|the author)\b/i, 'talks about the book instead of in it'],
 ];
 
-function styleOf(text: string, kind: 'name' | 'text', limit: number): string[] {
+export function styleOf(text: string, kind: 'name' | 'text', limit: number): string[] {
   const out = STYLE.filter(([re]) => re.test(text)).map(([, why]) => why);
   if (text !== text.trim()) out.push('has spaces at an end');
   if (text.length > limit) out.push(`is ${text.length} characters; keep it under ${limit}`);
@@ -130,8 +130,20 @@ function initialAt(text: string, i: number): boolean {
   return j < 0 || /[.!?…:]/.test(text[j]);
 }
 
-/** Where the book first uses each word, and the words it treats as names (capitalised mid-sentence). */
-function vocabulary(book: Book) {
+interface Vocabulary { first: Map<string, Pos>; names: Set<string> }
+const vocabularies = new WeakMap<Book, Vocabulary>();
+
+/** Where the book first uses each word, and the words it treats as names (capitalised mid-sentence). Made once for a book. */
+function vocabulary(book: Book): Vocabulary {
+  let made = vocabularies.get(book);
+  if (!made) {
+    made = makeVocabulary(book);
+    vocabularies.set(book, made);
+  }
+  return made;
+}
+
+function makeVocabulary(book: Book): Vocabulary {
   const first = new Map<string, Pos>();
   const names = new Set<string>();
   book.sections.forEach((sec, s) =>
@@ -146,7 +158,8 @@ function vocabulary(book: Book) {
   return { first, names };
 }
 
-export function validate(book: Book, final: boolean): Checked {
+/** Checks a book, or only the marks of `only`'s parts, with the cast and without the notes. */
+export function validate(book: Book, final: boolean, only?: number[]): Checked {
   const dir = bookDir(book.key);
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -187,7 +200,7 @@ export function validate(book: Book, final: boolean): Checked {
   };
 
   /* Marks */
-  const marks = readMarks(book);
+  const marks = readMarks(book, only);
   errors.push(...marks.errors);
   const unknown = new Set<string>();
   for (const sp of marks.spans) if (!people.has(sp.who)) unknown.add(`${sp.who} (${sp.where})`);
@@ -211,8 +224,8 @@ export function validate(book: Book, final: boolean): Checked {
 
   /* Notes */
   const notesFile = join(dir, 'notes.json');
-  const notes = load(notesFile, NotesSchema, errors, 'notes.json');
-  if (!existsSync(notesFile)) (final ? errors : warnings).push('notes.json is missing');
+  const notes = only ? null : load(notesFile, NotesSchema, errors, 'notes.json');
+  if (!only && !existsSync(notesFile)) (final ? errors : warnings).push('notes.json is missing');
   if (notes) {
     const vocab = vocabulary(book);
     const earlier = new Set((notes.earlier ?? []).map(norm));

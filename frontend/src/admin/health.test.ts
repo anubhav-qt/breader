@@ -22,7 +22,7 @@ function proc(more: Partial<MarkerProcess> = {}): MarkerProcess {
 
 function call(more: Partial<CallNow> = {}): CallNow {
   return {
-    id: 'sha', book: 'A Book', task: 'notes', step: 'research', model: MODEL, account: 'NVIDIA', what: 'research',
+    key: '20.1', id: 'sha', book: 'A Book', task: 'notes', step: 'research', model: MODEL, account: 'NVIDIA', what: 'research',
     since: ago(60), firstAt: null, lastAt: null, chars: 0, think: 0, counted: true, ...more,
   };
 }
@@ -64,6 +64,12 @@ describe('healthLines', () => {
   it('an event loop held up 10 s or more', () => {
     expect(texts(health({ beat: beat({ lagMs: 9_999 }) }))).toEqual([]);
     expect(texts(health({ beat: beat({ lagMs: 12_000 }) }))).toEqual(['AI marker held up for 12 s']);
+  });
+
+  it('a heap 80% full or more, and none from a marker from before it was said', () => {
+    expect(texts(health({ beat: beat({ heap: { usedMb: 3276, limitMb: 4096, rssMb: 3000 } }) }))).toEqual([]);
+    expect(texts(health({ beat: beat({ heap: { usedMb: 3277, limitMb: 4096, rssMb: 3000 } }) }))).toEqual(['AI marker memory nearly full: 3.2 of 4.0 GB']);
+    expect(texts(health({ beat: beat({ heap: undefined }) }))).toEqual([]);
   });
 
   it('busy in a long call: no answer in 10 minutes, or silent 10 minutes after one', () => {
@@ -123,6 +129,12 @@ describe('a crash', () => {
     const beatLate = health({ beat: beat({ at: ago(300) }), process: crash({ code: 1, signal: null }) });
     expect(texts(beatLate)).toEqual(['AI marker stopped, starting again', 'AI marker crashed 2 min ago (code 1): FATAL ERROR: heap out of memory']);
     expect(texts(health({ process: crash({ at: ago(1000) }) }))).toEqual([]);
+  });
+
+  it('says how full its memory was, when Node’s report says', () => {
+    expect(texts(health({ process: crash({ heap: { usedMb: 4250, limitMb: 4288 } }) }))).toEqual([
+      'AI marker crashed 2 min ago (SIGABRT): FATAL ERROR: heap out of memory (memory 4.2 of 4.2 GB)',
+    ]);
   });
 
   it('a stop the worker asked for, its ending by itself, or one with no error line, is no crash', () => {

@@ -13,11 +13,12 @@ import type { Job, OnServer } from '../marker.ts';
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { bookDir, writeJson } = await import('../lib.ts');
-const { byWithNotes, failures, firstBooks, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, stepKey, toMark, toNote, trackStep } = await import('../marker.ts');
+const { byWithNotes, failures, can, firstBooks, hold, needs, notesOrder, partStates, pickFirsts, progressOf, queueOf, running, stepKey, toMark, toNote, trackStep } = await import('../marker.ts');
 const { control } = await import('../control.ts');
 const { queueKey } = await import('../../../shared/src/admin.ts');
 const { stageOf } = await import('../mark.ts');
 const { newJob } = await import('../jobs.ts');
+const { Balancer } = await import('../balancer.ts');
 
 let made = 0;
 function book(title: string, more: Partial<QueueBook> = {}): QueueBook {
@@ -150,6 +151,37 @@ test('first books: the page’s pick, else the reader’s, else their only book 
   assert.ok(titles(toMark(books, server)).includes('Run 1'), 'then the series goes from its earliest');
   delete control.firstFor.a;
   pickFirsts([], server);
+});
+
+test('a reader’s first book gets its music beside another reader’s marks, and isn’t marked again', () => {
+  const lib = (id: string) => ({ id, name: id, picked: false });
+  const done = book('Done', { libraries: [lib('a')] });
+  const next = book('Next', { libraries: [lib('b')] });
+  const other = book('Other');
+  const books = [done, next, other];
+  const server = new Map([[done.sha256, marked()], [other.sha256, marked()]]);
+  const music = can.music;
+  can.music = true;
+  const start = (b: QueueBook, phase: 'marks' | 'music') =>
+    running.set(b.sha256, { b, phase, since: 0, ctx: newJob(b.key, b.title, phase, b.sha256), step: '', stepSince: 0 });
+  try {
+    pickFirsts(books, server);
+    assert.deepEqual(titles(toMark(books, server)), ['Next'], 'what has marks on the server is never marked again');
+    start(next, 'marks');
+    const waitsFor = (b: QueueBook) => queueOf(books, server).find((w) => w.id === b.sha256 && w.task === 'music')!.waitsFor;
+    assert.equal(waitsFor(done), undefined, 'a first book’s music starts beside the marks');
+    assert.equal(waitsFor(other), 'marks', 'any other book’s waits for them');
+    hold();
+    assert.equal(Balancer.holdLow, true);
+    start(done, 'music');
+    hold();
+    assert.equal(Balancer.holdLow, false, 'its calls aren’t held back for the marks');
+  } finally {
+    can.music = music;
+    running.clear();
+    hold();
+    pickFirsts([], new Map());
+  }
 });
 
 test('the live view: how far a book’s marks have got, from what’s on disk', () => {

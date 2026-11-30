@@ -2,10 +2,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import type { AiFile } from '../../shared/src/ai.ts';
 import type { Balancer } from './balancer.ts';
+import { current } from './jobs.ts';
 import { castOf, castText, context, isCastLine, mergeCast, mins, notesDone, notesLedger, notesLedgerFile, packBy, LADDER, text, type Done, type NotesLedger } from './kimi.ts';
 import { wholeBook } from './digest.ts';
 import { AI, blockAt, bookDir, cmp, count, inPart, loadBook, loadQueue, OUT, parsePos, partName, posText, QUEUE, readJson, writeJson, type Book, type Pos, type QueueBook } from './lib.ts';
 import type { Msg } from './nim.ts';
+import { garbledLines } from './garbled.ts';
+import { closeFacts, lost, mendLine, mendName, mendText, type Fact } from './notesMend.ts';
 import { packBook } from './pack.ts';
 import { KINDS, validate, type Notes } from './validate.ts';
 
@@ -104,11 +107,7 @@ type Kind = 'person' | 'place' | 'term';
 const PLURAL = { person: 'people', place: 'places', term: 'terms' } as const;
 const SINGLE = { people: 'person', places: 'place', terms: 'term' } as const;
 
-interface Fact {
-  at: string;
-  text: string;
-}
-interface Item {
+export interface Item {
   kind: Kind;
   id: string;
   names: Fact[];
@@ -117,7 +116,7 @@ interface Item {
   merge?: { at: string; into: string };
 }
 /** A book's entries by id, in order. */
-type Draft = Map<string, Item>;
+export type Draft = Map<string, Item>;
 
 /** What an answer said about one entry: whole (from its entry line), or loose lines. */
 interface Piece extends Omit<Item, 'kind'> {
@@ -144,7 +143,7 @@ const LINE = {
 };
 const LIST = { name: 'names', about: 'about', event: 'events' } as const;
 
-function parse(answer: string): Said {
+export function parse(answer: string): Said {
   const said: Said = { pieces: new Map(), drops: [], keeps: [], cast: [], clashes: [], odd: 0 };
   const piece = (id: string) => {
     let p = said.pieces.get(id);
@@ -152,8 +151,9 @@ function parse(answer: string): Said {
     return p;
   };
   for (const raw of answer.split(/\r?\n/)) {
-    const t = raw.trim().replace(/^[-*]\s+/, '');
-    if (!t || /^```/.test(t) || /^none\.?$/i.test(t) || t.startsWith('#')) continue;
+    if (/^\s*```/.test(raw)) continue;
+    const t = mendLine(raw);
+    if (!t || /^none\.?$/i.test(t) || t.startsWith('#')) continue;
     let m;
     if ((m = t.match(LINE.entry))) {
       const p = piece(m[2]);
@@ -170,11 +170,15 @@ function parse(answer: string): Said {
   return said;
 }
 
+const notGarbled = garbledLines('notes', (line) => parse(line).odd === 0);
+
 const pos = (at: string): Pos => parsePos(at)!;
 const byAt = (a: Fact, b: Fact) => cmp(pos(a.at), pos(b.at));
 
-/** In order, with repeats gone: a name once (where it's first used), one about per paragraph (the last said). */
-function tidy(e: Item): Item {
+/** In order, its style slips put right, with repeats gone: a name once (where it's first used), one about per paragraph (the last said). */
+function tidy(raw: Item): Item {
+  const mended = (list: Fact[], mend: (text: string) => string) => list.map((f) => ({ at: f.at, text: mend(f.text) })).filter((f) => f.text);
+  const e: Item = { ...raw, names: mended(raw.names, mendName), about: mended(raw.about, mendText), events: mended(raw.events, mendText) };
   const names = e.names.slice().sort(byAt).filter((n, i, all) => all.findIndex((x) => x.text === n.text) === i);
   const about = [...new Map(e.about.map((a) => [a.at, a])).values()].sort(byAt);
   const events = e.events.filter((v, i, all) => all.findIndex((x) => x.at === v.at && x.text === v.text) === i).sort(byAt);
@@ -206,15 +210,18 @@ function draftOf(said: Said, people: Set<string>): Draft {
   return d;
 }
 
-/** A fix or review answer, into the draft: an entry sent whole replaces it, loose lines patch it. */
-function apply(d: Draft, said: Said): { changed: number; added: number; dropped: number } {
+/**
+ * A fix or review answer, into the draft: an entry sent whole replaces it, loose lines patch it.
+ * One sent whole with under half its lines patches it too, so a short answer never loses notes.
+ */
+export function apply(d: Draft, said: Said): { changed: number; added: number; dropped: number } {
   let changed = 0;
   let added = 0;
   let dropped = 0;
   for (const id of said.drops) if (d.delete(id)) dropped++;
   for (const p of said.pieces.values()) {
     const old = d.get(p.id);
-    if (p.whole) {
+    if (p.whole && !(old && lost(old, p))) {
       const kind = p.kind ?? old?.kind;
       if (!kind || (!p.names.length && !old)) continue;
       d.set(p.id, tidy({ kind, id: p.id, names: p.names.length ? p.names : old!.names, about: p.about, events: p.events, ...(p.merge ? { merge: p.merge } : {}) }));
@@ -378,7 +385,7 @@ async function makeRoster(book: Book, lb: Balancer, earlier: Earlier, led: Notes
     try {
       answer = await lb.chat(wholeBook(book, lb, (keep, fits) => ask(user(keep, fits))), { book: book.key, notes: 'roster-fix', round });
     } catch (e) {
-      console.log(`  entries, fix ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
+      passed(e, `entries, fix ${round}`);
       break;
     }
     const next = parse(answer.reply.text);
@@ -487,7 +494,42 @@ function check(book: Book, d: Draft, earlier: Earlier): Found {
 
 const keyOf = (id: string, w: string) => `${id}: ${w}`;
 
-/** Every entry with errors, or warnings not kept yet, in one call, up to `rounds` times. */
+/** How many entries go in one fix call, so its answer is short and one bad answer costs little. */
+const FIXED_AT_ONCE = 20;
+/** The most of the notes, in characters, one read-through call reads whole. */
+const REVIEW_CHARS = 200_000;
+
+/** The entries in calls of at most `most` each, and at most `chars` of their lines, at least one. */
+export function batches(items: Item[], most: number, chars: number): Item[][] {
+  const out: Item[][] = [];
+  let room = 0;
+  for (const e of items) {
+    const size = linesOf(e).join('\n').length;
+    const full = !out.length || out.at(-1)!.length >= most || size > room;
+    if (full) {
+      out.push([]);
+      room = chars;
+    }
+    out.at(-1)!.push(e);
+    room -= size;
+  }
+  return out;
+}
+
+/** The entries around a call's own: whole while they're small, else only who they are. */
+function around(d: Draft): string {
+  const whole = draftText(d);
+  if (whole.length <= REVIEW_CHARS) return whole;
+  return ordered(d).map((e) => [`entry ${e.kind} ${e.id}`, ...linesOf({ ...e, about: [], events: [] }).slice(1, 3)].join('\n')).join('\n');
+}
+
+/** A call with no answer is passed over, but a book stopped or let go stops here. */
+function passed(e: unknown, what: string) {
+  if (current()?.controller.signal.aborted) throw e;
+  console.log(`  ${what}: no answer (${e instanceof Error ? e.message : String(e)})`);
+}
+
+/** Every entry with errors, or warnings not kept yet, a few at a call, up to `rounds` times. */
 async function fix(book: Book, d: Draft, lb: Balancer, earlier: Earlier, led: NotesLedger, rounds: number, label: string): Promise<{ model: string; secs: number } | null> {
   const kept = new Set((led.kept ?? []).map((k) => k.warning));
   let model = '';
@@ -498,70 +540,152 @@ async function fix(book: Book, d: Draft, lb: Balancer, earlier: Earlier, led: No
     const warned = (id: string) => (f.warnings.get(id) ?? []).filter((w) => !kept.has(keyOf(id, w)));
     const bad = ordered(d).filter((e) => f.errors.has(e.id) || warned(e.id).length);
     if (!bad.length) break;
-    const numbered = new Map<number, string>();
-    const sections = bad.map((e) => {
-      const lines = [...(f.errors.get(e.id) ?? []).map((x) => `error: ${x}`), ...warned(e.id).map((w) => {
-        numbered.set(numbered.size + 1, keyOf(e.id, w));
-        return `W${numbered.size}: ${w}`;
-      })];
-      return `## ${e.id} (${e.kind})\n\n${linesOf(e).join('\n')}\n\ncheck says:\n${lines.join('\n')}`;
-    });
-    let answer;
-    try {
-      answer = await lb.chat(wholeBook(book, lb, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# The entries\n\n${draftText(d)}`, `# Fix these\n\n${FIX_TASK}\n\n${sections.join('\n\n')}`])), { book: book.key, notes: label, round });
-    } catch (e) {
-      console.log(`  ${label}, round ${round}: no answer (${e instanceof Error ? e.message : String(e)})`);
-      break;
-    }
-    const said = parse(answer.reply.text);
-    mergeCast(book, said.cast, answer.rung.name);
-    const r = apply(d, said);
-    for (const [n, why] of said.keeps) {
-      const w = numbered.get(n);
-      if (w && !kept.has(w)) { kept.add(w); led.kept = [...(led.kept ?? []), { warning: w, why }]; }
-    }
-    save(book, led);
-    model = answer.rung.name;
-    secs += answer.reply.secs;
+    const before = copy(d);
+    const others = around(d);
+
+    const fixSome = async (items: Item[]) => {
+      const numbered = new Map<number, string>();
+      const sections = items.map((e) => {
+        const lines = (f.errors.get(e.id) ?? []).map((x) => `error: ${x}`);
+        for (const w of warned(e.id)) {
+          numbered.set(numbered.size + 1, keyOf(e.id, w));
+          lines.push(`W${numbered.size}: ${w}`);
+        }
+        return `## ${e.id} (${e.kind})\n\n${linesOf(e).join('\n')}\n\ncheck says:\n${lines.join('\n')}`;
+      });
+      let answer;
+      try {
+        answer = await lb.chat(wholeBook(book, lb, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# The entries\n\n${others}`, `# Fix these\n\n${FIX_TASK}\n\n${sections.join('\n\n')}`])), { book: book.key, notes: label, round }, notGarbled);
+      } catch (e) {
+        passed(e, `${label}, round ${round}`);
+        return;
+      }
+      const said = parse(answer.reply.text);
+      // Only an entry it was asked about goes.
+      said.drops = said.drops.filter((id) => items.some((e) => e.id === id));
+      mergeCast(book, said.cast, answer.rung.name);
+      const r = apply(d, said);
+      for (const [n, why] of said.keeps) {
+        const w = numbered.get(n);
+        if (w && !kept.has(w)) { kept.add(w); led.kept = [...(led.kept ?? []), { warning: w, why }]; }
+      }
+      save(book, led);
+      model = answer.rung.name;
+      secs += answer.reply.secs;
+      console.log(`  ${label}, round ${round}: ${answer.rung.name}, ${mins(answer.reply.secs)}, ${items.length} entries; ${r.changed} changed, ${r.dropped} dropped, ${said.keeps.length} warnings kept`);
+    };
+    const calls = await Promise.allSettled(batches(bad, FIXED_AT_ONCE, REVIEW_CHARS).map(fixSome));
+    for (const c of calls) if (c.status === 'rejected') throw c.reason;
+
     const after = check(book, d, earlier);
+    undo(d, before, f.errors, after.errors);
     const errs = [...after.errors.values()].flat().length;
     const warns = [...after.warnings].flatMap(([id, ws]) => ws.filter((w) => !kept.has(keyOf(id, w)))).length;
-    console.log(`  ${label}, round ${round}: ${answer.rung.name}, ${mins(answer.reply.secs)}, ${bad.length} entries; ${r.changed} changed, ${r.dropped} dropped, ${said.keeps.length} warnings kept; left: ${errs} errors, ${warns} warnings`);
+    console.log(`  ${label}, round ${round}: left: ${errs} errors, ${warns} warnings`);
   }
   return model ? { model, secs } : null;
 }
 
-/** Entries check still rejects go back to how they were in `fallback` when that was clean, or out. */
-function clear(book: Book, d: Draft, earlier: Earlier, fallback?: Draft): string[] {
+/** An entry a fix left with more errors than it had goes back to how it was. */
+export function undo(d: Draft, before: Draft, had: Map<string, string[]>, has: Map<string, string[]>) {
+  for (const [id, errors] of has) {
+    if (errors.length <= (had.get(id)?.length ?? 0)) continue;
+    const old = before.get(id);
+    if (old) d.set(id, structuredClone(old));
+  }
+}
+
+/** What's wrong in an entry closed in code: its bad lines and its bad merge go. False when nothing can be kept. */
+export function closeEntry(book: Book, d: Draft, id: string): boolean {
+  const e = d.get(id)!;
+  const facts = closeFacts(book, e);
+  if (!facts) return false;
+  const closed: Item = { ...e, ...facts };
+  const into = e.merge && d.get(e.merge.into);
+  const sound = e.merge && into && into.kind === e.kind && e.merge.into !== id && blockAt(book, pos(e.merge.at))?.text.trim();
+  if (!sound) delete closed.merge;
+  d.set(id, tidy(closed));
+  return true;
+}
+
+/**
+ * What check still rejects, closed in code so it never fails the book: first an entry's bad lines
+ * go, then it goes back to how it was in `fallback` when that was clean, then it's out.
+ */
+export function clear(book: Book, d: Draft, earlier: Earlier, fallback?: Draft): string[] {
   const gone: string[] = [];
-  const clean = fallback ? check(book, fallback, earlier).errors : new Map();
-  for (let i = 0; i < 3; i++) {
+  const closed = new Set<string>();
+  const back = new Set<string>();
+  let clean: Map<string, string[]> | null = null;
+  // Each time round closes, puts back or drops every entry with an error, so it ends.
+  for (;;) {
     const f = check(book, d, earlier);
-    if (!f.errors.size) break;
+    if (!f.errors.size) return [...new Set(gone)];
     for (const id of f.errors.keys()) {
+      if (!closed.has(id)) {
+        closed.add(id);
+        if (closeEntry(book, d, id)) continue;
+      }
       const old = fallback?.get(id);
-      if (old && !clean.has(id)) d.set(id, structuredClone(old));
-      else d.delete(id);
+      if (old && !back.has(id)) {
+        back.add(id);
+        clean ??= check(book, fallback!, earlier).errors;
+        if (!clean.has(id)) {
+          d.set(id, structuredClone(old));
+          gone.push(id);
+          continue;
+        }
+      }
+      d.delete(id);
       gone.push(id);
     }
     for (const e of d.values()) if (e.merge && !d.has(e.merge.into)) delete e.merge;
   }
-  check(book, d, earlier);
-  return [...new Set(gone)];
 }
 
-/** One call reads the whole notes as a reader would, and fixes what it finds. `top`: Kimi's, waited for however long it takes. */
+/** How much of the notes a read-through may drop before its drops aren't believed. */
+const MOST_DROPPED = 0.25;
+
+/** The whole notes read as a reader would: in one call, or a batch of entries at a call in a long book. */
 async function review(book: Book, d: Draft, earlier: Earlier, led: NotesLedger, top: Balancer) {
-  const sized = wholeBook(book, top, (keep, fits) => ask([...base(book, earlier, null, keep, fits), `# The notes\n\n${draftText(d)}`, `# Your task: read them as a reader would\n\n${REVIEW_TASK}`]));
-  const { reply, rung } = await top.chat(sized, { book: book.key, notes: 'review' });
-  const said = parse(reply.text);
-  mergeCast(book, said.cast, rung.name);
-  const r = apply(d, said);
-  console.log(`  read-through: ${rung.name}, ${tokens(reply)}; ${r.changed} entries changed, ${r.added} added, ${r.dropped} dropped`);
-  return done(rung.name, reply.secs);
+  let model = '';
+  let secs = 0;
+  const others = around(d);
+  const reads = batches(ordered(d), Infinity, REVIEW_CHARS);
+  // With no entries at all, it's asked what's missing.
+  if (!reads.length) reads.push([]);
+  const readSome = async (items: Item[]) => {
+    const own = items.map((e) => linesOf(e).join('\n')).join('\n');
+    const parts = reads.length === 1
+      ? [`# The notes\n\n${own}`]
+      : [`# Every entry\n\n${others}`, `# The notes to read: these entries only\n\n${own}`];
+    let answer;
+    try {
+      answer = await top.chat(wholeBook(book, top, (keep, fits) => ask([...base(book, earlier, null, keep, fits), ...parts, `# Your task: read them as a reader would\n\n${REVIEW_TASK}`])), { book: book.key, notes: 'review' }, notGarbled);
+    } catch (e) {
+      // A book that fits in one call is read by a model, or asked again later.
+      if (reads.length === 1) throw e;
+      passed(e, 'read-through');
+      return;
+    }
+    const { reply, rung } = answer;
+    const said = parse(reply.text);
+    if (said.drops.length > Math.max(3, items.length * MOST_DROPPED)) {
+      console.log(`  read-through: ${rung.name} drops ${said.drops.length} of ${items.length} entries, so none goes`);
+      said.drops = [];
+    }
+    said.drops = said.drops.filter((id) => items.some((e) => e.id === id));
+    mergeCast(book, said.cast, rung.name);
+    const r = apply(d, said);
+    model = rung.name;
+    secs += reply.secs;
+    console.log(`  read-through: ${rung.name}, ${tokens(reply)}; ${r.changed} entries changed, ${r.added} added, ${r.dropped} dropped`);
+  };
+  const calls = await Promise.allSettled(reads.map(readSome));
+  for (const c of calls) if (c.status === 'rejected') throw c.reason;
+  return done(model || LADDER[0].name, secs);
 }
 
-/** Warnings the notes keep, with why, at the end of research.md (procedure.md, part 4, step 3). */
 function keptInResearch(book: Book, earlier: Earlier, led: NotesLedger) {
   const f = check(book, fromNotes(readJson<Notes>(notesFile(book))), earlier);
   const why = new Map((led.kept ?? []).map((k) => [k.warning, k.why]));
@@ -614,7 +738,7 @@ export async function writeNotes(key: string, lb: Balancer, top: Balancer, flags
       if (todo.length) {
         console.log(`${tag}: notes for parts ${todo.join(', ')}, all at once`);
         const results = await Promise.allSettled(todo.map(async (n) => {
-          const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, roster, earlier, keep), { book: book.key, notes: n });
+          const { reply, rung } = await lb.chat((keep) => partPrompt(book, n, roster, earlier, keep), { book: book.key, notes: n }, notGarbled);
           const said = parse(reply.text);
           const merged = mergeCast(book, said.cast, rung.name);
           writeFileSync(partFile(book, n), reply.text);

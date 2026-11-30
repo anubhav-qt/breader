@@ -14,7 +14,7 @@ import type { CatalogTrack } from '../music.ts';
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
-const { buildScore, cueProblems, fixPart, parseCues, partFile, soundtrackTools } = await import('../music.ts');
+const { buildScore, cueProblems, fixPart, inOrder, parseCues, partFile, soundtrackTools } = await import('../music.ts');
 
 const paragraph = (text: string) => ({ tag: 'p', text, words: text.split(' ').length });
 
@@ -172,4 +172,39 @@ test('the soundtrack is shown a page at a time, however many tracks it has', asy
   assert.match(last[9], /^90 \| /);
 
   await assert.rejects(shown({ from: 91 }), /has 90 tracks/);
+});
+
+test('a line close to its shape is read, and prose or track 0 isn’t', () => {
+  const read = (line: string) => parseCues(line).lines[0];
+  assert.deepEqual(read('**[0:1] track 2**: a fight'), { at: '0:1', track: 2 });
+  assert.deepEqual(read('0:1 | 3 | calm'), { at: '0:1', track: 3 });
+  assert.deepEqual(read('0:1: Silence'), { at: '0:1', track: 0 });
+  assert.equal(read('0:1 0'), undefined);
+  assert.equal(read('0:1 3 knights arrive'), undefined);
+});
+
+test('lines out of order are put in order, so one never costs the lines after it', () => {
+  assert.deepEqual(inOrder([{ at: '0:4', track: 1 }, { at: '0:1', track: 2 }, { at: '0:4', track: 3 }]), [{ at: '0:1', track: 2 }, { at: '0:4', track: 3 }]);
+  const score = buildScore(BOOK, TRACKS, new Map([[1, '0:4 1\n0:1 2\n0:3 3']]));
+  assert.deepEqual(score.cues.map((c) => [c[0], c[1]]), [[0, 1], [0, 3], [0, 4]]);
+});
+
+test('a fix with fewer of many bad lines is kept, and one that lost the good ones is let go', async () => {
+  const file = partFile(BOOK, 1);
+  mkdirSync(dirname(file), { recursive: true });
+  const fixWith = (answers: string[]) => fixPart(BOOK, BOOK.parts[0], TRACKS.length, async () => answers.shift() ?? null);
+  writeFileSync(file, 'bad\nworse\n0:1 1\n0:3 2\n0:4 3');
+  await fixWith(['bad\n0:1 1\n0:3 2\n0:4 3']);
+  assert.equal(readFileSync(file, 'utf8').startsWith('bad\n0:1'), true);
+  await fixWith(['0:1 1']);
+  assert.equal(readFileSync(file, 'utf8').startsWith('bad\n0:1'), true, 'the good lines stay');
+});
+
+test('a part is asked again at most three times', async () => {
+  const file = partFile(BOOK, 1);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, 'a\nb\nc\nd\ne\nf');
+  let asked = 0;
+  await fixPart(BOOK, BOOK.parts[0], TRACKS.length, async () => 'x\n'.repeat(6 - ++asked));
+  assert.equal(asked, 3);
 });

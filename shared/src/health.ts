@@ -32,8 +32,17 @@ export interface Trouble {
   times: number;
 }
 
+/** How full the marker's memory is, in MB: its heap, the most that may hold, and all of its memory. */
+export interface HeapNow {
+  usedMb: number;
+  limitMb: number;
+  rssMb: number;
+}
+
 /** A call out to a model. */
 export interface CallNow {
+  /** Its name in the marker's process, to stop it by (POST /admin/calls/stop). */
+  key: string;
   /** The book's file id and title, and its task and step, when it's a book's call. */
   id: string | null;
   book: string | null;
@@ -60,6 +69,8 @@ export interface MarkerBeat {
   up: string;
   /** The longest the event loop was held up since the last beat, in ms. */
   lagMs: number;
+  /** Left out by a marker from before it was said. */
+  heap?: HeapNow;
   /** When the live view was last written, null when it hasn't been since the start. */
   liveAt: string | null;
   troubles: Trouble[];
@@ -102,8 +113,22 @@ export interface MarkerProcess {
   starts: number;
   /** Why the worker last stopped it, and how it last ended. */
   stopping?: { at: string; why: string };
-  /** How it last ended, and, when it crashed, the line its error output named it by. */
-  exit?: { at: string; code: number | null; signal: string | null; why?: string };
+  /** How it last ended. */
+  exit?: MarkerExit;
+}
+
+/** How the marker's process ended, and, when it crashed, what's known of it. */
+export interface MarkerExit {
+  at: string;
+  code: number | null;
+  signal: string | null;
+  /** The line its error output named the crash by. */
+  why?: string;
+  /** The last lines it printed, oldest first. */
+  last?: string[];
+  /** From Node's report of a fatal error (out of memory): its heap, and the code it was in when that's known. */
+  heap?: { usedMb: number; limitMb: number };
+  stack?: string[];
 }
 
 export interface MarkerHealth {

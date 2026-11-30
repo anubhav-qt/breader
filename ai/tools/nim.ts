@@ -13,7 +13,8 @@ import { unseal } from './seal.ts';
  * never printed.
  */
 
-export const NIM_BASE = 'https://integrate.api.nvidia.com/v1';
+/** NVIDIA's address; a test stack points NIM_BASE at a stand-in that answers as NVIDIA does. */
+export const NIM_BASE = process.env.NIM_BASE || 'https://integrate.api.nvidia.com/v1';
 const URL = `${NIM_BASE}/chat/completions`;
 export const SEALED = join(AI, 'nvidia-key.enc');
 
@@ -117,6 +118,13 @@ function roomLeft(body: string): number | undefined {
  */
 const CONTEXT_LIMIT = /maximum context length is (\d+) tokens\. However, your messages resulted in (\d+) tokens/;
 const STRING_LIMIT = /string too long\. Expected a string with maximum length (\d+), but got a string with length (\d+)/;
+/**
+ * NVIDIA also turns away a body over its bytes, without saying how many it got: "Please make sure
+ * your payload is below 26214400 bytes in size".
+ */
+const BYTES_LIMIT = /payload is below (\d+) bytes/;
+/** No body over this is sent: it's cut first, as NVIDIA would have said (BYTES_LIMIT, 25 MiB). */
+export const MAX_BODY = 24 * 2 ** 20;
 const TOO_LONG = /exceeds the context window|string too long/i;
 
 /** How far a prompt must shrink to fit: the model's limit over what it came to, null when unsaid. */
@@ -124,14 +132,23 @@ export interface TooLong {
   ratio: number | null;
 }
 
-/** How far a refused prompt must shrink, or undefined when the refusal isn't about its length. */
-export function fitOf(body: string): TooLong | undefined {
+/**
+ * How far a refused prompt must shrink, or undefined when the refusal isn't about its length.
+ * `sent`: how many bytes the call's body was.
+ */
+export function fitOf(body: string, sent: number): TooLong | undefined {
   for (const pattern of [CONTEXT_LIMIT, STRING_LIMIT]) {
     const m = body.match(pattern);
     if (!m) continue;
     const limit = Number(m[1]);
     const got = Number(m[2]);
     if (limit > 0 && got > limit) return { ratio: limit / got };
+  }
+  const bytes = body.match(BYTES_LIMIT);
+  if (bytes) {
+    const limit = Number(bytes[1]);
+    if (limit > 0 && sent > limit) return { ratio: limit / sent };
+    return { ratio: null };
   }
   if (TOO_LONG.test(body)) return { ratio: null };
   return undefined;
@@ -212,6 +229,18 @@ export async function chat(model: string, messages: Msg[], o: ChatOptions): Prom
 
 async function once(model: string, messages: Msg[], o: ChatOptions): Promise<Reply> {
   const t0 = Date.now();
+  const body = JSON.stringify({
+    model,
+    messages,
+    max_tokens: o.maxTokens,
+    stream: true,
+    stream_options: { include_usage: true },
+    ...o.extra,
+  });
+  const bytes = Buffer.byteLength(body);
+  if (bytes > MAX_BODY) {
+    throw new CallError('bad', `the call is ${bytes} bytes, over the ${MAX_BODY} sent at most`, undefined, undefined, { ratio: MAX_BODY / bytes });
+  }
   const ctl = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   let why = '';
@@ -235,19 +264,12 @@ async function once(model: string, messages: Msg[], o: ChatOptions): Promise<Rep
       method: 'POST',
       signal: ctl.signal,
       headers: { Authorization: `Bearer ${o.endpoint?.key ?? nvidiaKey().key}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: o.maxTokens,
-        stream: true,
-        stream_options: { include_usage: true },
-        ...o.extra,
-      }),
+      body,
     });
     if (!res.ok || !res.body) {
-      const body = (await res.text().catch(() => '')).replace(/\s+/g, ' ');
+      const said = (await res.text().catch(() => '')).replace(/\s+/g, ' ');
       const after = Number(res.headers.get('retry-after'));
-      throw new CallError(kindOf(res.status), `HTTP ${res.status} ${body.slice(0, 160)}`, after > 0 ? after : undefined, roomLeft(body), fitOf(body));
+      throw new CallError(kindOf(res.status), `HTTP ${res.status} ${said.slice(0, 160)}`, after > 0 ? after : undefined, roomLeft(said), fitOf(said, bytes));
     }
     const reader = res.body.getReader();
     const dec = new TextDecoder();

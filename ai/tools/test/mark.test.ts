@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,8 +21,11 @@ process.env.AI_OUT = join(work, 'out');
 const { Balancer } = await import('../balancer.ts');
 const { castPass } = await import('../cast.ts');
 const { startBook } = await import('../fetch.ts');
-const { LADDER } = await import('../kimi.ts');
-const { garbled, markParts, marksFile } = await import('../mark.ts');
+const { castOf, LADDER, mergeCast } = await import('../kimi.ts');
+const { acceptUnknown, fixBatches, garbled, markParts, marksFile, quotesAsked, settle, withQuote } = await import('../mark.ts');
+const { mend, mendPart } = await import('../marks.ts');
+const { blockAt } = await import('../lib.ts');
+const { validate } = await import('../validate.ts');
 
 const CAST = `cast elena F | Elena | A traveller | 0:3 "she said"
 cast marlo M | Marlo | Meets Elena at the ferry | 0:4 "He called it"
@@ -39,8 +42,10 @@ const GARBLED = Array.from({ length: 40 }, (_, i) => `zq${i} wv 我感到 <|im_s
 /** What the model sends back for each mark and fix, in turn: after the marks run out, three errors. */
 let marks: string[] = [];
 let fixes: string[] = [];
+let settles: string[] = [];
 answerWith((_model, user) => {
   if (user.includes('# Fix these')) return `=== part 1 ===\n${fixes.shift()}`;
+  if (user.includes('# Settle these')) return settles.shift()!;
   if (user.includes('# Mark part 1')) return marks.shift() ?? THREE_ERRORS;
   return CAST;
 });
@@ -102,11 +107,127 @@ test('a part is fixed again and again while each round leaves fewer errors', asy
   assert.equal(readFileSync(marksFile(book, 1), 'utf8'), MARKS);
 });
 
-test('a fix with more errors is let go, the part keeps its marks, and fixing stops', async () => {
+test('a fix with more errors is let go, fixing stops, and the part is closed in code', async () => {
   fixes = [ONE_ERROR, THREE_ERRORS, MARKS];
   const before = fixCalls();
   const failed = await markParts(book, [1], lb);
-  assert.deepEqual(failed, [1]);
+  assert.deepEqual(failed, [], 'no slip of a model fails a part');
   assert.equal(fixCalls() - before, 2);
   assert.equal(readFileSync(marksFile(book, 1), 'utf8'), ONE_ERROR);
+  const nobody = validate(book, false).cast!.people.find((p) => p.id === 'nobody')!;
+  assert.deepEqual([nobody.name, nobody.gender, nobody.minor], ['Nobody', 'N', true], 'in the narrator’s voice');
+});
+
+test('a part is closed with nothing made up: bad lines go, and quotes with no one are unknown', async () => {
+  const slips = MARKS.replace('0:2.1 marlo\n', '').replace(/$/, '0:5.9 elena\n0:4 "words that aren’t there" marlo\nwhat is this\n');
+  marks = [slips];
+  fixes = ['', ''];
+  assert.deepEqual(await markParts(book, [1], lb), []);
+  const lines = readFileSync(marksFile(book, 1), 'utf8').trim().split('\n').sort();
+  assert.deepEqual(lines, MARKS.trim().replace('0:2.1 marlo', '0:2.1 unknown ?').split('\n').sort());
+});
+
+test('a fix answers with only what’s missing, and a line it has takes the old one’s place', async () => {
+  marks = [MARKS.replace('0:2.1 marlo\n', '').replace('0:3.1 elena', '0:3.1 marlo')];
+  fixes = ['0:2.1 marlo\n0:3.1 elena\n0:77.1 elena'];
+  assert.deepEqual(await markParts(book, [1], lb), []);
+  const lines = readFileSync(marksFile(book, 1), 'utf8').trim().split('\n').sort();
+  assert.deepEqual(lines, MARKS.trim().split('\n').sort());
+  const asked = calls.filter((c) => c.user.includes('# Fix these')).at(-1)!.user;
+  assert.match(asked, /Quotes with no mark\. Each needs a line:\n0:2\.1 is “[^”]+”\n  in \[0:2\] \S+/, 'with the paragraph beside it');
+});
+
+test('a part is asked for with every quote’s number, or told it has none', () => {
+  const asked = calls.filter((c) => c.user.includes('# Mark part 1')).at(-1)!.user;
+  for (const g of book.segs) assert.ok(asked.includes(`${g.s}:${g.b}.${g.n}`));
+  assert.match(quotesAsked(['0:2.1', '0:3.1']), /has 2 numbered quotes, and no others[\s\S]*0:2\.1, 0:3\.1$/);
+  assert.match(quotesAsked([]), /no numbered quotes/);
+});
+
+test('a marks file that doesn’t start with its narrator gets one', () => {
+  assert.equal(mendPart(book, 1, '0:2.1 marlo'), 'narrator third\n0:2.1 marlo');
+  assert.equal(mendPart(book, 1, 'narrator elena\n0:2.1 marlo'), 'narrator elena\n0:2.1 marlo');
+  const { from } = book.parts[0];
+  assert.equal(mendPart(book, 1, `# a note\n${from[0]}:${from[1]} narrator third pov elena`), '# a note\nnarrator third pov elena');
+  assert.equal(mendPart(book, 1, ''), 'narrator third\n');
+});
+
+test('a fix call takes 8 parts at most, neighbours together, every part once', () => {
+  const ns = Array.from({ length: 20 }, (_, i) => i * 3 + 1);
+  const calls = fixBatches(ns);
+  assert.deepEqual(calls.map((c) => c.length), [8, 8, 4]);
+  assert.deepEqual(calls.flat(), ns);
+  assert.deepEqual(fixBatches([]), []);
+});
+
+test('a line is mended only when what it means is plain', () => {
+  assert.equal(mend(book, 1, '0:2.1 marlo M'), '0:2.1 marlo', 'the gender goes');
+  assert.equal(mend(book, 1, '0:2.1 marlo M minor ?'), '0:2.1 marlo ?', 'and the flags stay');
+  assert.equal(mend(book, 1, '0:5 elena'), '0:5.1 elena', 'the paragraph’s only quote');
+  assert.equal(mend(book, 1, '0:5 -'), '0:5.1 -');
+  assert.equal(mend(book, 1, '0:2.1 Marlo'), '0:2.1 marlo', 'no id has capitals');
+  assert.equal(mend(book, 1, '0:2.1 narrator'), '0:2.1 -', 'the narrator’s quote isn’t speech');
+  assert.equal(mend(book, 1, '0:2.1 - think'), '0:2.1 -');
+  const text = (at: [number, number]) => blockAt(book, at)!.text.trim().replace(/\s+/g, ' ');
+  assert.equal(mend(book, 1, '0:4 whole marlo think'), `0:4 "${text([0, 4])}" marlo think`, 'a whole paragraph has its words');
+  const bare = text([0, 4]).replace(/[^\p{L}\p{N} ]/gu, '');
+  assert.match(mend(book, 1, `0:4 "${bare}" marlo`), /^0:4 "[^]+" marlo$/);
+  assert.notEqual(mend(book, 1, `0:4 "${bare}" marlo`), `0:4 "${bare}" marlo`, 'words copied without their punctuation');
+  assert.equal(mend(book, 1, `0:4.1 "${text([0, 4])}" marlo`), `0:4 "${text([0, 4])}" marlo`, 'words take no number');
+  assert.equal(mend(book, 1, '0:4 "words that are nowhere" marlo'), '0:4 "words that are nowhere" marlo');
+  assert.equal(mend(book, 1, '0:2 marlo'), '0:2 marlo', 'one of two quotes: which isn’t known');
+  for (const line of ['0:2.1 marlo', '0:2.1 marlo think', '0:2 "Over here" marlo', '0:2 narrator marlo', 'rest -', 'narrator third', '9:9 marlo', '# 0:2 marlo']) {
+    assert.equal(mend(book, 1, line), line);
+  }
+});
+
+test('checking one part finds the errors the whole check finds in it', async () => {
+  writeFileSync(marksFile(book, 1), THREE_ERRORS.replaceAll('body', 'person'));
+  const inPart = (errors: string[]) => errors.filter((e) => e.includes('marks/0001.txt')).sort();
+  const whole = inPart(validate(book, false).errors);
+  assert.equal(whole.length, 3);
+  assert.deepEqual(inPart(validate(book, false, [1]).errors), whole);
+});
+
+test('settling asks about a quote closed as unknown, and takes the answer', async () => {
+  writeFileSync(marksFile(book, 1), MARKS.replace('0:2.1 marlo', '0:2.1 unknown ?'));
+  settles = ['U1 0:2.1 Marlo'];
+  await settle(book, lb);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), MARKS);
+  const asked = calls.filter((c) => c.user.includes('# Settle these')).at(-1)!.user;
+  assert.match(asked, /U1 0:2\.1 unknown \?/);
+});
+
+test('a settle answer with only the speaker is for the line it numbers', async () => {
+  writeFileSync(marksFile(book, 1), MARKS.replace('0:2.1 marlo', '0:2.1 unknown ?'));
+  settles = ['U1 Marlo'];
+  await settle(book, lb);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), MARKS);
+  assert.equal(withQuote('0:2.1 unknown ?', '-'), '0:2.1 -');
+  assert.equal(withQuote('0:2.1 unknown ?', '0:2.1 ines think'), '0:2.1 ines think');
+  assert.equal(withQuote('0:4 "Over here" marlo ?', 'marlo'), '0:4 "Over here" marlo');
+  assert.equal(withQuote('0:4@2 "Over" marlo ?', '0:4 unknown ?'), '0:4@2 "Over" unknown ?');
+  assert.equal(withQuote('0:4 "Over" marlo ?', '0:4 "Over here" ines think ?'), '0:4 "Over here" ines think ?');
+  assert.equal(withQuote('0:4 "Over here" marlo ?', '-'), '-');
+  assert.equal(withQuote('0:2.1 marlo ?', '0:3.1 ines'), '0:3.1 ines', 'about another quote: left to be skipped');
+  assert.equal(withQuote('0:2.1 marlo ?', 'nobody knows who said it'), 'nobody knows who said it');
+});
+
+test('a settle answer that breaks a part leaves the part as it was', async () => {
+  const unsure = MARKS.replace('0:2.1 marlo', '0:2.1 unknown ?');
+  writeFileSync(marksFile(book, 1), unsure);
+  settles = ['U1 0:2.1 no-one-in-the-cast\ncast newcomer F | Newcomer | Someone | 0:2 "she"'];
+  await settle(book, lb);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), unsure);
+  acceptUnknown(book);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), unsure.replace('unknown ?', 'unknown'), 'for good, once nothing settles it');
+});
+
+test('a change of voice at a paragraph with no text is left out of the cast', () => {
+  const changes = () => castOf(book).people.find((p) => p.id === 'ines')!.changes ?? [];
+  const before = changes().length;
+  mergeCast(book, ['change ines 9:99 M | Nowhere'], 'test');
+  assert.equal(changes().length, before);
+  mergeCast(book, ['change ines 1:4 M | Somewhere'], 'test');
+  assert.equal(changes().length, before + 1);
 });

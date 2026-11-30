@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Rung } from '../balancer.ts';
+import type { Rung, Sized } from '../balancer.ts';
 import { answerByModel, answerWith, calls } from './nvidia.ts';
 
 /*
@@ -14,6 +14,7 @@ import { answerByModel, answerWith, calls } from './nvidia.ts';
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 const { Balancer, jitter } = await import('../balancer.ts');
+const { memory } = await import('../memory.ts');
 
 /** Rungs with names of their own, since every Balancer in a process shares a model's state. */
 let made = 0;
@@ -273,4 +274,152 @@ test('three empty answers at a size, and the call is asked a size smaller', asyn
   assert.equal(r.value?.reply.text, `${kimi.model} read size 0.8`);
   assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 1', 'size 1', 'size 0.8']);
   assert.equal(who(nemo), 0);
+});
+
+test('an answer cut off at its longest is asked again once, then a size smaller', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerWith((model, user) => {
+    if (model === kimi.model && user === 'size 1') return { cut: 'round and round' };
+    return `${model} read ${user}`;
+  });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, {}));
+  assert.equal(r.value?.reply.text, `${kimi.model} read size 0.8`);
+  assert.deepEqual(sizesAsked(kimi), ['size 1', 'size 1', 'size 0.8']);
+  assert.equal(who(nemo), 0);
+});
+
+test('cut off at every size, a call goes to the next model, and fails once none is left', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  answerByModel({ [kimi.model]: [{ cut: 'round' }], [nemo.model]: [{ cut: 'round' }] });
+  const r = await run(t, new Balancer([kimi, nemo], patient).chat(sized, {}));
+  assert.match(String(r.error), /ran out of room 2 times/);
+  assert.equal(who(kimi), 8);
+  assert.equal(who(nemo), 8);
+});
+
+/** NVIDIA answering each call after `secs` virtual seconds, counting the calls it holds at once. */
+function slowAnswers(secs: number) {
+  const out = { now: 0, most: 0 };
+  answerWith((model, user) => `${model} read ${user}`);
+  const quick = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    out.now++;
+    out.most = Math.max(out.most, out.now);
+    await new Promise((r) => setTimeout(r, secs * 1000));
+    out.now--;
+    return quick(url as string, init);
+  }) as typeof fetch;
+  return out;
+}
+
+test('many calls at once build their text only as a model has a place for them', async (t) => {
+  virtualTime(t);
+  const { kimi, nemo } = rungs();
+  const held = slowAnswers(30);
+  const lb = new Balancer([{ ...kimi, primary: true }, { ...nemo, primary: true }], patient);
+  let built = 0;
+  let answered = 0;
+  let mostBuilt = 0;
+  // Text built a tick later, as a whole-book step's is: the gap the places were once lost in.
+  const later = async (keep: number) => {
+    await Promise.resolve();
+    built++;
+    mostBuilt = Math.max(mostBuilt, built - answered);
+    return [{ role: 'user' as const, content: `size ${keep}` }];
+  };
+  const all = Promise.all(Array.from({ length: 20 }, (_, i) => lb.chat(later, { book: 'many', part: i }).then(() => { answered++; })));
+  const r = await run(t, all);
+  assert.ok(r.settled, 'every call answered');
+  assert.equal(answered, 20);
+  assert.equal(held.most, 4, 'two places on each model');
+  assert.equal(mostBuilt, 4, 'no text built for a call still waiting for a place');
+});
+
+test('calls wait while memory is nearly full and one is out, and go one at a time', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  t.mock.method(memory, 'now', () => ({ usedMb: 600, limitMb: 1000, rssMb: 700 }));
+  const held = slowAnswers(30);
+  const lb = new Balancer([kimi], patient);
+  const r = await run(t, Promise.all(Array.from({ length: 4 }, (_, i) => lb.chat(ask, { part: i }))));
+  assert.ok(r.settled, 'every call answered, though the memory never emptied');
+  assert.equal(held.most, 1);
+});
+
+test('calls go together while memory has room', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  t.mock.method(memory, 'now', () => ({ usedMb: 590, limitMb: 1000, rssMb: 700 }));
+  const held = slowAnswers(30);
+  const lb = new Balancer([kimi], patient);
+  const r = await run(t, Promise.all(Array.from({ length: 4 }, (_, i) => lb.chat(ask, { part: i }))));
+  assert.ok(r.settled);
+  assert.equal(held.most, kimi.maxInFlight);
+});
+
+test('calls waiting for memory go together once it has room', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  let asked = 0;
+  t.mock.method(memory, 'now', () => ({ usedMb: ++asked > 5 ? 100 : 900, limitMb: 1000, rssMb: 1000 }));
+  const held = slowAnswers(30);
+  const lb = new Balancer([kimi], patient);
+  const r = await run(t, Promise.all(Array.from({ length: 4 }, (_, i) => lb.chat(ask, { part: i }))));
+  assert.ok(r.settled);
+  assert.equal(held.most, kimi.maxInFlight);
+});
+
+test('places taken together are still checked one at a time, each once the last one’s text is built', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  const four = { ...kimi, maxInFlight: 4 };
+  let built = 0;
+  // Each text fills 400 of 1000 MB: two fit under 60%, and the third is let in only as one goes.
+  t.mock.method(memory, 'now', () => ({ usedMb: built * 400, limitMb: 1000, rssMb: 1000 }));
+  const held = slowAnswers(30);
+  const text = async () => {
+    await Promise.resolve();
+    built++;
+    return [{ role: 'user' as const, content: 'text' }];
+  };
+  const lb = new Balancer([four], patient);
+  const r = await run(t, Promise.all(Array.from({ length: 8 }, () => lb.chat(text, {}).then(() => { built--; }))));
+  assert.ok(r.settled);
+  assert.equal(held.most, 2);
+});
+
+test('a text that could not be built gives its memory back', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  answerWith((model, user) => `${model} read ${user}`);
+  t.mock.method(memory, 'now', () => ({ usedMb: 900, limitMb: 1000, rssMb: 1000 }));
+  const lb = new Balancer([kimi], patient);
+  const broken = async (): Promise<never> => { throw new Error('no such part'); };
+  const r = await run(t, lb.chat(broken, {}));
+  assert.match(r.error!.message, /no such part/);
+  const next = await run(t, lb.chat(ask, {}), 60);
+  assert.ok(next.settled, 'nothing is left counted as out');
+});
+
+test('a call that waits for the book’s digest gives its place to the digest’s calls', async (t) => {
+  virtualTime(t);
+  const { kimi } = rungs();
+  const one = { ...kimi, maxInFlight: 1 };
+  answerWith((model, user) => {
+    if (user === 'size 1') return tooLongBy(1000);
+    return `${model} read ${user}`;
+  });
+  const lb = new Balancer([one], patient);
+  const digested: string[] = [];
+  const whole: Sized = (keep) => [{ role: 'user', content: `size ${keep}` }];
+  whole.ready = async () => {
+    const a = await lb.chat(ask, { digest: 1 });
+    digested.push(a.reply.text);
+  };
+  const r = await run(t, lb.chat(whole, { book: 'digest-wait' }), 60);
+  assert.ok(r.settled, 'no call waits forever on a place it holds itself');
+  assert.equal(digested.length, 1);
+  assert.equal(r.value?.reply.text, `${one.model} read size ${0.5 * 0.85}`);
 });

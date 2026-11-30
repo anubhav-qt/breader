@@ -2,8 +2,10 @@ import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepAt, LADDER, nimRung, PRIMARY, SHRINKS } from './kimi.ts';
 import { chat, CallError, type Failure, type Judge, type Msg, type Reply, type TooLong } from './nim.ts';
-import { callOut, current, inFlight, partOf, took, trace, whatOf, whilePaused } from './jobs.ts';
+import { callOut, current, inFlight, partOf, passOver, signalOf, took, trace, whatOf, whilePaused } from './jobs.ts';
 import { WORK } from './lib.ts';
+import { fitFor, keepFit } from './fits.ts';
+import { roomForText, textDone } from './memory.ts';
 import { checkBackup, onBackup, startBackup, whenBackupEnds } from './backup.ts';
 import { CODEX_FIRST, proxy } from './proxy.ts';
 import { pickFor, stageOf } from './stages.ts';
@@ -31,10 +33,12 @@ import { CODEX_STAGES } from '../../shared/src/admin.ts';
  *   (kimi.ts, context), keeping the parts nearest the one it's about. Kimi answers a smaller call
  *   it kept refusing whole often enough that this goes before any other model. Only at the
  *   smallest does it ask the next model on the ladder, which starts at full size again. When no
- *   model is left for it, the call fails.
+ *   model is left for it, the call fails. An answer cut off at its longest goes the same way,
+ *   smaller after CUT_TRIES.
  * - A model that says the call is longer than it takes is asked again with the book cut to fit:
  *   by the share its refusal names, with room left for the answer, or by half when it names none.
- *   The cut is kept for that model and book, so the book's next calls start at a size that fits.
+ *   The cut is kept for that model and book, on disk (fits.ts), so the book's next calls start at
+ *   a size that fits.
  *   A call about the whole book reads its digest instead (digest.ts).
  * - Every Balancer in a process shares each model's state (calls in flight, cooldown): they all
  *   call the same model with the same key.
@@ -106,6 +110,7 @@ const COOL: Record<Failure, [number, number]> = {
 
 /** Empty answers one call takes from a model before it asks another, and the first wait between them. */
 const EMPTY_TRIES = 3;
+const CUT_TRIES = 2;
 const EMPTY_WAIT_S = 20;
 /** How long a patient run leaves a model that refused the key. */
 const GONE_S = 3600;
@@ -129,10 +134,6 @@ function cutFor(tooLong: TooLong): number {
   if (tooLong.ratio === null) return 0.5;
   return tooLong.ratio * FIT_ROOM;
 }
-
-/** The share of each book that fits each model, once one said a call was too long. */
-const FITS = new Map<string, number>();
-const fitKey = (model: string, book: unknown) => `${model}\n${String(book)}`;
 
 /** Each model's state, by model, shared by every Balancer in the process. */
 const STATES = new Map<string, State>();
@@ -194,7 +195,10 @@ export interface Answer {
  * keptParts), and whether the whole book fits the model it goes to. A whole-book step reads the
  * book's digest once it doesn't (digest.ts).
  */
-export type Sized = (keep: number, fits: boolean) => Msg[] | Promise<Msg[]>;
+export type Sized = ((keep: number, fits: boolean) => Msg[] | Promise<Msg[]>) & {
+  /** What a call that doesn't fit waits for before it's built: the book's digest (digest.ts, wholeBook). */
+  ready?: () => Promise<void>;
+};
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Half to one and a half times n. */
@@ -288,8 +292,12 @@ export class Balancer {
     return Math.min(wait, 60_000);
   }
 
-  /** Waits for a model free for this call, and first, for a low call, until holdLow is off. */
-  private async next(ladder: () => Rung[], skip: Map<string, string>): Promise<Rung> {
+  /**
+   * Waits for a model free for this call, and first, for a low call, until holdLow is off. The
+   * call takes its place on the model as it's picked, in the same tick, so calls waiting together
+   * can't all take the last free place: the caller gives it back (chat).
+   */
+  private async next(ladder: () => Rung[], skip: Map<string, string>, stoppedOn: Map<string, string>): Promise<Rung> {
     for (;;) {
       await whilePaused();
       if (this.opts.low && Balancer.holdLow) {
@@ -299,9 +307,11 @@ export class Balancer {
       const now = Date.now();
       checkBackup(now);
       const rungs = ladder();
-      const r = this.pick(rungs, now, skip);
+      const open = rungs.filter((x) => !stateOf(x).gone).map((x) => x.model);
+      const r = this.pick(rungs, now, passOver(open, skip, stoppedOn));
       if (typeof r !== 'number') {
         if (r.codex && nvidiaDown(rungs, now)) startBackup(now);
+        stateOf(r).inFlight++;
         return r;
       }
       await sleep(jitter(r));
@@ -336,8 +346,10 @@ export class Balancer {
     if (typeof request === 'function') sized = request;
     else sized = () => request;
     const smallest = typeof request === 'function' ? SHRINKS : 0;
-    let cuts = 0;
+    const cuts = new Map<string, number>();
     const skip = new Map<string, string>();
+    // The models the admin page stopped this call on: another is asked first (passOver).
+    const stoppedOn = new Map<string, string>();
     const empties = new Map<string, number>();
     // How small each model is asked: each starts at full size.
     const levels = new Map<string, number>();
@@ -345,24 +357,41 @@ export class Balancer {
     const fits = new Map<string, number>();
     const cutsToFit = new Map<string, number>();
     const book = label.book;
+    let ready = false;
     for (let tries = 1; ; tries++) {
-      const r = await this.next(() => this.ladderFor(label), skip);
+      // Holds one of the model's places from here (next): each way out below gives it back.
+      const r = await this.next(() => this.ladderFor(label), skip, stoppedOn);
       const s = stateOf(r);
       const level = levels.get(r.model) ?? 0;
       let fit = fits.get(r.model);
-      if (fit === undefined && book !== undefined) fit = FITS.get(fitKey(r.model, book));
+      if (fit === undefined && book !== undefined) fit = fitFor(r.model, book);
       if (fit === undefined) fit = 1;
       const keep = keepAt(level) * fit;
-      // A whole-book step may make the book's digest first: many calls, before this one is out.
-      const messages = await sized(keep, fit >= 1);
-      s.inFlight++;
+      if (fit < 1 && sized.ready && !ready) {
+        // The book's digest is many calls of its own: it's waited for without holding a place.
+        s.inFlight--;
+        await sized.ready();
+        ready = true;
+        tries--;
+        continue;
+      }
+      await roomForText();
+      let messages: Msg[];
+      try {
+        messages = await sized(keep, fit >= 1);
+      } catch (e) {
+        textDone();
+        s.inFlight--;
+        throw e;
+      }
       const flight = callOut(r.name, r.codex ? 'Codex' : 'NVIDIA', partOf(label), whatOf(label));
       const at = new Date().toISOString();
       const call = callName(r.name, flight.what, tries);
       trace(`${call}: asked, ${percent(keep)} of the book`);
       let pause = 0;
       try {
-        const reply = await inFlight(flight, () => chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal: current()?.controller.signal, endpoint: endpointOf(r) }));
+        const signal = signalOf(flight, current()?.controller.signal);
+        const reply = await inFlight(flight, () => chat(r.model, messages, { maxTokens: r.maxTokens, extra: r.extra, judge, signal, endpoint: endpointOf(r) }));
         trace(`${call}: answered in ${took(reply.secs * 1000)}, ${reply.text.length} characters`);
         s.strikes = 0;
         s.coolUntil = 0;
@@ -370,6 +399,13 @@ export class Balancer {
         log({ at, ...label, model: r.name, ok: true, level, keep: round(keep), secs: round(reply.secs), firstS: round(reply.firstS), promptTokens: reply.promptTokens, outTokens: reply.outTokens, thinkChars: reply.thinkChars });
         return { reply, rung: r, tries };
       } catch (e) {
+        if (flight.stopped && !current()?.controller.signal.aborted) {
+          // Stopped from the admin page: it cools as a slow one does, and another model is asked.
+          trace(`${call}: ${flight.stopped} after ${took(Date.now() - flight.since)}`);
+          this.cool(r, new CallError('slow', flight.stopped));
+          stoppedOn.set(r.model, `${r.name} was ${flight.stopped}`);
+          continue;
+        }
         trace(`${call}: failed in ${took(Date.now() - flight.since)}: ${e instanceof Error ? e.message : String(e)}`);
         if (!(e instanceof CallError)) throw e;
         log({ at, ...label, model: r.name, ok: false, level, keep: round(keep), kind: e.kind, why: e.message, secs: round((Date.now() - Date.parse(at)) / 1000) });
@@ -378,12 +414,12 @@ export class Balancer {
         if (e.tooLong && smallest > 0 && fitted < FIT_TRIES) {
           const smaller = fit * cutFor(e.tooLong);
           fits.set(r.model, smaller);
-          if (book !== undefined) FITS.set(fitKey(r.model, book), smaller);
+          if (book !== undefined) keepFit(r.model, book, smaller);
           cutsToFit.set(r.model, fitted + 1);
           console.log(`    ${r.name}: too long for it, asking again with ${percent(keepAt(level) * smaller)} of the book`);
         } else if (e.tooLong && smallest > 0) {
           skip.set(r.model, `${r.name} couldn't take even ${percent(keep)} of the book (${e.message.slice(0, 120)})`);
-        } else if (e.kind === 'bad' || e.kind === 'empty') {
+        } else if (e.kind === 'bad' || e.kind === 'empty' || e.kind === 'cut') {
           let why = `${r.name} refused it (${e.message.slice(0, 120)})`;
           let refused = true;
           if (e.kind === 'empty') {
@@ -395,21 +431,26 @@ export class Balancer {
               pause = jitter(EMPTY_WAIT_S * 2 ** (n - 1)) * 1000;
             }
           }
+          if (e.kind === 'cut') {
+            const n = (cuts.get(r.model) ?? 0) + 1;
+            cuts.set(r.model, n);
+            why = `${r.name} ran out of room ${n} times (${e.message.slice(0, 120)})`;
+            if (n < CUT_TRIES) refused = false;
+          }
           if (refused && level < smallest) {
             levels.set(r.model, level + 1);
             empties.delete(r.model);
+            cuts.delete(r.model);
             console.log(`    ${r.name}: asking again a size smaller (${level + 1} of ${smallest})`);
           } else if (refused) {
             skip.set(r.model, why);
           }
-        } else if (e.kind === 'cut') {
-          cuts++;
-          if (cuts >= 2) throw new Error(`${r.name} ran out of room twice: ${e.message}`);
         } else {
           this.cool(r, e);
         }
         if (tries >= this.opts.maxTries) throw new Error(`No answer after ${tries} tries; the last: ${r.name} ${e.message}`);
       } finally {
+        textDone();
         s.inFlight--;
         flight.end();
       }

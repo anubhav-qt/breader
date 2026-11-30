@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../lib/springs';
 import type { CallNow, MarkerHealth, MarkerProcess, MarkerStop } from '@breader/shared/health';
@@ -229,7 +229,7 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: {
                   );
                 })}
               </ol>
-              {calls.length > 0 && <Calls calls={calls} />}
+              {calls.length > 0 && <Calls calls={calls} onStop={admin.stopCall} />}
               <div className="adm-log">
                 <Label side={<span className="adm-dim">{ago(w.since)}</span>}>Log</Label>
                 <ol>
@@ -254,21 +254,48 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: {
   );
 }
 
-/** A waiting book, with why it's waiting and what can be done about it. */
-/** Calls out: how long each has been out, its model, what for, and what came back. */
-function Calls({ calls, at }: { calls: CallNow[]; at?: string }) {
+/** How long a call says Stopping. One still out then, as when the ask failed, can be stopped again. */
+const STOPPING_MS = 30_000;
+
+/**
+ * Calls out: how long each has been out, its model, what for, and what came back. Each has Stop
+ * when `onStop` is given.
+ */
+function Calls({ calls, at, onStop }: { calls: CallNow[]; at?: string; onStop?: (key: string) => void }) {
+  const [stopping, setStopping] = useState<string[]>([]);
+  // The same, known at once: a second click may come before the button is drawn as off.
+  const asked = useRef(new Set<string>());
   let now = Date.now();
   if (at) now = Date.parse(at);
+  const stop = (key: string) => {
+    if (!onStop) return;
+    if (asked.current.has(key)) return;
+    asked.current.add(key);
+    setStopping([...asked.current]);
+    window.setTimeout(() => {
+      asked.current.delete(key);
+      setStopping([...asked.current]);
+    }, STOPPING_MS);
+    onStop(key);
+  };
   return (
     <div className="adm-log">
       <Label>Calls</Label>
       <ol>
-        {calls.map((c, i) => (
-          <li key={`${c.model}.${c.what}.${i}`}>
-            <time>{callAge(c, now)}</time>
-            <span>{callLine(c)}</span>
-          </li>
-        ))}
+        {calls.map((c, i) => {
+          const waits = stopping.includes(c.key);
+          return (
+            <li key={c.key ?? `${c.model}.${c.what}.${i}`} className={onStop ? 'adm-call' : undefined}>
+              <time>{callAge(c, now)}</time>
+              <span>{callLine(c)}</span>
+              {onStop && c.key && (
+                <button type="button" className="btn btn-ghost adm-small" disabled={waits} onClick={() => stop(c.key)}>
+                  <span>{waits ? 'Stopping' : 'Stop call'}</span>
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
@@ -312,6 +339,7 @@ function LastStop({ stop, process }: { stop: MarkerStop; process: MarkerProcess 
 /** Each task's step names, by "task.key". */
 const STEPS_BY_KEY = new Map(Object.entries(STEPS).flatMap(([task, steps]) => steps.map((st) => [`${task}.${st.key}`, st.name] as const)));
 
+/** A waiting book, with why it's waiting and what can be done about it. */
 function QueueRow({ q, first, off, own, onStages, admin }: { q: Waiting; first: boolean; off: boolean; own: boolean; onStages: () => void; admin: Admin }) {
   let why: string | null = null;
   if (q.held) why = 'Kept back';

@@ -266,10 +266,23 @@ function markerFor(scene: Scene): Marker | null {
   return marker;
 }
 
+/** When each demo call was stopped and asked again, by its key. */
+const askedAgain = new Map<string, number>();
+
 /** The marker's heartbeat, process and last stop: a call out for each book it's on, and a stop two hours ago. */
 function healthFor(scene: Scene, marker: Marker | null): MarkerHealth {
   const call = (w: Working, i: number): CallNow => {
-    const c: CallNow = { id: w.id, book: w.title, task: w.task, step: w.step, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', account: 'NVIDIA', what: `part ${i + 4}`, since: at(-200 - 40 * i), firstAt: at(-150), lastAt: at(-2), chars: 2400 + 700 * i, think: 9100, counted: true };
+    const key = `77.${i + 1}`;
+    const c: CallNow = { key, id: w.id, book: w.title, task: w.task, step: w.step, model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', account: 'NVIDIA', what: `part ${i + 4}`, since: at(-200 - 40 * i), firstAt: at(-150), lastAt: at(-2), chars: 2400 + 700 * i, think: 9100, counted: true };
+    const again = askedAgain.get(key);
+    if (again !== undefined) {
+      c.since = new Date(again).toISOString();
+      c.firstAt = null;
+      c.lastAt = null;
+      c.chars = 0;
+      c.think = 0;
+      return c;
+    }
     if (scene === 'trouble' && i === 0) {
       c.what = 'research';
       c.since = at(-25 * 60);
@@ -623,6 +636,14 @@ export function demoAdmin(scene: Scene): Admin {
       if (r.first && r.first !== was) {
         for (const q of marker.queue.filter((x) => x.id === r.first)) toFront(q);
       }
+      push();
+    },
+    stopCall(key) {
+      const i = Number(key.split('.')[1]) - 1;
+      const w = marker?.working[i];
+      if (!w) return;
+      askedAgain.set(key, Date.now());
+      say(w, 'call stopped from the admin page, asked again');
       push();
     },
     redoStep(id, task) {

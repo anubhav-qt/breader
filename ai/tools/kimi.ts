@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { MARKER_DEFAULTS } from '../../shared/src/admin.ts';
 import { builtInVoice } from '../../shared/src/voices.ts';
 import type { Rung } from './balancer.ts';
-import { bookDir, cmp, parsePos, partName, posText, readJson, writeJson, type Book, type Gender } from './lib.ts';
+import { blockAt, bookDir, cmp, parsePos, partName, posText, readJson, writeJson, type Book, type Gender } from './lib.ts';
 import type { Cast } from './validate.ts';
 
 /*
@@ -276,7 +276,8 @@ export function mergeCast(book: Book, lines: string[], by: string): Merged {
     } else if ((m = line.match(CHANGE))) {
       const p = byId.get(idOf(m[1]));
       const at = parsePos(m[2])!;
-      if (!p || p.changes?.some((c) => c.at === m![2])) continue;
+      const hasText = !!blockAt(book, at)?.text.trim();
+      if (!p || !hasText || p.changes?.some((c) => c.at === m![2])) continue;
       p.changes = [...(p.changes ?? []), { at: m[2], gender: m[3] as Gender, why: m[4]?.trim() || `A reveal, by ${by}.` }].sort((a, b) => cmp(parsePos(a.at)!, parsePos(b.at)!));
       notes.push(`${p.id} changes to ${m[3]} at ${posText(at)}`);
     } else if ((m = line.match(NAME))) {

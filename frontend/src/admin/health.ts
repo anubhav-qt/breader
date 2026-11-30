@@ -22,6 +22,8 @@ export const CALL_QUIET_S = 600;
 export const TROUBLE_TIMES = 3;
 /** An event loop held up this long is said. */
 export const LAG_SAID_MS = 10_000;
+/** A heap this full is said. */
+export const HEAP_SAID = 0.8;
 /** The live view's failure, as the marker names it (ai/tools/marker.ts, LIVE_WRITE). */
 export const LIVE_TROUBLE = 'writing the live view';
 
@@ -56,7 +58,13 @@ function quietCall(c: CallNow, now: number): HealthLine | null {
   return { key, text: `${book}: ${who} silent for ${span(quiet)}` };
 }
 
-/** The lines while its heartbeat comes: a live view it can't write, failures, a held-up loop, quiet calls. */
+/** How full a heap is, in GB. */
+function memoryOf(heap: { usedMb: number; limitMb: number }): string {
+  const gb = (mb: number) => (mb / 1024).toFixed(1);
+  return `${gb(heap.usedMb)} of ${gb(heap.limitMb)} GB`;
+}
+
+/** The lines while its heartbeat comes: a live view it can't write, failures, a held-up loop, memory nearly full, quiet calls. */
 function beating(h: MarkerHealth, liveAt: string | null, now: number): HealthLine[] {
   const beat = h.beat!;
   const out: HealthLine[] = [];
@@ -74,6 +82,9 @@ function beating(h: MarkerHealth, liveAt: string | null, now: number): HealthLin
     out.push({ key: `trouble-${t.where}`, text: `AI marker ${t.where} failed ×${t.times}: ${t.message}` });
   }
   if (beat.lagMs >= LAG_SAID_MS) out.push({ key: 'lag', text: `AI marker held up for ${span(beat.lagMs / 1000)}` });
+  if (beat.heap && beat.heap.usedMb >= beat.heap.limitMb * HEAP_SAID) {
+    out.push({ key: 'memory', text: `AI marker memory nearly full: ${memoryOf(beat.heap)}` });
+  }
   for (const c of beat.calls) {
     const line = quietCall(c, now);
     if (line) out.push(line);
@@ -94,7 +105,9 @@ function crashed(p: MarkerProcess | null, now: number): HealthLine | null {
   if (age > CRASH_SHOWN_S) return null;
   let how = `code ${exit.code}`;
   if (exit.signal) how = exit.signal;
-  return { key: 'crash', text: `AI marker crashed ${span(age)} ago (${how}): ${exit.why}` };
+  let text = `AI marker crashed ${span(age)} ago (${how}): ${exit.why}`;
+  if (exit.heap) text = `${text} (memory ${memoryOf(exit.heap)})`;
+  return { key: 'crash', text };
 }
 
 /** What needs looking at about the marker, worst first; nothing while it works. */

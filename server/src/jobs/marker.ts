@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROCESS_S, type MarkerProcess } from '@breader/shared/health';
+import { PROCESS_S, type MarkerExit, type MarkerProcess } from '@breader/shared/health';
 import { log } from '../log.ts';
+import { makeReports, takeReport } from './markerReport.ts';
 
 /*
  * The AI marker (ai/tools/marker.ts): voice marks, then background music, then Revisit notes, for
@@ -13,6 +14,9 @@ import { log } from '../log.ts';
  * directory, which outlives the container. `env` is how it reaches the AI accounts' proxy
  * (jobs/cliproxy.ts), for its research and music. Stopped, it gets SIGTERM and saves what it was
  * doing before it ends; the worker waits for it (worker.ts, shutdown), within Docker's 10 s.
+ *
+ * A crash is kept with what's known of it (MarkerExit): the line that names it, the last lines it
+ * printed, and Node's report when it was a fatal error, such as out of memory (markerReport.ts).
  */
 
 const AGAIN_MS = 60_000;
@@ -20,15 +24,38 @@ const AGAIN_MS = 60_000;
 const TAIL_KEPT = 8000;
 /** How long a crash's line may be. */
 const WHY_KEPT = 500;
+/** How many of the last lines it printed are kept with a crash, and how long each may be. */
+const LAST_KEPT = 20;
+const LAST_LINE_KEPT = 300;
+
+/** The lines that aren't empty, trimmed. */
+function linesOf(text: string): string[] {
+  return text.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+}
+
+/** The last lines of what it printed. */
+export function lastLines(tail: string): string[] {
+  return linesOf(tail).slice(-LAST_KEPT).map((line) => line.slice(0, LAST_LINE_KEPT));
+}
+
+/** Whether it crashed: it didn't end by itself, nor because it was asked to. */
+export function isCrash(code: number | null, signal: string | null): boolean {
+  if (code === 0 || code === 143) return false;
+  return signal !== 'SIGTERM';
+}
+
+/** A line of V8's native stack, "12: 0x10031c1a8 node::OOMErrorHandler(...)": where it was, not what it was. */
+const FRAME = /^\d+: 0x/;
 
 /**
  * The line a crash is named by, from the end of its error output: the latest that says it's an
  * error (V8's "FATAL ERROR: ... heap out of memory", a thrown Error), else the last line there is.
  */
 export function crashLine(tail: string): string {
-  const lines = tail.split('\n').map((line) => line.trim()).filter((line) => line.length > 0);
+  const lines = linesOf(tail);
   let why = '';
   for (const line of lines) {
+    if (FRAME.test(line)) continue;
     if (/FATAL ERROR|error|out of memory|Aborted/i.test(line)) why = line;
   }
   if (!why && lines.length) why = lines[lines.length - 1];
@@ -71,6 +98,7 @@ export function startMarker(o: MarkerOptions): MarkerHandle {
   let why = 'the worker stopped it';
   let gone: () => void = () => {};
   let ended: Promise<void> = Promise.resolve();
+  const reports = join(o.filesDir, 'ai/work/reports');
   const state: MarkerProcess = { at: '', running: false, pid: null, since: null, starts: 0 };
   let lastWarning = '';
 
@@ -89,15 +117,23 @@ export function startMarker(o: MarkerOptions): MarkerHandle {
   };
 
   const run = () => {
-    child = spawn(process.execPath, ['--enable-source-maps', script], {
-      env: { ...process.env, ...o.env, AI_WORK: join(o.filesDir, 'ai/work'), AI_OUT: join(o.filesDir, 'ai/out') },
-      // Its error output still goes to the worker's, and its end is kept to name a crash by.
-      stdio: ['inherit', 'inherit', 'pipe'],
+    const env = { ...process.env, ...o.env, AI_WORK: join(o.filesDir, 'ai/work'), AI_OUT: join(o.filesDir, 'ai/out') };
+    makeReports(reports);
+    const report = ['--report-on-fatalerror', '--report-exclude-env', '--report-compact', `--report-directory=${reports}`];
+    child = spawn(process.execPath, ['--enable-source-maps', ...report, script], {
+      env,
+      // Its output still goes to the worker's, and its end is kept, to say what a crash was and what it was doing.
+      stdio: ['inherit', 'pipe', 'pipe'],
     });
+    let printed = '';
     let tail = '';
-    child.stderr?.on('data', (chunk: Buffer) => {
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+      process.stdout.write(chunk);
+      printed = (printed + chunk).slice(-TAIL_KEPT);
+    });
+    child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
       process.stderr.write(chunk);
-      tail = (tail + chunk.toString('utf8')).slice(-TAIL_KEPT);
+      tail = (tail + chunk).slice(-TAIL_KEPT);
     });
     ended = new Promise((resolve) => {
       gone = resolve;
@@ -112,8 +148,13 @@ export function startMarker(o: MarkerOptions): MarkerHandle {
     child.on('close', (code, signal) => {
       child = null;
       state.running = false;
-      state.exit = { at: new Date().toISOString(), code, signal };
-      if (code !== 0) state.exit.why = crashLine(tail);
+      const exit: MarkerExit = { at: new Date().toISOString(), code, signal };
+      if (code !== 0) exit.why = crashLine(tail);
+      if (isCrash(code, signal)) {
+        exit.last = lastLines(printed);
+        Object.assign(exit, takeReport(reports));
+      }
+      state.exit = exit;
       const said = say();
       void said.finally(gone);
       if (o.signal.aborted) return;

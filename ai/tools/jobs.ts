@@ -87,6 +87,8 @@ export async function whilePaused() {
  * never the text: a book's words stay out of every log.
  */
 export interface Flight {
+  /** Its own name in this process, for the admin page to stop it by. */
+  key: string;
   job: JobCtx | null;
   model: string;
   account: string;
@@ -101,12 +103,47 @@ export interface Flight {
   think: number;
   /** False for a call whose stream isn't counted (Codex in the harness): its zeros mean nothing. */
   counted: boolean;
+  /** Aborts the call when the admin page stops it (stopCall), and why it did, null till then. */
+  stopper: AbortController;
+  stopped: string | null;
   /** Says it's back: the job's counts go down and it leaves `flights`. */
   end: () => void;
 }
 
 /** Every call out now. */
 export const flights = new Set<Flight>();
+let flightsMade = 0;
+
+/**
+ * Stops the call out named `key`, for the admin page: the call fails, its model cools a while,
+ * and its step asks again, another model first when there is one. False when it's back already.
+ */
+export function stopCall(key: string, why: string): boolean {
+  for (const f of flights) {
+    if (f.key !== key) continue;
+    f.stopped = why;
+    f.stopper.abort();
+    return true;
+  }
+  return false;
+}
+
+/** The signal a call is made with: its own stopper's, and the job's when there is one. */
+export function signalOf(flight: Flight, job?: AbortSignal): AbortSignal {
+  if (!job) return flight.stopper.signal;
+  return AbortSignal.any([flight.stopper.signal, job]);
+}
+
+/**
+ * The models a call passes over, and why: `skip`, and those it was stopped on, while any of `ids`
+ * is left to ask. A call stopped on the last one left asks it again.
+ */
+export function passOver(ids: string[], skip: Map<string, string>, stoppedOn: Map<string, string>): Map<string, string> {
+  const both = new Map([...skip, ...stoppedOn]);
+  if (ids.some((id) => !both.has(id))) return both;
+  return skip;
+}
+
 const flightStore = new AsyncLocalStorage<Flight>();
 
 /** Runs `fn` as the flight's call, so the stream it reads counts into it (streamed). */
@@ -130,7 +167,23 @@ export function streamed(chars: number, think: number) {
  */
 export function callOut(model: string, account: string, part: number | null, what = '', counted = true): Flight {
   const job = current() ?? null;
-  const flight: Flight = { job, model, account, what, since: Date.now(), firstAt: null, lastAt: null, chars: 0, think: 0, counted, end: () => {} };
+  flightsMade++;
+  const flight: Flight = {
+    key: `${process.pid}.${flightsMade}`,
+    job,
+    model,
+    account,
+    what,
+    since: Date.now(),
+    firstAt: null,
+    lastAt: null,
+    chars: 0,
+    think: 0,
+    counted,
+    stopper: new AbortController(),
+    stopped: null,
+    end: () => {},
+  };
   flights.add(flight);
   if (job) {
     job.calls++;
