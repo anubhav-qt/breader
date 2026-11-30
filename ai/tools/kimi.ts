@@ -90,19 +90,31 @@ export const SHRINKS = KEEP.length - 1;
 /** The share of the book a call keeps at a level, past the smallest as at the smallest. */
 export const keepAt = (level: number) => KEEP[Math.min(level, SHRINKS)];
 
+/** What a call is about: a part, several parts, or the whole book (null). */
+export type Focus = number | number[] | null;
+
+/** How far part n is from the nearest part in focus. */
+function distance(n: number, focus: number | number[]): number {
+  if (typeof focus === 'number') return Math.abs(n - focus);
+  let nearest = Infinity;
+  for (const f of focus) nearest = Math.min(nearest, Math.abs(n - f));
+  return nearest;
+}
+
 /**
  * The parts a call keeps of the book: every one at a share of 1 or more; under that, the ones
  * nearest part `focus` (or from the start, with no focus) up to that share of the book's words.
- * Part `focus` (or the first) always stays, however small the share.
+ * Part `focus` (or the first) always stays, however small the share. With several parts in focus,
+ * those go first, in the book's order, then the parts nearest any of them.
  */
-export function keptParts(book: Book, focus: number | null, keep: number): number[] {
+export function keptParts(book: Book, focus: Focus, keep: number): number[] {
   const parts = book.parts.filter((p) => p.words > 0);
   if (keep >= 1) return parts.map((p) => p.n);
   let words = 0;
   for (const p of parts) words += p.words;
   const budget = words * keep;
   const nearest = [...parts];
-  if (focus !== null) nearest.sort((a, b) => Math.abs(a.n - focus) - Math.abs(b.n - focus));
+  if (focus !== null) nearest.sort((a, b) => distance(a.n, focus) - distance(b.n, focus));
   const kept = new Set<number>();
   let used = 0;
   for (const p of nearest) {
@@ -170,7 +182,7 @@ export function digestText(book: Book): string | null {
  * (keptParts). A call about the whole book (no focus) that the book doesn't fit reads its digest
  * instead, which digest.ts makes before it.
  */
-export function bookSection(book: Book, focus: number | null, keep: number, fits: boolean): string {
+export function bookSection(book: Book, focus: Focus, keep: number, fits: boolean): string {
   if (focus === null && !fits) {
     const digest = digestText(book);
     if (digest === null) throw new Error(`${book.title} is too long for the model, and its digest isn’t made yet.`);
@@ -185,7 +197,7 @@ export function bookSection(book: Book, focus: number | null, keep: number, fits
  * The book and its research notes: the start of every call (bookSection). The research is always
  * whole.
  */
-export function context(book: Book, focus: number | null = null, keep = 1, fits = true): string {
+export function context(book: Book, focus: Focus = null, keep = 1, fits = true): string {
   const dir = bookDir(book.key);
   const research = existsSync(join(dir, 'research.md')) ? readFileSync(join(dir, 'research.md'), 'utf8').trim() : '(none)';
   const out = [bookSection(book, focus, keep, fits), `# Research notes\n\n${research}`];

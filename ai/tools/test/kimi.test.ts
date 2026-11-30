@@ -98,3 +98,21 @@ test('a smaller call says the book is cut down, and keeps the research whole', (
   assert.match(small, /# Research notes\n\n\(none\)/);
   assert.match(small, /Parts 3 to 6 are left out/);
 });
+
+test('with several parts in focus, those go first, then the parts nearest any of them', () => {
+  assert.deepEqual(keptParts(b, [2, 6], 0.4), [2, 6]);
+  assert.deepEqual(keptParts(b, [2, 6], 0.8), [1, 2, 3, 6]);
+  assert.deepEqual(keptParts(b, [6, 2], 0.01), [2]);
+});
+
+test('settling a book too long for the model takes the parts with unsure lines that fit, and leaves the rest for the next call', async () => {
+  const { settleCall } = await import('../mark.ts');
+  const line = (part: number) => ({ file: `marks/${part}.txt`, n: 1, part, note: '', line: `${part - 1}:1 ?` });
+  const all = [line(1), line(3), line(6)];
+  const whole = settleCall(b, all, 1);
+  assert.deepEqual(whole.items, all, 'a book that fits settles every line in one call');
+  const cut = settleCall(b, all, 0.4);
+  assert.deepEqual(cut.parts, [1, 3]);
+  assert.deepEqual(cut.items, [line(1), line(3)]);
+  assert.deepEqual(settleCall(b, [line(6)], 0.4).items, [line(6)], 'the next call takes the rest');
+});

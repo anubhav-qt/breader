@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Balancer } from './balancer.ts';
 import { castLang, castVoices } from './casting.ts';
-import { castText, context, isCastLine, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
+import { castText, context, isCastLine, keptParts, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
 import { AI, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, type Book } from './lib.ts';
 import type { Msg } from './nim.ts';
 import { packBook } from './pack.ts';
@@ -211,9 +211,20 @@ async function fixParts(book: Book, ns: number[], lb: Balancer) {
   }
 }
 
+/** A line to settle: where it is in its marks file, the part it's in, and why it's asked about. */
+export interface Unsure {
+  file: string;
+  n: number;
+  part: number;
+  note: string;
+  line: string;
+}
+
 /**
  * Every line marked "?", and every line whose speech tag names someone else (tags.ts), read again
- * against the whole book in one call.
+ * against the whole book in one call. A book too long for the model is read in batches: each
+ * call has the parts that hold its lines, and the parts nearest them, as many as fit, and the
+ * lines in parts it couldn't take go in the next call.
  */
 async function settle(book: Book, lb: Balancer) {
   const c = validate(book, false);
@@ -225,24 +236,48 @@ async function settle(book: Book, lb: Balancer) {
     if (!why.has(t.span.where)) why.set(t.span.where, `its speech tag names ${t.names.join(' or ')}`);
   }
   if (!why.size) return console.log('  No unsure lines.');
-  const lineOf = (where: string) => {
+  let left: Unsure[] = [...why].map(([where, note]) => {
     const [file, n] = where.split(':');
-    return { file: join(bookDir(book.key), file), n: Number(n) };
+    const path = join(bookDir(book.key), file);
+    const line = readFileSync(path, 'utf8').split(/\r?\n/)[Number(n) - 1].trim();
+    return { file: path, n: Number(n), part: Number(basename(file, '.txt')), note, line };
+  });
+  while (left.length) {
+    const asked = await settleSome(book, lb, left);
+    left = left.filter((x) => !asked.includes(x));
+    if (left.length) console.log(`  ${left.length} unsure lines left for the next call, in parts it couldn't take.`);
+  }
+}
+
+/**
+ * What a settle call with `keep`'s share of the book takes: the parts that hold the lines first,
+ * then the parts nearest them, and the lines in the parts it takes.
+ */
+export function settleCall(book: Book, all: Unsure[], keep: number): { parts: number[]; items: Unsure[] } {
+  const holding = [...new Set(all.map((x) => x.part))].sort((a, b) => a - b);
+  const parts = keptParts(book, holding, keep);
+  const items = all.filter((x) => parts.includes(x.part));
+  return { parts, items };
+}
+
+/** One settle call: the lines in the parts it could take, which it returns. */
+async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsure[]> {
+  const holding = [...new Set(all.map((x) => x.part))];
+  // The lines of the try that was answered: each try is cut to fit its model.
+  let items: Unsure[] = [];
+  const user = (keep: number) => {
+    items = settleCall(book, all, keep).items;
+    const listed = items.map((x, i) => {
+      if (x.note) return `U${i + 1} ${x.line}    (${x.note})`;
+      return `U${i + 1} ${x.line}`;
+    });
+    return [
+      context(book, holding, keep),
+      `# The cast (id | voice | name | role)\n\n${castText(book)}`,
+      `# Settle these\n\nThese ${items.length} marks are unsure, or their speech tag names someone else (said in brackets after them). Read each one's paragraph again, with everything the book says around it, and decide. A tag names who speaks unless it's about someone else. Answer with one line per item, its number and then the mark, fixed or kept, with ? only if two readings still fit:\nU1 12:2.1 marlo\nAnswer with those lines only, plus cast lines for anyone new.\n\n${listed.join('\n')}`,
+    ].join('\n\n');
   };
-  const items = [...why].map(([where, note], i) => {
-    const { file, n } = lineOf(where);
-    return { i: i + 1, file, n, note, line: readFileSync(file, 'utf8').split(/\r?\n/)[n - 1].trim() };
-  });
-  const listed = items.map((x) => {
-    if (x.note) return `U${x.i} ${x.line}    (${x.note})`;
-    return `U${x.i} ${x.line}`;
-  });
-  const user = (keep: number) => [
-    context(book, null, keep),
-    `# The cast (id | voice | name | role)\n\n${castText(book)}`,
-    `# Settle these\n\nThese ${items.length} marks are unsure, or their speech tag names someone else (said in brackets after them). Read each one's paragraph again, with everything the book says around it, and decide. A tag names who speaks unless it's about someone else. Answer with one line per item, its number and then the mark, fixed or kept, with ? only if two readings still fit:\nU1 12:2.1 marlo\nAnswer with those lines only, plus cast lines for anyone new.\n\n${listed.join('\n')}`,
-  ].join('\n\n');
-  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, settle: items.length });
+  const { reply, rung } = await lb.chat((keep) => [{ role: 'system', content: SYSTEM }, { role: 'user', content: user(keep) }], { book: book.key, settle: all.length });
   // The last answer, to see why lines stayed unsure. Marks and cast lines only, never the book's text.
   writeFileSync(join(bookDir(book.key), 'settle-answer.txt'), reply.text);
   const files = [...new Set(items.map((x) => x.file))];
@@ -276,9 +311,10 @@ async function settle(book: Book, lb: Balancer) {
     for (const f of files) writeFileSync(f, before.get(f)!);
     writeFileSync(cast, castBefore);
     console.log(`  ${rung.name}'s answer made ${errors.length} errors, so it was left out. The first: ${errors[0]}`);
-    return;
+    return items;
   }
   console.log(`  ${rung.name} settled ${settled} of ${items.length} unsure or tagged lines, ${changed} of them changed, in ${mins(reply.secs)}.`);
+  return items;
 }
 
 /**
