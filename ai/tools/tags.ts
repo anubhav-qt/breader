@@ -119,27 +119,101 @@ function says(tag: string, start: number, end: number): boolean {
   return false;
 }
 
-/** The ids a tag names as who speaks. Names must start with a capital in the text. */
+/** A name of the index: its words, who it stands for, and its place in the index. */
+interface Phrase {
+  words: string[];
+  ids: Set<string>;
+  order: number;
+}
+
+/** A word of a tag: its letters, lower case, and where it stands. */
+interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+
+const WORD_IN = /\p{L}+/gu;
+
+function wordsOf(tag: string): Word[] {
+  const out: Word[] = [];
+  for (const m of tag.matchAll(WORD_IN)) {
+    out.push({ text: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+/**
+ * Each index's names by their first word, made once. A long book's cast has thousands of names,
+ * and trying each one's pattern on every tag held the marker up.
+ */
+const byFirstWord = new WeakMap<Map<string, Set<string>>, Map<string, Phrase[]>>();
+
+function phrasesOf(index: Map<string, Set<string>>): Map<string, Phrase[]> {
+  const known = byFirstWord.get(index);
+  if (known) return known;
+  const made = new Map<string, Phrase[]>();
+  let order = 0;
+  for (const [phrase, ids] of index) {
+    const words = phrase.split(' ');
+    const list = made.get(words[0]) ?? [];
+    list.push({ words, ids, order });
+    made.set(words[0], list);
+    order++;
+  }
+  byFirstWord.set(index, made);
+  return made;
+}
+
+/** The names whose first word is one of the tag's, in the index's order. */
+function phrasesIn(words: Word[], index: Map<string, Set<string>>): Phrase[] {
+  const byFirst = phrasesOf(index);
+  const seen = new Set<string>();
+  const out: Phrase[] = [];
+  for (const w of words) {
+    if (seen.has(w.text)) continue;
+    seen.add(w.text);
+    out.push(...(byFirst.get(w.text) ?? []));
+  }
+  return out.sort((a, b) => a.order - b.order);
+}
+
+/** Where a name stands in a tag's words, as [start, end) in the text, from the left and never overlapping. */
+function placesOf(words: Word[], name: string[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  let i = 0;
+  while (i + name.length <= words.length) {
+    const here = name.every((part, k) => words[i + k].text === part);
+    if (here) {
+      out.push([words[i].start, words[i + name.length - 1].end]);
+      i += name.length;
+    } else {
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
+ * The ids a tag names as who speaks. Names must start with a capital in the text. A name's words
+ * are letters only (norm), so in the text they are whole words with anything but letters between.
+ */
 export function namedIn(tag: string, index: Map<string, Set<string>>): Set<string> {
   const found = new Set<string>();
-  for (const [phrase, ids] of index) {
-    const pattern = phrase.split(' ').map(escape).join('[^\\p{L}]+');
-    const re = new RegExp(`(?<![\\p{L}])${pattern}(?![\\p{L}])`, 'giu');
-    for (const m of tag.matchAll(re)) {
-      const first = tag[m.index];
-      const end = m.index + m[0].length;
+  const words = wordsOf(tag);
+  for (const { words: name, ids } of phrasesIn(words, index)) {
+    for (const [start, end] of placesOf(words, name)) {
+      const first = tag[start];
       if (first.toUpperCase() !== first) continue;
-      if (NOT_SUBJECT.test(tag.slice(0, m.index))) continue;
-      if (!phrase.includes(' ') && TITLE.test(tag.slice(0, m.index))) continue;
+      if (NOT_SUBJECT.test(tag.slice(0, start))) continue;
+      if (name.length === 1 && TITLE.test(tag.slice(0, start))) continue;
       if (POSSESSIVE.test(tag.slice(end))) continue;
-      if (!says(tag, m.index, end)) continue;
+      if (!says(tag, start, end)) continue;
       for (const id of ids) found.add(id);
     }
   }
   return found;
 }
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The gap's first sentence: the tag after a line. */
 function firstSentence(gap: string): string {
