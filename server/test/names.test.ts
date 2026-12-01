@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MANGA_KINDS, type AniCard } from '@breader/shared';
-import { distance, keyed, Names, slackOf } from '../src/manga/names.ts';
+import { distance, keyed, NameIndex, Names, slackOf } from '../src/manga/names.ts';
 
 /*
  * The names the server knows, looked through as a reader types (manga/names.ts): what's found for
@@ -133,7 +133,8 @@ describe('how close a name is', () => {
 
   it('keys names as searches are, without a "the" in front', () => {
     expect(keyed('The Art of War').key).toBe('artofwar');
-    expect(keyed('Fullmetal Alchemist').starts.slice(0, 10)).toEqual([true, false, false, false, false, false, false, false, false, true]);
+    // Fullmetal's double l is one, as "fulmetal" is typed too.
+    expect(keyed('Fullmetal Alchemist').starts.slice(0, 9)).toEqual([true, false, false, false, false, false, false, false, true]);
     expect(keyed('Sousou no Frieren').key).toBe('sosonofrieren');
     expect(keyed('Pokémon').key).toBe('pokemon');
     expect(keyed('The').key).toBe('the');
@@ -141,5 +142,69 @@ describe('how close a name is', () => {
 
   it('allows more slips as a search gets longer', () => {
     expect([1, 3, 4, 7, 8, 20].map(slackOf)).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+});
+
+describe('a letter typed twice or once', () => {
+  it('is the same letter, in names and in what’s typed', () => {
+    expect(keyed('yunna').key).toBe('yuna');
+    expect(keyed('Yuuna').key).toBe('yuna');
+    expect(keyed('Yuuuna').key).toBe('yuna');
+    expect(keyed('Fullmetal').key).toBe('fulmetal');
+    expect(keyed('Haikyuu!!').key).toBe('haikyu');
+  });
+
+  it('finds Yuuna however it’s spelt', () => {
+    const names = new Names();
+    const yuuna = card('Yuuna and the Haunted Hot Springs', ['Yuragi-sou no Yuuna-san']);
+    const yona = card('Yona of the Dawn', ['Akatsuki no Yona']);
+    names.add(yona, 0);
+    names.add(yuuna, 1);
+    for (const q of ['yuuna', 'yunna', 'yuna', 'Yuuna-san']) {
+      expect(look(names, q)[0]).toBe('Yuuna and the Haunted Hot Springs');
+    }
+    // Not a letter off when one's spot on.
+    expect(look(names, 'yunna')).not.toContain('Yona of the Dawn');
+  });
+});
+
+describe('everything near a search, closest first', () => {
+  const index = () => {
+    const i = new NameIndex<string>();
+    const add = (title: string, rank: number, over: Partial<{ kind: 'manga' | 'manhwa'; adult: boolean; names: string[] }> = {}) =>
+      i.add(title, { item: title, kind: over.kind ?? 'manga', adult: over.adult ?? false, names: [title, ...(over.names ?? [])] }, rank);
+    add('Naruto', 5);
+    add('Narito', 1);
+    add('Boruto: Naruto Next Generations', 0);
+    add('Naruto Gaiden', 2);
+    add('Naruto Night', 3, { adult: true });
+    add('Nanatsu no Taizai', 4, { names: ['The Seven Deadly Sins'] });
+    return i;
+  };
+  const titles = (q: string, over: Record<string, unknown> = {}) => index().hits({ q, ...EVERY, ...over }).map((h) => h.item);
+
+  it('puts a whole name first, then those starting with it, then a later word, then a letter off', () => {
+    expect(titles('naruto')).toEqual(['Naruto', 'Naruto Gaiden', 'Boruto: Naruto Next Generations', 'Narito']);
+    expect(index().hits({ q: 'naruto', ...EVERY })[0].exact).toBe(true);
+    expect(index().hits({ q: 'narut', ...EVERY }).some((h) => h.exact)).toBe(false);
+  });
+
+  it('counts any of its names whole', () => {
+    expect(index().hits({ q: 'the seven deadly sins', ...EVERY })[0]).toMatchObject({ item: 'Nanatsu no Taizai', exact: true });
+  });
+
+  it('leaves out 18+ unless asked, and what isn’t near', () => {
+    expect(titles('naruto')).not.toContain('Naruto Night');
+    expect(titles('naruto', { adult: true })).toContain('Naruto Night');
+    expect(titles('naruto', { adultOnly: true })).toEqual(['Naruto Night']);
+    expect(titles('zzzz')).toEqual([]);
+    expect(titles('!!')).toEqual([]);
+  });
+
+  it('keeps an item’s higher place when it’s added again', () => {
+    const i = index();
+    i.add('Narito', { item: 'Narito', kind: 'manga', adult: false, names: ['Narito'] }, 9);
+    expect(i.size).toBe(6);
+    expect(i.has('Narito')).toBe(true);
   });
 });

@@ -1,11 +1,13 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AniCard, MangaFound } from '@breader/shared';
+import type { AniCard, MangaFound, SavedSeries } from '@breader/shared';
 import { freshly } from '../lib/cache.ts';
+import { withoutModels } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 import { FRESH_ANYWAY, FRESH_FOR } from './covers.ts';
 import { BROWSE_KINDS, type Manga } from './index.ts';
 import { cardsOf, sheet, sleep } from './prefetch.ts';
+import { SHELF_LANG, type SavedShelf } from './shelf.ts';
 
 /*
  * The manga walk, on the ThinkPad: never ending, whenever readers are quiet, it goes deeper into
@@ -32,7 +34,7 @@ export const SHELVES = ['all', 'adult'] as const;
 export type Shelf = (typeof SHELVES)[number];
 export type WalkKey = `${Shelf}:${WalkList}`;
 
-const LANG = 'en';
+const LANG = SHELF_LANG;
 /** Readers quiet this long, and the walk goes on. */
 const QUIET = 20_000;
 /** Between series, so a reader who comes back waits behind one series at most. */
@@ -110,6 +112,8 @@ export interface WalkOptions {
   breather?: number;
   /** Between asks of a late Updated list in the update pass. Tests go faster. */
   lateWait?: number;
+  /** Where each series a site has goes as it's saved, for searches (shelf.ts). */
+  shelf?: SavedShelf;
 }
 
 const blank = (): WalkState => ({ today: {}, at: {}, updated: [] });
@@ -187,8 +191,20 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     if (fresh.length > 0) await opts.store.saw(fresh);
   }
 
+  /** On the shelf searches look through: whether it is. A disk that can't take it doesn't stop the walk. */
+  async function shelve(series: SavedSeries): Promise<boolean> {
+    if (!opts.shelf) return true;
+    try {
+      await opts.shelf.add(series);
+      return true;
+    } catch (err) {
+      log.warn({ err }, 'a series couldn’t go on the walk’s shelf');
+      return false;
+    }
+  }
+
   /** An AniList series: where it's read, its sheet there, and AniList's own page and cover. */
-  async function aniSeries(card: AniCard, freshFor: number, adult: boolean): Promise<{ ids: string[]; failed: number; ok: boolean }> {
+  async function aniSeries(card: AniCard, freshFor: number, adult: boolean): Promise<{ ids: string[]; failed: number; ok: boolean; shelved: boolean }> {
     let failed = 0;
     const step = async <T>(what: () => Promise<T>): Promise<T | undefined> => {
       try {
@@ -202,16 +218,19 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     const ids = [`al:${card.id}`];
     await step(() => manga.anilist.about(card.id, adult));
     const found = await step(() => manga.aniFound(card.id, LANG, adult));
-    if (found === undefined) return { ids, failed, ok: false };
+    if (found === undefined) return { ids, failed, ok: false, shelved: false };
     let ok = true;
+    let shelved = true;
     if (found.length > 0) {
       await step(() => manga.anilist.cover(card.id, 256));
       const r = await sheet(manga, found, freshFor, adult);
       failed += r.failed;
       ok = r.ok;
       ids.push(...idsOf(found));
+      // Only a series whose sheet came: the shelf offers what can be read.
+      if (ok) shelved = await shelve({ al: card });
     }
-    return { ids, failed, ok };
+    return { ids, failed, ok, shelved };
   }
 
   /** The next page of one of AniList's lists. */
@@ -235,7 +254,8 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
       const r = await aniSeries(card, freshFor, adult);
       if (!r.ok && !letGo(at)) throw new TryLater(`AniList’s ${card.id} couldn’t be fetched`);
       at.tries = 0;
-      await saved(seen, r.ids);
+      // One the shelf couldn't take stays unseen, to be saved again.
+      if (r.shelved || !r.ok) await saved(seen, r.ids);
       out.saved += 1;
       out.failed += r.failed;
       state.today[key] = (state.today[key] ?? 0) + 1;
@@ -258,12 +278,20 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     // Every place late: it's where it was, and is asked again another turn.
     if (r.items.length === 0 && r.next !== null && r.next === at.next) return out;
     for (const card of cardsOf(r.items)) {
-      if (idsOf(card).some((id) => seen.has(id))) continue;
+      if (idsOf(card).some((id) => seen.has(id))) {
+        // Saved before the walk had a shelf, or when the shelf couldn't take it: on it now.
+        await shelve({ found: card });
+        continue;
+      }
       if (signal?.aborted || !quiet()) return out;
       const s = await sheet(manga, card, FRESH_FOR.latest ?? FRESH_ANYWAY, adult);
       if (!s.ok && !letGo(at)) throw new TryLater(`${card[0].card.id} couldn’t be fetched`);
       at.tries = 0;
-      await saved(seen, idsOf(card));
+      // On the shelf before it's marked seen, so a stop between them can't leave it off for good.
+      // One the shelf couldn't take stays unseen, to be saved again; one let go isn't shelved.
+      let shelved = true;
+      if (s.ok) shelved = await shelve({ found: card });
+      if (shelved) await saved(seen, idsOf(card));
       out.saved += 1;
       out.failed += s.failed;
       state.today[key] = (state.today[key] ?? 0) + 1;
@@ -276,34 +304,38 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     return out;
   }
 
+  /** One page of a list, or one lot of an Updated list. */
+  async function turn(signal?: AbortSignal): Promise<Turned | null> {
+    const { state, seen } = await load();
+    dayBegins(state);
+    const key = pick(state, rests);
+    if (!key) return null;
+    let at = state.at[key];
+    if (!at) {
+      at = { page: 1, next: null, end: false };
+      state.at[key] = at;
+    }
+    try {
+      let out: Turned;
+      if (listOf(key) === 'latest') out = await latestLot(key, at, state, seen, signal);
+      else out = await aniPage(key, at, state, seen, signal);
+      await opts.store.save(state);
+      return out;
+    } catch (err) {
+      log.warn({ err, key }, 'a list couldn’t be walked just now');
+      resting.set(key, Date.now() + REST);
+      // Its tries, kept for when it's back.
+      await opts.store.save(state).catch(() => {});
+      return { key, saved: 0, failed: 1 };
+    }
+  }
+
   return {
-    async turn(signal) {
-      const { state, seen } = await load();
-      dayBegins(state);
-      const key = pick(state, rests);
-      if (!key) return null;
-      let at = state.at[key];
-      if (!at) {
-        at = { page: 1, next: null, end: false };
-        state.at[key] = at;
-      }
-      try {
-        let out: Turned;
-        if (listOf(key) === 'latest') out = await latestLot(key, at, state, seen, signal);
-        else out = await aniPage(key, at, state, seen, signal);
-        await opts.store.save(state);
-        return out;
-      } catch (err) {
-        log.warn({ err, key }, 'a list couldn’t be walked just now');
-        resting.set(key, Date.now() + REST);
-        // Its tries, kept for when it's back.
-        await opts.store.save(state).catch(() => {});
-        return { key, saved: 0, failed: 1 };
-      }
-    },
+    // Grouping and checking wait for a reader (lib/unasked.ts).
+    turn: (signal) => withoutModels(() => turn(signal)),
 
     update(signal) {
-      return freshly(async () => {
+      return withoutModels(() => freshly(async () => {
         const started = Date.now();
         const { state } = await load();
         const out: Updated = { series: 0, failed: 0, minutes: 0 };
@@ -339,6 +371,7 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
               if (signal?.aborted) break;
               const s = await sheet(manga, card, FRESH_FOR.latest ?? FRESH_ANYWAY, adult);
               for (const id of idsOf(card)) now.add(id);
+              if (s.ok) await shelve({ found: card });
               out.series += 1;
               out.failed += s.failed;
               read += 1;
@@ -356,7 +389,7 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
         }
         out.minutes = Math.round((Date.now() - started) / 60_000);
         return out;
-      });
+      }));
     },
 
     async today() {

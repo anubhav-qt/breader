@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Archive } from '../src/lib/archive.ts';
 import { archiveTo, freshly, Memo, MemoryStore } from '../src/lib/cache.ts';
+import { modelMissed, withoutModels } from '../src/lib/unasked.ts';
 import { Disk } from '../src/manga/disk.ts';
 
 const HOUR = 3_600_000;
@@ -64,6 +65,25 @@ describe('the archive', () => {
     // In freshly() (the prefetch, the update pass) it's fetched and waited for.
     expect(await freshly(() => kept().get('s1', async () => 'newer'))).toBe('newer');
     await until(async () => (await archive.find('manga:v1:series', 's1'))?.v === 'newer');
+  });
+
+  it('keeps that an answer was made without a model, so a reader still has it made again', async () => {
+    const kept = () => new Memo<string>(new MemoryStore(10), 'manga:v1:al-found', 3 * 24 * HOUR, 30 * 24 * HOUR);
+    await withoutModels(() => kept().get('a1', async () => { modelMissed(); return 'ungrouped'; }));
+    await until(async () => (await archive.find('manga:v1:al-found', 'a1')) !== undefined);
+    expect((await archive.find('manga:v1:al-found', 'a1'))?.unasked).toBe(true);
+
+    // The store lost it: background work goes by it as it is.
+    const again = vi.fn(async () => 'grouped');
+    expect(await withoutModels(() => kept().get('a1', again))).toBe('ungrouped');
+    expect(again).not.toHaveBeenCalled();
+    // A reader has it at once, and it's made again behind them.
+    const reader = kept();
+    expect(await reader.get('a1', again)).toBe('ungrouped');
+    await until(async () => (await reader.peek('a1')) === 'grouped');
+    expect(again).toHaveBeenCalledTimes(1);
+    await until(async () => (await archive.find('manga:v1:al-found', 'a1'))?.v === 'grouped');
+    expect((await archive.find('manga:v1:al-found', 'a1'))?.unasked).toBeUndefined();
   });
 
   it('leaves out what holds only for one install of a site', async () => {

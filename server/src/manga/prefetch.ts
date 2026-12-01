@@ -1,5 +1,6 @@
 import { MANGA_KINDS, namesIn, sameSeries, type MangaChapter, type MangaFound, type MangaKind, type MangaSort } from '@breader/shared';
 import { freshly } from '../lib/cache.ts';
+import { withoutModels } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 import { FRESH_ANYWAY, FRESH_FOR } from './covers.ts';
 import type { Manga } from './index.ts';
@@ -141,7 +142,8 @@ export async function sheet(manga: Manga, card: MangaFound[], freshFor: number, 
 
 /** Browse's first screens and their series, fetched ahead of readers. */
 export function prefetch(manga: Manga, signal?: AbortSignal): Promise<Prefetched> {
-  return freshly(async () => {
+  // Grouping and checking wait for a reader (lib/unasked.ts).
+  return withoutModels(() => freshly(async () => {
     const started = Date.now();
     const out: Prefetched = { lists: 0, series: 0, places: 0, failed: 0, minutes: 0 };
     // Every list first, so a series in several is known by all of them: fetched once, its covers
@@ -182,7 +184,7 @@ export function prefetch(manga: Manga, signal?: AbortSignal): Promise<Prefetched
     }
     out.minutes = Math.round((Date.now() - started) / 60_000);
     return out;
-  });
+  }));
 }
 
 /** When it runs: 04:00 in India, quiet there, after the worker's 03:00 backup. In UTC, so the server's TZ doesn't matter. */

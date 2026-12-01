@@ -111,6 +111,8 @@ function fakeDex() {
     most: 0,
     /** API calls to drop as a closed connection would, before answering. */
     drops: 0,
+    /** Doujinshi and anthologies, for a search asking for them alone. */
+    sides: [] as Array<ReturnType<typeof series>>,
   };
   let going = 0;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -141,6 +143,9 @@ function fakeDex() {
       if (/<(script|svg|style)|etc\/passwd/i.test(title)) return new Response('<html>403 Forbidden</html>', { status: 403, headers: { 'content-type': 'text/html' } });
       if (state.busy) return new Response('{}', { status: 429, headers: { 'x-ratelimit-retry-after': String(Math.floor(Date.now() / 1000) + 2) } });
       if (path === '/manga/tag') return json({ result: 'ok', data: [tag(LOLI, 'Loli'), tag(SHOTA, 'Shota'), tag('t-adv', 'Adventure', 'genre')] });
+      if (path === '/manga' && url.searchParams.has('includedTags[]')) {
+        return json({ result: 'ok', data: state.sides, total: state.sides.length, limit: 30, offset: 0 });
+      }
       if (path === '/manga' && state.catalogue.length) {
         const offset = Number(url.searchParams.get('offset'));
         const limit = Number(url.searchParams.get('limit'));
@@ -196,7 +201,10 @@ function fakeDex() {
     }
     return new Response('no such host', { status: 502 });
   };
-  return { fetch, calls, state, asked: (host: string, re: RegExp) => calls.filter((c) => c.url.host === host && re.test(c.url.pathname)) };
+  const asked = (host: string, re: RegExp) => calls.filter((c) => c.url.host === host && re.test(c.url.pathname));
+  /** Its searches, but those for doujinshi alone. */
+  const searches = () => asked('api.mangadex.org', /^\/manga$/).filter((c) => !c.url.searchParams.has('includedTags[]'));
+  return { fetch, calls, state, asked, searches };
 }
 
 /** Redis as the server sees it: each answer kept as JSON text, with how long it's kept. */
@@ -267,7 +275,7 @@ describe('MangaDex through the laptop', () => {
       readIn: 'en',
       side: false,
     });
-    const [search] = dex.asked('api.mangadex.org', /^\/manga$/);
+    const [search] = dex.searches();
     expect(search.ua).toBe(USER_AGENT);
     expect(search.url.searchParams.getAll('contentRating[]')).toEqual(['safe', 'suggestive']);
     expect(search.url.searchParams.getAll('excludedTags[]').sort()).toEqual([LOLI, SHOTA, DOUJINSHI_ID, ANTHOLOGY_ID].sort());
@@ -278,7 +286,7 @@ describe('MangaDex through the laptop', () => {
 
     const adult = await b.get('/v1/manga/search?adult=1&sort=latest');
     expect(ids(adult.body)).toEqual([FRIEREN, ADULT]);
-    const asked = dex.asked('api.mangadex.org', /^\/manga$/).at(-1)!;
+    const asked = dex.searches().at(-1)!;
     expect(asked.url.searchParams.getAll('contentRating[]')).toEqual(['safe', 'suggestive', 'erotica', 'pornographic']);
     expect(asked.url.searchParams.get('order[latestUploadedChapter]')).toBe('desc');
     expect(asked.url.searchParams.getAll('excludedTags[]')).toContain(LOLI);
@@ -289,14 +297,14 @@ describe('MangaDex through the laptop', () => {
     const r = await b.get(`/v1/manga/search?q=${encodeURIComponent('<script>frieren</script>')}`);
     expect(r.status).toBe(200);
     expect(ids(r.body)).toEqual([FRIEREN]);
-    const asked = dex.asked('api.mangadex.org', /^\/manga$/);
+    const asked = dex.searches();
     expect(asked.map((c) => c.url.searchParams.get('title'))).toEqual(['script frieren /script']);
 
     // Nothing left once they're out: nothing by that name, and MangaDex isn't asked.
     const empty = await b.get(`/v1/manga/search?q=${encodeURIComponent('<>')}`);
     expect(empty.status).toBe(200);
     expect(empty.body).toEqual({ items: [], next: null });
-    expect(dex.asked('api.mangadex.org', /^\/manga$/)).toHaveLength(1);
+    expect(dex.searches()).toHaveLength(1);
 
     // One its firewall still turns away is said to be that, not MangaDex out of reach.
     const refused = await b.get(`/v1/manga/search?q=${encodeURIComponent('etc/passwd')}`);
@@ -309,13 +317,44 @@ describe('MangaDex through the laptop', () => {
     await b.get('/v1/manga/search?q=frieren');
     const r = await b.get('/v1/manga/search?q=frieren&doujinshi=1');
     expect(r.status).toBe(200);
-    const [off, on] = dex.asked('api.mangadex.org', /^\/manga$/);
+    const [off, on] = dex.searches();
     expect(off.url.searchParams.getAll('excludedTags[]')).toContain(DOUJINSHI_ID);
     expect(off.url.searchParams.getAll('excludedTags[]')).toContain(ANTHOLOGY_ID);
     // After a search that left them out, the kept never-list still hasn't either tag.
     expect(on.url.searchParams.getAll('excludedTags[]').sort()).toEqual([LOLI, SHOTA].sort());
     expect(on.url.searchParams.get('excludedTagsMode')).toBe('OR');
     expect(dex.asked('api.mangadex.org', /^\/manga\/tag$/)).toHaveLength(1);
+  });
+
+  it('shows a doujinshi in a search by name only for its whole name over 90% right', async () => {
+    const { b, dex } = await setup();
+    const FAN = 'e0000000-0000-4000-8000-000000000001';
+    const ANTHOLOGY = 'e0000000-0000-4000-8000-000000000002';
+    dex.state.sides = [
+      series(FAN, { title: { en: 'Frieren - Fan Book (Doujinshi)' }, altTitles: [] }, [tag(DOUJINSHI_ID, 'Doujinshi', 'format')]),
+      series(ANTHOLOGY, { title: { en: 'Frieren Anthology of Many Hands' }, altTitles: [] }, [tag(ANTHOLOGY_ID, 'Anthology', 'format')]),
+    ];
+    // A loose search: MangaDex's doujinshi asked for apart, none named so whole.
+    const loose = await b.get('/v1/manga/search?q=frieren');
+    expect(ids(loose.body)).toEqual([FRIEREN]);
+    const [side] = dex.asked('api.mangadex.org', /^\/manga$/).filter((c) => c.url.searchParams.has('includedTags[]'));
+    expect(side.url.searchParams.getAll('includedTags[]').sort()).toEqual([DOUJINSHI_ID, ANTHOLOGY_ID].sort());
+    expect(side.url.searchParams.get('includedTagsMode')).toBe('OR');
+    expect(side.url.searchParams.getAll('excludedTags[]')).not.toContain(DOUJINSHI_ID);
+    expect(side.url.searchParams.get('title')).toBe('frieren');
+    // Its whole name, and one a letter off in 27: after the original.
+    const whole = await b.get(`/v1/manga/search?q=${encodeURIComponent('frieren fan book')}`);
+    expect(ids(whole.body)).toEqual([FAN]);
+    expect(whole.body.items[0].card.side).toBe(true);
+    const slip = await b.get(`/v1/manga/search?q=${encodeURIComponent('frieren anthology of many handz')}`);
+    expect(ids(slip.body)).toContain(ANTHOLOGY);
+    expect(ids(slip.body)).not.toContain(FAN);
+    expect(ids(slip.body).at(-1)).toBe(ANTHOLOGY);
+    // Only a search's first lot asks for them (a search not asked before, as each is kept).
+    const before = dex.asked('api.mangadex.org', /^\/manga$/).length;
+    await b.get('/v1/manga/search?q=frieren%20later&next=md:30');
+    const later = dex.asked('api.mangadex.org', /^\/manga$/).slice(before);
+    expect(later.some((c) => c.url.searchParams.has('includedTags[]'))).toBe(false);
   });
 
   it('keeps a search a while instead of asking again', async () => {

@@ -19,8 +19,9 @@ import { r2Answers } from './lib/answers.ts';
 import { archiveTo, connectRedis, memoryRoom, near, type Redis, type Store } from './lib/cache.ts';
 import { makeBusy } from './lib/busy.ts';
 import { makeEgress, type Egress } from './lib/egress.ts';
+import { withoutModels } from './lib/unasked.ts';
 import { makeSeen } from './lib/seen.ts';
-import { makeTidier } from './lib/tidier.ts';
+import { makeTidiers, type Tidiers } from './lib/tidier.ts';
 import { report, startReporting } from './lib/report.ts';
 import { makeStorage } from './lib/storage.ts';
 import { log } from './log.ts';
@@ -33,6 +34,7 @@ import { makeUploads, type Uploads } from './manga/uploads.ts';
 import { makeKeeper } from './manga/keeper.ts';
 import { prefetch, untilPrefetch } from './manga/prefetch.ts';
 import { makeWalk, readersQuiet, walkFiles, type Walk } from './manga/walk.ts';
+import { makeShelf, type Kept, type SavedShelf } from './manga/shelf.ts';
 import { makeSame, pgGroups } from './manga/same.ts';
 import { makeEngine } from './engine/index.ts';
 import { makePanels } from './panels/index.ts';
@@ -99,13 +101,15 @@ if (env.POOL_MEMBERS && poolOf.length) {
   const pages = storagePool;
   mangaOptions.pooled = (chapterId, n) => pages.page(chapterId, n);
 }
-// Codex's Terra through the worker's proxy, NVIDIA's model behind it, on the laptop only (lib/tidier.ts). Both
-// servers go by what it has said, kept in Supabase: which series found are one (manga/same.ts) and
-// which cards don't belong in Browse's tabs (manga/curate.ts).
-const tidier = env.ROLE === 'laptop' ? makeTidier(env) : null;
+// On the laptop only, taking turns at the same calls (lib/tidier.ts): the book jobs', Codex's Terra through
+// the worker's proxy with NVIDIA's model behind it, and manga's, NVIDIA alone and only for readers
+// (lib/unasked.ts). Both servers go by what manga's has said, kept in Supabase: which series found
+// are one (manga/same.ts) and which cards don't belong in Browse's tabs (manga/curate.ts).
+const tidiers: Tidiers = env.ROLE === 'laptop' ? makeTidiers(env) : { books: null, manga: null };
+const tidier = tidiers.books;
 if (mangaOn) {
-  mangaOptions.same = makeSame({ groups: pgGroups(primary.pool), tidier, store: near(answers, 5_000) });
-  mangaOptions.curate = makeCurate({ checks: pgChecks(primary.pool), tidier });
+  mangaOptions.same = makeSame({ groups: pgGroups(primary.pool), tidier: tidiers.manga, store: near(answers, 5_000) });
+  mangaOptions.curate = makeCurate({ checks: pgChecks(primary.pool), tidier: tidiers.manga });
 }
 const manga = mangaOn ? makeManga(mangaOptions) : null;
 // A regional server puts the chapters its readers fetch in the pool, where there's room (manga/uploads.ts).
@@ -133,7 +137,11 @@ if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
 // Asks the jobs that read books' files to run soon (languages, 18+), as a book's file comes in; set below, where they run.
 const bookFiles = { poke: () => {} };
-const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen };
+// On the ThinkPad, the manga walk and its shelf (manga/shelf.ts): searches look through the shelf first.
+const walking = !!manga && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env));
+let shelf: SavedShelf | null = null;
+if (walking) shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'));
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
@@ -178,9 +186,22 @@ const walkQuiet = () => {
   return readersQuiet();
 };
 let walk: Walk | null = null;
-if (manga && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env))) {
+if (manga && walking && shelf) {
   const store = walkFiles(join(env.MANGA_ARCHIVE_DIR, 'walk'));
-  walk = makeWalk(manga, { store, quiet: walkQuiet });
+  walk = makeWalk(manga, { store, quiet: walkQuiet, shelf });
+  // Series the walk saved before it had a shelf go on it, from their cards and copies as kept. No
+  // model is asked: what's kept without its word is made again behind a reader (lib/unasked.ts).
+  const kept: Kept = {
+    card: (id) => manga.anilist.cardKept(id),
+    found: (ids, adult) => manga.aniFoundKept(ids, 'en', adult),
+  };
+  const filling = shelf;
+  const fillShelf = async () => {
+    const { seen } = await store.load();
+    const added = await filling.fill(seen, kept);
+    if (added > 0) log.info({ added }, 'put the walk’s earlier series on its shelf');
+  };
+  void withoutModels(fillShelf).catch((err) => log.warn({ err }, 'couldn’t put the walk’s earlier series on its shelf'));
 }
 let commands: NodeJS.Timeout | undefined;
 /** What the admin page may ask this process to run now, by command. */

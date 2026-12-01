@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { MANGA_KINDS, type MangaFound, type MangaKind, type MangaSort } from '@breader/shared';
 import type { Tidier } from '../lib/tidier.ts';
+import { modelMissed, modelsOff } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 
 /*
@@ -10,7 +11,8 @@ import { log } from '../log.ts';
  * it's fetched; behind it, the model (thinking medium) looks at the cards it hasn't seen in that tab
  * and says which don't belong. Those are left out of the tab from then on, on either server
  * (rec_checks, in Supabase), and each card is looked at once per tab. A search by name shows
- * whatever it finds: only the tabs are checked.
+ * whatever it finds: only the tabs are checked. Only a reader's look asks the model; background
+ * work goes by what it was told (lib/unasked.ts).
  */
 
 /** Cards one call looks at. */
@@ -180,16 +182,23 @@ export function makeCurate(o: { checks: Checks; tidier: Tidier | null }): Curate
           log.warn({ err }, 'Browse’s checks couldn’t be read, so the tab is shown as fetched');
         }
       }
-      // What the model hasn't seen in this tab is looked at behind the reader, once.
+      // What the model hasn't seen in this tab is looked at behind the reader, once. Background
+      // work goes by what it was told: the first reader to see these asks.
       if (o.tidier) {
         const fresh: MangaFound[] = [];
+        const freshKeys = new Set<string>();
         for (const f of items) {
           const key = at(tab, f.card.id);
-          if (kept.has(key) || looking.has(key)) continue;
-          looking.add(key);
+          if (kept.has(key) || looking.has(key) || freshKeys.has(key)) continue;
+          freshKeys.add(key);
           fresh.push(f);
         }
-        if (fresh.length) void look(t, tab, fresh);
+        if (fresh.length && modelsOff()) {
+          modelMissed();
+        } else if (fresh.length) {
+          for (const key of freshKeys) looking.add(key);
+          void look(t, tab, fresh);
+        }
       }
       return items.filter((f) => kept.get(at(tab, f.card.id)) !== true);
     },

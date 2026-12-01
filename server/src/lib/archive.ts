@@ -25,6 +25,8 @@ interface Kept {
   key: string;
   at: number;
   v: unknown;
+  /** Made without a model's word (lib/unasked.ts). */
+  unasked?: true;
 }
 
 export class Archive {
@@ -38,22 +40,24 @@ export class Archive {
   }
 
   /** Keeps an answer, in the background. */
-  keep(kind: string, key: string, v: unknown): void {
+  keep(kind: string, key: string, v: unknown, unasked = false): void {
     if (v === undefined) return;
     const kept: Kept = { kind, key, at: Date.now(), v };
+    if (unasked) kept.unasked = true;
     void zip(JSON.stringify(kept))
       .then((data) => this.data.put(`${kind}:${key}`, data))
       .catch(() => {});
   }
 
   /** The answer last kept, if any. */
-  async find(kind: string, key: string): Promise<{ at: number; v: unknown } | undefined> {
+  async find(kind: string, key: string): Promise<{ at: number; v: unknown; unasked?: true } | undefined> {
     const hit = await this.data.get(`${kind}:${key}`);
     if (!hit) return undefined;
     try {
       const kept = JSON.parse((await unzip(hit.data)).toString('utf8')) as Kept;
       // Two keys can't share a file name, but make sure.
       if (kept.kind !== kind || kept.key !== key) return undefined;
+      if (kept.unasked === true) return { at: kept.at, v: kept.v, unasked: true };
       return { at: kept.at, v: kept.v };
     } catch {
       return undefined;

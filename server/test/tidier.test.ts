@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { namesOf, sameSeries, type MangaFound } from '@breader/shared';
 import { MemoryStore } from '../src/lib/cache.ts';
 import { cliproxyKeys } from '../src/lib/cliproxy.ts';
-import { BACKUP_MS, makeTidier, ModelsOffline, parseJson, type Tidier } from '../src/lib/tidier.ts';
+import { BACKUP_MS, makeTidier, makeTidiers, ModelsOffline, NVIDIA_MODEL, parseJson, type Tidier } from '../src/lib/tidier.ts';
+import { modelsOff, noting, withoutModels } from '../src/lib/unasked.ts';
 import { checkedFills } from '../src/jobs/fill.ts';
 import { checkedOut, makeCurate, tabKey, type Checks, type Tab } from '../src/manga/curate.ts';
 import { checkedGroups, groupKey, makeSame, type Groups } from '../src/manga/same.ts';
@@ -205,6 +206,40 @@ describe('the tidier: Codex first, NVIDIA behind it', () => {
     await expect(makeTidier(env, slow, 'nv-key')!.json('s', 'p', ask)).rejects.not.toBeInstanceOf(ModelsOffline);
   });
 
+  it('for manga asks NVIDIA alone, never Codex, and is nothing without an NVIDIA key', async () => {
+    const down = sides({ nvidia: 503 });
+    await expect(makeTidiers(env, down.fetcher, 'nv-key').manga!.json('s', 'p', ask)).rejects.toThrow(ModelsOffline);
+    expect(down.sent.map((s) => s.url)).toEqual(['https://integrate.api.nvidia.com/v1/chat/completions']);
+    const up = sides();
+    const told = await makeTidiers(env, up.fetcher, 'nv-key').manga!.json('s', 'p', ask);
+    expect(told.model).toBe(`${NVIDIA_MODEL}:low`);
+    expect(up.sent.map((s) => s.auth)).toEqual(['Bearer nv-key']);
+    expect(makeTidiers(env, up.fetcher, null).manga).toBeNull();
+    // The book jobs' still asks Codex first.
+    await makeTidiers(env, up.fetcher, 'nv-key').books!.json('s', 'p', ask);
+    expect(up.sent[1].url).toBe('http://proxy.test/v1/chat/completions');
+  });
+
+  it('for books and manga takes turns at the same calls at once', async () => {
+    const held: Array<() => void> = [];
+    let sent = 0;
+    const fetcher = (async () => {
+      sent += 1;
+      await new Promise<void>((go) => held.push(go));
+      return Response.json(reply);
+    }) as unknown as typeof fetch;
+    const { books, manga } = makeTidiers(env, fetcher, 'nv-key');
+    const calls = [books!.json('s', 'fill', ask), manga!.json('s', 'group', ask), manga!.json('s', 'check', ask)];
+    await new Promise((go) => setTimeout(go, 10));
+    expect(sent).toBe(2);
+    held.shift()!();
+    await new Promise((go) => setTimeout(go, 10));
+    expect(sent).toBe(3);
+    held.shift()!();
+    held.shift()!();
+    await Promise.all(calls);
+  });
+
   it('reads JSON with or without fences', () => {
     expect(parseJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(parseJson(' {"a":2} ')).toEqual({ a: 2 });
@@ -270,6 +305,38 @@ describe('series that are one, as the model groups them', () => {
     const out = await same.settle([found('a', 'One', 'A'), found('b', 'Two', 'B')], 1_000);
     expect(sameSeries([out[0]], out[1])).toBe(true);
   });
+  it('asks no model in background work, but goes by the groups kept before', async () => {
+    const groups = memoryGroups();
+    groups.rows.set('a', 'GAAAAAAAAAAAA');
+    groups.rows.set('b', 'GAAAAAAAAAAAA');
+    const tidier = fakeTidier(() => ({ groups: [[0, 2]] }));
+    const same = makeSame({ groups, tidier, store: new MemoryStore(10) });
+    const lot = [found('a', 'One', 'A'), found('b', 'Two', 'B'), found('c', 'Three', 'C')];
+    const out = await withoutModels(() => same.settle(lot, 1_000));
+    expect(sameSeries([out[0]], out[1])).toBe(true);
+    expect(sameSeries([out[0]], out[2])).toBe(false);
+    expect(tidier.calls).toBe(0);
+    // A reader's search asks it.
+    expect(modelsOff()).toBe(false);
+    const read = await same.settle(lot, 1_000);
+    expect(tidier.calls).toBe(1);
+    expect(sameSeries([read[0]], read[2])).toBe(true);
+  });
+
+  it('says a lot was made without the model when it answers too late or not at all', async () => {
+    const lot = [found('a', 'One', 'A'), found('b', 'Two', 'B')];
+    let release = () => {};
+    const slow = fakeTidier(() => new Promise((done) => { release = () => done({ groups: [[0, 1]] }); }));
+    const late = makeSame({ groups: memoryGroups(), tidier: slow, store: new MemoryStore(10) });
+    expect((await noting(() => late.settle(lot, 10))).missed).toBe(true);
+    release();
+    const down = fakeTidier(() => { throw new Error('down'); });
+    const failed = makeSame({ groups: memoryGroups(), tidier: down, store: new MemoryStore(10) });
+    expect((await noting(() => failed.settle(lot, 1_000))).missed).toBe(true);
+    const quick = fakeTidier(() => ({ groups: [[0, 1]] }));
+    const told = makeSame({ groups: memoryGroups(), tidier: quick, store: new MemoryStore(10) });
+    expect((await noting(() => told.settle(lot, 1_000))).missed).toBe(false);
+  });
 });
 
 describe('Browse’s tabs, checked by the model', () => {
@@ -305,6 +372,33 @@ describe('Browse’s tabs, checked by the model', () => {
     expect(tidier.calls).toBe(1);
     // Another tab is checked on its own.
     expect((await curate.check({ ...tab, sort: 'latest' }, lot)).length).toBe(3);
+  });
+
+  it('asks no model in background work, but leaves out what it was told before', async () => {
+    const rows = new Map<string, boolean>([[`${tabKey(tab)}|b`, true]]);
+    const checks: Checks = {
+      async get(t, cards) {
+        return new Map(cards.flatMap((c) => (rows.has(`${t}|${c}`) ? [[c, rows.get(`${t}|${c}`)!] as const] : [])));
+      },
+      async put(t, list) {
+        for (const r of list) rows.set(`${t}|${r.card}`, r.hide);
+      },
+    };
+    const tidier = fakeTidier(() => ({ out: [] }));
+    const curate = makeCurate({ checks, tidier });
+    const lot = [found('a', 'One Piece', 'A'), found('b', 'We’re recruiting!', 'A'), found('c', 'Berserk', 'B')];
+    const shown = await withoutModels(() => noting(() => curate.check(tab, lot)));
+    expect(shown.value.map((f) => f.card.id)).toEqual(['a', 'c']);
+    expect(shown.missed).toBe(true);
+    await new Promise((done) => setTimeout(done, 10));
+    expect(tidier.calls).toBe(0);
+    // A reader's look asks it.
+    await curate.check(tab, lot);
+    await new Promise((done) => setTimeout(done, 10));
+    expect(tidier.calls).toBe(1);
+    // Once every card was looked at, background work misses nothing.
+    const after = await withoutModels(() => noting(() => curate.check(tab, lot)));
+    expect(after.missed).toBe(false);
   });
 });
 

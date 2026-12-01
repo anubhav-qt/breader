@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { modelsOff, noting } from './unasked.ts';
 import { createClient } from '@redis/client';
 import { log } from '../log.ts';
 
@@ -184,14 +185,17 @@ export function connectRedis(url: string): Redis {
 interface Aged {
   '@at': number;
   v: unknown;
+  /** Made without a model's word (lib/unasked.ts): past its time for readers. */
+  '@unasked'?: true;
 }
 
 const isAged = (x: unknown): x is Aged => typeof x === 'object' && x !== null && '@at' in x && 'v' in x;
 
 /** Where answers are kept for good, on the laptop (lib/archive.ts): every answer fetched, and given when a site won't answer. */
 export interface Archived {
-  keep(kind: string, key: string, v: unknown): void;
-  find(kind: string, key: string): Promise<{ at: number; v: unknown } | undefined>;
+  /** unasked: made without a model's word (lib/unasked.ts). */
+  keep(kind: string, key: string, v: unknown, unasked?: boolean): void;
+  find(kind: string, key: string): Promise<{ at: number; v: unknown; unasked?: true } | undefined>;
 }
 
 let archive: Archived | null = null;
@@ -219,10 +223,18 @@ export function freshly<T>(fn: () => Promise<T>): Promise<T> {
  * With `keep` longer than `ttl`, an answer past its time is kept on until `keep` and still given
  * straight away, while it's fetched again behind it: no one waits for what was asked lately. One
  * gone from the store but in the archive (lib/archive.ts) is given straight away the same way, so
- * what the manga walk saved (manga/walk.ts) opens at once however long ago it was.
+ * what the manga walk saved (manga/walk.ts) opens at once however long ago it was. One made without
+ * a model's word (left out in background work, or too slow, lib/unasked.ts), here or in the archive,
+ * is past its time for the next reader to ask: they have it at once, and it's made again behind them.
  */
+/** Whether what an ask made lacks a model's word. */
+interface Note {
+  missed: boolean;
+}
+
 export class Memo<T> {
-  private going = new Map<string, { value: Promise<T>; fresh: boolean }>();
+  /** Asks under way: whether they're fresh, made with models left out, and whether a model's word was missed. */
+  private going = new Map<string, { value: Promise<T>; fresh: boolean; off: boolean; note: Note }>();
   /** Answers past their time being fetched again behind what's kept. */
   private refreshing = new Set<string>();
   private readonly store: Store;
@@ -244,11 +256,12 @@ export class Memo<T> {
     const going = this.going.get(key);
     // Already being asked: shared, unless this one needs it fresh and that one may bring what's kept.
     if (going) {
-      if (going.fresh) return going.value;
-      if (!fresh) return going.value;
+      if (going.fresh) return this.join(key, make, going);
+      if (!fresh) return this.join(key, make, going);
     }
-    const value = this.load(key, make, fresh);
-    this.going.set(key, { value, fresh });
+    const note: Note = { missed: false };
+    const value = this.load(key, make, fresh, note);
+    this.going.set(key, { value, fresh, off: modelsOff(), note });
     const done = () => {
       if (this.going.get(key)?.value === value) this.going.delete(key);
     };
@@ -256,11 +269,33 @@ export class Memo<T> {
     return value;
   }
 
+  /**
+   * A reader sharing an ask made with models left out: if that one missed a model's word, it's made
+   * again behind them, as it would be had it been kept first.
+   */
+  private join(key: string, make: () => Promise<T>, going: { value: Promise<T>; off: boolean; note: Note }): Promise<T> {
+    if (going.off && !modelsOff()) {
+      const after = () => {
+        if (going.note.missed) this.refresh(key, make);
+      };
+      going.value.then(after, () => {});
+    }
+    return going.value;
+  }
+
   /** What's kept for the key, if anything, without asking. */
   async peek(key: string): Promise<T | undefined> {
+    const kept = await this.kept(key);
+    if (kept === undefined) return undefined;
+    return kept.value;
+  }
+
+  /** What's kept for the key, if anything, and whether it was made without a model's word. */
+  async kept(key: string): Promise<{ value: T; unasked: boolean } | undefined> {
     const kept = await this.store.get(this.name(key));
-    if (isAged(kept)) return kept.v as T;
-    return kept as T | undefined;
+    if (kept === undefined) return undefined;
+    if (isAged(kept)) return { value: kept.v as T, unasked: kept['@unasked'] === true };
+    return { value: kept as T, unasked: false };
   }
 
   /** Keeps an answer found some other way (a series that came in a search). */
@@ -269,18 +304,19 @@ export class Memo<T> {
     void this.put(key, value);
   }
 
-  private async load(key: string, make: () => Promise<T>, fresh: boolean): Promise<T> {
+  private async load(key: string, make: () => Promise<T>, fresh: boolean, note: Note): Promise<T> {
     if (!fresh) {
       const kept = await this.store.get(this.name(key));
       // Kept before there was a keep, or without one: as it is.
       if (kept !== undefined && !isAged(kept)) return kept as T;
       if (isAged(kept)) {
         const value = kept.v as T;
-        if (Date.now() - kept['@at'] <= this.ttl) return value;
+        if (kept['@unasked'] === true) note.missed = true;
+        if (!this.old(kept)) return value;
         if (sure.getStore()) {
           // Fetched again and waited for; if that fails, what was kept will still do.
           try {
-            return await this.fetch(key, make);
+            return await this.fetch(key, make, note);
           } catch {
             return value;
           }
@@ -292,17 +328,29 @@ export class Memo<T> {
       if (!sure.getStore()) {
         const saved = await this.saved(key);
         if (saved) {
-          void this.put(key, saved.v as T, saved.at).catch(() => {});
-          if (Date.now() - saved.at > this.ttl) this.refresh(key, make);
+          const unasked = saved.unasked === true;
+          void this.put(key, saved.v as T, saved.at, unasked).catch(() => {});
+          const aged: Aged = { '@at': saved.at, v: saved.v };
+          if (unasked) {
+            aged['@unasked'] = true;
+            note.missed = true;
+          }
+          if (this.old(aged)) this.refresh(key, make);
           return saved.v as T;
         }
       }
     }
-    return this.fetch(key, make);
+    return this.fetch(key, make, note);
+  }
+
+  /** Whether a kept answer is past its time here: one made without a model's word is, for readers. */
+  private old(kept: Aged): boolean {
+    if (Date.now() - kept['@at'] > this.ttl) return true;
+    return kept['@unasked'] === true && !modelsOff();
   }
 
   /** What the archive kept for the key, for kinds worth keeping for good. */
-  private async saved(key: string): Promise<{ at: number; v: unknown } | undefined> {
+  private async saved(key: string): Promise<{ at: number; v: unknown; unasked?: true } | undefined> {
     if (!this.archived || this.keep < ARCHIVE_PAST) return undefined;
     return archive?.find(this.kind, key).catch(() => undefined);
   }
@@ -320,27 +368,34 @@ export class Memo<T> {
    * make()'s answer, kept, and archived. A failure isn't kept: make() throws past this, unless the
    * archive has an answer from before, which does instead.
    */
-  private async fetch(key: string, make: () => Promise<T>): Promise<T> {
-    let value: T;
+  private async fetch(key: string, make: () => Promise<T>, note: Note = { missed: false }): Promise<T> {
+    let made: { value: T; missed: boolean };
     try {
-      value = await make();
+      made = await noting(make);
     } catch (err) {
       const kept = await this.saved(key);
       if (kept) return kept.v as T;
       throw err;
     }
-    this.archive(key, value);
-    await this.put(key, value);
-    return value;
+    note.missed = made.missed;
+    this.archive(key, made.value, made.missed);
+    await this.put(key, made.value, Date.now(), made.missed);
+    return made.value;
   }
 
-  private archive(key: string, value: T) {
-    if (this.archived && this.keep >= ARCHIVE_PAST) archive?.keep(this.kind, key, value);
+  private archive(key: string, value: T, unasked = false) {
+    if (this.archived && this.keep >= ARCHIVE_PAST) archive?.keep(this.kind, key, value, unasked);
   }
 
-  /** at: when it was fetched, if not now (one read back from the archive). */
-  private put(key: string, value: T, at = Date.now()): Promise<void> {
-    if (this.keep > this.ttl) return this.store.set(this.name(key), { '@at': at, v: value } satisfies Aged, this.keep);
+  /** at: when it was fetched, if not now (one read back from the archive); unasked: made without a model's word. */
+  private put(key: string, value: T, at = Date.now(), unasked = false): Promise<void> {
+    if (this.keep > this.ttl) {
+      const aged: Aged = { '@at': at, v: value };
+      if (unasked) aged['@unasked'] = true;
+      return this.store.set(this.name(key), aged, this.keep);
+    }
+    // Made without a model, with nowhere to say so: not kept, so a reader's ask makes it again.
+    if (unasked) return Promise.resolve();
     return this.store.set(this.name(key), value, this.ttl);
   }
 

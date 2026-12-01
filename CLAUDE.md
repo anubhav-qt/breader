@@ -43,6 +43,15 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   sheet asks (`sheet`, `prefetch.ts`), AniList's page too; no pictures until read. After the 04:00
   prefetch the update pass (`manga-update`) fetches again what the sites updated. A Memo answer gone
   from the store but in the archive is given at once and fetched again behind (`lib/cache.ts`).
+  Every series it saved that a site has goes on its shelf (`manga/shelf.ts`, `walk/shelf.jsonl`).
+- Browse's search (`features/manga/Browse.tsx`, `findMore.ts`): the 3 closest the walk saved
+  (`GET /manga/saved`, fuzzy, `manga/names.ts`: "yunna" finds Yuuna), a whole name alone at first,
+  then 3 the sites find live, then Find more (3 and 3 more; a card on PC, a button on phones). The
+  names under the box come only from the shelf (`/manga/saved/names`). A site's saved series was
+  read in English (`SHELF_LANG`), so another language gets only the AniList ones (`readable`). Originals come first; a
+  doujinshi or anthology shows only for its whole name typed over 90% right (`SIDE_CLOSE`,
+  `namedWhole`, its "(Doujinshi)" or "dj" left out), saved or live (`wantedSide`, `find.ts`;
+  MangaDex asks for them apart, first lot only).
 - The ThinkPad's voices and panel model run in the `engine` service (ADR 0002,
   `docs/adr/0002-one-engine.md`, `server/src/engine/`). The API's scheduler hands it each job:
   reading aloud first, then panels. The server image is Debian (`node:24-trixie-slim`) for native ONNX.
@@ -88,10 +97,15 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   A first and second saved before 2026-11-28 reset to Super VL, then Ultra (`MODELS_ROUND`). NVIDIA searches the web
   through SearXNG (`SEARXNG_URL`), Codex with its own `web_search` on `/v1/responses`
   (`ai/tools/web.ts`). Plan and decisions: `docs/codex-plan.md`.
-- The server's small jobs (joining a search's copies `manga/same.ts`, checking Browse's tabs
-  `manga/curate.ts`, filling in books `jobs/fill.ts`) ask Codex's `gpt-6.1-terra` at medium first,
-  NVIDIA's Super VL as the backup for 10 minutes when Codex is down, on the ThinkPad only
-  (`server/src/lib/tidier.ts`). On NVIDIA a low job has its thinking off.
+- The server's small book jobs (filling in books `jobs/fill.ts`, covers, languages, 18+) ask Codex's
+  `gpt-6.1-terra` at medium first, NVIDIA's Super VL as the backup for 10 minutes when Codex is down,
+  on the ThinkPad only (`server/src/lib/tidier.ts`). On NVIDIA a low job has its thinking off.
+  Manga's (joining a search's copies `manga/same.ts`, checking Browse's tabs `manga/curate.ts`) ask
+  NVIDIA alone (`makeTidiers`: the two share 2 calls at once), and only for a reader: the walk, the
+  prefetch and the warm-up ask no model (`withoutModels`, `lib/unasked.ts`) and go by what's kept. A
+  cached answer made that way, or with the model too slow (`modelMissed`), is redone behind the next
+  reader to ask for it, from the store or the archive (`@unasked`, Memo in `lib/cache.ts`); a page of
+  AniList's list, 3 at a time (`regroupBehind`, `manga/index.ts`).
 - Covers: outside the books' bento, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers
   (Settings, on by default, this device) hides how far and the name, but for a drawn card's name.

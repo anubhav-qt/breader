@@ -3,15 +3,17 @@ import { nvidiaKey } from '../jobs/cliproxy.ts';
 import { cliproxyFor, cliproxyKeys } from './cliproxy.ts';
 
 /*
- * The model for the small jobs that tidy what readers see: telling which series a search found are
- * one (manga/same.ts), checking Browse's lists hold what their tab says (manga/curate.ts) and
- * filling in what nobody gave a book (jobs/fill.ts). Codex's GPT-6.1 Terra at medium thinking,
+ * The model for the small jobs that tidy what readers see: filling in what nobody gave a book
+ * (jobs/fill.ts), checking covers, books' languages and 18+. Codex's GPT-6.1 Terra at medium thinking,
  * through the worker's CLIProxyAPI, first. NVIDIA's Nemotron 3.5 Super, asked straight with the
  * NVIDIA key the marker uses, is the backup: a call Codex can't answer goes to it, and when Codex
  * is down NVIDIA keeps the calls for BACKUP_MS, then Codex is asked again. On NVIDIA a "low" job
  * has its thinking off: it answers in a few seconds and still right. Only the laptop asks
  * (api.ts); the fallback goes by what's been told already. Each answer is JSON, and every caller
- * keeps it with the model that gave it, so a thing is asked about once.
+ * keeps it with the model that gave it, so a thing is asked about once. Manga's (which series a
+ * search found are one, manga/same.ts, and whether Browse's lists hold what their tab says,
+ * manga/curate.ts) ask NVIDIA alone (makeTidiers), and only for readers (lib/unasked.ts). The
+ * two take turns at the same AT_ONCE calls.
  */
 
 export type Thinking = 'low' | 'medium' | 'high';
@@ -23,7 +25,7 @@ export const NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const NIM_CHAT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 /** Room for the thinking and the answer. */
 const MAX_TOKENS = 16_000;
-/** Calls at once: the rest wait their turn, so a busy Browse doesn't use up the accounts' limits. */
+/** Calls at once, both tidiers together: the rest wait their turn, so a busy Browse doesn't use up the accounts' limits. */
 const AT_ONCE = 2;
 /** How long NVIDIA keeps the calls once Codex is down. */
 export const BACKUP_MS = 10 * 60_000;
@@ -124,12 +126,33 @@ export function makeTidier(
   key = keyFor(env),
   now: () => number = Date.now,
 ): Tidier | null {
-  const codex = codexDoor(env);
-  const nvidia = nvidiaDoor(key);
-  if (!codex && !nvidia) return null;
-  /** Until when NVIDIA has the calls, because Codex was down. */
-  let backupUntil = 0;
+  return tidierOf(codexDoor(env), nvidiaDoor(key), fetcher, now, makeTurns());
+}
 
+/** The server's two tidiers, which take turns at the same AT_ONCE calls. */
+export interface Tidiers {
+  /** Codex first, NVIDIA behind it: the book jobs. */
+  books: Tidier | null;
+  /** NVIDIA alone, never Codex: manga's (manga/same.ts, manga/curate.ts), asked only for readers (lib/unasked.ts). */
+  manga: Tidier | null;
+}
+
+export function makeTidiers(
+  env: { ADMIN_TOKEN?: string; CLIPROXY_URL?: string },
+  fetcher: typeof fetch = fetch,
+  key = keyFor(env),
+): Tidiers {
+  const turns = makeTurns();
+  return {
+    books: tidierOf(codexDoor(env), nvidiaDoor(key), fetcher, Date.now, turns),
+    manga: tidierOf(null, nvidiaDoor(key), fetcher, Date.now, turns),
+  };
+}
+
+/** Takes a call's turn: AT_ONCE at a time, background calls behind the rest. */
+type Turns = <T>(fn: () => Promise<T>, later: boolean) => Promise<T>;
+
+function makeTurns(): Turns {
   let going = 0;
   const waiting: Array<() => void> = [];
   /** Background calls: they wait behind every other call, and leave one place free for them. */
@@ -138,7 +161,7 @@ export function makeTidier(
     if (later) return AT_ONCE - 1;
     return AT_ONCE;
   };
-  async function turn<T>(fn: () => Promise<T>, later = false): Promise<T> {
+  async function turn<T>(fn: () => Promise<T>, later: boolean): Promise<T> {
     if (going >= roomFor(later)) {
       let line = waiting;
       if (later) line = waitingLater;
@@ -159,6 +182,13 @@ export function makeTidier(
     }
     if (waitingLater.length && going < roomFor(true)) waitingLater.shift()!();
   }
+  return turn;
+}
+
+function tidierOf(codex: Door | null, nvidia: Door | null, fetcher: typeof fetch, now: () => number, turn: Turns): Tidier | null {
+  if (!codex && !nvidia) return null;
+  /** Until when NVIDIA has the calls, because Codex was down. */
+  let backupUntil = 0;
 
   async function ask<T>(door: Door, system: string, prompt: string, o: Asking): Promise<Told<T>> {
     let res: Response;

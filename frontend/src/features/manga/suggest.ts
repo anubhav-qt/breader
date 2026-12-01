@@ -1,5 +1,3 @@
-import type { AniCard } from '@breader/shared/manga';
-
 /*
  * The names dropping down under Browse's search as it's typed (SearchBox.tsx): which one the keys
  * have moved to, whether the list is worth showing, and the lists already fetched.
@@ -17,7 +15,7 @@ export function stepped(active: number, count: number, down: boolean): number {
 }
 
 /** A list is worth showing unless it's empty, or only the very name typed. */
-export function worthShowing(typed: string, items: AniCard[]): boolean {
+export function worthShowing(typed: string, items: Array<{ title: string }>): boolean {
   if (items.length === 0) return false;
   if (items.length > 1) return true;
   return items[0].title.trim().toLowerCase() !== typed.trim().toLowerCase();
@@ -27,14 +25,14 @@ export function worthShowing(typed: string, items: AniCard[]): boolean {
 const MOST_KEPT = 60;
 
 /** The lists already fetched, by what was asked, so typing back over a name shows its list at once. */
-export class KeptNames {
-  private lists = new Map<string, AniCard[]>();
+export class KeptNames<T> {
+  private lists = new Map<string, T[]>();
 
-  get(key: string): AniCard[] | undefined {
+  get(key: string): T[] | undefined {
     return this.lists.get(key);
   }
 
-  set(key: string, items: AniCard[]): void {
+  set(key: string, items: T[]): void {
     this.lists.delete(key);
     this.lists.set(key, items);
     if (this.lists.size <= MOST_KEPT) return;

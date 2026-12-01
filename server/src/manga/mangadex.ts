@@ -17,7 +17,7 @@ import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import type { Cover, Covers, CoverWidth } from './covers.ts';
 import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
-import { WARM, wantedName, type Found, type Lot, type Place, type Wanted } from './find.ts';
+import { WARM, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { web } from './genres.ts';
 import { Busy, Gate, Pace } from './pace.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
@@ -189,6 +189,8 @@ interface Ask {
   /** 18+ series alone. */
   adultOnly?: boolean;
   doujinshi: boolean;
+  /** Doujinshi and anthologies alone. */
+  sideOnly?: boolean;
   /** In MANGA_KINDS' order. */
   kinds: MangaKind[];
 }
@@ -492,7 +494,9 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       rating = 'only';
       ratings = ADULT_RATINGS;
     }
-    const doujinshi = a.doujinshi ? 'doujinshi' : 'plain';
+    let doujinshi = 'plain';
+    if (a.doujinshi) doujinshi = 'doujinshi';
+    if (a.sideOnly) doujinshi = 'side';
     let kinds = a.kinds.join('+');
     if (a.kinds.length === MANGA_KINDS.length) kinds = 'all';
     // Readable in redis-cli: en:followedCount:safe:plain:all:0:frieren
@@ -500,7 +504,14 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
     return lists.get(key, async () => {
       // A new list, so the kept never-list stays as it is.
       const excluded = [...(await neverIds())];
-      if (!a.doujinshi) excluded.push(...SIDE_WORKS);
+      let included: string[] | undefined;
+      let includedMode: string | undefined;
+      if (a.sideOnly) {
+        included = SIDE_WORKS;
+        includedMode = 'OR';
+      } else if (!a.doujinshi) {
+        excluded.push(...SIDE_WORKS);
+      }
       const from = originals(a.kinds);
       const params: Array<[string, string]> = [
         ...query({
@@ -509,6 +520,8 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
           title: a.q || undefined,
           includes: ['cover_art', 'author', 'artist'],
           contentRating: ratings,
+          includedTags: included,
+          includedTagsMode: includedMode,
           excludedTags: excluded,
           excludedTagsMode: 'OR',
           availableTranslatedLanguage: a.lang ? [a.lang] : undefined,
@@ -655,6 +668,27 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
     return { item: { kind: 'mangadex', source: 'MangaDex', card: c }, names: namesOf(m), people: [...names(m, 'author'), ...names(m, 'artist')] };
   }
 
+  /**
+   * The doujinshi and anthologies of a search by name whose whole name it is: MangaDex's first lot
+   * of them, as the closest names come first. One that can't be checked is left out.
+   */
+  async function sideWorks(ask: Ask, w: Wanted): Promise<Found[]> {
+    let listed: { data: RawManga[] };
+    try {
+      listed = await list(ask, 0);
+    } catch (e) {
+      log.warn({ err: e }, 'MangaDex’s doujinshi for a search couldn’t be had');
+      return [];
+    }
+    const named = listed.data.filter((m) => wantedSide(namesOf(m), w));
+    const each = await Promise.all(named.map((m) => foundOf(m, w.lang).catch(() => null)));
+    const found: Found[] = [];
+    for (const f of each) {
+      if (f) found.push(f);
+    }
+    return found;
+  }
+
   /** A search's next lot from MangaDex, from that far into its results. */
   async function search(w: Wanted, offset: number): Promise<Lot> {
     const by = ORDER[w.sort ?? (w.q ? 'relevance' : 'popular')];
@@ -667,6 +701,9 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       if (!q) return { found: [], next: null };
     }
     const ask: Ask = { q, lang: w.lang, field, adult: w.adult, adultOnly: w.adultOnly, doujinshi: w.doujinshi, kinds: w.kinds };
+    // Doujinshi are left out of a search by name, but for one whose whole name it is (wantedSide).
+    let sides: Promise<Found[]> = Promise.resolve([]);
+    if (q && offset === 0 && !w.doujinshi && !w.names) sides = sideWorks({ ...ask, sideOnly: true }, w);
     const started = Date.now();
     const found: Found[] = [];
     let failed: unknown = null;
@@ -696,6 +733,7 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       if (w.names) break;
       if (Date.now() - started > BUDGET) break;
     }
+    found.push(...(await sides));
     // Nothing found, and some couldn't be checked (MangaDex busy, say): that, not an empty lot.
     if (found.length === 0 && failed) throw failed;
     let next: string | null = String(at);

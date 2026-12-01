@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshly, Memo, MemoryStore } from '../src/lib/cache.ts';
 import type { Manga } from '../src/manga/index.ts';
 import { prefetch, untilPrefetch } from '../src/manga/prefetch.ts';
+import { modelMissed, modelsOff, withoutModels } from '../src/lib/unasked.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -58,6 +59,95 @@ describe('answers kept on past their time', () => {
     t.now -= 1_500;
     expect(await freshly(() => memo.get('k', make))).toBe('new');
     expect(make).not.toHaveBeenCalled();
+  });
+
+  it('made where a model was left out: as they are for background work, made again behind the first reader', async () => {
+    clock();
+    const memo = new Memo<string>(new MemoryStore(10), 't', 1_000, 10_000);
+    await withoutModels(() => memo.get('k', async () => { modelMissed(); return 'unasked'; }));
+    const again = vi.fn(async () => 'x');
+    expect(await withoutModels(() => freshly(() => memo.get('k', again)))).toBe('unasked');
+    expect(again).not.toHaveBeenCalled();
+    // A reader has it at once, and it's made again behind them, with the model.
+    let asked = false;
+    expect(await memo.get('k', async () => { asked = !modelsOff(); return 'grouped'; })).toBe('unasked');
+    await vi.waitFor(async () => expect(await memo.peek('k')).toBe('grouped'));
+    expect(asked).toBe(true);
+    // Then it's kept like any other, until its time.
+    const none = vi.fn(async () => 'y');
+    expect(await memo.get('k', none)).toBe('grouped');
+    expect(none).not.toHaveBeenCalled();
+  });
+
+  it('made for a reader without the model’s word in time: made again for the next reader', async () => {
+    clock();
+    const memo = new Memo<string>(new MemoryStore(10), 't', 1_000, 10_000);
+    expect(await memo.get('k', async () => { modelMissed(); return 'late'; })).toBe('late');
+    expect(await memo.get('k', async () => 'grouped')).toBe('late');
+    await vi.waitFor(async () => expect(await memo.peek('k')).toBe('grouped'));
+  });
+
+  it('shared by a reader while background work makes it without the model: made again behind the reader', async () => {
+    clock();
+    const memo = new Memo<string>(new MemoryStore(10), 't', 1_000, 10_000);
+    let go = () => {};
+    const gate = new Promise<void>((done) => {
+      go = done;
+    });
+    const background = withoutModels(() => memo.get('k', async () => {
+      await gate;
+      modelMissed();
+      return 'unasked';
+    }));
+    let asked = false;
+    const reader = memo.get('k', async () => {
+      asked = !modelsOff();
+      return 'grouped';
+    });
+    go();
+    expect(await reader).toBe('unasked');
+    await background;
+    await vi.waitFor(async () => expect(await memo.peek('k')).toBe('grouped'));
+    expect(asked).toBe(true);
+
+    // Kept without the model, read by background work as a reader joins: made again behind them too.
+    await withoutModels(() => memo.get('q', async () => { modelMissed(); return 'unasked'; }));
+    const joined = [withoutModels(() => memo.get('q', async () => 'x')), memo.get('q', async () => 'grouped')];
+    expect(await Promise.all(joined)).toEqual(['unasked', 'unasked']);
+    await vi.waitFor(async () => expect(await memo.peek('q')).toBe('grouped'));
+
+    // Made in background work with no model missed: shared as it is, nothing made again.
+    const plain = vi.fn(async () => 'y');
+    const both = [withoutModels(() => memo.get('p', async () => 'plain')), memo.get('p', plain)];
+    expect(await Promise.all(both)).toEqual(['plain', 'plain']);
+    await new Promise((done) => setTimeout(done, 10));
+    expect(plain).not.toHaveBeenCalled();
+  });
+
+  it('made in background work with no model left out: kept like any other', async () => {
+    clock();
+    const memo = new Memo<string>(new MemoryStore(10), 't', 1_000, 10_000);
+    await withoutModels(() => memo.get('k', async () => 'plain'));
+    const none = vi.fn(async () => 'y');
+    expect(await memo.get('k', none)).toBe('plain');
+    expect(none).not.toHaveBeenCalled();
+  });
+
+  it('made where a model was left out, with no keeping on: not kept, so a reader makes it again', async () => {
+    clock();
+    const memo = new Memo<string>(new MemoryStore(10), 't', 1_000, 1_000);
+    await withoutModels(() => memo.get('k', async () => { modelMissed(); return 'unasked'; }));
+    expect(await memo.peek('k')).toBeUndefined();
+    expect(await memo.get('k', async () => 'grouped')).toBe('grouped');
+  });
+
+  it('say a model was left out of the answer they were made for, too', async () => {
+    clock();
+    const inner = new Memo<string>(new MemoryStore(10), 'in', 1_000, 10_000);
+    const outer = new Memo<string>(new MemoryStore(10), 'out', 1_000, 10_000);
+    await withoutModels(() => outer.get('k', () => inner.get('k', async () => { modelMissed(); return 'unasked'; })));
+    expect(await outer.get('k', async () => 'grouped')).toBe('unasked');
+    await vi.waitFor(async () => expect(await outer.peek('k')).toBe('grouped'));
   });
 
   it('read as they were kept before there was keeping on', async () => {
@@ -174,6 +264,23 @@ describe('the daily prefetch', () => {
       await vi.runAllTimersAsync();
       await going2;
       expect(other.asked.filter((a) => a.startsWith('for '))).toEqual(['for a 3d', 'for sw:1 3d', 'for sw:2 3d', 'for b 3d']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks no model: grouping and checking wait for a reader', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const { manga } = fakeManga();
+      const off: boolean[] = [];
+      const listed = manga.search.getMockImplementation()!;
+      manga.search.mockImplementation(async (q) => { off.push(modelsOff()); return listed(q); });
+      const going = prefetch(manga);
+      await vi.runAllTimersAsync();
+      await going;
+      expect(off.length).toBeGreaterThan(0);
+      expect(off.every((o) => o)).toBe(true);
     } finally {
       vi.useRealTimers();
     }

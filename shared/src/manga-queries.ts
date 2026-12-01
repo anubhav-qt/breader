@@ -88,6 +88,16 @@ export const AniListSearchQuery = z.object({
 });
 export type AniListSearchQuery = z.input<typeof AniListSearchQuery>;
 
+/** The names of the series the manga walk saved closest to what's typed, read in this language (any, left out). */
+export const SavedNamesQuery = AniListSearchQuery.extend({ lang: MangaLang.optional() });
+export type SavedNamesQuery = z.input<typeof SavedNamesQuery>;
+
+/** A search of the series the manga walk saved, from the skip-th closest on. */
+export const SavedQuery = SavedNamesQuery.extend({
+  skip: z.coerce.number().int().min(0).max(10_000).default(0),
+});
+export type SavedQuery = z.input<typeof SavedQuery>;
+
 export const AniListAboutQuery = z.object({ adult: Flag.optional() });
 /** A series looked up on AniList by its title, when nothing gave its AniList id. */
 export const AniListFindQuery = z.object({ title: z.string().trim().min(1).max(200), adult: Flag.optional() });

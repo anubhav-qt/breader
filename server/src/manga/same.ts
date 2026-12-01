@@ -3,6 +3,7 @@ import type pg from 'pg';
 import type { MangaFound } from '@breader/shared';
 import type { Store } from '../lib/cache.ts';
 import type { Tidier } from '../lib/tidier.ts';
+import { modelMissed, modelsOff } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 
 /*
@@ -14,7 +15,8 @@ import { log } from '../log.ts';
  * as one card as they do series of one name (shared sameSeries). Every card the model has looked at
  * is kept with its group in Supabase (series_matches), a card with no other copy as a group of its
  * own, so each is asked about once, on either server. A lot whose groups have been looked at
- * together before isn't asked about again (kept by its groups, in Redis).
+ * together before isn't asked about again (kept by its groups, in Redis). Only a reader's search asks
+ * the model; background work goes by the groups kept (lib/unasked.ts).
  */
 
 /** Cards kept in memory, by their id: their group's key. */
@@ -165,6 +167,19 @@ function lotKey(list: MangaFound[], groupOf: (card: string) => string | undefine
   return `same:v1:${createHash('sha256').update(ids).digest('base64url')}`;
 }
 
+/** What `said` says, or false once `ms` have gone by. */
+async function within(said: Promise<boolean>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<boolean>((done) => {
+    timer = setTimeout(() => done(false), Math.max(0, ms));
+  });
+  try {
+    return await Promise.race([said, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** With its group's key among its names. */
 function withGroup(f: MangaFound, canon: string | undefined): MangaFound {
   if (!canon || f.keys.includes(canon)) return f;
@@ -174,7 +189,7 @@ function withGroup(f: MangaFound, canon: string | undefined): MangaFound {
 export function makeSame(o: { groups: Groups; tidier: Tidier | null; store: Store }): Same {
   const kept = new Map<string, string>();
   const unknownUntil = new Map<string, number>();
-  const asking = new Map<string, Promise<void>>();
+  const asking = new Map<string, Promise<boolean>>();
   const wide = new Map<string, { names: string[]; until: number }>();
 
   function keep(card: string, canon: string) {
@@ -244,6 +259,38 @@ export function makeSame(o: { groups: Groups; tidier: Tidier | null; store: Stor
     if (told.length) log.info({ groups: told.length, cards: list.length, model: answer.model }, 'The tidier grouped a lot’s series');
   }
 
+  /** The model asked about a lot, once however many wait: true once it has grouped it, false if none could. */
+  function asked(list: MangaFound[], groups: Map<string, string>, look: string): Promise<boolean> {
+    let going = asking.get(look);
+    if (!going) {
+      going = ask(list, groups).then(
+        () => true,
+        (err) => {
+          log.warn({ err }, 'No model could group a lot’s series, so they’re shown as their names group them');
+          return false;
+        },
+      );
+      asking.set(look, going);
+      void going.finally(() => asking.delete(look));
+    }
+    return going;
+  }
+
+  /**
+   * The lot's groups once the model has grouped it, or as they are after `wait`. Without its word in
+   * time, what's made from them is made again for the next reader (lib/unasked.ts).
+   */
+  async function grouped(list: MangaFound[], groups: Map<string, string>, look: string, wait: number): Promise<Map<string, string>> {
+    const answered = await within(asked(list, groups, look), wait);
+    if (!answered) modelMissed();
+    const out = new Map<string, string>();
+    for (const f of list) {
+      const g = kept.get(f.card.id);
+      if (g) out.set(f.card.id, g);
+    }
+    return out;
+  }
+
   return {
     known(items) {
       return items.map((f) => withGroup(f, kept.get(f.card.id)));
@@ -261,16 +308,9 @@ export function makeSame(o: { groups: Groups; tidier: Tidier | null; store: Stor
         const look = lotKey(list, (c) => groups.get(c));
         const seen = all && (await o.store.get(look)) === true;
         if (!seen) {
-          let going = asking.get(look);
-          if (!going) {
-            going = ask(list, groups).catch((err) => log.warn({ err }, 'No model could group a lot’s series, so they’re shown as their names group them'));
-            asking.set(look, going);
-            void going.finally(() => asking.delete(look));
-          }
-          let timer: NodeJS.Timeout | undefined;
-          await Promise.race([going, new Promise<void>((done) => { timer = setTimeout(done, Math.max(0, wait)); })]);
-          clearTimeout(timer);
-          groups = new Map(list.flatMap((f) => { const g = kept.get(f.card.id); return g ? [[f.card.id, g] as const] : []; }));
+          // Background work goes by the groups kept: the first reader to search for these asks.
+          if (modelsOff()) modelMissed();
+          else groups = await grouped(list, groups, look, wait);
         }
       }
       return items.map((f) => withGroup(f, groups.get(f.card.id)));

@@ -1,24 +1,50 @@
 import { MANGA_KINDS, type AniCard, type MangaKind } from '@breader/shared';
 
 /*
- * The names of the series the server knows (Browse's AniList lists, as they're fetched or warmed),
- * looked through as a reader types: a name, or one of its words, starting with what's typed, or
- * close to it, a letter or two off ("solo levelling" finds Solo Leveling). All in memory, a few
- * thousand series, so a look takes a few milliseconds and asks no one.
+ * The names of the series the server knows, looked through as a reader types: a name, or one of its
+ * words, starting with what's typed, or close to it, a letter or two off ("solo levelling" finds Solo
+ * Leveling). A letter typed twice or once is the same letter ("yunna" finds Yuuna). All in memory,
+ * a look asks no one. NameIndex holds anything with names (the walk's shelf, shelf.ts); Names holds
+ * AniList's cards from Browse's lists.
  */
 
-/** A name keyed as a search is (seriesName): lower case, no accents or spaces, and where each word starts. */
-interface Keyed {
+/** A name keyed as a search is: lower case, no accents or spaces, doubled letters once, and where each word starts. */
+export interface Keyed {
   key: string;
   /** starts[j]: a word starts at key[j]. */
   starts: boolean[];
 }
 
-interface Known {
-  card: AniCard;
-  /** Its place in the lists, the most read first. */
+/** Something with names, and what a look may leave out by. */
+export interface Named<T> {
+  item: T;
+  kind: MangaKind | null;
+  adult: boolean;
+  names: string[];
+  /** A doujinshi or an anthology: found only by a name typed over SIDE_CLOSE right, after the rest. */
+  side?: boolean;
+}
+
+interface Known<T> {
+  named: Named<T>;
+  /** Its place, the most read first. */
   rank: number;
-  names: Keyed[];
+  keys: Keyed[];
+}
+
+/** One thing a look found, and how close. */
+export interface Hit<T> {
+  item: T;
+  /** Letters off. */
+  d: number;
+  /** Close only in a later word of its name. */
+  inWord: boolean;
+  /** What's typed is one of its whole names. */
+  exact: boolean;
+  /** A doujinshi or an anthology. */
+  side: boolean;
+  /** Its names as keyed (Keyed.key), a doujinshi's also without what says it's one. */
+  keys: string[];
 }
 
 /** What a look wants. */
@@ -32,14 +58,26 @@ export interface NamesAsk {
 /** The most names a look gives. */
 export const MOST_NAMES_SHOWN = 8;
 
-/** A name's words as keys, as seriesName keys them, without a "the" in front. */
+/** How right a doujinshi's whole name must be typed for a look to find it: over 90% of its letters. */
+export const SIDE_CLOSE = 0.9;
+
+/**
+ * A word as a key: romaji's long vowels spelt short (Haikyuu, Shounen), and any letter typed twice
+ * or more once ("yunna", "Fullmetal"), as readers spell them either way.
+ */
+function foldWord(word: string): string {
+  const short = word.replace(/uu/g, 'u').replace(/ou/g, 'o');
+  return short.replace(/(\p{L})\1+/gu, '$1');
+}
+
+/** A name's words as keys, without a "the" in front. */
 function wordsOf(name: string): string[] {
   const bare = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   const parts = bare.match(/[\p{L}\p{N}]+/gu) ?? [];
   if (parts.length > 1 && parts[0] === 'the') parts.shift();
   const words: string[] = [];
   for (const p of parts) {
-    const w = p.replace(/uu/g, 'u').replace(/ou/g, 'o');
+    const w = foldWord(p);
     if (w) words.push(w);
   }
   return words;
@@ -133,6 +171,63 @@ export function distance(q: string, name: Keyed, slack: number, anyWord: boolean
   return best;
 }
 
+/** Letters to change, add or take out to make a into b, both whole. */
+function wholeDistance(a: string, b: string): number {
+  let prev: number[] = [];
+  for (let j = 0; j <= b.length; j++) prev.push(j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      let cost = 1;
+      if (a[i - 1] === b[j - 1]) cost = 0;
+      cur.push(Math.min(prev[j - 1] + cost, prev[j] + 1, cur[j - 1] + 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** How much of a whole name q gets right, 0 to 1: its letters less those off, over the longer of the two. */
+export function rightOf(q: string, name: Keyed): number {
+  const longer = Math.max(q.length, name.key.length);
+  if (longer === 0) return 0;
+  return 1 - wholeDistance(q, name.key) / longer;
+}
+
+/** Whether q names one of a doujinshi's whole names over SIDE_CLOSE right. */
+function namesWhole(q: string, names: Keyed[]): boolean {
+  for (const name of names) {
+    // Lengths this far apart can't be: no need to count the letters off.
+    const longer = Math.max(q.length, name.key.length);
+    if (Math.abs(q.length - name.key.length) >= longer * (1 - SIDE_CLOSE)) continue;
+    if (rightOf(q, name) > SIDE_CLOSE) return true;
+  }
+  return false;
+}
+
+/** What sites add to a doujinshi's name to say it's one: "Naruto - Gift (Doujinshi)", "Blue Lock dj - Lock". */
+const SIDE_MARKS = [/[([{]\s*(?:doujin(?:shi)?|anthology)\s*[)\]}]/gi, /(?:^|\s)dj(?=\s|$)/gi];
+
+/** A doujinshi's names, each also without what says it's one, as readers type it. */
+export function sideNames(names: string[]): string[] {
+  const out: string[] = [];
+  for (const name of names) {
+    out.push(name);
+    let bare = name;
+    for (const mark of SIDE_MARKS) bare = bare.replace(mark, ' ');
+    bare = bare.trim();
+    if (bare && bare !== name) out.push(bare);
+  }
+  return out;
+}
+
+/** Whether what's typed names one of a doujinshi's whole names over SIDE_CLOSE right: one a search may show. */
+export function namedWhole(typed: string, names: string[]): boolean {
+  const q = keyed(typed).key;
+  if (!q) return false;
+  return namesWhole(q, sideNames(names).map(keyed));
+}
+
 /** How close a series' names come to q: the closest, and whether that's only in a later word. */
 function closestOf(q: string, names: Keyed[], slack: number): { d: number; inWord: boolean } {
   // Any word first: most names aren't near at all, and that's found as quickly either way.
@@ -149,31 +244,66 @@ function closestOf(q: string, names: Keyed[], slack: number): { d: number; inWor
   return { d, inWord: true };
 }
 
-/** Whether a card is one a look wants: of a kind asked for, and 18+ only as asked. */
-function wanted(card: AniCard, ask: NamesAsk): boolean {
-  if (ask.adultOnly && !card.adult) return false;
-  if (!ask.adult && !ask.adultOnly && card.adult) return false;
+/** Whether a thing is one a look wants: of a kind asked for, and 18+ only as asked. */
+function wanted(named: Named<unknown>, ask: NamesAsk): boolean {
+  if (ask.adultOnly && !named.adult) return false;
+  if (!ask.adult && !ask.adultOnly && named.adult) return false;
   if (ask.kinds.length >= MANGA_KINDS.length) return true;
-  return card.kind !== null && ask.kinds.includes(card.kind);
+  return named.kind !== null && ask.kinds.includes(named.kind);
 }
 
-export class Names {
-  private known = new Map<number, Known>();
+interface Placed {
+  exact: boolean;
+  side: boolean;
+  d: number;
+  inWord: boolean;
+  rank: number;
+}
 
-  /** A series seen in a list, at that place in it; seen again higher, it keeps the higher place. */
-  add(card: AniCard, rank: number): void {
-    const had = this.known.get(card.id);
+/**
+ * Originals before doujinshi, then whole names, then the closest, at a name's start before in a
+ * later word, then the most read.
+ */
+function byCloseness(a: Placed, b: Placed): number {
+  if (a.side !== b.side) {
+    if (a.side) return 1;
+    return -1;
+  }
+  if (a.exact !== b.exact) {
+    if (a.exact) return -1;
+    return 1;
+  }
+  if (a.d !== b.d) return a.d - b.d;
+  if (a.inWord !== b.inWord) {
+    if (a.inWord) return 1;
+    return -1;
+  }
+  return a.rank - b.rank;
+}
+
+export class NameIndex<T> {
+  private known = new Map<string, Known<T>>();
+
+  /** A thing seen at this place; seen again higher, it keeps the higher place. */
+  add(id: string, named: Named<T>, rank: number): void {
+    const had = this.known.get(id);
     let best = rank;
     if (had && had.rank < rank) best = had.rank;
-    const names: Keyed[] = [];
+    const keys: Keyed[] = [];
     const seen = new Set<string>();
-    for (const n of [card.title, ...card.names]) {
+    let names = named.names;
+    if (named.side) names = sideNames(names);
+    for (const n of names) {
       const k = keyed(n);
       if (!k.key || seen.has(k.key)) continue;
       seen.add(k.key);
-      names.push(k);
+      keys.push(k);
     }
-    this.known.set(card.id, { card, rank: best, names });
+    this.known.set(id, { named, rank: best, keys });
+  }
+
+  has(id: string): boolean {
+    return this.known.has(id);
   }
 
   get size(): number {
@@ -181,21 +311,49 @@ export class Names {
   }
 
   /**
-   * The series whose names are closest to q, the most read first: those starting with it before
-   * those with a word that does. Of those a letter or two off, only the closest, and only those at
-   * a name's start when there are some. None when q has no letters or numbers.
+   * Everything within a letter or two of q, the closest first (byCloseness). A doujinshi only when q
+   * is its whole name, over SIDE_CLOSE right; one named whole leads only when no original is.
+   * None when q has no letters or numbers.
    */
-  look(ask: NamesAsk, most = MOST_NAMES_SHOWN): AniCard[] {
+  hits(ask: NamesAsk): Array<Hit<T> & { rank: number }> {
     const q = keyed(ask.q).key;
     if (!q) return [];
     const slack = slackOf(q.length);
-    const hits: Array<{ card: AniCard; d: number; inWord: boolean; rank: number }> = [];
+    const hits: Array<Hit<T> & { rank: number }> = [];
     for (const k of this.known.values()) {
-      if (!wanted(k.card, ask)) continue;
-      const { d, inWord } = closestOf(q, k.names, slack);
-      if (d <= slack) hits.push({ card: k.card, d, inWord, rank: k.rank });
+      if (!wanted(k.named, ask)) continue;
+      const side = k.named.side === true;
+      if (side && !namesWhole(q, k.keys)) continue;
+      const { d, inWord } = closestOf(q, k.keys, slack);
+      if (d > slack) continue;
+      const exact = k.keys.some((x) => x.key === q);
+      const keys = k.keys.map((x) => x.key);
+      hits.push({ item: k.named.item, d, inWord, exact, side, keys, rank: k.rank });
     }
-    let closest = slack + 1;
+    hits.sort(byCloseness);
+    // An original named whole is first already; with none, a doujinshi named whole is what's asked for.
+    const whole = hits.findIndex((h) => h.exact);
+    if (whole > 0) {
+      const [named] = hits.splice(whole, 1);
+      hits.unshift(named);
+    }
+    return hits;
+  }
+
+  /**
+   * The things whose names are closest to q, the most read first: those starting with it before
+   * those with a word that does. Of those a letter or two off, only the closest, and only those at
+   * a name's start when there are some.
+   */
+  look(ask: NamesAsk, most = MOST_NAMES_SHOWN): T[] {
+    return this.closest(ask, most).map((h) => h.item);
+  }
+
+  /** look's, as hits. */
+  closest(ask: NamesAsk, most = MOST_NAMES_SHOWN): Array<Hit<T> & { rank: number }> {
+    const hits = this.hits(ask);
+    if (hits.length === 0) return [];
+    let closest = hits[0].d;
     for (const h of hits) {
       if (h.d < closest) closest = h.d;
     }
@@ -203,13 +361,26 @@ export class Names {
     // A letter or two off at a name's start says more than in a later word ("narto" is Naruto, not The Art of…).
     const atStart = shown.some((h) => !h.inWord);
     if (closest > 0 && atStart) shown = shown.filter((h) => !h.inWord);
-    shown.sort((a, b) => {
-      if (a.inWord !== b.inWord) {
-        if (a.inWord) return 1;
-        return -1;
-      }
-      return a.rank - b.rank;
-    });
-    return shown.slice(0, most).map((h) => h.card);
+    // Whole names aren't put first here: a list of names typed into is in the lists' order.
+    shown.sort((a, b) => byCloseness({ ...a, exact: false }, { ...b, exact: false }));
+    return shown.slice(0, most);
+  }
+}
+
+/** AniList's cards from Browse's lists, as they're fetched or warmed. */
+export class Names {
+  private index = new NameIndex<AniCard>();
+
+  /** A series seen in a list, at that place in it; seen again higher, it keeps the higher place. */
+  add(card: AniCard, rank: number): void {
+    this.index.add(String(card.id), { item: card, kind: card.kind, adult: card.adult, names: [card.title, ...card.names] }, rank);
+  }
+
+  get size(): number {
+    return this.index.size;
+  }
+
+  look(ask: NamesAsk, most = MOST_NAMES_SHOWN): AniCard[] {
+    return this.index.look(ask, most);
   }
 }

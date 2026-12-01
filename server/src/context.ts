@@ -8,6 +8,7 @@ import type { Store } from './lib/cache.ts';
 import type { Storage } from './lib/storage.ts';
 import type { Manga } from './manga/index.ts';
 import type { Uploads } from './manga/uploads.ts';
+import type { SavedShelf } from './manga/shelf.ts';
 import type { Pool as StoragePool } from './manga/pool.ts';
 import type { Egress } from './lib/egress.ts';
 import type { Engine } from './engine/index.ts';
@@ -34,6 +35,8 @@ export interface Deps {
   egress?: Pick<Egress, 'usedMb' | 'near' | 'limitMb'> | null;
   /** Whether this server is busy just now (lib/busy.ts); null or missing where the owner set no threshold. */
   busy?: (() => boolean) | null;
+  /** Every series the manga walk saved that a site has (manga/shelf.ts), which searches look through first; null or missing where there's no walk. */
+  shelf?: SavedShelf | null;
   /** Chapters its readers fetched, put in the storage pool (manga/uploads.ts); null or missing where it's off. */
   uploads?: Uploads | null;
   /** Manga panels found with the panel model (panels/); null or missing where it's off, as on the fallback. */

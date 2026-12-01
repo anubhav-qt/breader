@@ -421,6 +421,30 @@ export interface AniRelated extends AniCard {
   relation: AniRelation;
 }
 
+/**
+ * A series the manga walk saved as readable (server manga/shelf.ts): AniList's card, looked up on the
+ * sites as its lists' cards are, or a site's own series from the Updated lists, as it was found.
+ */
+export type SavedSeries = { al: AniCard; found?: undefined } | { al?: undefined; found: MangaFound[] };
+
+/** How many saved series a search shows at a time, and how many found live on the sites. */
+export const FIND_STEP = 3;
+
+/** A search's closest saved series, FIND_STEP of them from where it's got to. */
+export interface SavedPage {
+  items: SavedSeries[];
+  /** The search is the whole name of the first: it shows alone until Find more. */
+  exact: boolean;
+  /** There are more past these. */
+  more: boolean;
+}
+
+/** A saved series' name, dropping down under Browse's search as it's typed. */
+export interface SavedName {
+  id: string;
+  title: string;
+}
+
 export interface AniListPage {
   items: AniCard[];
   /** The next page, or null at the end. */

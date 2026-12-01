@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { AniCard } from '@breader/shared/manga';
+import type { SavedName } from '@breader/shared/manga';
 import { KeptNames, stepped, worthShowing } from './suggest';
 
-const card = (id: number, title: string): AniCard => ({ id, title, names: [title], cover: true, kind: 'manga', format: 'Manga', status: 'ongoing', year: 2020, adult: false });
+const card = (id: number, title: string): SavedName => ({ id: `al:${id}`, title });
 
 describe('the arrow keys over the names', () => {
   it('goes down from the box to the first name, and round back to the box', () => {
@@ -38,14 +38,14 @@ describe('whether the names are worth showing', () => {
 
 describe('the lists already fetched', () => {
   it('gives back a list kept, and nothing for one never asked', () => {
-    const kept = new KeptNames();
+    const kept = new KeptNames<SavedName>();
     kept.set('a', [card(1, 'A')]);
     expect(kept.get('a')?.map((c) => c.title)).toEqual(['A']);
     expect(kept.get('b')).toBeUndefined();
   });
 
   it('lets the oldest go once it holds sixty, keeping one asked again', () => {
-    const kept = new KeptNames();
+    const kept = new KeptNames<SavedName>();
     for (let i = 0; i < 60; i++) kept.set(`q${i}`, []);
     // Asked again, q0 is the newest now.
     kept.set('q0', []);

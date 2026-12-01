@@ -126,6 +126,14 @@
 /* How an AniList card is related to the series whose page it is on. */
 .mdx-rel { font: var(--ui-w-strong) 11px/1 var(--ui); letter-spacing: 0.02em; color: var(--accent); }
 .mdx-end { display: grid; place-items: center; min-height: 72px; }
+/* A search's Find more: a card at the grid's end on a wide screen, a button under it on a phone. */
+.mdx-more-cover { display: grid; place-items: center; }
+.mdx-more-cover svg { width: 30px; height: 30px; color: var(--ink-2); }
+.mdx-more-end { display: none; }
+@media (max-width: 720px) {
+  .mdx-more-tile { display: none; }
+  .mdx-more-end { display: inline-flex; }
+}
 .mdx-credit { margin: 24px auto 0; max-width: 640px; text-align: center; font: var(--ui-w) 11.5px/1.5 var(--ui); color: var(--ink-2); }
 .mdx-credit a { color: inherit; text-underline-offset: 2px; }
 

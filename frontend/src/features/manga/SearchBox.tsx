@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { AniCard, MangaKind } from '@breader/shared/manga';
+import type { MangaKind, SavedName } from '@breader/shared/manga';
 import { IconSearch } from '../../components/icons';
-import { anilist } from '../../lib/mangadex';
+import { saved } from '../../lib/mangadex';
 import { KeptNames, stepped, worthShowing } from './suggest';
 
 interface Props {
   text: string;
   /** The longest search the server takes. */
   most: number;
-  /** Which series the names are for: the same as the search's. */
+  /** Which series the names are for: the same as the search's. lang: read in it (any, empty). */
+  lang: string;
   adult: boolean;
   adultOnly: boolean;
   kinds: MangaKind[];
@@ -20,23 +21,23 @@ interface Props {
 /** A short pause in typing before the names are asked for, so not every letter asks. */
 const PAUSE_MS = 120;
 
-const kept = new KeptNames();
+const kept = new KeptNames<SavedName>();
 
 /**
- * Browse's search box. As it's typed, the names of series the server knows drop down under it,
- * spelt right however they were typed; picking one searches it.
+ * Browse's search box. As it's typed, the names of series the manga walk saved drop down under it,
+ * those a site has, spelt right however they were typed; picking one searches it.
  */
-export function SearchBox({ text, most, adult, adultOnly, kinds, onText, onSearch }: Props) {
+export function SearchBox({ text, most, lang, adult, adultOnly, kinds, onText, onSearch }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [items, setItems] = useState<AniCard[]>([]);
+  const [items, setItems] = useState<SavedName[]>([]);
   /** The last names asked for: an answer to an earlier ask, come late, is dropped. */
   const latest = useRef('');
 
   const typed = text.trim();
   const showing = open && typed !== '' && worthShowing(typed, items);
-  const key = JSON.stringify({ q: typed, adult, adultOnly, kinds });
+  const key = JSON.stringify({ q: typed, lang, adult, adultOnly, kinds });
 
   useEffect(() => {
     latest.current = key;
@@ -47,7 +48,7 @@ export function SearchBox({ text, most, adult, adultOnly, kinds, onText, onSearc
       return;
     }
     const t = window.setTimeout(() => {
-      anilist.names({ q: typed, adult, adultOnly, kinds }).then(
+      saved.names({ q: typed, lang, adult, adultOnly, kinds }).then(
         (found) => {
           kept.set(key, found);
           if (latest.current === key) setItems(found);
@@ -59,7 +60,7 @@ export function SearchBox({ text, most, adult, adultOnly, kinds, onText, onSearc
       );
     }, PAUSE_MS);
     return () => window.clearTimeout(t);
-    // key holds typed, adult, adultOnly and kinds.
+    // key holds typed, lang, adult, adultOnly and kinds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, open]);
 
@@ -68,10 +69,10 @@ export function SearchBox({ text, most, adult, adultOnly, kinds, onText, onSearc
     setActive(-1);
   };
 
-  const pick = (card: AniCard) => {
+  const pick = (name: SavedName) => {
     close();
-    onText(card.title);
-    onSearch(card.title);
+    onText(name.title);
+    onSearch(name.title);
     // Puts a phone's keyboard away, so what's found is in view.
     input.current?.blur();
   };
@@ -136,17 +137,17 @@ export function SearchBox({ text, most, adult, adultOnly, kinds, onText, onSearc
           // Keeps focus in the box until the name is picked.
           onPointerDown={(e) => e.preventDefault()}
         >
-          {items.map((card, i) => (
+          {items.map((name, i) => (
             <li
-              key={card.id}
+              key={name.id}
               id={`mdx-name-${i}`}
               role="option"
               aria-selected={i === active}
               className={i === active ? 'mdx-name is-on' : 'mdx-name'}
               onPointerEnter={() => setActive(i)}
-              onClick={() => pick(card)}
+              onClick={() => pick(name)}
             >
-              {card.title}
+              {name.title}
             </li>
           ))}
         </ul>

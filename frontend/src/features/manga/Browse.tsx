@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
-import { ANILIST_SORTS, MANGA_KINDS, sameSeries, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSort } from '@breader/shared/manga';
-import { IconCheck } from '../../components/icons';
+import { ANILIST_SORTS, FIND_STEP, MANGA_KINDS, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSort, type SavedSeries } from '@breader/shared/manga';
+import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
-import { anilist, LANGS, langName, mangadex, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
+import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
 import { AniTile } from './AniTile';
 import { primeFound, useAniFound } from './aniPick';
-import { entriesOf, viewOf } from './found';
+import { endOf, liveWanted, notSaved } from './findMore';
+import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
 import './manga.css';
 import { Loader } from '../../components/Loader';
@@ -23,9 +24,10 @@ import { Loader } from '../../components/Loader';
  * page (MangaPage.tsx), to pick a copy, read it or add it to My manga.
  * Popular, Trending and Top rated are AniList's lists, which hold series rather than copies: a card
  * from one is looked for in every place when it's picked (AniTile.tsx). Updated is the sites' own,
- * as only they know what's just had a chapter. A search shows AniList's best matches first, as it
- * takes spaces and spelling loosely where the sites don't ("full metal alchemist"), then what the
- * sites found that isn't one of them.
+ * as only they know what's just had a chapter. A search shows the closest series the manga walk
+ * saved first (the server's shelf, manga/shelf.ts), which takes spaces and spelling loosely where the
+ * sites don't ("yunna" finds Yuuna), then the sites' own that aren't one of them, a few of each at a
+ * time with Find more after them (findMore.ts).
  */
 
 interface Props {
@@ -95,9 +97,22 @@ let keptAni: { found: Extract<AniFound, { state: 'ready' }>; top: number } | nul
 /** The longest search the server takes (MangaSearchQuery). */
 const SEARCH_MOST = 200;
 
-/** AniList's best matches for the last few searches, by aniQKey, so going back to one shows them at once. */
-const matches = new Map<string, AniCard[]>();
-const MATCHES = 20;
+/**
+ * The series the manga walk saved for a search, as far as Find more has gone. ask: the search
+ * they're for (shelfKeyOf). steps: Find more pressed. exact: the first page held only the series
+ * going by the very name searched for. asking: a page is coming. failed: why a page didn't come.
+ */
+type Shelf = { ask: string; items: SavedSeries[]; exact: boolean; more: boolean; steps: number; asking: boolean; failed: string | null };
+
+/** The last few searches' saved series, by shelfKeyOf, so going back to one shows it as it was. */
+const shelves = new Map<string, Shelf>();
+const SHELVES = 20;
+/** A saved series' id, as the server's shelf keys it. */
+function savedId(s: SavedSeries): string {
+  if (s.al) return `al:${s.al.id}`;
+  return s.found[0].card.id;
+}
+const shelfKeyOf = (q: string, lang: string, adult: boolean, adultOnly: boolean, kinds: MangaKind[]) => JSON.stringify({ q, lang, adult, adultOnly, kinds });
 
 /** Whether an order is one of AniList's lists. */
 const isAni = (sort: BrowseSort): sort is AniListSort => (ANILIST_SORTS as readonly string[]).includes(sort);
@@ -125,6 +140,21 @@ function joined(shown: MangaFound[], come: MangaFound[], q: string): MangaFound[
   return [...shown.filter(exact), ...fresh.filter(exact), ...shown.filter((x) => !exact(x)), ...fresh.filter((x) => !exact(x))];
 }
 
+/** A site series' card: how it looks, whether it's in My manga, and what picking it opens. */
+type Card = EntryView & { found: MangaFound[]; have: boolean; pick: () => void };
+
+function cardOf(e: Entry, have: ReadonlySet<string>, onPick: (found: MangaFound[]) => void): Card {
+  return {
+    ...viewOf(e),
+    found: e.found,
+    have: e.found.some((f) => have.has(f.card.id)),
+    pick: () => onPick(e.found),
+  };
+}
+
+/** How wide a card shows, for its cover's sizes. */
+const TILE_SIZES = '(max-width: 720px) 32vw, 190px';
+
 function messageOf(e: unknown): string {
   if (e instanceof Error) return e.message;
   return 'Breader couldn’t reach it.';
@@ -136,13 +166,16 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const [q, setQ] = useState(() => kept?.text.trim() ?? '');
   const [found, setFound] = useState<Found>(() => kept?.found ?? { state: 'loading' });
   const [ani, setAni] = useState<AniFound>(() => keptAni?.found ?? { state: 'loading' });
-  /** AniList's best matches for a search: ask is the search they're for (aniQKey). */
-  const [matched, setMatched] = useState<{ ask: string; items: AniCard[] } | null>(null);
+  const [shelf, setShelf] = useState<Shelf | null>(() => shelves.get(shelfKeyOf(kept?.text.trim() ?? '', prefs.lang, prefs.adult, prefs.adultOnly, shownKinds(prefs.kinds))) ?? null);
+  /** The search a Find more page is being asked for. */
+  const findingMore = useRef<string | null>(null);
   /** Where to scroll back to, once Browse is on screen, and what it came back with. */
   const back = useRef(!kept?.text.trim() && isAni(prefs.sort) ? keptAni?.top ?? 0 : kept?.top ?? 0);
   const restored = useRef(kept?.found);
   const aniRestored = useRef(keptAni?.found);
   const [tries, setTries] = useState(0);
+  /** Try again pressed under the saved half's error. */
+  const [shelfTries, setShelfTries] = useState(0);
   const end = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   /** The line of dots, sliding sideways on a phone: whether there's more of it either way. */
@@ -164,17 +197,22 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniKey = JSON.stringify({ sort: aniSort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniPage = (page: number) => anilist.list({ sort: aniSort ?? 'popular', page, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
-  const aniQKey = JSON.stringify({ q, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
-  const matchedNow = !!q && matched !== null && matched.ask === aniQKey;
-  // AniList's cards shown: a list's, or a search's best matches.
+  const shelfKey = shelfKeyOf(q, prefs.lang, prefs.adult, prefs.adultOnly, kinds);
+  let shelfNow: Shelf | null = null;
+  if (q && shelf && shelf.ask === shelfKey) shelfNow = shelf;
+  // AniList's cards shown: a list's, or a search's saved ones.
   const aniCards = useMemo(() => {
+    const cards: AniCard[] = [];
     if (aniSort) {
       if (ani.state === 'ready' && ani.ask === aniKey) return ani.items;
-      return [];
+      return cards;
     }
-    if (matchedNow) return matched!.items;
-    return [];
-  }, [aniSort, ani, aniKey, matchedNow, matched]);
+    if (!shelfNow) return cards;
+    for (const s of shelfNow.items) {
+      if (s.al) cards.push(s.al);
+    }
+    return cards;
+  }, [aniSort, ani, aniKey, shelfNow]);
   // A list is long, so a card slow to be looked up is left out of it rather than hold the rest back.
   let aniList: string | undefined = undefined;
   if (aniSort) aniList = aniKey;
@@ -253,31 +291,77 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askKey, tries, aniSort]);
 
-  // AniList's best matches for a search, beside the sites'. Not reaching AniList leaves the sites' alone.
+  // The closest the walk saved for a search, beside the sites'. Not reaching them says so, with Try again.
+  const shelfAsk = (skip: number) => saved.page({ q, skip, lang: prefs.lang, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   useEffect(() => {
     if (!q) return;
-    const ask = aniQKey;
-    const had = matches.get(ask);
+    const ask = shelfKey;
+    const had = shelves.get(ask);
     if (had) {
-      setMatched({ ask, items: had });
+      setShelf(had);
       return;
     }
     let live = true;
-    const keep = (items: AniCard[]) => {
-      matches.delete(ask);
-      matches.set(ask, items);
-      if (matches.size > MATCHES) matches.delete(matches.keys().next().value!);
-    };
-    anilist.search({ q, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds }).then(
-      (r) => {
-        keep(r.items);
-        if (live) setMatched({ ask, items: r.items });
-      },
-      () => { if (live) setMatched({ ask, items: [] }); },
+    setShelf({ ask, items: [], exact: false, more: false, steps: 0, asking: true, failed: null });
+    shelfAsk(0).then(
+      (r) => { if (live) setShelf({ ask, items: r.items, exact: r.exact, more: r.more, steps: 0, asking: false, failed: null }); },
+      (e) => { if (live) setShelf({ ask, items: [], exact: false, more: false, steps: 0, asking: false, failed: messageOf(e) }); },
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aniQKey]);
+  }, [shelfKey, shelfTries]);
+
+  useEffect(() => {
+    if (!shelf || shelf.asking || shelf.failed) return;
+    shelves.delete(shelf.ask);
+    shelves.set(shelf.ask, shelf);
+    if (shelves.size > SHELVES) shelves.delete(shelves.keys().next().value!);
+  }, [shelf]);
+
+  /** The saved series after those shown, as Find more pressed `steps` times asks. */
+  const askMore = (s: Shelf, steps: number) => {
+    const ask = s.ask;
+    if (findingMore.current === ask) return;
+    findingMore.current = ask;
+    setShelf({ ...s, steps, asking: true, failed: null });
+    shelfAsk(s.items.length).then(
+      (r) => setShelf((f) => {
+        if (!f || f.ask !== ask) return f;
+        // The walk saves more as it goes, which moves the rest along: one shown already isn't shown twice.
+        const shown = new Set(f.items.map(savedId));
+        const fresh = r.items.filter((x) => !shown.has(savedId(x)));
+        return { ...f, items: [...f.items, ...fresh], more: r.more, asking: false };
+      }),
+      (e) => setShelf((f) => {
+        if (!f || f.ask !== ask) return f;
+        return { ...f, more: false, asking: false, failed: messageOf(e) };
+      }),
+    ).finally(() => {
+      if (findingMore.current === ask) findingMore.current = null;
+    });
+  };
+
+  /** Find more: the next FIND_STEP saved, and as many more of the sites'. */
+  const findMore = () => {
+    if (!shelfNow || shelfNow.asking) return;
+    const s = shelfNow;
+    if (!s.more) {
+      setShelf({ ...s, steps: s.steps + 1 });
+      return;
+    }
+    askMore(s, s.steps + 1);
+  };
+
+  /** Try again on the saved half alone: the page that didn't come, the first or Find more's. */
+  const retryShelf = () => {
+    if (!shelfNow || shelfNow.asking) return;
+    if (shelfNow.items.length > 0) {
+      askMore(shelfNow, shelfNow.steps);
+      return;
+    }
+    shelves.delete(shelfNow.ask);
+    setShelfTries((n) => n + 1);
+  };
 
   // An AniList list: its first page, then the rest as the end comes near, as the sites' lots are.
   useEffect(() => {
@@ -380,39 +464,46 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, hidden, askKey]);
 
-  // Within a screen and a half of the end, the next lot shows. A short or empty one leaves the end
-  // that near, so the one after it shows straight away too. Another search started meanwhile (a dot
-  // flipped, say) may have got just as far, so a lot is added only to the search it's for.
+  /**
+   * The lot starting at `at` added to what's shown. Another search started meanwhile (a dot flipped,
+   * say) may have got just as far, so a lot is added only to the search it's for.
+   */
+  const addLot = (ask: string, at: string) => {
+    if (loadingMore.current === ask) return;
+    loadingMore.current = ask;
+    lotAt(ask, at).then(
+      async (r) => {
+        // Every place was late, so the search is where it was. Asked again straight away, an
+        // answer that comes at once (a kept copy, say) would be asked for thousands of times.
+        if (r.next === at && r.items.length === 0) await wait(STILL_MS);
+        setFound((f) => {
+          if (f.state !== 'ready' || f.ask !== ask || f.next !== at) return f;
+          const seen = new Set(f.items.map((x) => x.card.id));
+          const fresh = r.items.filter((x) => !seen.has(x.card.id));
+          return { state: 'ready', ask, items: [...f.items, ...fresh], next: r.next };
+        });
+      },
+      () => {
+        setFound((f) => {
+          if (f.state !== 'ready' || f.ask !== ask) return f;
+          return { ...f, next: null };
+        });
+      },
+    ).finally(() => {
+      if (loadingMore.current === ask) loadingMore.current = null;
+    });
+  };
+
+  // An order's list: within a screen and a half of the end, the next lot shows. A short or empty one
+  // leaves the end that near, so the one after it shows straight away too. A search goes by Find more.
   useEffect(() => {
     const el = end.current;
-    if (aniSort || !el || !ready?.next || hidden) return;
+    if (q || aniSort || !el || !ready?.next || hidden) return;
     if (ready.ask !== askKey) return;
     const ask = ready.ask;
     const at = ready.next;
     const io = new IntersectionObserver((entries) => {
-      if (!entries[0].isIntersecting || loadingMore.current === ask) return;
-      loadingMore.current = ask;
-      lotAt(ask, at).then(
-        async (r) => {
-          // Every place was late, so the search is where it was. Asked again straight away, an
-          // answer that comes at once (a kept copy, say) would be asked for thousands of times.
-          if (r.next === at && r.items.length === 0) await wait(STILL_MS);
-          setFound((f) => {
-            if (f.state !== 'ready' || f.ask !== ask || f.next !== at) return f;
-            const seen = new Set(f.items.map((x) => x.card.id));
-            const fresh = r.items.filter((x) => !seen.has(x.card.id));
-            return { state: 'ready', ask, items: [...f.items, ...fresh], next: r.next };
-          });
-        },
-        () => {
-          setFound((f) => {
-            if (f.state !== 'ready' || f.ask !== ask) return f;
-            return { ...f, next: null };
-          });
-        },
-      ).finally(() => {
-        if (loadingMore.current === ask) loadingMore.current = null;
-      });
+      if (entries[0].isIntersecting) addLot(ask, at);
     }, { root: scroller.current, rootMargin: '150% 0px' });
     io.observe(el);
     return () => io.disconnect();
@@ -423,12 +514,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   // same series as. What's in My manga shows as it changes, without asking again.
   const items = useMemo(() => {
     if (!ready) return [];
-    return entriesOf(ready.items).map((e) => ({
-      ...viewOf(e),
-      found: e.found,
-      have: e.found.some((f) => have.has(f.card.id)),
-      pick: () => onPick(e.found),
-    }));
+    return entriesOf(ready.items).map((e) => cardOf(e, have, onPick));
   }, [ready, have, onPick]);
 
   const set = (p: Partial<MangaPrefs>) => {
@@ -453,13 +539,52 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     set({ kinds: next });
   };
 
-  // A search's AniList matches go first, and the sites' series that are one of them aren't shown twice.
-  let matchTiles: typeof aniShown = [];
-  if (q) matchTiles = aniShown;
-  const matchesComing = !!q && (!matchedNow || !aniSettled);
-  let siteItems = items;
-  if (matchTiles.length > 0) siteItems = items.filter((c) => !matchTiles.some((m) => c.found.some((f) => sameSeries(m.found, f))));
   const haveOf = (f: MangaFound[]) => f.some((x) => have.has(x.card.id));
+
+  // A search: the saved series, then the sites' that aren't one of them, as many as Find more asked for.
+  const lookedUp = new Map(aniShown.map((a) => [a.card.id, a]));
+  /** Whether a saved series shows a tile: a site's, or an AniList one with copies here, or still being looked up. */
+  const shows = (s: SavedSeries | undefined): boolean => {
+    if (!s) return false;
+    if (s.found) return s.found.length > 0;
+    if (lookedUp.has(s.al.id)) return true;
+    return !aniSettled;
+  };
+  const savedFound: MangaFound[][] = [];
+  for (const s of shelfNow?.items ?? []) {
+    if (s.found) {
+      savedFound.push(s.found);
+      continue;
+    }
+    const a = lookedUp.get(s.al.id);
+    if (a) savedFound.push(a.found);
+  }
+  const liveAll = notSaved(items, savedFound);
+  const steps = shelfNow?.steps ?? 0;
+  // The very name searched for holds the sites' back only while it shows: one with no copy to read
+  // here (another language, 18+ off) leaves its place to them.
+  let exact = false;
+  if (shelfNow?.exact) exact = shows(shelfNow.items[0]);
+  const wanted = liveWanted(steps, exact);
+  const savedSettled = !!shelfNow && !shelfNow.asking && aniSettled;
+  // The sites' new ones wait for the saved ones before them, so a card never shows and then goes.
+  let wantedNow = wanted;
+  if (!savedSettled) wantedNow = steps === 0 ? 0 : liveWanted(steps - 1, exact);
+  const liveShown = liveAll.slice(0, wantedNow);
+  let liveComing = false;
+  if (found.state === 'loading') liveComing = true;
+  if (found.state === 'ready' && found.next) liveComing = true;
+  if (found.state === 'ready' && found.coming) liveComing = true;
+  const searchEnd = endOf({ shelfAsking: !shelfNow || shelfNow.asking, shelfMore: !!shelfNow?.more, live: liveAll.length, wanted, liveComing, settled: aniSettled });
+
+  // A search short of the sites' series wanted asks for their next lot.
+  useEffect(() => {
+    if (!q || aniSort || hidden || !ready?.next || ready.coming) return;
+    if (ready.ask !== askKey) return;
+    if (liveAll.length >= wanted) return;
+    addLot(ready.ask, ready.next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, hidden, askKey, liveAll.length, wanted]);
 
   let nothing = '';
   if (q) {
@@ -468,22 +593,43 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     nothing += '.';
   }
 
+  const ghosts = (n: number) => (
+    <div className="mdx-grid" aria-busy="true">
+      {Array.from({ length: n }, (_, i) => <span key={i} className="mdx-card is-ghost"><span className="mdx-cover" /></span>)}
+    </div>
+  );
+  const again = () => setTries((n) => n + 1);
+  const failed = (message: string, retry: () => void = again) => (
+    <div className="mdx-note">
+      <p>{message}</p>
+      <button type="button" className="btn btn-quiet" onClick={retry}>Try again</button>
+    </div>
+  );
+  const siteCard = (c: Card) => (
+    <button type="button" className="mdx-card" onClick={c.pick}>
+      <span className="mdx-cover">
+        {c.cover ? (
+          <img src={c.cover.src} srcSet={c.cover.srcSet} sizes={TILE_SIZES} alt="" loading="lazy" decoding="async" draggable={false} />
+        ) : (
+          <span className="mdx-nocover">{c.title}</span>
+        )}
+        {c.have && <span className="mdx-have" title={`In ${labels.mine}`}><IconCheck /></span>}
+        {c.adult && <span className="mdx-badge">18+</span>}
+      </span>
+      <span className="mdx-title">{c.title}</span>
+      <span className="mdx-meta">{c.meta}</span>
+    </button>
+  );
+
   let body;
   if (aniSort) {
     if (ani.state === 'error') {
-      body = (
-        <div className="mdx-note">
-          <p>{ani.message}</p>
-          <button type="button" className="btn btn-quiet" onClick={() => setTries((n) => n + 1)}>Try again</button>
-        </div>
-      );
+      body = failed(ani.message);
     } else if (ani.state === 'loading' || ani.ask !== aniKey || (aniShown.length === 0 && (!aniSettled || ani.next))) {
       // Shown only once a site has it: until the first is found, as a list loading.
       body = (
         <>
-          <div className="mdx-grid" aria-busy="true">
-            {Array.from({ length: 12 }, (_, i) => <span key={i} className="mdx-card is-ghost"><span className="mdx-cover" /></span>)}
-          </div>
+          {ghosts(12)}
           {ani.state === 'ready' && ani.ask === aniKey && <div ref={end} className="mdx-end" />}
         </>
       );
@@ -495,7 +641,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           <ul className="mdx-grid">
             {aniShown.map(({ card, found: f }) => (
               <li key={card.id}>
-                <AniTile card={card} onPick={() => onPick(f, card.id)} sizes="(max-width: 720px) 32vw, 190px" />
+                <AniTile card={card} onPick={() => onPick(f, card.id)} sizes={TILE_SIZES} />
               </li>
             ))}
           </ul>
@@ -503,55 +649,70 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
         </>
       );
     }
-  } else if (found.state === 'error' && matchTiles.length === 0 && !matchesComing) {
-    body = (
-      <div className="mdx-note">
-        <p>{found.message}</p>
-        <button type="button" className="btn btn-quiet" onClick={() => setTries((n) => n + 1)}>Try again</button>
-      </div>
-    );
-  } else if (matchTiles.length === 0 && (found.state !== 'ready' || (siteItems.length === 0 && matchesComing))) {
-    body = (
-      <div className="mdx-grid" aria-busy="true">
-        {Array.from({ length: 12 }, (_, i) => <span key={i} className="mdx-card is-ghost"><span className="mdx-cover" /></span>)}
-      </div>
-    );
-  } else if (found.state === 'ready' && siteItems.length === 0 && matchTiles.length === 0 && !found.next) {
-    if (q) body = <div className="mdx-note"><p>{nothing}</p></div>;
-  } else {
-    const coming = found.state === 'loading' || (found.state === 'ready' && (!!found.next || !!found.coming)) || matchesComing;
+  } else if (q) {
+    const tiles: ReactElement[] = [];
+    for (const s of shelfNow?.items ?? []) {
+      if (s.found) {
+        if (s.found.length === 0) continue;
+        const e: Entry = { key: s.found[0].card.id, found: s.found };
+        tiles.push(<li key={`saved:${e.key}`}>{siteCard(cardOf(e, have, onPick))}</li>);
+        continue;
+      }
+      const a = lookedUp.get(s.al.id);
+      if (a) {
+        tiles.push(
+          <li key={`al:${a.card.id}`}>
+            <AniTile card={a.card} have={haveOf(a.found)} onPick={() => onPick(a.found, a.card.id)} sizes={TILE_SIZES} />
+          </li>,
+        );
+      } else if (!aniSettled) {
+        tiles.push(<li key={`al:${s.al.id}`}><span className="mdx-card is-ghost"><span className="mdx-cover" /></span></li>);
+      }
+    }
+    for (const c of liveShown) tiles.push(<li key={c.key}>{siteCard(c)}</li>);
+
+    if (tiles.length === 0 && searchEnd === 'loading') {
+      body = ghosts(FIND_STEP * 2);
+    } else if (tiles.length === 0 && found.state === 'error') {
+      body = failed(found.message);
+    } else if (tiles.length === 0 && shelfNow?.failed) {
+      body = failed(shelfNow.failed, retryShelf);
+    } else if (tiles.length === 0 && searchEnd === 'none') {
+      body = <div className="mdx-note"><p>{nothing}</p></div>;
+    } else {
+      body = (
+        <>
+          <ul className="mdx-grid">
+            {tiles}
+            {searchEnd === 'more' && (
+              <li className="mdx-more-tile">
+                <button type="button" className="mdx-card" onClick={findMore}>
+                  <span className="mdx-cover mdx-more-cover"><IconPlus /></span>
+                  <span className="mdx-title">Find more</span>
+                </button>
+              </li>
+            )}
+          </ul>
+          {found.state === 'error' && failed(found.message)}
+          {found.state !== 'error' && shelfNow?.failed && failed(shelfNow.failed, retryShelf)}
+          <div ref={end} className="mdx-end">
+            {searchEnd === 'loading' && <Loader />}
+            {searchEnd === 'more' && <button type="button" className="btn btn-quiet mdx-more-end" onClick={findMore}>Find more</button>}
+          </div>
+        </>
+      );
+    }
+  } else if (found.state === 'error') {
+    body = failed(found.message);
+  } else if (found.state !== 'ready') {
+    body = ghosts(12);
+  } else if (items.length > 0 || found.next) {
+    const coming = !!found.next || !!found.coming;
     body = (
       <>
         <ul className="mdx-grid">
-          {matchTiles.map(({ card, found: f }) => (
-            <li key={`al:${card.id}`}>
-              <AniTile card={card} have={haveOf(f)} onPick={() => onPick(f, card.id)} sizes="(max-width: 720px) 32vw, 190px" />
-            </li>
-          ))}
-          {siteItems.map((c) => (
-            <li key={c.key}>
-              <button type="button" className="mdx-card" onClick={c.pick}>
-                <span className="mdx-cover">
-                  {c.cover ? (
-                    <img src={c.cover.src} srcSet={c.cover.srcSet} sizes="(max-width: 720px) 32vw, 190px" alt="" loading="lazy" decoding="async" draggable={false} />
-                  ) : (
-                    <span className="mdx-nocover">{c.title}</span>
-                  )}
-                  {c.have && <span className="mdx-have" title={`In ${labels.mine}`}><IconCheck /></span>}
-                  {c.adult && <span className="mdx-badge">18+</span>}
-                </span>
-                <span className="mdx-title">{c.title}</span>
-                <span className="mdx-meta">{c.meta}</span>
-              </button>
-            </li>
-          ))}
+          {items.map((c) => <li key={c.key}>{siteCard(c)}</li>)}
         </ul>
-        {found.state === 'error' && (
-          <div className="mdx-note">
-            <p>{found.message}</p>
-            <button type="button" className="btn btn-quiet" onClick={() => setTries((n) => n + 1)}>Try again</button>
-          </div>
-        )}
         <div ref={end} className="mdx-end">{coming ? <Loader /> : null}</div>
       </>
     );
@@ -563,7 +724,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
       if (aniSort) { if (keptAni) keptAni.top = top; } else if (kept) kept.top = top;
     }}>
       <div className="mdx-bar">
-        <SearchBox text={text} most={SEARCH_MOST} adult={prefs.adult} adultOnly={prefs.adultOnly} kinds={kinds} onText={setText} onSearch={(next) => setQ(next.trim())} />
+        <SearchBox text={text} most={SEARCH_MOST} lang={prefs.lang} adult={prefs.adult} adultOnly={prefs.adultOnly} kinds={kinds} onText={setText} onSearch={(next) => setQ(next.trim())} />
         <div className={`mdx-row${more.l ? ' is-more-l' : ''}${more.r ? ' is-more-r' : ''}`} ref={row}>
           <div className="mdx-sorts" role="radiogroup" aria-label="Order">
             {SORTS.map((s) => (

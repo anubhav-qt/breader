@@ -6,7 +6,7 @@ import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import type { Cover, Covers, CoverWidth } from './covers.ts';
 import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
-import { namedLike, wantedKind, wantedName, type Found, type Lot, type Place, type Wanted } from './find.ts';
+import { namedLike, wantedKind, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { adultGenre, kindGenre, neverGenre, sideGenre, sideTitle, web } from './genres.ts';
 import { Busy, Gate, Pace } from './pace.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
@@ -408,11 +408,14 @@ function listOf(source: RawSource, w: Wanted): List {
   return 'POPULAR';
 }
 
-/** A series a search wants by its card: 18+ and doujinshi only when asked (or 18+ alone), and only the kinds asked. */
-function wants(card: SourceCard, w: Wanted): boolean {
+/**
+ * A series a search wants by its card and names: 18+ only when asked (or 18+ alone), doujinshi as
+ * wantedSide says, and only the kinds asked.
+ */
+function wants(card: SourceCard, names: string[], w: Wanted): boolean {
   if (card.adult && !w.adult) return false;
   if (!card.adult && w.adultOnly) return false;
-  if (card.side && !w.doujinshi) return false;
+  if (card.side && !wantedSide(names, w)) return false;
   return wantedKind(card.kind, w);
 }
 
@@ -750,7 +753,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const m = await rawSeries(ref);
     if (neverGenre(m.genre)) return null;
     const card = cardOf(m, source.id);
-    if (!wants(card, w)) return null;
+    if (!wants(card, [m.title], w)) return null;
     const ok = await readable(ref, m);
     if (!ok) return null;
     return { item: { kind: 'source', source: source.name, card }, names: [m.title], people: people(m) };
@@ -850,7 +853,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     while (i < shelf.items.length && found.length < SHELF_LOT) {
       const s = shelf.items[i];
       i += 1;
-      if (!wants(s.card, w)) continue;
+      if (!wants(s.card, s.names, w)) continue;
       found.push({ item: { kind: 'source', source: source.name, card: s.card }, names: s.names, people: s.people ?? [] });
     }
     let next: string | null = null;

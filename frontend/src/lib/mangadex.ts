@@ -1,4 +1,4 @@
-import { MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type SourceSeries } from '@breader/shared/manga';
+import { MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type SavedName, type SavedPage, type SourceSeries } from '@breader/shared/manga';
 import { api, ApiError, mangaUrl, OfflineError } from './api';
 import { cloudChapters, cloudPage, cloudPages } from './cloud';
 import { readLocal, writeLocal } from './store';
@@ -123,12 +123,6 @@ export const mangadex = {
 export const anilist = {
   list: (s: { sort: AniListSort; page: number; adult: boolean; adultOnly: boolean; kinds: MangaKind[] }) =>
     ask(() => api.manga.get<AniListPage>(`/v1/manga/anilist${query({ sort: s.sort, page: s.page, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, kinds: kindsOf(s.kinds) })}`, 20_000)),
-  /** AniList's best matches for a search, which it takes loosely: "full metal alchemist" finds Fullmetal Alchemist. */
-  search: (s: { q: string; adult: boolean; adultOnly: boolean; kinds: MangaKind[] }) =>
-    ask(() => api.manga.get<AniListPage>(`/v1/manga/anilist/search${query({ q: s.q, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, kinds: kindsOf(s.kinds) })}`, 20_000)),
-  /** The series the server knows whose names are closest to what's typed, a letter or two off at most: asked as a reader types. */
-  names: (s: { q: string; adult: boolean; adultOnly: boolean; kinds: MangaKind[] }) =>
-    ask(() => api.manga.get<AniListPage>(`/v1/manga/anilist/names${query({ q: s.q, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, kinds: kindsOf(s.kinds) })}`, 5_000)).then((r) => r.items),
   about: (id: number, adult: boolean) => ask(() => api.manga.get<AniListAbout>(`/v1/manga/anilist/${id}${adult ? '?adult=1' : ''}`, 20_000)),
   find: (title: string, adult: boolean) => ask(() => api.manga.get<{ about: AniListAbout | null }>(`/v1/manga/anilist/find${query({ title, adult: adult ? 1 : undefined })}`, 20_000)),
   coverUrl: (id: number, size: 256 | 512) => mangaUrl(`/v1/manga/anilist/cover/${id}?size=${size}`),
@@ -138,6 +132,16 @@ export const anilist = {
   /** The same for many at once (MOST_KEPT at most), as far as the server knows already: one it doesn't is left out. */
   foundKept: (ids: number[], lang: string, adult: boolean) =>
     ask(() => api.manga.get<AniListKept>(`/v1/manga/anilist/found${query({ ids: ids.join(','), lang: lang || undefined, adult: adult ? 1 : undefined })}`, 20_000)).then((r) => r.found),
+};
+
+/** What the manga walk saved (server manga/shelf.ts): every series in it a site has, looked through first by a search. */
+export const saved = {
+  /** The closest to a search, FIND_STEP from skip on; only the one when its name is the very one searched for. */
+  page: (s: { q: string; skip: number; lang: string; adult: boolean; adultOnly: boolean; kinds: MangaKind[] }) =>
+    ask(() => api.manga.get<SavedPage>(`/v1/manga/saved${query({ q: s.q, skip: s.skip || undefined, lang: s.lang || undefined, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, kinds: kindsOf(s.kinds) })}`, 20_000)),
+  /** Their names closest to what's typed, for the list under the search: asked as a reader types. */
+  names: (s: { q: string; lang: string; adult: boolean; adultOnly: boolean; kinds: MangaKind[] }) =>
+    ask(() => api.manga.get<{ items: SavedName[] }>(`/v1/manga/saved/names${query({ q: s.q, lang: s.lang || undefined, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, kinds: kindsOf(s.kinds) })}`, 5_000)).then((r) => r.items),
 };
 
 /**

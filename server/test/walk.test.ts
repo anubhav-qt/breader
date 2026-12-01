@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AniCard, AniListPage, MangaFound, MangaSearchResult } from '@breader/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { modelsOff } from '../src/lib/unasked.ts';
 import type { Manga } from '../src/manga/index.ts';
+import type { SavedShelf } from '../src/manga/shelf.ts';
 import { makeWalk, pick, readerAsked, readersQuiet, walkDay, walkFiles, type WalkKey, type WalkState, type WalkStore } from '../src/manga/walk.ts';
 
 afterEach(() => {
@@ -227,6 +229,39 @@ describe('the manga walk', () => {
     expect(manga.aniFound.mock.calls.filter(([id]) => id === 1).length).toBe(3);
   });
 
+  it('shelves only series whose sheet came, and keeps one the shelf couldn’t take unseen', async () => {
+    const { manga } = fakeManga();
+    const added: string[] = [];
+    const shelf = {
+      add: vi.fn(async (s: { al?: AniCard; found?: MangaFound[] }) => {
+        if (s.al?.id === 2) throw new Error('disk full');
+        added.push(s.al ? `al:${s.al.id}` : s.found![0].card.id);
+      }),
+    } as unknown as SavedShelf;
+    // Series 1's site copy can't be fetched, three times over: let go, not shelved.
+    vi.mocked(manga.sourceSeries).mockImplementation(async (id: string) => {
+      if (id === 'sw:1') throw new Error('down');
+      return {} as never;
+    });
+    const store = memoryStore();
+    for (let i = 0; i < 3; i++) await makeWalk(manga, { store, breather: 0, shelf }).turn();
+    expect(added).not.toContain('al:1');
+    expect(store.seen).toContain('al:1');
+    // Series 2 came but the shelf failed: unseen, so it's saved again.
+    expect(store.seen).not.toContain('al:2');
+  });
+
+  it('leaves an Updated series let go off the shelf', async () => {
+    const { manga } = fakeManga();
+    const shelf = { add: vi.fn(async () => {}) } as unknown as SavedShelf;
+    vi.mocked(manga.sourceSeries).mockRejectedValue(new Error('down'));
+    const store = memoryStore();
+    store.state.today = { 'all:popular': 1_500, 'all:rated': 1_500, 'all:trending': 1_000 };
+    for (let i = 0; i < 3; i++) await makeWalk(manga, { store, breather: 0, shelf }).turn();
+    expect(store.seen).toContain('sw:a');
+    expect(shelf.add).not.toHaveBeenCalled();
+  });
+
   it('tries a site’s series that couldn’t be fetched again later too', async () => {
     const { manga } = fakeManga();
     vi.mocked(manga.sourceSeries).mockRejectedValue(new Error('down'));
@@ -281,6 +316,23 @@ describe('the manga walk', () => {
     const store = memoryStore();
     expect(await makeWalk(manga, { store, breather: 0 }).turn(stop.signal)).toEqual({ key: 'all:popular', saved: 0, failed: 0 });
     expect(store.seen).toEqual([]);
+  });
+});
+
+describe('the walk and its update pass ask no model', () => {
+  it('leave grouping and checking to readers', async () => {
+    const { manga } = fakeManga();
+    const off: boolean[] = [];
+    const listed = manga.search.getMockImplementation()!;
+    manga.search.mockImplementation(async (q) => { off.push(modelsOff()); return listed(q); });
+    const found = manga.aniFound.getMockImplementation()!;
+    manga.aniFound.mockImplementation(async (...a) => { off.push(modelsOff()); return found(...a); });
+    const walk = makeWalk(manga, { store: memoryStore(), breather: 0 });
+    await walk.turn();
+    await walk.update();
+    expect(off.length).toBeGreaterThan(2);
+    expect(off.every((o) => o)).toBe(true);
+    expect(modelsOff()).toBe(false);
   });
 });
 

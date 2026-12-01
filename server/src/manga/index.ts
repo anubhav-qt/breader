@@ -1,5 +1,6 @@
 import { ANILIST_SORTS, MANGA_KINDS, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
+import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import { copiesOf, measure } from './copies.ts';
@@ -103,6 +104,8 @@ const ANI_FOUND_KEPT = 30 * 24 * 3_600_000;
 const ANI_WARM_PAGES = 20;
 const ANI_WARM_KIND_PAGES = 5;
 const ANI_WARM_AT_ONCE = 3;
+/** A regroup the model missed (it's down) isn't tried again for that long: its backoff's longest (ai/tools/cooling.ts). */
+const REGROUP_AGAIN = 15 * 60_000;
 /** On a light server: what Browse opens on and the page after, and each kind's first. */
 const ANI_WARM_LIGHT_PAGES = 2;
 const ANI_WARM_LIGHT_KIND_PAGES = 1;
@@ -208,12 +211,13 @@ export function makeManga(opts: MangaOptions): Manga {
    * and the covers of those that are read somewhere: the first 20 pages of each list, and 5 of each
    * kind on its own, a few series at a time. A run still going isn't started again. Everything's
    * fresh for days, so after the first time a run asks only what's past its time, and waits for
-   * each (freshly), keeping to the sites' pace.
+   * each (freshly), keeping to the sites' pace. No model is asked: grouping waits for a reader
+   * (lib/unasked.ts).
    */
   let aniWarming: Promise<void> | null = null;
   function warmAniList(): Promise<void> {
     if (aniWarming) return aniWarming;
-    aniWarming = freshly(async () => {
+    aniWarming = withoutModels(() => freshly(async () => {
       const seen = new Set<number>();
       for (const ask of aniWarmAsks()) {
         let cards;
@@ -234,10 +238,50 @@ export function makeManga(opts: MangaOptions): Manga {
         };
         await Promise.all(Array.from({ length: ANI_WARM_AT_ONCE }, worker));
       }
-    }).finally(() => {
+    })).finally(() => {
       aniWarming = null;
     });
     return aniWarming;
+  }
+
+  /**
+   * AniList lists' copies kept without the model's word (the walk, the warm-up), looked for again
+   * with it behind the reader who saw them, ANI_WARM_AT_ONCE at a time, each once.
+   */
+  const regroupWaiting: { key: string; look: () => Promise<MangaFound[]> }[] = [];
+  const regroupKeys = new Set<string>();
+  /** When a regroup last ended without the model's word, by key. */
+  const regroupMissed = new Map<string, number>();
+  let regrouping = 0;
+  function regroupBehind(key: string, look: () => Promise<MangaFound[]>) {
+    if (regroupKeys.has(key)) return;
+    const missed = regroupMissed.get(key);
+    if (missed !== undefined && Date.now() - missed < REGROUP_AGAIN) return;
+    regroupMissed.delete(key);
+    regroupKeys.add(key);
+    regroupWaiting.push({ key, look });
+    regroupNext();
+  }
+  function regroupNext() {
+    if (regrouping >= ANI_WARM_AT_ONCE) return;
+    const next = regroupWaiting.shift();
+    if (!next) return;
+    regrouping++;
+    const again = async () => {
+      await aniFoundMemo.get(next.key, next.look, true);
+      const kept = await aniFoundMemo.kept(next.key);
+      if (kept?.unasked) regroupMissed.set(next.key, Date.now());
+    };
+    again()
+      .catch((err) => {
+        regroupMissed.set(next.key, Date.now());
+        log.warn({ err }, 'An AniList series’ copies couldn’t be looked for again');
+      })
+      .finally(() => {
+        regrouping--;
+        regroupKeys.delete(next.key);
+        regroupNext();
+      });
   }
 
   const self: Manga = {
@@ -265,9 +309,15 @@ export function makeManga(opts: MangaOptions): Manga {
         if (card.adult && !adult) return;
         const wide = adult || card.adult;
         // As kept, even past its time: looking again is left to the warming and to one asked alone,
-        // as a page's worth at once would hold up readers' own searches on the sites.
-        const found = await aniFoundMemo.peek(aniFoundKey(alId, lang, wide));
-        if (found === undefined) return;
+        // as a page's worth at once would hold up readers' own searches on the sites. One kept
+        // without the model's word is made again behind the reader, at the warming's pace.
+        const key = aniFoundKey(alId, lang, wide);
+        const kept = await aniFoundMemo.kept(key);
+        if (kept === undefined) return;
+        const found = kept.value;
+        if (kept.unasked && !modelsOff()) {
+          regroupBehind(key, () => copiesOfCard(card, (q) => self.search(q), lang, wide));
+        }
         const right = found.filter((f) => isCardsSeries(card, f));
         // Kept with another series in it: asked alone, which looks for it again.
         if (right.length < found.length) return;

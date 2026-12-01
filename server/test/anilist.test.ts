@@ -8,6 +8,8 @@ import { r2Answers } from '../src/lib/answers.ts';
 import { MemoryStore, type Store } from '../src/lib/cache.ts';
 import { searchKey } from '../src/manga/anilist.ts';
 import { makeManga } from '../src/manga/index.ts';
+import type { Same } from '../src/manga/same.ts';
+import { modelMissed, modelsOff, withoutModels } from '../src/lib/unasked.ts';
 import { deps } from './helpers.ts';
 
 /*
@@ -34,7 +36,7 @@ const FMA = media(30025, 'Fullmetal Alchemist');
 const KOREAN = media(105398, 'Solo Leveling', { countryOfOrigin: 'KR', title: { romaji: 'Na Honjaman Level Up', english: 'Solo Leveling', native: null } });
 const NEVER = media(9, 'Never', { tags: [{ name: 'Lolicon' }] });
 
-async function anilistApp(answer: Array<ReturnType<typeof media>> = [FMA, KOREAN, NEVER], store: Store | null = null, light = false) {
+async function anilistApp(answer: Array<ReturnType<typeof media>> = [FMA, KOREAN, NEVER], store: Store | null = null, light = false, same: Same | null = null) {
   const calls: Array<{ query: string; variables: Record<string, unknown> }> = [];
   /** What MangaDex was asked: it finds nothing, so a series is read nowhere. */
   const dexCalls: string[] = [];
@@ -54,7 +56,7 @@ async function anilistApp(answer: Array<ReturnType<typeof media>> = [FMA, KOREAN
     return json({ data: { Page: { media: answer } } });
   }) as typeof globalThis.fetch;
   const dir = await mkdtemp(join(tmpdir(), 'breader-anilist-'));
-  const manga = makeManga({ dir, cacheBytes: 1024 * 1024, fetch, store, light, pace: { api: [1000, 1000], home: [1000, 1000] } });
+  const manga = makeManga({ dir, cacheBytes: 1024 * 1024, fetch, store, light, same, pace: { api: [1000, 1000], home: [1000, 1000] } });
   const app = makeApp({ ...deps, manga });
   const get = async <T>(path: string) => {
     const res = await app.request(`/v1/manga/anilist${path}`);
@@ -198,6 +200,36 @@ describe('saying where a page of series is read', () => {
     }
   });
 
+  it('looks again, with the model, for one kept without it, behind the reader, once', async () => {
+    const asked: boolean[] = [];
+    const same: Same = {
+      async settle(items) {
+        asked.push(modelsOff());
+        if (modelsOff()) modelMissed();
+        return items;
+      },
+      known: (items) => items,
+      widen: async (names) => names,
+    };
+    const { get, manga } = await anilistApp(undefined, null, false, same);
+    await get('?sort=popular&page=1');
+    await withoutModels(() => manga.aniFound(FMA.id, 'en', false));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((off) => off)).toBe(true);
+    const before = asked.length;
+
+    expect((await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`)).body.found).toEqual({ [FMA.id]: [] });
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    expect(asked.slice(before).every((off) => !off)).toBe(true);
+
+    // Now kept with the model's word: shown again, nothing asked.
+    await new Promise((done) => setTimeout(done, 20));
+    const after = asked.length;
+    await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(asked).toHaveLength(after);
+  });
+
   it('keeps each language and 18+ apart, and an 18+ series to those who asked for 18+', async () => {
     const GROWN = media(4242, 'Grown-ups', { isAdult: true });
     const { get } = await anilistApp([FMA, GROWN]);
@@ -251,6 +283,22 @@ describe('warming AniList’s lists', () => {
       for (const country of ['JP', 'KR', 'CN']) expect(pages(country, sort)).toEqual([1]);
     }
     expect(lists).toHaveLength(2 * 3 + 1 * 3 * 3);
+  });
+
+  it('asks no model: grouping what it finds waits for a reader', async () => {
+    const off: boolean[] = [];
+    const same: Same = {
+      async settle(items) {
+        off.push(modelsOff());
+        return items;
+      },
+      known: (items) => items,
+      widen: async (names) => names,
+    };
+    const { manga } = await anilistApp(undefined, null, true, same);
+    await manga.warm();
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.every((o) => o)).toBe(true);
   });
 
   it('reads a list back from R2 after a restart, on the fallback', async () => {

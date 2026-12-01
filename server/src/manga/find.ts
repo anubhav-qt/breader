@@ -1,5 +1,6 @@
 import { MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
 import { log } from '../log.ts';
+import { namedWhole } from './names.ts';
 
 /*
  * One search across every place Breader looks for manga: MangaDex and each source of its Suwayomi
@@ -44,6 +45,17 @@ export interface Wanted {
 export function wantedKind(kind: MangaKind | null, w: Wanted): boolean {
   if (kind === null) return w.kinds.length === MANGA_KINDS.length;
   return w.kinds.includes(kind);
+}
+
+/**
+ * A doujinshi or an anthology going by these names is one a search wants: with its doujinshi switch,
+ * or when what's searched for is its whole name over 90% right (names.ts). Never when looking for
+ * one series' copies.
+ */
+export function wantedSide(titles: string[], w: Wanted): boolean {
+  if (w.doujinshi) return true;
+  if (!w.q || w.names) return false;
+  return namedWhole(w.q, titles);
 }
 
 /** A series going by these names is one a search wants: any, unless it asked for some names only. */

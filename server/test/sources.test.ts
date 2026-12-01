@@ -57,6 +57,8 @@ function fakeDex(titles: string[], originals: Record<string, string>) {
       const only = url.searchParams.getAll('originalLanguage[]');
       const not = url.searchParams.getAll('excludedOriginalLanguage[]');
       let list = data;
+      // None of these are doujinshi.
+      if (url.searchParams.has('includedTags[]')) list = [];
       if (only.length > 0) list = list.filter((m) => only.includes(m.attributes.originalLanguage));
       list = list.filter((m) => !not.includes(m.attributes.originalLanguage));
       return json({ result: 'ok', data: list.slice(offset, offset + limit), total: list.length, limit, offset });
@@ -408,6 +410,28 @@ describe('one search everywhere', () => {
     expect(side.body.items.map((x: MangaFound) => x.card.side)).toEqual([false, false, false, true, true, true, true]);
   });
 
+  it('shows a doujinshi in a search by name only for its whole name over 90% right, after the originals', async () => {
+    const { b, sw } = await setup();
+    sw.state.series = [
+      { id: 1, source: '11', title: 'Plain' },
+      { id: 4, source: '11', title: 'Plain Fan Work', genre: ['Doujinshi'] },
+      { id: 8, source: '11', title: 'Plain dj - Fan story' },
+      { id: 6, source: '44', title: 'Plain Fan Work Club' },
+    ];
+    const loose = await b.get('/v1/manga/search?q=plain');
+    expect(shown(loose.body)).toEqual(['Asura Scans: Plain', 'Late Night: Plain Fan Work Club']);
+    const part = await b.get(`/v1/manga/search?q=${encodeURIComponent('plain fan')}`);
+    expect(shown(part.body)).toEqual(['Late Night: Plain Fan Work Club']);
+    // The original going by it first, though the doujinshi is the one named whole.
+    const whole = await b.get(`/v1/manga/search?q=${encodeURIComponent('plain fan work')}`);
+    expect(shown(whole.body)).toEqual(['Late Night: Plain Fan Work Club', 'Asura Scans: Plain Fan Work']);
+    expect(whole.body.items.map((x: MangaFound) => x.card.side)).toEqual([false, true]);
+    // Its name as readers type it, without what says it's a doujinshi (a site whose search takes any word).
+    sw.state.loose.add('11');
+    const tagged = await b.get(`/v1/manga/search?q=${encodeURIComponent('plain fan story')}`);
+    expect(shown(tagged.body)).toEqual(['Asura Scans: Plain dj - Fan story']);
+  });
+
   it('shows only the kinds asked, by a series’ genres or first language, one of no known kind only with every kind', async () => {
     // Every title has what's searched for in it: a search by name shows only those.
     const { b, sw, dexCalls } = await setup(['Dex Source Manga', 'Dex Source Manhwa', 'Dex Source Comic'], undefined, { 'Dex Source Manhwa': 'ko', 'Dex Source Comic': 'en' });
@@ -433,7 +457,8 @@ describe('one search everywhere', () => {
     const comics = await b.get('/v1/manga/search?q=source&kinds=comics');
     expect(kinds(comics.body)).toEqual(['Dex Source Comic: comics']);
     // MangaDex is asked for those first published in their languages, or for any but the others'.
-    const lists = dexCalls.filter((u) => u.pathname === '/manga');
+    // Its doujinshi asked for apart, by name, aren't these.
+    const lists = dexCalls.filter((u) => u.pathname === '/manga' && !u.searchParams.has('includedTags[]'));
     expect(lists).toHaveLength(3);
     expect(lists[0].searchParams.has('originalLanguage[]')).toBe(false);
     expect(lists[0].searchParams.has('excludedOriginalLanguage[]')).toBe(false);
