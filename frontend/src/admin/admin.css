@@ -57,6 +57,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-need-list li > i { flex: none; width: 8px; height: 8px; background: var(--danger); }
 .adm-need-list li > span { flex: 1; min-width: 0; font: var(--ui-w) 13px/1.45 var(--ui); overflow-wrap: anywhere; }
 .adm-need-list .btn { flex: none; background: var(--canvas); }
+.adm-need-list .btn.adm-need-x { width: 32px; padding: 0; background: none; }
 
 /* Dots, as in a book's progress. */
 .adm-dots { display: flex; flex-wrap: wrap; gap: 3px; }
@@ -197,7 +198,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 
 /* Accounts */
 .adm-accs { display: grid; gap: 8px; }
-.adm-acc { display: grid; gap: 10px; padding: 14px; border-radius: 16px; background: var(--fill); }
+.adm-acc { display: grid; gap: 10px; min-width: 0; padding: 14px; border-radius: 16px; background: var(--fill); overflow-wrap: anywhere; }
 .adm-acc.is-bad { background: var(--danger-soft); }
 .adm-acc-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .adm-acc-h b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--ui-w-strong) 13px/1.2 var(--ui); }
@@ -271,6 +272,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
   .adm-need-list li { flex-wrap: wrap; padding: 12px 12px 12px 14px; }
   .adm-need-list li > span { flex-basis: calc(100% - 20px); }
   .adm-need-list .btn { margin-left: 20px; }
+  .adm-need-list .btn.adm-need-x { margin-left: auto; }
   .adm-work-t b { font-size: 22px; }
   .adm-work-b { padding: 2px 14px 16px; }
   .adm-log li { grid-template-columns: 70px minmax(0, 1fr); }

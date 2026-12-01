@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Logo } from '../components/Logo';
+import { IconClose } from '../components/icons';
 import { springs } from '../lib/springs';
 import { demoAdmin, type Scene } from './demo';
 import { liveAdmin, savedToken, saveToken } from './live';
@@ -281,7 +282,10 @@ const JOB_NAMES: Record<string, string> = {
 
 /** What needs doing, at the top of the page; nothing at all when nothing does. */
 function Needs({ snap, admin, go }: { snap: Snapshot; admin: Admin; go: Go }) {
-  const needs = needsOf(snap, admin, go);
+  // Closed signs stay closed until the page is loaded again.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const close = (key: string) => setClosed((now) => new Set(now).add(key));
+  const needs = needsOf(snap, admin, go).filter((n) => !closed.has(n.key));
   if (!needs.length) return null;
   return (
     <section className="adm-needs" aria-label="Needs you">
@@ -292,6 +296,9 @@ function Needs({ snap, admin, go }: { snap: Snapshot; admin: Admin; go: Go }) {
               <i aria-hidden="true" />
               <span>{n.text}</span>
               {n.act && <button type="button" className="btn btn-quiet adm-small" onClick={n.act.run}>{n.act.label}</button>}
+              <button type="button" className="btn btn-ghost adm-small adm-need-x" aria-label="Close" onClick={() => close(n.key)}>
+                <IconClose width={14} height={14} />
+              </button>
             </motion.li>
           ))}
         </AnimatePresence>

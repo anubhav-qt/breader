@@ -23,7 +23,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   (`server/src/mirror/feed.ts`, fed tables in `FED_TABLES`, `server/src/db/schema.ts`). Each copy
   keeps its place in `feed_copies`; `change_log` is pruned to the slowest (`server/src/jobs/chores.ts`).
 - Any server may have a read copy, any Postgres anywhere (`COPY_URL`, `server/src/mirror/copy.ts`):
-  it migrates and feeds it (one feeder per copy, an advisory lock). Reads that may come from a copy
+  it migrates and feeds it (one feeder per copy, an advisory lock; a failed migration is tried again
+  each minute, `runCopy`). Reads that may come from a copy
   use `c.var.read` (`server/src/db/reads.ts`); writes and a reader's own fresh writes go to the primary.
 - The fallback has 512 MB and no Redis (`light` in `server/src/api.ts`): each kind of answer gets
   2 MB of memory (`memoryRoom`, `server/src/lib/cache.ts`), no daily prefetch, a small warm-up, and
@@ -67,6 +68,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   copy and store. Each API server says how it is every 30 s (GCP 2 min, `SEEN_EVERY_S`) in `server_seen` (`server/src/lib/seen.ts`);
   any server reads it back with `feed_copies` and the pool's tables (`server/src/lib/infra.ts`), so
   Azure is never woken to ask. The AWS watcher sends its misses in `x-breader-watch` on each ask.
+  Each red sign at the top of the admin page has a close button; it stays closed until a reload.
 - Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
   `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`). Working and
   Done (with the admin's one line) tell the library that sent it, once each: a thin toast, and the

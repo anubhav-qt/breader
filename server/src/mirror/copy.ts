@@ -28,6 +28,8 @@ export interface Copy {
 export const FEED_LOCK = 'hashtext(\'breader.feed\')';
 /** How often a server that isn't feeding its copy asks whether it may. */
 const HOLD_AGAIN = 30_000;
+/** How long a server waits to migrate its copy again after a try fails. */
+const READY_AGAIN = 60_000;
 
 /** A copy's name in feed_copies, from its address without the password: who connects, where, to which database. */
 export function copyName(url: string): string {
@@ -108,17 +110,35 @@ export async function readyCopy(copy: Copy, folder: string) {
 }
 
 /**
- * Brings the copy to the latest schema, then keeps it current whenever this server holds its feed
- * lock, until `signal` aborts. A copy that can't be migrated isn't fed, and reads stay on
- * PRIMARY_URL (db/reads.ts sees it never caught up).
+ * Migrates the copy, trying again every `again` ms until it works or `signal` aborts. Says whether
+ * it worked. The first failure is an error, the ones after it only warnings.
  */
-export async function runCopy(primary: pg.Pool, copy: Copy, folder: string, signal: AbortSignal) {
-  try {
-    await readyCopy(copy, folder);
-  } catch (err) {
-    log.error({ err, copy: copy.name }, 'couldn’t migrate the read copy, so it isn’t fed and reads stay on the primary');
-    return;
+async function readyWhenAble(copy: Copy, folder: string, signal: AbortSignal, again: number): Promise<boolean> {
+  let failures = 0;
+  while (!signal.aborted) {
+    try {
+      await readyCopy(copy, folder);
+      if (failures > 0) log.info({ copy: copy.name, failures }, 'migrated the read copy after it failed');
+      return true;
+    } catch (err) {
+      failures += 1;
+      const msg = 'couldn’t migrate the read copy, so it isn’t fed yet and reads stay on the primary';
+      if (failures === 1) log.error({ err, copy: copy.name }, msg);
+      else log.warn({ err, copy: copy.name, failures }, msg);
+    }
+    await wait(again, signal);
   }
+  return false;
+}
+
+/**
+ * Brings the copy to the latest schema, then keeps it current whenever this server holds its feed
+ * lock, until `signal` aborts. Until it's migrated (tried again every `readyAgain` ms) it isn't
+ * fed, and reads stay on PRIMARY_URL (db/reads.ts sees it never caught up).
+ */
+export async function runCopy(primary: pg.Pool, copy: Copy, folder: string, signal: AbortSignal, readyAgain = READY_AGAIN) {
+  const ready = await readyWhenAble(copy, folder, signal, readyAgain);
+  if (!ready) return;
   const feed = makeFeed(primary, copy.pool, { name: copy.name });
   while (!signal.aborted) {
     let holder: pg.PoolClient | null = null;

@@ -133,3 +133,39 @@ describe('reading from a copy', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('a copy that can’t be migrated at first', () => {
+  const LATE_URL = 'postgres://breader_copy:copy-pass@localhost:54333/breader_copy_late';
+  const LATE = 'test-late';
+  const folder = migrationsBeside(new URL('../src/api.ts', import.meta.url).href);
+  const lateCopy = () => connectCopy(loadEnv({ ...testEnv, ROLE: 'fallback', COPY_URL: LATE_URL, COPY_NAME: LATE, COPY_SSL: 'off' }))!;
+
+  it('is tried again until it can be, then fed', async () => {
+    await asAdmin('DROP DATABASE IF EXISTS breader_copy_late WITH (FORCE)');
+    const late = lateCopy();
+    const stop = new AbortController();
+    // Its database isn't there yet, so the first tries fail.
+    const run = runCopy(primary.pool, late, folder, stop.signal, 200);
+    await new Promise((ok) => setTimeout(ok, 600));
+    await asAdmin('CREATE DATABASE breader_copy_late OWNER breader_copy');
+    try {
+      await until(async () => (await primary.pool.query('SELECT 1 FROM feed_copies WHERE name = $1', [LATE])).rowCount === 1);
+    } finally {
+      stop.abort();
+      await run;
+      await late.pool.end();
+      await primary.pool.query('DELETE FROM feed_copies WHERE name = $1', [LATE]);
+      await asAdmin('DROP DATABASE IF EXISTS breader_copy_late WITH (FORCE)');
+    }
+  }, 60_000);
+
+  it('stops trying at once when told to stop', async () => {
+    const late = lateCopy();
+    const stop = new AbortController();
+    const run = runCopy(primary.pool, late, folder, stop.signal, 60_000);
+    await new Promise((ok) => setTimeout(ok, 300));
+    stop.abort();
+    await run;
+    await late.pool.end();
+  });
+});

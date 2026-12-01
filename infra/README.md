@@ -431,7 +431,7 @@ Leave `COPY_NAME` unset on a copy that is also in the ThinkPad's `COPY_URLS` (be
 feeders must call it the same, `user@host/database` from its URL, or the log is kept for a name
 nothing reads, up to 14 days.
 
-That server migrates the copy as it starts, loads it, and keeps it current from the primary's
+That server migrates the copy as it starts (trying again each minute until it works), loads it, and keeps it current from the primary's
 `change_log` (`server/src/mirror/copy.ts`). It needs no superuser: replayed rows skip the triggers
 through `breader.replay` (`server/drizzle/0031_copies.sql`). Several servers may share one copy;
 one feeds it at a time (an advisory lock), and another takes over within 30 s if it stops. A laptop
