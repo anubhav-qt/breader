@@ -33,11 +33,11 @@ async function load(start: Record<string, string> = {}) {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the guide on a device', () => {
-  it('has nothing New for someone new', async () => {
+  it('has nothing New for someone new, and keeps tips off', async () => {
     const { kept, newSince } = await load();
     expect(kept().seen).toBeGreaterThan(Date.now() - 5000);
     expect(newSince(kept().seen)).toEqual([]);
-    expect(kept().tips).toBe(true);
+    expect(kept().tips).toBe(false);
   });
 
   it('shows what came since the guide to someone from before it', async () => {

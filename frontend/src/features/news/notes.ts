@@ -21,6 +21,14 @@ export const QUIET_THROUGH = '2026-11-23';
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-03',
+    title: 'What’s new',
+    lines: [
+      'You can now create your own keyboard shortcuts.',
+    ],
+    demo: 'shortcuts',
+  },
+  {
     id: '2026-11-29',
     title: 'What’s new',
     lines: [

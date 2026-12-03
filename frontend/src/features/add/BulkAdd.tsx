@@ -6,6 +6,7 @@ import { AI_LABEL, AI_WHY } from '../../books/ai';
 import { AiSwitch } from '../ai/AiStatus';
 import { countOf } from '../../books/category';
 import { coverOf, detectFormat, parseSource, titleFromName } from '../../books/load';
+import { isEmptyFile } from '../../books/empty';
 import { recordFromBook } from '../../books/record';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
@@ -46,8 +47,8 @@ interface Props {
   onAdded: (rec: BookRecord, data: Blob | string, cover?: Blob, opts?: { ai: boolean; tokens?: string[] }) => Promise<void>;
   whereTo: () => Promise<Where | null>;
   onBack: () => void;
-  /** The books are in: how many, the first one's title, and whether any couldn't be added. */
-  onDone: (count: number, title: string, failed: boolean) => void;
+  /** The books are in: how many, and whether any couldn't be added. */
+  onDone: (count: number, failed: boolean) => void;
 }
 
 const MB = 1024 * 1024;
@@ -75,6 +76,11 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
         const format = detectFormat(file);
         if (!format) {
           update(id, { state: 'error', message: 'Breader can’t open this. Choose an EPUB, PDF, TXT, Markdown or CBZ file.' });
+          continue;
+        }
+        if (await isEmptyFile(file, format)) {
+          if (!live) return;
+          update(id, { state: 'error', message: 'This file is empty.' });
           continue;
         }
         try {
@@ -125,7 +131,6 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
     const known = [...knownSeries, ...batch.map((r) => ({ name: r.series.name.trim(), count: 1 })).filter((s) => s.name)];
     let added = 0;
     let failed = false;
-    let first = '';
     setAdding({ done: 0, of: batch.length });
     for (const r of batch) {
       const rec = recordFromBook(r.book, r.format, shared, r.color);
@@ -145,7 +150,6 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
         r.book.cleanup?.();
         setRows((rs) => rs.filter((x) => x.id !== r.id));
         added++;
-        first ||= rec.title;
         setAdding({ done: added, of: batch.length });
       } catch (e) {
         console.error(e);
@@ -154,7 +158,7 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
       }
     }
     setAdding(null);
-    onDone(added, first, failed);
+    onDone(added, failed);
   };
 
   /** The other rows in this row's series, by the name typed in it. */

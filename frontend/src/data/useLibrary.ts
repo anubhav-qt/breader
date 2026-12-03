@@ -4,7 +4,7 @@ import { forget } from '../books/load';
 import { laterMark } from '../books/mark';
 import { remoteOf } from '../books/remote';
 import { report } from '../lib/report';
-import { store } from '../lib/store';
+import { clearLocal, store } from '../lib/store';
 import { onNews, tell, withData } from '../lib/tabs';
 import type { BookEdit, BookRecord, ReadMark, ReadState } from '../books/types';
 import { normColor, pickColor } from './colors';
@@ -13,6 +13,7 @@ import { newId, newLibraryKey } from '../lib/key';
 import { countLocked } from './readTime';
 import { queueSharedAdd, sendSharedAdds } from './sharedAdds';
 import { shelfCover } from './shelf';
+import { KEYS_STORE } from '../features/keys/store';
 import { adopt, editFromWire, enterAccount, fromWire, queueLocked, startSync, toWire, type LibraryData, type SyncHost } from './sync';
 
 export interface ShelfItem extends BookRecord {
@@ -647,18 +648,47 @@ async function setKey(key: string) {
   await adopt();
 }
 
+/** The key being made in this tab, so a second ask at once waits for the same one. */
+let makingKey: Promise<string | null> | null = null;
+
+/**
+ * Gives a library with no key its first one. Another tab may have saved one first: that one stays,
+ * so this browser never has two. Two asks at once in this tab share one: both wait until it's set
+ * up. Returns the key only if this tab made it.
+ */
+export function makeKey(): Promise<string | null> {
+  if (!makingKey) {
+    makingKey = makeKeyNow().finally(() => {
+      makingKey = null;
+    });
+  }
+  return makingKey;
+}
+
+async function makeKeyNow(): Promise<string | null> {
+  const key = newLibraryKey();
+  await change((d) => {
+    if (d.key) return {};
+    return { key };
+  });
+  if (stored.key !== key) return null;
+  await adopt();
+  return key;
+}
+
 /**
  * After a login: books this browser holds without a key get one first, so the account can take
  * them over instead of their being replaced (data/sync.ts enterAccount).
  */
 async function joinAccount(claim?: boolean) {
-  if (!view.key && view.records.some((r) => r.source === 'file' || r.source === 'sample' || r.source === 'remote')) await setKey(newLibraryKey());
+  if (!view.key && view.records.some((r) => r.source === 'file' || r.source === 'sample' || r.source === 'remote')) await makeKey();
   return enterAccount(claim);
 }
 
 async function reset() {
   await store.clear();
-  try { localStorage.clear(); } catch { /* storage blocked */ }
+  // The keyboard's shortcuts are this device's, not the library's: they stay (features/keys).
+  clearLocal([KEYS_STORE]);
   tell('reset');
   window.location.hash = '';
   window.location.reload();
@@ -677,7 +707,7 @@ export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
     started ??= start().then(sendWaitingAdds);
   }, []);
   const state = useSyncExternalStore(subscribe, getView);
-  return { ...state, nextColor, addBook, addRemote, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, joinAccount, reset };
+  return { ...state, nextColor, addBook, addRemote, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
 }
 
 export type Library = ReturnType<typeof useLibrary>;

@@ -1,6 +1,7 @@
 import { animate, motion, useMotionValue, type MotionValue } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent, type SyntheticEvent } from 'react';
 import type { Box } from './frames';
+import { turnOf } from './keymap';
 
 /*
  * A page looked at closely, over everything else. A panel (or panels drawn together) grows from where
@@ -142,14 +143,9 @@ function within(start: number, size: number, screen: number): number {
   return Math.min(0, Math.max(screen - size, start));
 }
 
-/** Which way a key steps: on, back, or not at all. Right to left, the left arrow goes on. */
+/** Which way a key steps: on, back, or not at all (the reader's keys, keymap.ts). */
 function stepOfKey(e: KeyboardEvent, rtl: boolean): 1 | -1 | 0 {
-  if (e.key === 'ArrowRight') return rtl ? -1 : 1;
-  if (e.key === 'ArrowLeft') return rtl ? 1 : -1;
-  if (e.key === 'PageDown') return 1;
-  if (e.key === 'PageUp') return -1;
-  if (e.key === ' ') return e.shiftKey ? -1 : 1;
-  return 0;
+  return turnOf(e, rtl, 'nextPanel', 'prevPanel');
 }
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta']);

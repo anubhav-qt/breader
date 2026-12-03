@@ -359,6 +359,13 @@ export function removeLibrary(token: string) {
   if (shared.showing === token) showLibrary(shared.byDefault);
 }
 
+/** Takes the reader's own library off the list of others': this browser may have opened it there before it moved onto it. */
+export function forgetOwn(libraryId: string) {
+  for (const l of shared.saved) {
+    if (libraryOf(l.token) === libraryId) removeLibrary(l.token);
+  }
+}
+
 /**
  * Names a library. The reader's own, or one made only to share they hold the key to, is named for
  * everyone it's open to, in the feed too; someone else's is named only in the reader's own list.

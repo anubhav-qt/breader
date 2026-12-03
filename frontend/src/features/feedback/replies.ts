@@ -1,5 +1,6 @@
-import type { FeedbackRepliesAnswer, FeedbackReply } from '@breader/shared/feedback';
+import type { AskFeedbackReplies, FeedbackRepliesAnswer, FeedbackReply } from '@breader/shared/feedback';
 import { api } from '../../lib/api';
+import { feedbackSender } from './sender';
 import type { Note } from '../news/notes';
 
 /*
@@ -16,7 +17,10 @@ export const WORKING_MS = 6000;
 /** What to tell this library now. Nothing when the server can't be asked: the next visit asks again. */
 export async function askReplies(): Promise<FeedbackReply[]> {
   try {
-    const answer = await api.post<FeedbackRepliesAnswer>('/v1/feedback/replies', {});
+    const ask: AskFeedbackReplies = {};
+    const sender = feedbackSender();
+    if (sender) ask.sender = sender;
+    const answer = await api.post<FeedbackRepliesAnswer>('/v1/feedback/replies', ask);
     if (!Array.isArray(answer?.replies)) return [];
     return answer.replies;
   } catch {

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconChat, IconEye, IconKey, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
+import { IconChat, IconEye, IconKey, IconKeyboard, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, readLabels, renameLabel, type LibraryLabels } from '../../data/labels';
 import { useSyncStatus } from '../../data/sync';
 import { loginError, sendVerification, type AccountState } from '../../lib/account';
 import { springs } from '../../lib/springs';
+import { namesOf, useBindings } from '../keys/bindings';
 import { setVoting, useRater, useVoting } from '../reader/panelVotes';
 import './account.css';
 
@@ -24,6 +25,8 @@ interface Props {
   news: number;
   /** Asking for a feature or telling us something (features/feedback). */
   onFeedback: () => void;
+  /** The keyboard's shortcuts, to change (features/keys); absent where there's no keyboard. */
+  onShortcuts?: () => void;
 }
 
 /**
@@ -32,7 +35,8 @@ interface Props {
  * switch between libraries, the library key, asking for a feature or giving feedback, and logging
  * in, or who's logged in and logging out.
  */
-export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback }: Props) {
+export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback, onShortcuts }: Props) {
+  const guideKey = namesOf(useBindings(), 'guide')[0];
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -158,8 +162,14 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
             {user && <div className="acct-sep" />}
             <button type="button" className="acct-item" onClick={() => leaveFor(onGuide)}>
               <IconList /><span> Guide</span>
-              {news > 0 ? <span className="acct-new">{`${news} new`}</span> : <kbd className="acct-kbd" aria-hidden="true">?</kbd>}
+              {news > 0 && <span className="acct-new">{`${news} new`}</span>}
+              {news === 0 && guideKey && <kbd className="acct-kbd" aria-hidden="true">{guideKey}</kbd>}
             </button>
+            {onShortcuts && (
+              <button type="button" className="acct-item" onClick={() => leaveFor(onShortcuts)}>
+                <IconKeyboard /><span> Keyboard shortcuts</span>
+              </button>
+            )}
             {/* Stays open, so the covers can be seen changing behind it. */}
             {coversOnly !== undefined && (
               <button type="button" role="switch" aria-checked={coversOnly} className="acct-item acct-toggle" onClick={onCoversOnly}>

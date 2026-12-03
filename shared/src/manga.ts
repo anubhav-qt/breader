@@ -218,10 +218,19 @@ export function sameNames(a: SeriesNames, b: SeriesNames): boolean {
   return (a.stems ?? []).some((s) => b.keys.includes(s)) || (b.stems ?? []).some((s) => a.keys.includes(s));
 }
 
-/** Whether this is the same series as those found: the same name, side works with side works, no clash of kinds. One card in Browse. */
+/** What a site puts in a oneshot's name: "Tokyo Ghoul (Oneshot)", "Chainsaw Man [One-Shot]". */
+const ONESHOT = /[([{]\s*one[\s-]?shot\s*[)\]}]/i;
+
+/** A oneshot: one chapter of its own, never the series it shares names and people with. */
+export function isOneshot(title: string): boolean {
+  return ONESHOT.test(title);
+}
+
+/** Whether this is the same series as those found: the same name, side works with side works, oneshots with oneshots, no clash of kinds. One card in Browse. */
 export function sameSeries(found: MangaFound[], f: MangaFound): boolean {
   if (found.length === 0) return false;
   if (found[0].card.side !== f.card.side) return false;
+  if (isOneshot(found[0].card.title) !== isOneshot(f.card.title)) return false;
   for (const x of found) {
     if (!sameKind(x.card.kind, f.card.kind)) return false;
   }

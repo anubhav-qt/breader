@@ -21,7 +21,7 @@ export function libraryRoutes(deps: Deps) {
    * keeps only an HMAC of the key. Sending the same id and key again is a no-op, so the app can
    * retry after a dropped connection.
    */
-  r.post('/libraries', rateLimit({ name: 'register', max: 10, windowMs: 3_600_000 }), async (c) => {
+  r.post('/libraries', rateLimit({ name: 'register', max: 50, windowMs: 3_600_000 }), async (c) => {
     const body = parse(RegisterRequest, await readJson(c));
     const key = normalizeKey(body.key);
     if (!key) throw badKey();

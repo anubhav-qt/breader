@@ -83,6 +83,8 @@ export interface SyncStatus {
   state: 'off' | 'syncing' | 'synced' | 'offline' | 'error';
   pending: number;
   lastSynced: number | null;
+  /** A first sync has ended since the page loaded, whatever came of it: what the server had is in. */
+  tried: boolean;
   message?: string;
   via: ApiBase;
 }
@@ -132,7 +134,7 @@ let seen: SyncState = fresh();
  */
 let movedAway = false;
 
-let status: SyncStatus = { state: 'off', pending: 0, lastSynced: null, via: api.via };
+let status: SyncStatus = { state: 'off', pending: 0, lastSynced: null, tried: false, via: api.via };
 const watchers = new Set<(s: SyncStatus) => void>();
 function setStatus(next: Partial<SyncStatus>) {
   status = { ...status, ...next, pending: seen.outbox.length + seen.uploads.length, via: api.via };
@@ -609,8 +611,11 @@ function applySettings(prefs: Record<string, unknown>) {
 
 /** Push everything queued, upload waiting files, then pull. Safe to call any time, from any tab. */
 export function flush(): Promise<void> {
+  /** Whether this flush got as far as the library: one that found Breader still starting tried nothing. */
+  let ran = false;
   flushing ??= withSync(async () => {
     if (!host) return;
+    ran = true;
     // This tab's latest changes join the outbox first.
     await withData(() => host!.settleLocked());
     if (!(await read()).libraryId) return setStatus({ state: 'off' });
@@ -651,7 +656,10 @@ export function flush(): Promise<void> {
         setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) });
       }
     }
-  }).finally(() => { flushing = null; });
+  }).finally(() => {
+    flushing = null;
+    if (ran && !status.tried) setStatus({ tried: true });
+  });
   return flushing;
 }
 
@@ -680,15 +688,15 @@ export async function downloadFile(fileId: string, shelf = false): Promise<Blob>
 
 /**
  * Open another library with its key. This browser's own changes are saved to its library first,
- * then its books are replaced by the other library's.
+ * then its books are replaced by the other library's. Gives back the library this browser is on now.
  */
-export async function openWithKey(input: string) {
+export async function openWithKey(input: string): Promise<string | null> {
   const key = normalizeKey(input);
   if (!key) throw new ApiError(400, 'bad_key', 'That isn’t a Breader key. Keys look like BRDR-XXXX-XXXX-XXXX-XXXX-XXXX.');
   if (!host) throw new Error('Breader is still starting. Try again in a moment.');
   if (key === host.snapshot().key) {
     await flush();
-    return;
+    return (await read()).libraryId;
   }
   if ((await read()).libraryId) await flush();
   // No tab may sync while the session moves to the other library, or it would push this one's
@@ -696,15 +704,24 @@ export async function openWithKey(input: string) {
   const all = await withSync(async () => {
     if (!(await saved())) throw new Error('Breader couldn’t save this browser’s books to their own library first. Try again when you’re online.');
     const r = await api.post<LibraryResponse>('/v1/session/key', { key });
-    return swapLocked(r.library.id, key);
+    const pull = await swapLocked(r.library.id, key);
+    return { pull, libraryId: r.library.id };
   });
-  opened(all);
+  opened(all.pull);
+  return all.libraryId;
 }
 
 /** This browser's library is all on the server, or has nowhere left to go. Call holding the sync lock. */
 async function saved() {
   const s = await read();
   return !s.libraryId || movedAway || (s.registered && !s.needsSnapshot && !s.outbox.length && !s.uploads.length);
+}
+
+/** Why this browser's books couldn't go to the server first: the last sync's own error, or being offline. */
+function notSavedWhy() {
+  const first = 'Breader couldn’t save the books in this browser first.';
+  if (status.state === 'error' && status.message) return `${first} ${status.message}`;
+  return `${first} Try again when you’re online.`;
 }
 
 /** Replaces this browser's library with the one the session is now open on. Call holding the sync lock. */
@@ -735,7 +752,7 @@ export async function enterAccount(claim?: boolean): Promise<AccountResponse> {
   if (!host) throw new Error('Breader is still starting. Try again in a moment.');
   if ((await read()).libraryId) await flush();
   const out = await withSync(async () => {
-    if (!(await saved())) throw new Error('Breader couldn’t save the books in this browser first. Try again when you’re online.');
+    if (!(await saved())) throw new Error(notSavedWhy());
     const key = host!.snapshot().key;
     const res = await api.post<AccountResponse>('/v1/session/account', { key: key ?? undefined, claim }, 30_000);
     // This browser already holds the account's library: adopted, or the one it's on, its session

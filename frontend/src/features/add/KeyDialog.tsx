@@ -4,20 +4,15 @@ import { IconCheck } from '../../components/icons';
 import { useSyncStatus, type SyncStatus } from '../../data/sync';
 import { isStandby } from '../../lib/api';
 import { normalizeKey } from '../../lib/key';
-import { FreshKey } from './FreshKey';
 import './add.css';
 
 interface Props {
   libraryKey: string | null;
-  /** Shown once, right after the key is created. */
-  fresh?: boolean;
   onClose: () => void;
   /** Adds someone's key as a shared library of its own: the box's usual answer. */
   onShared?: (key: string) => Promise<void>;
   /** Opens the library behind another key, replacing the books in this browser: only for the reader's own. */
   onOpen?: (key: string) => Promise<void>;
-  /** Logged out: offers to log in instead of keeping the key. */
-  onLogin?: () => void;
   loggedIn?: boolean;
 }
 
@@ -32,7 +27,7 @@ function syncLine(s: SyncStatus): string | null {
   }
 }
 
-export function KeyDialog({ libraryKey, fresh, onClose, onShared, onOpen, onLogin, loggedIn }: Props) {
+export function KeyDialog({ libraryKey, onClose, onShared, onOpen, loggedIn }: Props) {
   const [copied, setCopied] = useState(false);
   const [entered, setEntered] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,14 +63,13 @@ export function KeyDialog({ libraryKey, fresh, onClose, onShared, onOpen, onLogi
     }
   };
 
-  const status = libraryKey && !fresh ? syncLine(sync) : null;
+  let status: string | null = null;
+  if (libraryKey) status = syncLine(sync);
 
   return (
-    <Modal title={fresh ? 'Your personal key' : 'Library key'} onClose={onClose} width={480}>
+    <Modal title="Library key" onClose={onClose} width={480}>
       <div className="add">
-        {fresh && libraryKey ? (
-          <FreshKey libraryKey={libraryKey} onLogin={onLogin} onDone={onClose} />
-        ) : libraryKey ? (
+        {libraryKey && (
           <>
             {!loggedIn && <p className="add-keynote">Keep this key safe: it can’t be recovered.</p>}
             <div className="key-box">{libraryKey}</div>
@@ -84,8 +78,7 @@ export function KeyDialog({ libraryKey, fresh, onClose, onShared, onOpen, onLogi
               <button type="button" className="btn btn-quiet" onClick={() => void copy()}>{copied ? <><IconCheck /><span> Copied</span></> : 'Copy key'}</button>
             </div>
           </>
-        ) : null}
-        {!fresh && <>
+        )}
         <div className="add-sep" />
         <label className="add-label" htmlFor="enter-key">Someone else’s key</label>
         <input
@@ -107,7 +100,7 @@ export function KeyDialog({ libraryKey, fresh, onClose, onShared, onOpen, onLogi
               : 'Swaps this browser’s books for that library’s.'}
           </p>
         )}
-        <div className="add-actions">
+        <div className="add-actions key-actions">
           {swapping ? (
             <>
               <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setSwapping(false); setError(null); }}>Cancel</button>
@@ -124,7 +117,6 @@ export function KeyDialog({ libraryKey, fresh, onClose, onShared, onOpen, onLogi
             </>
           )}
         </div>
-        </>}
       </div>
     </Modal>
   );

@@ -27,7 +27,7 @@ interface Kept {
 }
 
 function first(): Kept {
-  return { seen: usedBefore ? GUIDE_FROM : Date.now(), tips: true, told: [] };
+  return { seen: usedBefore ? GUIDE_FROM : Date.now(), tips: false, told: [] };
 }
 
 function load(): Kept {

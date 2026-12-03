@@ -78,7 +78,12 @@ export interface CliproxyOptions {
   againMs?: number;
 }
 
-function config(dir: string, apiKey: string, managementKey: string, nim = ''): string {
+/**
+ * The proxy's settings. Codex's own usage limit is only that call's answer: the proxy hands it
+ * back and keeps the account ("stop", no cooldown), so every call still goes to Codex and its
+ * answer says if it's over. The proxy's own count of the limit never holds a call back.
+ */
+export function cliproxyConfig(dir: string, apiKey: string, managementKey: string, nim = ''): string {
   return `config-version: 8
 server:
   host: ""
@@ -97,6 +102,12 @@ oauth:
     antigravity:
       # Only the subscription's own limits: never Google's paid credits.
       antigravity-credits: false
+  request-scoped-errors:
+    codex:
+      - status: 429
+        match:
+          - "usage_limit_reached"
+        action: "stop"
 routing:
   strategy: "fill-first"
 observability:
@@ -130,7 +141,7 @@ export function startCliproxy(o: CliproxyOptions): Record<string, string> | null
   let timer: NodeJS.Timeout | undefined;
   const nimKey = nvidiaKey(o.adminToken);
   let nim = '';
-  const write = () => writeFileSync(file, config(dir, keys.apiKey, keys.managementKey, nim), { mode: 0o600 });
+  const write = () => writeFileSync(file, cliproxyConfig(dir, keys.apiKey, keys.managementKey, nim), { mode: 0o600 });
   // NVIDIA's list, now and every few hours: written in only when it changed.
   const listNim = async () => {
     if (!nimKey) return;

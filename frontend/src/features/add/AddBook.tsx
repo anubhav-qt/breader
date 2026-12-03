@@ -3,10 +3,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Modal } from '../../components/Modal';
 import { IconPaste, IconUpload } from '../../components/icons';
 import { ACCEPT, coverOf, detectFormat, parseSource, titleFromName } from '../../books/load';
+import { isEmptyFile } from '../../books/empty';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
 import { recordFromBook } from '../../books/record';
-import { newLibraryKey } from '../../lib/key';
 import { springs } from '../../lib/springs';
 import { AI_LABEL, AI_WHY } from '../../books/ai';
 import { AiSwitch } from '../ai/AiStatus';
@@ -14,7 +14,6 @@ import { detectSeries, spellSeries, type FoundSeries, type SeriesName } from '..
 import { SeriesField, type SeriesValue } from '../gallery/SeriesField';
 import { GenreField } from '../gallery/GenreField';
 import { BulkAdd } from './BulkAdd';
-import { FreshKey } from './FreshKey';
 import type { Where } from './AddWhere';
 import { WhoReads } from './WhoReads';
 import './add.css';
@@ -27,7 +26,6 @@ type Step =
   /** Several files at once (BulkAdd.tsx). */
   | { kind: 'bulk'; files: File[] }
   | { kind: 'decide'; book: LoadedBook; data: Blob | string; format: Format; name: string; size: number; color: string; found: FoundSeries | null }
-  | { kind: 'key'; key: string; title: string; count: number }
   | { kind: 'error'; message: string };
 
 interface Props {
@@ -49,15 +47,14 @@ interface Props {
   onAdded: (rec: BookRecord, data: Blob | string, cover?: Blob, opts?: { ai: boolean; tokens?: string[] }) => Promise<void>;
   /** Asks where it goes when the reader has shared libraries to add to; null when they cancel. */
   whereTo: () => Promise<Where | null>;
-  onKey: (key: string) => Promise<void>;
-  /** Logged out: the new key's step offers to log in instead. */
-  onLogin?: () => void;
+  /** Makes the library's first key; null when another tab made it first. */
+  makeKey: () => Promise<string | null>;
 }
 
 const MB = 1024 * 1024;
 const sizeText = (b: number) => (b >= MB ? `${(b / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
-export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextColor, defaultShared = false, knownSeries, genreFor, onClose, onAdded, whereTo, onKey, onLogin }: Props) {
+export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextColor, defaultShared = false, knownSeries, genreFor, onClose, onAdded, whereTo, makeKey }: Props) {
   const [step, setStep] = useState<Step>(initialMode === 'paste' ? { kind: 'paste' } : { kind: 'choose' });
   const [shared, setShared] = useState(defaultShared);
   const [inSeries, setInSeries] = useState(false);
@@ -83,6 +80,10 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     const format = detectFormat(file);
     if (!format) {
       setStep({ kind: 'error', message: `Breader can’t open “${file.name}”. Choose an EPUB, PDF, TXT, Markdown or CBZ file.` });
+      return;
+    }
+    if (await isEmptyFile(file, format)) {
+      setStep({ kind: 'error', message: `“${file.name}” is empty.` });
       return;
     }
     setStep({ kind: 'reading', name: file.name });
@@ -115,15 +116,13 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     else if (files[0]) void read(files[0]);
   };
 
-  /** Shared books need a key too: it's how they reach the server, and anyone given the key. */
-  const afterAdding = async (title: string, count = 1) => {
-    if (!hasKey) {
-      const key = newLibraryKey();
-      await onKey(key);
-      setStep({ kind: 'key', key, title, count });
-    } else {
-      onClose();
-    }
+  /*
+   * Books need a key to reach the server, shared ones to reach anyone given it. The first is made
+   * quietly: Settings shows it, and the library's tip asks a logged-out reader to log in.
+   */
+  const afterAdding = async (close: boolean) => {
+    if (!hasKey) await makeKey();
+    if (close) onClose();
   };
 
   const add = async () => {
@@ -145,7 +144,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     const cover = await coverOf(book);
     book.cleanup?.();
     await onAdded(rec, data, cover, { ai: readAlong && format !== 'CBZ', tokens: where.tokens });
-    await afterAdding(rec.title);
+    await afterAdding(true);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -154,7 +153,9 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     pick(Array.from(e.dataTransfer.files));
   };
 
-  const title = step.kind === 'key' ? 'Your personal key' : manga ? 'Add manga' : step.kind === 'bulk' ? 'Add books' : 'Add a book';
+  let title = 'Add a book';
+  if (manga) title = 'Add manga';
+  else if (step.kind === 'bulk') title = 'Add books';
 
   return (
     <Modal title={title} onClose={onClose} width={step.kind === 'bulk' ? 600 : 480}>
@@ -266,12 +267,8 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
               onAdded={onAdded}
               whereTo={whereTo}
               onBack={() => setStep({ kind: 'choose' })}
-              onDone={(count, first, failed) => { if (count && (!hasKey || !failed)) void afterAdding(first, count); }}
+              onDone={(count, failed) => { if (count) void afterAdding(!failed); }}
             />
-          )}
-
-          {step.kind === 'key' && (
-            <FreshKey libraryKey={step.key} title={step.title} count={step.count} onLogin={onLogin} onDone={onClose} />
           )}
 
           {step.kind === 'error' && (

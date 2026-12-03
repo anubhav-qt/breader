@@ -101,6 +101,38 @@ describe('feedback', () => {
     expect((await b.post('/v1/feedback/replies')).body).toEqual({ replies: [] });
   });
 
+  it('tells a browser with no library by its sender id, and no one else', async () => {
+    const sender = `s${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+    const body = unique('No key, still curious');
+    expect((await browser().post('/v1/feedback', { kind: 'feature', body, sender })).status).toBe(201);
+    const id = (await list()).find((f) => f.body === body)!.id;
+    expect((await list()).find((f) => f.id === id)).toMatchObject({ library: null });
+
+    await browser().post(`/admin/feedback/${id}/working`, { working: true }, admin);
+    // Another sender, and none at all, are told nothing.
+    expect((await browser().post('/v1/feedback/replies', { sender: 'someone-else-0000000' })).body).toEqual({ replies: [] });
+    expect((await browser().post('/v1/feedback/replies')).body).toEqual({ replies: [] });
+
+    // A new visit from the same browser, with no cookie: told once.
+    expect((await browser().post('/v1/feedback/replies', { sender })).body).toEqual({ replies: [{ id, kind: 'working' }] });
+    expect((await browser().post('/v1/feedback/replies', { sender })).body).toEqual({ replies: [] });
+
+    const line = 'It’s in now.';
+    await browser().post(`/admin/feedback/${id}/done`, { done: true, reply: line }, admin);
+    // Once the browser has a library too, its sender id still finds what it sent before.
+    const { b } = await registered();
+    expect((await b.post('/v1/feedback/replies', { sender })).body).toEqual({ replies: [{ id, kind: 'done', reply: line }] });
+  });
+
+  it('turns away a sender id that isn’t one', async () => {
+    const b = browser();
+    for (const sender of ['short', 'x'.repeat(65), 'has spaces in it here', 'dots.are.not.ok.here', 42]) {
+      expect((await b.post('/v1/feedback', { kind: 'feedback', body: 'hi', sender })).status, String(sender)).toBe(400);
+      expect((await b.post('/v1/feedback/replies', { sender })).status, String(sender)).toBe(400);
+    }
+    expect((await b.post('/v1/feedback/replies', { library: 'someone' })).status).toBe(400);
+  });
+
   it('tells it once that it’s done, with the admin’s line, and done says more than working', async () => {
     const { b } = await registered();
     const body = unique('Two voices for Devils');

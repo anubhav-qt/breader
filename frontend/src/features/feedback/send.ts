@@ -1,5 +1,6 @@
 import { FEEDBACK_CHARS, type FeedbackKind, type SendFeedback } from '@breader/shared/feedback';
 import { api } from '../../lib/api';
+import { feedbackSender } from './sender';
 
 /*
  * A reader's request or feedback, sent to the admin page (server routes/feedback.ts). What they
@@ -23,6 +24,8 @@ export async function sendFeedback(kind: FeedbackKind, body: string) {
   const sent: SendFeedback = { kind, body: body.trim() };
   const release = import.meta.env.VITE_RELEASE;
   if (release) sent.release = release.slice(0, 64);
+  const sender = feedbackSender();
+  if (sender) sent.sender = sender;
   await api.post('/v1/feedback', sent);
   draft = { kind, body: '' };
 }

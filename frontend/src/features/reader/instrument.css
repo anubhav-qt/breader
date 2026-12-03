@@ -416,8 +416,8 @@
 /* The keys (keys.ts): each key in a little cap, and what it does. */
 .i3-drop.is-keys { left: max(12px, calc(50% - 180px)); width: min(360px, calc(100% - 24px)); }
 .ky-list { margin: 14px 0 0; display: grid; gap: 2px; }
-.ky-row { display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; }
-.ky-row dt { display: flex; gap: 4px; }
+.ky-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; }
+.ky-row dt { display: flex; flex-wrap: wrap; gap: 4px; }
 .ky-row dd { margin: 0; font: var(--ui-w) 12.5px/1.35 var(--ui); color: var(--r-fg); }
 .ky-row kbd {
   min-width: 24px;

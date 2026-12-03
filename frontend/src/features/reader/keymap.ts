@@ -1,7 +1,10 @@
+import { actionOf, keyOf, readBindings, type ShortcutId } from '../keys/bindings';
+
 /*
- * The keys a video player has, for the voice and Immersive's light (Reader.tsx). Space and K play
- * and pause, J and L go back and on ten seconds, the arrows five, and so on. Seconds are words at
- * the pace it reads. Previous and next (Shift+P, Shift+N) aren't here: a book has no playlist.
+ * The keys a video player has, for the voice and Immersive's light (Reader.tsx), and the page's
+ * own. Which key does what is the reader's to change (features/keys/bindings.ts); by default
+ * Space and K play and pause, J and L go back and on ten seconds, the arrows five, and so on.
+ * Seconds are words at the pace it reads. 0 to 9 always go that far into the chapter.
  */
 
 export type PlayerKey =
@@ -17,54 +20,69 @@ export type PlayerKey =
   | { do: 'find' }
   | { do: 'keys' };
 
-const BY_KEY: Record<string, PlayerKey> = {
-  ' ': { do: 'toggle' },
-  k: { do: 'toggle' },
-  j: { do: 'seek', seconds: -10 },
-  l: { do: 'seek', seconds: 10 },
-  ArrowLeft: { do: 'seek', seconds: -5 },
-  ArrowRight: { do: 'seek', seconds: 5 },
-  ArrowUp: { do: 'volume', by: 0.05 },
-  ArrowDown: { do: 'volume', by: -0.05 },
-  m: { do: 'mute' },
-  f: { do: 'full' },
-  ',': { do: 'step', dir: -1 },
-  '.': { do: 'step', dir: 1 },
-  '<': { do: 'speed', dir: -1 },
-  '>': { do: 'speed', dir: 1 },
-  Home: { do: 'chapter', at: 0 },
-  End: { do: 'chapter', at: 1 },
-  '+': { do: 'size', dir: 1 },
-  '=': { do: 'size', dir: 1 },
-  '-': { do: 'size', dir: -1 },
-  '/': { do: 'find' },
-  '?': { do: 'keys' },
+const DOES: Partial<Record<ShortcutId, PlayerKey>> = {
+  toggle: { do: 'toggle' },
+  back10: { do: 'seek', seconds: -10 },
+  on10: { do: 'seek', seconds: 10 },
+  back5: { do: 'seek', seconds: -5 },
+  on5: { do: 'seek', seconds: 5 },
+  louder: { do: 'volume', by: 0.05 },
+  softer: { do: 'volume', by: -0.05 },
+  mute: { do: 'mute' },
+  full: { do: 'full' },
+  prev: { do: 'step', dir: -1 },
+  next: { do: 'step', dir: 1 },
+  slower: { do: 'speed', dir: -1 },
+  faster: { do: 'speed', dir: 1 },
+  start: { do: 'chapter', at: 0 },
+  end: { do: 'chapter', at: 1 },
+  bigger: { do: 'size', dir: 1 },
+  smaller: { do: 'size', dir: -1 },
+  find: { do: 'find' },
+  keys: { do: 'keys' },
 };
 
-/** Keys the page has its own use for: they turn or scroll it until there's a voice or a light to move. */
-export const PAGE_KEYS = new Set([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+const plain = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey;
 
-/** What a key press does, if it's one of these. Never with Cmd, Ctrl or Alt held: those are the browser's. */
+/** What a key press does, if it's one of these. */
 export function playerKey(e: KeyboardEvent): PlayerKey | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null;
-  if (/^[0-9]$/.test(e.key)) return { do: 'chapter', at: Number(e.key) / 10 };
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  return BY_KEY[key] ?? null;
+  if (plain(e) && /^[0-9]$/.test(e.key)) return { do: 'chapter', at: Number(e.key) / 10 };
+  const id = actionOf(e, ['play', 'book']);
+  if (!id) return null;
+  return DOES[id] ?? null;
 }
 
-/** The keys sheet's list. */
-export const KEY_LIST: Array<[string, string]> = [
-  ['Space  K', 'Play or pause'],
-  ['←  →', 'Back or on 5 seconds'],
-  ['J  L', 'Back or on 10 seconds'],
-  [',  .', 'The sentence before or after'],
-  ['0 to 9', 'That far into the chapter'],
-  ['Home  End', 'The chapter’s start or its last sentence'],
-  ['↑  ↓', 'Voice louder or softer'],
-  ['M', 'Mute the voice'],
-  ['<  >', 'Slower or faster'],
-  ['F', 'Full screen'],
-  ['+  −', 'Bigger or smaller text'],
-  ['/', 'Find in the book'],
-  ['?', 'These keys'],
-];
+/** Keys the browser scrolls a page with. */
+const SCROLL_KEYS = new Set([' ', 'Shift+ ', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
+/** Whether the page has its own use for a key: it turns or scrolls it until there's a voice or a light to move. */
+export function isPageKey(e: KeyboardEvent): boolean {
+  const combo = keyOf(e);
+  if (!combo) return false;
+  if (SCROLL_KEYS.has(combo)) return true;
+  const b = readBindings();
+  return b.nextPage.includes(combo) || b.prevPage.includes(combo);
+}
+
+/**
+ * Which way a key turns: on, back, or not at all, by the next and previous keys given (pages or
+ * a zoomed panel's). Right to left, the arrows swap, as the page goes the other way.
+ */
+export function turnOf(e: KeyboardEvent, rtl: boolean, on: ShortcutId, back: ShortcutId): 1 | -1 | 0 {
+  const combo = keyOf(e);
+  if (!combo) return 0;
+  const b = readBindings();
+  let dir: 1 | -1 | 0 = 0;
+  if (b[on].includes(combo)) dir = 1;
+  else if (b[back].includes(combo)) dir = -1;
+  if (!dir) return 0;
+  const arrow = combo === 'ArrowLeft' || combo === 'ArrowRight';
+  if (rtl && arrow) return dir === 1 ? -1 : 1;
+  return dir;
+}
+
+/** Whether a key press is Space, with Shift or not: scrolled pages leave it to the browser. */
+export function isSpace(e: KeyboardEvent): boolean {
+  const combo = keyOf(e);
+  return combo === ' ' || combo === 'Shift+ ';
+}

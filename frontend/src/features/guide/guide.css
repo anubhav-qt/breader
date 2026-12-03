@@ -45,13 +45,6 @@
 .gd-new { padding: 3px 6px; border-radius: 6px; background: var(--ink); color: var(--canvas); font: var(--ui-w-strong) 10.5px/1 var(--ui); letter-spacing: 0.04em; text-transform: uppercase; }
 .gd-group.is-new h3 { color: var(--ink); }
 
-.gd-keyset { margin-top: 10px; }
-.gd-keyset-h { display: block; margin-bottom: 4px; font: var(--ui-w) 12.5px/1.3 var(--ui); color: var(--ink); }
-.gd-keyset dl { margin: 0; display: grid; gap: 2px; }
-.gd-keyrow { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 30px; }
-.gd-keyrow dt { display: flex; gap: 4px; }
-.gd-keyrow dd { margin: 0; font: var(--ui-w) 12.5px/1.35 var(--ui); color: var(--ink-2); }
-
 .gd-none { margin: 26px 0 6px; text-align: center; font: 400 22px/1 var(--read); color: var(--ink-2); }
 
 .gd-tips { display: flex; align-items: center; gap: 14px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -63,7 +56,6 @@
 @media (max-width: 560px) {
   .gd-item { flex-wrap: wrap; gap: 8px 14px; }
   .gd-go { margin-left: auto; }
-  .gd-keyrow { grid-template-columns: 104px minmax(0, 1fr); }
 }
 
 /* A tip (Hint.tsx): along the bottom in the library, where toasts are, and under the top line in
@@ -87,7 +79,13 @@
   box-shadow: 0 0 0 1px var(--tile-border), var(--float-shadow);
 }
 .hint.is-reader { top: 56px; bottom: auto; }
-.hint-text { flex: 1; min-width: 0; font: var(--ui-w) 13px/1.4 var(--ui); }
+@media (max-width: 560px) {
+  .hint.is-many { flex-wrap: wrap; }
+  .hint.is-many .hint-text { flex-basis: calc(100% - 42px); }
+  .hint.is-many .hint-acts { order: 1; grid-auto-flow: column; grid-auto-columns: 1fr; margin-left: auto; }
+}
+.hint-text { flex: 1; min-width: 0; font: var(--ui-w) 13px/1.4 var(--ui); white-space: pre-line; }
+.hint-acts { flex: none; display: grid; gap: 6px; }
 .hint-go { flex: none; height: 32px; padding: 0 12px; font-size: 13px; }
 .hint-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--ink-2); transition: background-color 140ms ease, color 140ms ease; }
 .hint-x:hover { background: var(--fill); color: var(--ink); }
@@ -114,6 +112,9 @@
 .wl-note { margin-top: -6px; font: var(--ui-w) 12.5px/1.3 var(--ui); color: var(--ink-2); }
 .wl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; width: 100%; margin: 14px 0 0; padding: 0; list-style: none; text-align: left; }
 .wl-cards li { display: grid; }
+/* Cards on top (books and manga): no gap above them, and the start set apart below the guide link. */
+.wl > .wl-cards:first-child { margin-top: 0; }
+.wl-guide + .wl-h { margin-top: 14px; }
 .wl-card { display: grid; grid-template-rows: 1fr auto; justify-items: start; gap: 10px; width: 100%; padding: 14px 16px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--tile-border); text-align: left; cursor: pointer; transition: box-shadow 140ms ease, transform 140ms ease; }
 .wl-card:hover { box-shadow: inset 0 0 0 1px var(--tile-border-hover, var(--ink-2)); }
 .wl-card:active { transform: scale(0.98); }

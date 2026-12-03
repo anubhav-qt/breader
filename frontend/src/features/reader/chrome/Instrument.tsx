@@ -4,7 +4,7 @@ import { minutesFor } from '../../../lib/format';
 import { springs } from '../../../lib/springs';
 import { chapterAtFraction, chapterName, pad2, type Chapter } from '../chapters';
 import { paceLevel } from '../pacing';
-import { KEY_LIST } from '../keys';
+import { SHORTCUTS, namesOf, useBindings } from '../../keys/bindings';
 import { AppearancePanel, ContentsPanel } from '../Panels';
 import { PACE, setVoicePrefs, stepPace, useVoicePrefs } from '../voice/prefs';
 import { useCast } from '../voice/cast';
@@ -352,16 +352,20 @@ function SleepPanel({ asked, chapters, playing, onBack, onAwake }: { asked: Asle
   );
 }
 
-/** The keys, as a video player has them (keys.ts). */
+/** A book's keys, as the reader has them (Settings, Keyboard shortcuts). */
+const BOOK_GROUPS = new Set(['pages', 'play', 'book']);
+
 function KeysPanel() {
+  const bindings = useBindings();
+  const rows = SHORTCUTS.filter((s) => BOOK_GROUPS.has(s.group)).map((s) => ({ s, keys: namesOf(bindings, s.id) }));
   return (
     <div className="pnl">
       <div className="pnl-h">Keys</div>
       <dl className="ky-list">
-        {KEY_LIST.map(([keys, does]) => (
-          <div key={keys} className="ky-row">
-            <dt>{keys.split('  ').map((k) => <kbd key={k}>{k}</kbd>)}</dt>
-            <dd>{does}</dd>
+        {rows.filter((r) => r.keys.length > 0).map(({ s, keys }) => (
+          <div key={s.id} className="ky-row">
+            <dt>{keys.map((k) => <kbd key={k}>{k}</kbd>)}</dt>
+            <dd>{s.name}</dd>
           </div>
         ))}
       </dl>

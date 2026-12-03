@@ -51,7 +51,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   read in English (`SHELF_LANG`), so another language gets only the AniList ones (`readable`). Originals come first; a
   doujinshi or anthology shows only for its whole name typed over 90% right (`SIDE_CLOSE`,
   `namedWhole`, its "(Doujinshi)" or "dj" left out), saved or live (`wantedSide`, `find.ts`;
-  MangaDex asks for them apart, first lot only).
+  MangaDex asks for them apart, first lot only). A oneshot is never one of a series' copies (`isOneshot`).
 - The ThinkPad's voices and panel model run in the `engine` service (ADR 0002,
   `docs/adr/0002-one-engine.md`, `server/src/engine/`). The API's scheduler hands it each job:
   reading aloud first, then panels. The server image is Debian (`node:24-trixie-slim`) for native ONNX.
@@ -70,6 +70,15 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
   The admin page's Infra tab shows the voice's speed there.
+- Keyboard shortcuts: Settings, Keyboard shortcuts (`features/keys/Shortcuts.tsx`, mouse devices only). Every
+  key, grouped where it works; a reader changes any or adds more (`features/keys/bindings.ts`, `breader.keys.v1`,
+  only the changed ones, kept through Log out). Logged in, they're the account's (`account_keys`, `routes/keys.ts`,
+  `features/keys/account.ts`): a login takes the account's, or gives it the device's when it has none; each change goes
+  up (one not sent yet is marked with its account; keys for actions an older app lacks go back as they came). A key another action has where both work is refused (`holdersOf`); Reset leaves such a key where it is.
+  Page keys share with reading aloud, and with a book's actions only the arrows, Space and the like (`PAGE_OWN`).
+  A combo is Shift, Alt or Mod held with one key; Mod is Cmd on a Mac, Ctrl elsewhere; Shift and a letter no action has
+  works as the letter (`keyOf`). Handlers ask `isKeyFor`/`actionOf`, never a key by name; Esc, 0 to 9 and media keys
+  stay fixed. The guide shows the current keys.
 - Search and screen readers: `index.html` carries the empty library's words for crawlers that run
   no script, hidden where scripts run so readers never see them flash (kept equal to `features/guide/cards.ts` by `src/findable.test.ts`), plus the
   description, canonical and link-preview tags (the wide `public/og.png`, 1200x630). `public/404.html`, `robots.txt`, `sitemap.xml`:
@@ -81,16 +90,18 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Each red sign at the top of the admin page has a close button; it stays closed until a reload.
 - Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
   `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`). Working and
-  Done (with the admin's one line) tell the library that sent it, once each: a thin toast, and the
+  Done (with the admin's one line) tell the library that sent it, or the browser with no library by
+  its sender id (`feedback.sender`, `features/feedback/sender.ts`), once each: a thin toast, and the
   What's new dialog (`features/feedback/replies.ts`).
 - Every marker stage runs on NVIDIA: Nemotron 3.5 Super VL first, tried again, then Nemotron 3
   Ultra (the admin picks per stage, NVIDIA only). Codex (`gpt-6.1-terra` at medium, through the
-  worker's CLIProxyAPI, `ai/tools/proxy.ts`) is the backup: once every NVIDIA model is down it
-  keeps the calls 10 minutes, then NVIDIA is asked again (`ai/tools/backup.ts`, `balancer.ts`,
-  `harness.ts`). Each model's backoff is one for the whole worker (`ai/tools/cooling.ts`): doubling,
-  jitter, 15 minutes at most (Retry-After too); on too many requests the other model takes the
-  calls at once. Calls out together that fail count once, and only an answer to a call asked since
-  the last failure clears it. NVIDIA takes 12 calls at once, both models and the harness together
+  worker's CLIProxyAPI, `ai/tools/proxy.ts`; the proxy never cools Codex on its own usage count, a
+  `usage_limit_reached` is only that call's answer, `request-scoped-errors` in `jobs/cliproxy.ts`)
+  is the backup: once every NVIDIA model is down it keeps the calls 10 minutes, then NVIDIA is asked
+  again (`ai/tools/backup.ts`, `balancer.ts`, `harness.ts`). Each model's backoff is one for the
+  whole worker (`ai/tools/cooling.ts`): doubling, jitter, 15 minutes at most (Retry-After too); on
+  too many requests the other model takes the calls at once. Calls out together that fail count
+  once, and only an answer to a call asked since the last failure clears it. NVIDIA takes 12 calls at once, both models and the harness together
   (`ai/tools/places.ts`); Codex is not counted. Codex leads research and gathering a soundtrack, NVIDIA behind it
   (`CODEX_STAGES`, `shared/src/admin.ts`); downloading the tracks is code. Casting the voices tries
   the first model 3 times, the second twice, then Codex (`LEADS`, `ai/tools/casting.ts`), from the
@@ -228,6 +239,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   (`shared/src/public.ts`), skip CORS, sent with no cookie; errors are `no-store`. Live since 2026-11-07, kept by a
   Cloudflare Cache Rule (`infra/README.md`). Built, not shipped: points 5 to 7 and the app picking,
   for any servers and databases. Not built: points 3 and 4, and the busy sign.
+- New reader audit: `docs/new-reader-audit.md`, what a fresh visit finds, what's fixed, how to test one.
+  A reader's first key is made quietly (`makeKey`); one tip, once and even with tips off (`keep-books`,
+  App.tsx, `always` in `features/guide/hints.ts`), offers Show key and Log in to a logged-out reader with books.
+  No toast says what the reader can already see; toasts are for errors, Undo and what's hidden (a copied key).
 - Load tests: `infra/load/` (run inside Docker's network): `readers.mjs` for the API,
   `voices.mjs` for the engine. How-to and numbers in `docs/load-tests.md`.
 
@@ -247,7 +262,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - What's new notes (`frontend/src/features/news/notes.ts`): ask the owner for every single line
   before adding it; never decide alone. Shown once in a dialog, once only for an account, an address
   and a device (`server/src/routes/news.ts`). Notes up to `QUIET_THROUGH` show to no one.
-  A note's `demo` adds See how, the start page's video for it (`guide/Demo.tsx`).
+  A note's `demo` adds See how, its video (`guide/Demo.tsx`); `shortcuts` has one but no start-page card.
 - Never print `infra/.env` or any secret.
 - Commits: one line, `type: message`. No em dashes. No Claude attribution.
 - Keep this file, `infra/README.md` and the ADRs in step with every change.

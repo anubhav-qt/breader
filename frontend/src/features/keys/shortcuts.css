@@ -1,0 +1,41 @@
+/* Settings, Keyboard shortcuts (Shortcuts.tsx). Key caps look as the guide's do. */
+
+.ks-tip { margin: 0 0 14px; font: var(--ui-w) 11.5px/1.35 var(--ui); color: var(--ink-2); }
+.ks-set + .ks-set { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ks-set h3 { margin: 0 0 6px; font: var(--ui-w-strong) 12px/1.2 var(--ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
+
+.ks-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 34px; }
+.ks-name { display: flex; align-items: baseline; gap: 10px; min-width: 0; font: var(--ui-w) 12.5px/1.35 var(--ui); color: var(--ink); }
+.ks-row.is-changed .ks-name > span:first-child::after {
+  content: ''; display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%;
+  background: var(--ink); vertical-align: middle;
+}
+.ks-reset { font-size: 11.5px; color: var(--ink-2); }
+
+.ks-keys { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.ks-key { position: relative; display: inline-flex; }
+
+.ks-cap {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border: 0; border-radius: 6px;
+  background: var(--fill); box-shadow: inset 0 -1px 0 var(--line);
+  font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink); white-space: nowrap;
+}
+button.ks-cap { cursor: pointer; transition: box-shadow 0.14s ease; }
+button.ks-cap:hover, button.ks-cap:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--ink-2); }
+.ks-cap.is-fixed { color: var(--ink-2); opacity: 0.7; }
+.ks-add { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+.ks-cap.is-listening { min-width: 92px; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink); animation: ks-listen 1.1s ease-in-out infinite; }
+@keyframes ks-listen { 50% { box-shadow: inset 0 0 0 1px var(--line); } }
+@media (prefers-reduced-motion: reduce) { .ks-cap.is-listening { animation: none; } }
+
+.ks-x {
+  position: absolute; top: -6px; right: -6px; display: none; place-items: center; width: 15px; height: 15px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 10px/1 var(--ui); cursor: pointer;
+}
+.ks-key:hover .ks-x, .ks-key:focus-within .ks-x { display: grid; }
+
+.ks-none { font: var(--ui-w) 11.5px/22px var(--ui); color: var(--ink-2); }
+.ks-say { grid-column: 1 / -1; margin: -2px 0 4px; font: var(--ui-w) 11.5px/1.3 var(--ui); color: var(--ink-2); }
+.ks-say.is-warn { color: var(--danger); }
+
+.ks-foot { display: flex; justify-content: flex-end; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }

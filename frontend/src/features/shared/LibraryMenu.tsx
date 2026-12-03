@@ -17,6 +17,10 @@ interface Props {
   say: (text: string) => void;
   /** Opened to type someone's key in: the box has the cursor. */
   focusKey?: boolean;
+  /** This browser has a library on the server (a key, or logged in), so its own may be public and asked about. */
+  hasLibrary: boolean;
+  /** This browser holds its library's key. */
+  hasKey: boolean;
 }
 
 /**
@@ -29,7 +33,7 @@ interface Props {
  * A copy saved from Public asks its original's owner to let the reader change it, with a note or
  * none. The owner sees each ask under that library's row, says yes or no, and can take a yes back.
  */
-export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false }: Props) {
+export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false, hasLibrary, hasKey }: Props) {
   const [renaming, setRenaming] = useState<Showing | null>(null);
   const [draft, setDraft] = useState('');
   const [key, setKey] = useState('');
@@ -44,15 +48,17 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
   const [note, setNote] = useState('');
   /** An ask being answered, so a second click does nothing. */
   const [answering, setAnswering] = useState<string | null>(null);
-  useEffect(() => { void loadOwnPublic(); }, []);
+  useEffect(() => {
+    if (hasLibrary) void loadOwnPublic();
+  }, [hasLibrary]);
   // The asks to change each library the reader may answer for: their own, and those made only to share.
   const answerable = sharing.saved.filter((l) => sharing.libs[l.token]?.mayPublish === true).map((l) => l.token).join(' ');
   useEffect(() => {
-    void loadAsks('own');
+    if (hasLibrary) void loadAsks('own');
     for (const token of answerable.split(' ')) {
       if (token) void loadAsks(token);
     }
-  }, [answerable]);
+  }, [answerable, hasLibrary]);
 
   /** It's in the public feed. */
   const isPublic = (which: Showing) => {
@@ -64,30 +70,28 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
     if (which === 'own') return sharing.ownPublic !== null;
     return sharing.libs[which]?.mayPublish === true;
   };
-  const publish = async (which: Showing, on: boolean, name: string) => {
+  const publish = async (which: Showing, on: boolean) => {
     setAsking(null);
     try {
       await setPublic(which, on);
-      say(on ? `${name} is public` : `Only its key opens ${name} now`);
     } catch (err) {
       say(err instanceof ApiError ? err.message : 'Couldn’t change that. Check your connection and try again.');
     }
   };
-  const flipPublic = (which: Showing, name: string) => {
-    if (isPublic(which)) { void publish(which, false, name); return; }
+  const flipPublic = (which: Showing) => {
+    if (isPublic(which)) { void publish(which, false); return; }
     if (asking === which) { setAsking(null); return; }
     setAsking(which);
   };
 
   /** Asks the copy's original's owner to let the reader change it. */
-  const sendAsk = async (which: Showing, name: string) => {
+  const sendAsk = async (which: Showing) => {
     if (busy) return;
     setBusy(true);
     try {
       await askToChange(which, note);
       setAskingFor(null);
       setNote('');
-      say(`Asked to change the original of “${name}”`);
     } catch (err) {
       say(err instanceof ApiError ? err.message : 'Couldn’t ask. Check your connection and try again.');
     } finally {
@@ -99,9 +103,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
     if (answering) return;
     setAnswering(id);
     try {
-      const state = await answerAsk(which, id, give);
-      if (state === 'given') say('They can change it now');
-      if (state === 'taken') say('Took it back');
+      await answerAsk(which, id, give);
     } catch (err) {
       say(err instanceof ApiError ? err.message : 'Couldn’t answer. Check your connection and try again.');
     } finally {
@@ -137,7 +139,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
       const r = await addLibrary(key);
       setKey('');
       onShow(r.own ? 'own' : r.token);
-      say(r.own ? 'That’s your own key: these are the books you share with it.' : `Added ${r.label} to your shared libraries`);
+      if (r.own) say('That’s your own key: these are the books you share with it.');
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Couldn’t open that library. Check your connection and try again.');
@@ -255,7 +257,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   aria-checked={isPublic(which) || asking === which}
                   title="Public"
                   aria-label={`Public: ${name} in the feed`}
-                  onClick={() => flipPublic(which, name)}
+                  onClick={() => flipPublic(which)}
                 >
                   <i><IconGlobe /></i>
                 </button>
@@ -279,7 +281,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   title={isDefault ? 'The tab opens here' : 'Open the tab here'}
                   aria-label={`Open the shared tab at ${name}`}
                   aria-pressed={isDefault}
-                  onClick={() => { if (!isDefault) { setDefaultLibrary(which); say(`The shared tab opens at ${name} from now on`); } }}
+                  onClick={() => { if (!isDefault) setDefaultLibrary(which); }}
                 >
                   <IconStar />
                 </button>
@@ -298,13 +300,13 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   className="lm-icon"
                   title="Remove from your list"
                   aria-label={`Remove ${name} from your list`}
-                  onClick={() => { removeLibrary(which); say(`Took “${name}” off your list. Books of theirs you’ve started stay in yours.`); }}
+                  onClick={() => removeLibrary(which)}
                 >
                   <IconClose />
                 </button>
               )}
               {askingFor === which && (
-                <form className="lm-ask" onSubmit={(e) => { e.preventDefault(); void sendAsk(which, name); }}>
+                <form className="lm-ask" onSubmit={(e) => { e.preventDefault(); void sendAsk(which); }}>
                   <input
                     className="lm-input"
                     autoFocus
@@ -348,7 +350,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   <p>Anyone can find and open it.</p>
                   <div>
                     <button type="button" className="btn btn-quiet" onClick={() => setAsking(null)}>Cancel</button>
-                    <button type="button" className="btn btn-primary" onClick={() => void publish(which, true, name)}>Make public</button>
+                    <button type="button" className="btn btn-primary" onClick={() => void publish(which, true)}>Make public</button>
                   </div>
                 </div>
               )}
@@ -390,9 +392,11 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
         </form>
       )}
       {error && <p className="lm-error" role="alert">{error}</p>}
-      <p className="lm-note">
-        Your key opens your whole library. Give it only to people you trust.
-      </p>
+      {hasKey && (
+        <p className="lm-note">
+          Your key opens your whole library. Give it only to people you trust.
+        </p>
+      )}
     </motion.div>
   );
 }

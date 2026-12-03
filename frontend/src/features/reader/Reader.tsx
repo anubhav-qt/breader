@@ -21,7 +21,8 @@ import { loadRevisit, useAiStatus, useVoiceMarks } from './ai';
 import { useAiProgress } from '../ai/progress';
 import { useRound } from '../design/round';
 import { keepLooking, looking, stopLook } from './look';
-import { PAGE_KEYS, partWay, playerKey, sentenceOn, wordsOn, type Part, type PlayerKey } from './keys';
+import { isPageKey, isSpace, partWay, playerKey, sentenceOn, turnOf, wordsOn, type Part, type PlayerKey } from './keys';
+import { isKeyFor } from '../keys/bindings';
 import { canNarrate, useNarration, type Paragraph, type Sentence } from './narration';
 import { MangaView } from './MangaView';
 import { unlockMusic, useMusic } from './music';
@@ -460,23 +461,18 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       mediaKey.current('toggle');
     } else if (k.do === 'seek') {
       void seek(k.seconds);
-      say(k.seconds < 0 ? `${-k.seconds} seconds back` : `${k.seconds} seconds on`);
     } else if (k.do === 'step' && l) {
       void keyFrom().then(async (from) => {
         if (!from) return;
         const to = await sentenceOn(l, from, k.dir);
         if (to) keyTo(to);
       });
-      say(k.dir < 0 ? 'Sentence before' : 'Next sentence');
     } else if (k.do === 'chapter' && l) {
       void keyFrom().then(async (from) => {
         const i = chapterAt(chapters, from?.s ?? loc);
         const to = await partWay(l, partsOf(i), k.at);
         if (to) keyTo(to);
       });
-      if (k.at === 0) say('Start of the chapter');
-      else if (k.at === 1) say('Last sentence of the chapter');
-      else say(`${Math.round(k.at * 100)}% into the chapter`);
     } else if (k.do === 'volume') {
       const volume = Math.round(Math.max(0, Math.min(1, voicePrefs().volume + k.by)) * 100) / 100;
       setVoicePrefs({ volume, muted: false });
@@ -507,10 +503,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     }
   };
   /** Whether a key is this book's to take now: the page keys only once there's a voice or a light to move. */
-  const keyWanted = useRef<(k: PlayerKey, key: string) => boolean>(() => false);
-  keyWanted.current = (k, key) => {
+  const keyWanted = useRef<(k: PlayerKey, e: KeyboardEvent) => boolean>(() => false);
+  keyWanted.current = (k, e) => {
     const narrates = canNarrate && !pictures;
-    if (PAGE_KEYS.has(key) && !keysOn) return false;
+    if (isPageKey(e) && !keysOn) return false;
     if (k.do === 'full') return true;
     if (k.do === 'size') return book.kind === 'flow';
     if (k.do === 'find' || k.do === 'keys') return !pictures;
@@ -747,12 +743,14 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       if (key) { mediaKey.current(key); e.preventDefault(); return; }
       if (e.key === 'Escape') { if (behind) return; if (panel) openPanel(null); else if (choosing) setAsking(false); else onBack(); return; }
       // The browser's own find sees only the chapter on screen: this one reads the whole book.
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openPanel('find'); return; }
+      // Its keys with Cmd, Ctrl or Alt work from anywhere in the book, as no one types them.
+      const held = e.metaKey || e.ctrlKey || e.altKey;
+      if (held && isKeyFor(e, 'find')) { e.preventDefault(); openPanel('find'); return; }
       const target = e.target as HTMLElement;
       if (target.closest('[data-panel], .rpanel, input, textarea, [role="dialog"]')) return;
-      if (e.key === 'Enter' && !target.closest('a, button') && onEnter.current()) { e.preventDefault(); return; }
+      if (isKeyFor(e, 'light') && !target.closest('a, button') && onEnter.current()) { e.preventDefault(); return; }
       const k = playerKey(e);
-      if (k && keyWanted.current(k, e.key)) {
+      if (k && keyWanted.current(k, e)) {
         letGo();
         e.preventDefault();
         // Held down, only the ones that go by steps repeat.
@@ -760,9 +758,14 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
         if (!e.repeat || steps) playerKeyRef.current(k);
         return;
       }
-      const scroll = layout === 'scroll';
-      if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey && !scroll)) { letGo(); view.current?.turn(e.key === 'ArrowRight' && rtl ? -1 : 1); e.preventDefault(); }
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey && !scroll)) { letGo(); view.current?.turn(e.key === 'ArrowLeft' && rtl ? 1 : -1); e.preventDefault(); }
+      // A scrolled book leaves Space to the browser, which scrolls it.
+      if (layout === 'scroll' && isSpace(e)) return;
+      const turn = turnOf(e, rtl, 'nextPage', 'prevPage');
+      if (turn) {
+        letGo();
+        view.current?.turn(turn);
+        e.preventDefault();
+      }
     };
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);

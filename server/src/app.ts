@@ -15,6 +15,7 @@ import { aiRoutes } from './routes/ai.ts';
 import { feedbackRoutes } from './routes/feedback.ts';
 import { fileRoutes } from './routes/files.ts';
 import { healthRoutes } from './routes/health.ts';
+import { keysRoutes } from './routes/keys.ts';
 import { libraryRoutes } from './routes/libraries.ts';
 import { mangaRoutes } from './routes/manga.ts';
 import { newsRoutes } from './routes/news.ts';
@@ -97,6 +98,7 @@ export function makeApp(deps: Deps) {
   // Accounts: Better Auth answers everything under /v1/auth (auth.ts).
   app.on(['GET', 'POST'], '/v1/auth/*', (c) => deps.auth.handler(c.req.raw));
   app.route('/v1', accountRoutes(deps));
+  app.route('/v1', keysRoutes(deps));
   app.route('/v1', libraryRoutes(deps));
   app.route('/v1', syncRoutes(deps));
   app.route('/v1', fileRoutes(deps));

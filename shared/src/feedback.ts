@@ -12,6 +12,12 @@ export const FEEDBACK_CHARS = 2000;
 /** The most the admin page lists, the newest. */
 export const FEEDBACK_LIMIT = 300;
 
+/**
+ * A random id a browser keeps for the feedback it sends, so a reader with no library still hears
+ * back. It names no one and opens nothing.
+ */
+export const FeedbackSender = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, 'Not a valid sender');
+
 export const SendFeedback = z.strictObject({
   kind: z.enum(FEEDBACK_KINDS),
   body: z
@@ -19,8 +25,13 @@ export const SendFeedback = z.strictObject({
     .transform((s) => s.trim())
     .pipe(z.string().min(1, 'Write a few words first.').max(FEEDBACK_CHARS, `At most ${FEEDBACK_CHARS} characters.`)),
   release: z.string().max(64).optional(),
+  sender: FeedbackSender.optional(),
 });
 export type SendFeedback = z.infer<typeof SendFeedback>;
+
+/** Asking what to be told: the session's library's feedback, and the sender's. */
+export const AskFeedbackReplies = z.strictObject({ sender: FeedbackSender.optional() });
+export type AskFeedbackReplies = z.infer<typeof AskFeedbackReplies>;
 
 /** The most a Done reply says: one short line. */
 export const FEEDBACK_REPLY_CHARS = 160;

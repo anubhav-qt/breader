@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cliproxyConfig } from '../src/jobs/cliproxy.ts';
 import { cliproxyFor, cliproxyKeys, finishSignIn, listAccounts, putFirst } from '../src/lib/cliproxy.ts';
 
 /*
  * The AI accounts' proxy as the API sees it (lib/cliproxy.ts): its keys, where it's found, a
- * sign-in finished only with its own address, and the accounts read from a fake proxy and put
- * first.
+ * sign-in finished only with its own address, the accounts read from a fake proxy and put first,
+ * and its settings.
  */
 
 const TOKEN = 'an-admin-token-for-the-tests';
@@ -121,5 +122,26 @@ describe('the accounts', () => {
       throw new TypeError('fetch failed');
     });
     await expect(listAccounts(proxy)).rejects.toMatchObject({ status: 503, code: 'cliproxy_down' });
+  });
+});
+
+describe('the proxy’s settings', () => {
+  it('hand Codex’s usage limit back as that call’s answer, never cooling the account', () => {
+    const yaml = cliproxyConfig('/files/ai/cliproxy', 'api', 'management');
+    const rule = [
+      'oauth:',
+      '  auth-dir: "/files/ai/cliproxy/auths"',
+      '  providers:',
+      '    antigravity:',
+      "      # Only the subscription's own limits: never Google's paid credits.",
+      '      antigravity-credits: false',
+      '  request-scoped-errors:',
+      '    codex:',
+      '      - status: 429',
+      '        match:',
+      '          - "usage_limit_reached"',
+      '        action: "stop"',
+    ].join('\n');
+    expect(yaml).toContain(rule);
   });
 });

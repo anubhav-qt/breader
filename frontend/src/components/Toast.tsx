@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../lib/springs';
 import { IconClose } from './icons';
+import { isKeyFor, namesOf, useBindings } from '../features/keys/bindings';
 
 export interface ToastMessage {
   id: number;
@@ -21,7 +22,6 @@ export interface ToastMessage {
 
 const SHOW_MS = 2600;
 const ACTION_MS = 6000;
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function Toast({ toast, onDone, className }: { toast: ToastMessage | null; onDone: (id: number) => void; className?: string }) {
   return (
@@ -35,12 +35,15 @@ export function Toast({ toast, onDone, className }: { toast: ToastMessage | null
 
 /**
  * A message with an action stays longer, and doesn't go while the pointer or focus is on it.
- * Its action also runs on ⌘Z (Ctrl+Z), unless a text field is being edited. One that stays has a
+ * Its action also runs on Undo's keys (⌘Z or Ctrl+Z, unless the reader changed them), unless a
+ * text field is being edited. One that stays has a
  * close button instead, and its action isn't an undo.
  */
 function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number) => void }) {
   const [held, setHeld] = useState(false);
   const { id, action, stay, ms } = toast;
+  const bindings = useBindings();
+  const undoKey = namesOf(bindings, 'undo')[0];
 
   useEffect(() => {
     if (held || stay) return;
@@ -54,7 +57,7 @@ function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number
   useEffect(() => {
     if (!action || stay) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'z' || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey)) return;
+      if (!isKeyFor(e, 'undo')) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, [contenteditable="true"]')) return;
       e.preventDefault();
@@ -73,7 +76,7 @@ function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number
           type="button"
           className="toast-action"
           autoFocus={toast.focus}
-          title={stay ? undefined : isMac ? '⌘Z' : 'Ctrl+Z'}
+          title={stay ? undefined : undoKey}
           onClick={() => { action.run(); onDone(id); }}
         >
           {action.label}

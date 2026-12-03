@@ -110,4 +110,17 @@ describe('key libraries', () => {
     expect(blocked.headers.get('retry-after')).toMatch(/^\d+$/);
     expect((await browser('192.0.2.8').post('/v1/session/key', { key: newLibraryKey() })).status).toBe(401);
   });
+
+  it('makes 50 new libraries an hour from one network, then says wait', async () => {
+    const b = browser('192.0.2.9');
+    for (let i = 0; i < 50; i++) {
+      const made = await b.post('/v1/libraries', { libraryId: crypto.randomUUID(), key: newLibraryKey() });
+      expect(made.status).toBe(201);
+    }
+    const over = await b.post('/v1/libraries', { libraryId: crypto.randomUUID(), key: newLibraryKey() });
+    expect(over.status).toBe(429);
+    expect(over.body.code).toBe('too_many');
+    const elsewhere = await browser('192.0.2.10').post('/v1/libraries', { libraryId: crypto.randomUUID(), key: newLibraryKey() });
+    expect(elsewhere.status).toBe(201);
+  });
 });

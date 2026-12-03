@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BookRecord } from '../../books/types';
 import type { Shared, SharedLibrary } from '../../data/shelf';
 import type { ShelfBook } from '@breader/shared/protocol';
-import { doneLine, holds, placeBooks, targetsOf, tickOf, type Hands } from './places';
+import { holds, placeBooks, targetsOf, tickOf, type Hands } from './places';
 
 // Only the sums are tested: shelf.ts's server, storage and settings stay out of it.
 vi.mock('../../lib/api', () => ({ api: {}, ApiError: class ApiError extends Error {} }));
@@ -236,15 +236,5 @@ describe('placeBooks', () => {
     records[0].shared = true;
     await placeBooks(hands, records, 'own', false);
     expect(did.slice(1)).toEqual(['shared b1 false', 'shared b2 false']);
-  });
-});
-
-describe('doneLine', () => {
-  it('says nothing when nothing changed', () => {
-    expect(doneLine('“Dune”', [])).toBeNull();
-  });
-
-  it('names where the books went and came out of', () => {
-    expect(doneLine('3 books', [{ name: 'Club', on: true }, { name: 'Shared', on: false }])).toBe('3 books: in Club, out of Shared');
   });
 });

@@ -5,7 +5,7 @@ import { Modal } from '../../components/Modal';
 import { colorVars } from '../../data/colors';
 import { createLibrary, useShared, warmLibrary } from '../../data/shelf';
 import { ApiError } from '../../lib/api';
-import { doneLine, holds, placeBooks, targetsOf, tickOf, type Hands, type Place, type Target, type Tick } from './places';
+import { holds, placeBooks, targetsOf, tickOf, type Hands, type Place, type Target, type Tick } from './places';
 import './addTo.css';
 
 /** A book as its card shows it: its name and colour, the reader's own where they changed them. */
@@ -25,13 +25,12 @@ interface Props {
   theirs: boolean;
   /** The name of the reader's own books, Personal or as they named it. */
   personal: string;
-  /** "Dune" or "3 books", for the line on Done. */
+  /** "Dune" or "3 books", shown at the top when there are several. */
   what: string;
   hands: Hands;
   /** Says a new library was made, with its key to give out. */
   onMade: (label: string, key: string) => void;
-  /** Closes it, with the one line saying what changed, or null when nothing did. */
-  onClose: (line: string | null) => void;
+  onClose: () => void;
 }
 
 const ICONS = { lock: IconLock, globe: IconGlobe, people: IconPeople };
@@ -39,7 +38,7 @@ const ICONS = { lock: IconLock, globe: IconGlobe, people: IconPeople };
 /**
  * Add to: every library the reader may add to, one ticked list. A tick puts the books in at once,
  * an untick takes them out; a dash says only some of them are in it. A new library can be made at
- * the foot, and the books go straight into it. Done says what changed, in one line.
+ * the foot, and the books go straight into it.
  */
 export function AddTo({ entries, shown, records, theirs, personal, what, hands, onMade, onClose }: Props) {
   const sharing = useShared();
@@ -50,8 +49,6 @@ export function AddTo({ entries, shown, records, theirs, personal, what, hands, 
   // The same, at once: a second click before the next draw finds its row still going.
   const going = useRef(new Set<Place>());
   const makingNow = useRef(false);
-  // Each row's tick before the reader first changed it, and the order they changed them in.
-  const before = useRef(new Map<Place, Tick>());
   const [name, setName] = useState('');
   const [making, setMaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +105,6 @@ export function AddTo({ entries, shown, records, theirs, personal, what, hands, 
   const flip = (t: Target) => {
     if (going.current.has(t.place)) return;
     const now = tickAt(t.place);
-    if (!before.current.has(t.place)) before.current.set(t.place, now);
     void put(t.place, now !== 'true');
   };
 
@@ -122,7 +118,6 @@ export function AddTo({ entries, shown, records, theirs, personal, what, hands, 
       const made = await createLibrary(clean);
       onMade(made.label, made.key);
       setName('');
-      before.current.set(made.token, 'false');
       await put(made.token, true);
     } catch (err) {
       if (err instanceof ApiError) setError(err.message);
@@ -133,21 +128,8 @@ export function AddTo({ entries, shown, records, theirs, personal, what, hands, 
     }
   };
 
-  const close = () => {
-    const changes: Array<{ name: string; on: boolean }> = [];
-    for (const [place, was] of before.current) {
-      if (!(place in want)) continue;
-      const on = want[place];
-      if (on && was === 'true') continue;
-      if (!on && was === 'false') continue;
-      const t = targets.find((x) => x.place === place);
-      if (t) changes.push({ name: t.name, on });
-    }
-    onClose(doneLine(what, changes));
-  };
-
   return (
-    <Modal title="Add to" onClose={close} width={420} className="at">
+    <Modal title="Add to" onClose={onClose} width={420} className="at">
       <div className="at-what">
         <span className="at-spines" aria-hidden="true">
           {shown.slice(0, 3).map((b) => <span key={b.id} className="at-spine" style={colorVars(b.color)} />)}
@@ -190,7 +172,7 @@ export function AddTo({ entries, shown, records, theirs, personal, what, hands, 
       </form>
       {error && <p className="at-error" role="alert">{error}</p>}
       <div className="at-foot">
-        <button type="button" className="btn btn-primary" onClick={close}>Done</button>
+        <button type="button" className="btn btn-primary" onClick={() => onClose()}>Done</button>
       </div>
     </Modal>
   );

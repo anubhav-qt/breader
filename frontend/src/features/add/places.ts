@@ -175,13 +175,3 @@ export async function placeBooks(h: Hands, entries: BookRecord[], place: Place, 
     else await intoLibrary(h, entry, place, on);
   }
 }
-
-/** The line on Done: where the books went and where they came out of. */
-export function doneLine(what: string, changes: Array<{ name: string; on: boolean }>): string | null {
-  if (changes.length === 0) return null;
-  const parts = changes.map((c) => {
-    if (c.on) return `in ${c.name}`;
-    return `out of ${c.name}`;
-  });
-  return `${what}: ${parts.join(', ')}`;
-}

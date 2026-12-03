@@ -793,6 +793,25 @@ describe('how a search ranks', () => {
     expect(sameSeries([items[2]], items[3])).toBe(false);
   });
 
+  it('keeps a oneshot apart from the series it shares names and people with', () => {
+    const al = place('al', 'AniList', async () => ({ found: [], next: null }));
+    const md = place('md', 'MangaDex', async () => ({ found: [], next: null }));
+    // As AniList and MangaDex name them.
+    const series = found('AniList', 'Tokyo Ghoul', false, ['Tokyo Ghoul', 'Tokyo Kushu', '東京喰種', 'トーキョーグール'], ['Ishida Sui']);
+    const oneshot = found('MangaDex', 'Tokyo Ghoul (Oneshot)', false, ['Tokyo Ghoul (Oneshot)', 'Tokyo Kushu', 'トーキョーグール', '東京喰種'], ['Ishida Sui']);
+    const copy = found('MangaDex', 'Toukyou Ghoul', false, ['Toukyou Ghoul', '東京喰種'], ['Ishida Sui']);
+    const items = rank(undefined, [{ place: al, found: [series] }, { place: md, found: [oneshot, copy] }]);
+    expect(titlesOf(items)).toEqual(['AniList: Tokyo Ghoul', 'MangaDex: Toukyou Ghoul', 'MangaDex: Tokyo Ghoul (Oneshot)']);
+    const [tg, , os] = items;
+    expect(sameSeries([tg], os)).toBe(false);
+    expect(sameSeries([os], tg)).toBe(false);
+    expect(sameSeries([tg], items[1])).toBe(true);
+    // Two sites' copies of the same oneshot are still one.
+    const sw = place('sw', 'Weeb Central', async () => ({ found: [], next: null }));
+    const [other] = rank(undefined, [{ place: sw, found: [found('Weeb Central', 'Tokyo Ghoul [One-Shot]', false, ['Tokyo Ghoul [One-Shot]', 'Tokyo Kushu'], ['Ishida Sui'])] }]);
+    expect(sameSeries([os], other)).toBe(true);
+  });
+
   it('looks for a series’ other copies by its main titles too', () => {
     expect(wantedName(['Frieren'], { names: ['sousounofrieren', 'frieren'] } as never)).toBe(true);
     expect(wantedName(["Frieren: Beyond Journey's End"], { names: ['frieren'] } as never)).toBe(true);

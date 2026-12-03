@@ -9,6 +9,8 @@ import { IconAddBook, IconLock, IconPeople, IconStar, IconTrash } from './compon
 import { Hint, type HintSpec } from './features/guide/Hint';
 import type { Go } from './features/guide/list';
 import { markSeen, useGuideKept, useNews } from './features/guide/seen';
+import { followAccount, leaveAccount } from './features/keys/account';
+import { isKeyFor, namesOf as shortcutNames, useBindings } from './features/keys/bindings';
 import { checkDevice } from './features/reader/able';
 import { WelcomeBooks, WelcomeManga, WelcomeShared } from './features/guide/Welcome';
 import type { DemoId } from './features/guide/Demo';
@@ -21,6 +23,7 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { AudiobookHost, AudiobookNav } from './features/audiobook/Audiobook';
 import { AddWhat } from './features/add/AddWhat';
 import { CATEGORIES, categoryOf, countOf, type Category } from './books/category';
+import { isEmptyFile } from './books/empty';
 import { coverOf, detectFormat, forget, loadRecord, parseSource, titleFromName } from './books/load';
 import { recordFromBook } from './books/record';
 import { placeChapter, remoteCover, remoteOf, withAlso } from './books/remote';
@@ -31,10 +34,10 @@ import { useMangaPreview } from './data/mangaPreview';
 import type { AccountResponse, FeedLibrary } from '@breader/shared/protocol';
 import { ADULT_RATINGS, namesOf, type MangaFound } from '@breader/shared/manga';
 import { useLabels } from './data/labels';
-import { addLibrary, changeToken, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
+import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
 import { feedName, onFeedShelf } from './features/shared/facts';
 import { LibraryHead } from './features/shared/LibraryHead';
-import { flush, openWithKey } from './data/sync';
+import { flush, openWithKey, useSyncStatus } from './data/sync';
 import { useLibrary, withReading, type RemovedBook, type ShelfItem } from './data/useLibrary';
 import type { Where } from './features/add/AddWhere';
 import type { Shown } from './features/add/AddTo';
@@ -49,7 +52,7 @@ import { urlOf } from './features/manga/copies';
 import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
-import { newId, newLibraryKey } from './lib/key';
+import { newId } from './lib/key';
 import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
 import { springs } from './lib/springs';
 import { reloadsForPiece } from './lib/stale-build';
@@ -228,6 +231,7 @@ const Guide = lazy(() => import('./features/guide/Guide').then((m) => ({ default
 const News = lazy(() => import('./features/news/News').then((m) => ({ default: m.News })));
 const Demo = lazy(() => import('./features/guide/Demo').then((m) => ({ default: m.Demo })));
 const Feedback = lazy(() => import('./features/feedback/Feedback').then((m) => ({ default: m.Feedback })));
+const Shortcuts = lazy(() => import('./features/keys/Shortcuts').then((m) => ({ default: m.Shortcuts })));
 /* The dialogs and menus too: none shows as the library opens. */
 const loadLogin = () => import('./features/account/LoginDialog');
 const loadKey = () => import('./features/add/KeyDialog');
@@ -259,15 +263,6 @@ function loadSoon() {
   else window.setTimeout(all, 2000);
 }
 
-const WELCOME: Record<AccountResponse['outcome'], string> = {
-  adopted: 'Logged in. Your books are saved to your account.',
-  created: 'Logged in. Books you add are saved to your account.',
-  opened: 'Logged in. Here are your account’s books.',
-  claimed: 'Logged in. This browser’s books are in your account now.',
-  switched: 'Logged in. The other books stay under their own key.',
-  same: 'Logged in.',
-  choose: 'Logged in.',
-};
 const inset = (r: DOMRect) =>
   `inset(${r.top}px ${window.innerWidth - r.right}px ${window.innerHeight - r.bottom}px ${r.left}px round 20px)`;
 const FULL = 'inset(0px 0px 0px 0px round 0px)';
@@ -387,7 +382,6 @@ export default function App() {
   const [coversOnly, setCoversOnly] = useState(() => readLocal<unknown>(COVERS_ONLY, true) !== false);
   const [adding, setAdding] = useState<{ file?: File | null; mode?: 'file' | 'paste' } | null>(null);
   const [keyOpen, setKeyOpen] = useState(false);
-  const [freshKey, setFreshKey] = useState<string | null>(null);
   /** A book in both places being removed from one: asking whether it leaves the other too. */
   const [asking, setAsking] = useState<{ id: string; title: string; from: 'mine' | 'shelf'; category: Category; fromKeyboard: boolean; then?: () => void } | null>(null);
   /** Picked books being removed, some of them shared too: asking once about all of those. */
@@ -402,6 +396,10 @@ export default function App() {
   /** A What's new note's video, opened by its See how. */
   const [newsDemo, setNewsDemo] = useState<DemoId | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const bindings = useBindings();
+  /** Whether the first sync is in, so a book's address can be told apart from one not here yet. */
+  const syncStatus = useSyncStatus();
   const newsAsked = useRef(false);
   /** What this library is told about feedback it sent (features/feedback/replies.ts), asked once a visit. */
   const repliesAsked = useRef(false);
@@ -680,19 +678,10 @@ export default function App() {
     if (found) openSeries(found, labels.mine, { kept: !fromPublic });
   }, [openSeries, labels.mine, fromPublic]);
 
-  /** A series' pages need a library to go to, so a reader without one gets one. Two taps at once make one key. */
-  const makingKey = useRef<Promise<void> | null>(null);
+  /** A series' pages need a library to go to, so a reader without one gets one, quietly (Settings shows it). */
   const ensureKey = useCallback(async () => {
     if (lib.key) return;
-    if (!makingKey.current) {
-      const key = newLibraryKey();
-      makingKey.current = lib.setKey(key).then(() => setFreshKey(key));
-    }
-    try {
-      await makingKey.current;
-    } finally {
-      makingKey.current = null;
-    }
+    await lib.makeKey();
   }, [lib]);
 
   const startLoad = useCallback(async (id: string, given?: BookRecord, at?: Position) => {
@@ -788,6 +777,22 @@ export default function App() {
   useEffect(() => {
     if (route.name === 'read' && loaded?.id !== route.id && !opening && lib.ready) void startLoad(route.id);
   }, [route, loaded, opening, lib.ready, startLoad]);
+
+  // A book's address this browser has no book for (a link from another device, a book taken out):
+  // once the library, its first sync and the shared library showing are in, back to the library.
+  useEffect(() => {
+    if (route.name !== 'read' || !lib.ready || !syncStatus.tried) return;
+    if (opening || loaded?.id === route.id || recordById.has(route.id)) return;
+    // The shared library showing may hold it: wait until it's fetched.
+    if (showing !== 'own' && !others) return;
+    if (others?.state === 'loading') return;
+    window.history.replaceState(null, '', hashOf({ name: 'library' }));
+    setRoute({ name: 'library' });
+    // Offline, the server may have it still: this browser just couldn't ask.
+    let line = 'That book isn’t in this browser.';
+    if (syncStatus.state === 'offline' || syncStatus.state === 'error') line = 'Couldn’t find that book. Check your connection and try again.';
+    say(line);
+  }, [route, lib.ready, syncStatus.tried, syncStatus.state, opening, loaded, recordById, showing, others, say]);
 
   // Back from a book: to the series' page it was read from, or the library.
   const back = useCallback(() => {
@@ -904,8 +909,6 @@ export default function App() {
     askingWhere?.(where);
     setAskingWhere(null);
   };
-  /** What a book added to these libraries says it joined. */
-  const namesOfLibraries = useCallback((tokens: string[]) => tokens.map((t) => libraryName(sharedNow(), t)).join(', '), []);
 
 
   const recordOf = useCallback((id: string) => remoteSeries.get(id), [remoteSeries]);
@@ -1075,6 +1078,7 @@ export default function App() {
     for (const file of files) {
       const format = detectFormat(file);
       if (!format) { say(`Breader can’t open “${file.name}”`); continue; }
+      if (await isEmptyFile(file, format)) { say(`“${file.name}” is empty`); continue; }
       try {
         const book = await parseSource(file, format, titleFromName(file.name));
         const rec = recordFromBook(book, format, shared, lib.nextColor());
@@ -1089,13 +1093,10 @@ export default function App() {
         setPreview('live');
         const on = categoryOf(rec);
         landed.add(on);
-        say(`Added “${rec.title}”${on !== categoryRef.current ? ` to ${on === 'manga' ? 'Manga' : 'Books'}` : ''}`);
         // A key gives the book somewhere on the server to go: to sync, and to reach the Shared Library.
         if (needKey) {
-          const key = newLibraryKey();
-          await lib.setKey(key);
-          setFreshKey(key);
           needKey = false;
+          await ensureKey();
         }
       } catch (e) {
         console.error(e);
@@ -1103,7 +1104,7 @@ export default function App() {
       }
     }
     if (landed.size && !landed.has(categoryRef.current)) setCategory([...landed][0]);
-  }, [lib, say, allSeries, guessGenre]);
+  }, [lib, say, allSeries, guessGenre, ensureKey]);
 
   useEffect(() => {
     if (route.name !== 'library') return;
@@ -1148,11 +1149,11 @@ export default function App() {
     setGuide({ seenAt: guideKept.seen, q });
     markSeen();
   }, [guideKept.seen]);
-  // ? in the library opens the guide, as in a book it opens the keys.
+  // The guide's key (? unless changed) in the library opens it, as in a book it opens the keys.
   useEffect(() => {
     if (route.name !== 'library') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '?' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (e.defaultPrevented || !isKeyFor(e, 'guide')) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (document.querySelector('[role="dialog"]')) return;
@@ -1171,30 +1172,28 @@ export default function App() {
     if (tokens.length > 0) {
       await lib.addToShared(rec, tokens);
       setTab('shelf');
-      say(`Added “${rec.title}” to ${namesOfLibraries(tokens)}`);
       return;
     }
     setTab('mine');
     const on = categoryOf(rec);
     setCategory(on);
-    say(`Added “${rec.title}” to ${labels.mine}${rec.shared ? ', shared with your key' : ''}`);
-  }, [lib, say, labels.mine, namesOfLibraries]);
+  }, [lib]);
 
   /* The Key dialog's usual answer to someone's key: a shared library of its own, beside My books. */
   const openShared = useCallback(async (key: string) => {
     const r = await addLibrary(key);
     setPreview('live');
     setTab('shelf');
-    say(r.own ? 'That’s your own key.' : `Added ${r.label} to your shared libraries`);
+    if (r.own) say('That’s your own key.');
   }, [say]);
 
   /* The Key dialog's "It's my own key": this browser switches to the library behind that key. */
   const openKey = useCallback(async (key: string) => {
-    await openWithKey(key);
+    const libraryId = await openWithKey(key);
+    if (libraryId) forgetOwn(libraryId);
     setPreview('live');
     setTab('mine');
-    say('Opened the library for that key');
-  }, [say]);
+  }, []);
 
   /*
    * Logged in: this browser should be on the account's library, and once a start it checks. A
@@ -1213,12 +1212,18 @@ export default function App() {
   }, [account.status, libReady, joinAccount, login]);
 
   const loggedIn = account.status === 'in';
+  // Keyboard shortcuts follow the account while logged in (features/keys/account.ts).
+  useEffect(() => {
+    const email = account.user?.email;
+    if (account.status === 'in' && email) followAccount(email);
+    if (account.status === 'out') leaveAccount();
+  }, [account.status, account.user?.email]);
   const onLoggedIn = useCallback((res: AccountResponse) => {
+    if (res.library) forgetOwn(res.library.id);
     setLogin(null);
     setPreview('live');
     setTab('mine');
-    say(WELCOME[res.outcome]);
-  }, [say]);
+  }, []);
 
   /** Logs out and clears this browser: the books stay in the account, not here. */
   const logOutAll = useCallback(async () => {
@@ -1227,14 +1232,6 @@ export default function App() {
     await api.del('/v1/session').catch(() => {});
     await lib.reset();
   }, [lib]);
-
-  /** From a new key's dialog: log in instead. */
-  const loginInstead = useCallback(() => {
-    setFreshKey(null);
-    setAdding(null);
-    setKeyOpen(false);
-    setLogin({ mode: 'login' });
-  }, []);
 
   const reading = route.name === 'read' && loaded?.id === route.id ? loaded : null;
   // A reader on its way back into its card stays on screen until it gets there.
@@ -1277,16 +1274,14 @@ export default function App() {
   const flipSaved = useCallback((l: FeedLibrary) => {
     if (isSaved(sharing, l.token)) {
       unsaveLibrary(l.token);
-      say(`Taken off ${labels.shelf}`);
       return;
     }
     let unnamed: string | undefined;
     if (!l.name) unnamed = feedName(l);
-    saveLibrary(l.token, unnamed).then(
-      () => say(`Saved to ${labels.shelf}`),
-      (err: unknown) => say(err instanceof ApiError ? err.message : 'Couldn’t save it. Check your connection and try again.'),
-    );
-  }, [sharing, say, labels.shelf]);
+    saveLibrary(l.token, unnamed).catch((err: unknown) => {
+      say(err instanceof ApiError ? err.message : 'Couldn’t save it. Check your connection and try again.');
+    });
+  }, [sharing, say]);
   /** Renames a library opened from the feed, where it's the reader's: the same as renaming it in Shared's list. */
   const renameAs = (l: FeedLibrary): ((name: string) => void) | undefined => {
     const which = yoursAs(sharing, l);
@@ -1316,10 +1311,7 @@ export default function App() {
     if (entries.length === 1) what = `“${shown[0].title}”`;
     setAddingTo({ entries, shown, theirs, what });
   }, [recordById]);
-  const closeAddTo = useCallback((line: string | null) => {
-    setAddingTo(null);
-    if (line) say(line);
-  }, [say]);
+  const closeAddTo = useCallback(() => setAddingTo(null), []);
   // The sheet reads the reader's books as they are after each change, not as they were when it opened.
   const recordsNow = useRef(lib.records);
   recordsNow.current = lib.records;
@@ -1529,13 +1521,12 @@ export default function App() {
   /** The token that changes the library showing, when the reader may: its key, or the owner's yes to them. */
   const changing = showing === 'own' ? null : changeToken(sharing, showing);
   /** In someone else's library the reader may change: takes the picked books out of it. */
-  const takeOutPicked = async (fromKeyboard: boolean) => {
+  const takeOutPicked = async () => {
     if (!changing) return;
     const ids = pickedBooks.map((b) => b.id);
     setPicking(null);
     try {
-      const n = await removeFromLibrary(changing, ids);
-      say(`Took ${countOf(n, category)} out of ${libraryName(sharing, showing)}`, { focus: fromKeyboard });
+      await removeFromLibrary(changing, ids);
       // Opened from the feed with a yes from its owner: the feed's own view of it, and its facts, fresh.
       if (changing !== showing) {
         void refreshLibrary(showing, true);
@@ -1563,7 +1554,7 @@ export default function App() {
     actions = [
       { key: 'add', label: 'Add', icon: <IconAddBook />, disabled: !notKept.length, run: (k) => void keepPicked(k) },
     ];
-    if (changing) actions.push({ key: 'remove', label: 'Remove', icon: <IconTrash />, danger: true, run: (k) => void takeOutPicked(k) });
+    if (changing) actions.push({ key: 'remove', label: 'Remove', icon: <IconTrash />, danger: true, run: () => void takeOutPicked() });
   }
   /** Every book in the library showing is picked. */
   const allPicked = pickedBooks.length > 0 && pickedBooks.length === books.length;
@@ -1596,28 +1587,44 @@ export default function App() {
       case 'key': return () => setKeyOpen(true);
       case 'libraries': return () => { setTab('shelf'); setLibrariesOpen('key'); };
       case 'select': return startPicking;
+      case 'shortcuts': return mouse ? () => setShortcutsOpen(true) : undefined;
     }
   };
 
   /*
    * Tips, once each (features/guide/Hint.tsx). In the library: books kept only in this browser
-   * ask to log in; then that the guide is there. In a book, with a keyboard: that ? has the keys.
+   * ask to log in, tips on or off, so after a first book is read, or at once if one is added
+   * unread; then that the guide is there. In a book, with a keyboard: that ? (or its key now) has the keys.
    */
   const mouse = useMemo(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches, []);
   const ownCount = shelves.books.mine.length + shelves.manga.mine.length;
+  /** The tip's Show key: books kept from before keys were made on adding get one first, so the dialog shows it. */
+  const showKey = async () => {
+    await ensureKey();
+    setKeyOpen(true);
+  };
   const libraryHints: HintSpec[] = [];
-  if (!loggedIn && !lib.key && ownCount > 0) {
-    libraryHints.push({ id: 'keep-books', text: 'Your books are only in this browser. Log in to keep them on every device.', action: { label: 'Log in', run: () => setLogin({ mode: 'login' }) } });
+  if (account.status === 'out' && ownCount > 0) {
+    libraryHints.push({
+      id: 'keep-books',
+      text: 'You can only open this with your library key right now.\nLog in to link it to your account.',
+      actions: [
+        { label: 'Show key', run: () => void showKey() },
+        { label: 'Log in', run: () => setLogin({ mode: 'login' }) },
+      ],
+      always: true,
+    });
   }
   if (ownCount > 0) {
     libraryHints.push({
       id: 'guide',
       text: mouse ? 'Everything Breader does is in the guide: press ?, or find it in settings.' : 'Everything Breader does is in the guide, in settings.',
-      action: { label: 'Open it', run: () => openGuide() },
+      actions: [{ label: 'Open it', run: () => openGuide() }],
     });
   }
-  const readerHints: HintSpec[] = mouse ? [{ id: 'reader-keys', text: 'Press ? to see the keys.', ms: 6000 }] : [];
-  const busy = !!(choosing || adding || login || keyOpen || guide || whatsNew || newsDemo || implemented || feedbackOpen || asking || askingAll || askingWhere || freshKey || picking || opening || closing || librariesOpen !== false || dragOver || toast);
+  const keysKey = shortcutNames(bindings, 'keys')[0];
+  const readerHints: HintSpec[] = mouse && keysKey ? [{ id: 'reader-keys', text: `Press ${keysKey} to see the keys.`, ms: 6000 }] : [];
+  const busy = !!(choosing || adding || login || keyOpen || guide || whatsNew || newsDemo || implemented || feedbackOpen || shortcutsOpen || asking || askingAll || askingWhere || picking || opening || closing || librariesOpen !== false || dragOver || toast);
   // What's new waits for the library and for nothing else to be open, then asks the server
   // whether this account or address has been shown it already, and shows it once.
   useEffect(() => {
@@ -1728,6 +1735,8 @@ export default function App() {
                   sharing={sharing}
                   ownCount={ownShared}
                   focusKey={librariesOpen === 'key'}
+                  hasLibrary={loggedIn || !!lib.key}
+                  hasKey={!!lib.key}
                   onShow={(which: Showing) => { showLibrary(which); setTab('shelf'); }}
                   onClose={close}
                   say={say}
@@ -1758,6 +1767,8 @@ export default function App() {
                 onCoversOnly={flipCovers}
                 onGuide={() => openGuide()}
                 onFeedback={() => setFeedbackOpen(true)}
+                // A device with a mouse or trackpad is thought to have a keyboard: phones get no shortcuts.
+                onShortcuts={mouse ? () => setShortcutsOpen(true) : undefined}
                 news={news}
               />
             )}
@@ -1938,8 +1949,7 @@ export default function App() {
             onClose={() => setAdding(null)}
             onAdded={onAdded}
             whereTo={whereTo}
-            onKey={lib.setKey}
-            onLogin={loggedIn ? undefined : loginInstead}
+            makeKey={lib.makeKey}
           />
           </Suspense>
         )}
@@ -1991,7 +2001,6 @@ export default function App() {
         )}
         {keyOpen && <Suspense key="key" fallback={null}><KeyDialog libraryKey={lib.key} loggedIn={loggedIn} onClose={() => setKeyOpen(false)} onShared={openShared} onOpen={openKey} /></Suspense>}
         {/* A key made as a series was read waits for the reader to close. */}
-        {freshKey && route.name !== 'read' && <Suspense key="fresh-key" fallback={null}><KeyDialog libraryKey={freshKey} fresh onLogin={loggedIn ? undefined : loginInstead} onClose={() => setFreshKey(null)} /></Suspense>}
         {whatsNew && (
           <Suspense key="news" fallback={null}>
             <News notes={whatsNew} onClose={() => setWhatsNew(null)} onFeedback={() => { setWhatsNew(null); setFeedbackOpen(true); }} onDemo={(id) => { setWhatsNew(null); setNewsDemo(id); }} />
@@ -2009,7 +2018,12 @@ export default function App() {
         )}
         {feedbackOpen && (
           <Suspense key="feedback" fallback={null}>
-            <Feedback onClose={() => setFeedbackOpen(false)} onSent={() => { setFeedbackOpen(false); say('Thanks! It’s sent.'); }} />
+            <Feedback onClose={() => setFeedbackOpen(false)} onSent={() => setFeedbackOpen(false)} />
+          </Suspense>
+        )}
+        {shortcutsOpen && (
+          <Suspense key="shortcuts" fallback={null}>
+            <Shortcuts onClose={() => setShortcutsOpen(false)} />
           </Suspense>
         )}
         {guide && (

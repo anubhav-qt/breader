@@ -69,3 +69,16 @@ export function readLocal<T>(key: string, fallback: T): T {
 export function writeLocal(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ }
 }
+
+/** Empties this device's local storage, all but the given keys. */
+export function clearLocal(keep: string[] = []) {
+  try {
+    const kept: Array<[string, string]> = [];
+    for (const key of keep) {
+      const value = localStorage.getItem(key);
+      if (value !== null) kept.push([key, value]);
+    }
+    localStorage.clear();
+    for (const [key, value] of kept) localStorage.setItem(key, value);
+  } catch { /* storage blocked */ }
+}

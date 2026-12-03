@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FED_TABLES } from '../src/db/schema.ts';
 import { pruneReadFeed, pruneStaleFeed } from '../src/jobs/chores.ts';
 import { makeFeed, waitAfter } from '../src/mirror/feed.ts';
-import { book, mirror, primary, push, registered } from './helpers.ts';
+import { book, browser, mirror, primary, push, registered } from './helpers.ts';
 
 const feed = makeFeed(primary.pool, mirror.pool);
 
@@ -29,6 +29,17 @@ describe('change feed', () => {
     await b.post('/v1/sync/push', push('c', { type: 'book.put', book: a }, { type: 'read.put', bookId: a.id, read: { progress: 0.4, line: 'x', lastOpened: Date.now() } }));
     await b.post('/v1/sync/push', push('c', { type: 'edit.put', bookId: a.id, edit: { color: 'moss' } }, { type: 'settings.put', prefs: { theme: 'warm' } }));
     await drain();
+    expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
+  });
+
+  it('copies an account’s keyboard shortcuts', async () => {
+    const b = browser();
+    const address = `feed-${Math.random().toString(36).slice(2, 10)}@example.com`;
+    expect((await b.post('/v1/auth/sign-up/email', { email: address, password: 'correct horse battery', name: 'feed' })).status).toBe(200);
+    expect((await b.post('/v1/account/keys', { keys: { mute: ['n'] } })).status).toBe(200);
+    await drain();
+    const copied = await mirror.pool.query(`SELECT k.keys FROM account_keys k JOIN users u ON u.id = k.user_id WHERE u.email = $1`, [address]);
+    expect(copied.rows).toEqual([{ keys: { mute: ['n'] } }]);
     expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
   });
 

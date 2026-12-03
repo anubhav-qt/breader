@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Modal } from '../../components/Modal';
 import { Logo } from '../../components/Logo';
-import { IconAddBook, IconBack, IconCaret, IconCheck, IconChevron, IconClose, IconDownload, IconGlobe, IconMore, IconPencil, IconPeople, IconPlus, IconSearch, IconSpeaker } from '../../components/icons';
+import { IconAddBook, IconBack, IconCaret, IconChat, IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconGlobe, IconKey, IconKeyboard, IconList, IconMore, IconPencil, IconPeople, IconPlus, IconSearch, IconSettings, IconSpeaker } from '../../components/icons';
 import { BOOK_COLORS, colorVars } from '../../data/colors';
 import { AppearancePanel, Segmented } from '../reader/Panels';
 import { DEFAULTS, THEMES, type MangaLayout, type ReaderSettings } from '../reader/settings';
@@ -10,6 +10,7 @@ import { CloseDots, Digits, DotIcon, Typed } from '../reader/chrome/parts';
 import { Choice, Step } from '../../components/Steps';
 import { AniTile } from '../manga/AniTile';
 import type { AniCard } from '@breader/shared/manga';
+import { GROUPS, SHORTCUTS, keyName, type GroupId, type Shortcut } from '../keys/bindings';
 import '../reader/reader.css';
 import '../reader/instrument.css';
 import '../reader/chrome/play.css';
@@ -21,6 +22,8 @@ import '../gallery/shelves.css';
 import '../shared/shared.css';
 import '../add/addTo.css';
 import '../../components/steps.css';
+import '../account/account.css';
+import '../keys/shortcuts.css';
 import './demo.css';
 import type { Elements } from '../../lib/elements';
 
@@ -33,7 +36,7 @@ import type { Elements } from '../../lib/elements';
  * motion asked for, the picture holds still at its end and the words carry it.
  */
 
-export type DemoId = 'read' | 'listen' | 'audiobook' | 'share' | 'public' | 'find' | 'panels' | 'offline';
+export type DemoId = 'read' | 'listen' | 'audiobook' | 'share' | 'public' | 'find' | 'panels' | 'offline' | 'shortcuts';
 
 const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   read: {
@@ -67,6 +70,10 @@ const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   offline: {
     title: 'Offline',
     steps: ['A manga’s ⋯, then Download, and Download again.', 'The whole series is kept in this browser.', 'Read it with no connection.'],
+  },
+  shortcuts: {
+    title: 'Keyboard shortcuts',
+    steps: ['Open Settings, then Keyboard shortcuts.', 'Click a key, then press the new one.', 'Click + to add one more key.'],
   },
 };
 
@@ -447,10 +454,12 @@ interface LibraryProps {
   picking?: boolean;
   /** The dropdown under the button beside the switch, when it's open. */
   menu?: Elements;
+  /** Settings, at the header's end, as Header.tsx puts it. */
+  settings?: Elements;
   children: Elements;
 }
 
-function Library({ narrow, shelf = 'mine', manga = false, picking = false, menu = null, children }: LibraryProps) {
+function Library({ narrow, shelf = 'mine', manga = false, picking = false, menu = null, settings = null, children }: LibraryProps) {
   return (
     <div className={`dm-lib${narrow ? ' is-narrow' : ''}`}>
       <header className="hdr dm-hdr">
@@ -477,8 +486,10 @@ function Library({ narrow, shelf = 'mine', manga = false, picking = false, menu 
                 </div>
               </div>
             </div>
+            {settings}
           </div>
         )}
+        {narrow && settings && <div className="hdr-actions">{settings}</div>}
       </header>
       <div className="dm-shelf">{children}</div>
     </div>
@@ -992,6 +1003,114 @@ function useOfflineScene({ narrow }: { narrow: boolean }) {
   };
 }
 
+/* Keyboard shortcuts: Settings, the dialog (keys/Shortcuts.tsx), a key changed and one more added. */
+
+/** Settings and its menu (account/SettingsMenu.tsx), the items a reader with a mouse sees. */
+function SettingsButton({ open }: { open: boolean }) {
+  return (
+    <div className="acct">
+      <button type="button" className="btn btn-ghost hdr-icon dm-gear" aria-expanded={open}><IconSettings /></button>
+      {open && (
+        <div className="acct-menu dm-pop">
+          <button type="button" className="acct-item"><IconList /><span> Guide</span><kbd className="acct-kbd">?</kbd></button>
+          <button type="button" className="acct-item dm-ks"><IconKeyboard /><span> Keyboard shortcuts</span></button>
+          <button type="button" role="switch" aria-checked={false} className="acct-item acct-toggle"><IconEye /><span> Only covers</span><span className="switch" /></button>
+          <button type="button" className="acct-item"><IconPencil /><span> Rename libraries</span></button>
+          <button type="button" className="acct-item"><IconKey /><span> Library key</span></button>
+          <button type="button" className="acct-item"><IconChat /><span> Request a feature / Feedback</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The key the demo puts in Next page's place, and the one it adds. */
+const NEW_KEY = 'd';
+const MORE_KEY = 'n';
+/** Next page's own keys, before the demo changes them. */
+const NEXT_KEYS = SHORTCUTS.find((s) => s.id === 'nextPage')!.keys;
+/** Which of Next page's keys is listening: its place, -1 for a new one, or none. */
+type Listen = number | null;
+
+/** A row of the dialog, as Shortcuts.tsx draws one. */
+function KeysRow({ s, keys, listen }: { s: Shortcut; keys: string[]; listen: Listen }) {
+  const changed = keys.join() !== s.keys.join();
+  const cap = <span className="ks-cap is-listening"><span>Press a key</span></span>;
+  return (
+    <div className={`ks-row${changed ? ' is-changed' : ''}`}>
+      <span className="ks-name">
+        <span>{s.name}</span>
+        {changed && <span className="login-link ks-reset">Reset</span>}
+      </span>
+      <span className="ks-keys">
+        {keys.map((k, i) => {
+          if (listen === i) return <span key={k}>{cap}</span>;
+          return <span key={k} className="ks-key"><span className={`ks-cap dm-cap-${s.id}-${i}`}><span>{keyName(k)}</span></span></span>;
+        })}
+        {listen === -1 && cap}
+        {listen !== -1 && <span className={`ks-cap ks-add dm-add-${s.id}`}><span>+</span></span>}
+      </span>
+    </div>
+  );
+}
+
+/** The groups the demo shows: turning pages, where the keys change, and the library behind it. */
+const SHOWN: GroupId[] = ['pages', 'library'];
+
+function useShortcutsScene({ narrow }: { narrow: boolean }) {
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const [next, setNext] = useState(NEXT_KEYS);
+  const [listen, setListen] = useState<Listen>(null);
+  const box = slots(narrow, 3);
+  const keysOf = (s: Shortcut) => {
+    if (s.id === 'nextPage') return next;
+    return s.keys;
+  };
+  const changed = next.join() !== NEXT_KEYS.join();
+  const reset = () => {
+    setMenu(false);
+    setDialog(false);
+    setNext(NEXT_KEYS);
+    setListen(null);
+  };
+  return {
+    view: (
+      <>
+        <Library narrow={narrow} settings={<SettingsButton open={menu} />}>
+          <Card title="Pride and Prejudice" by="Jane Austen" mark="P" color="teal" foot="32%" box={box[0]} tools={<><button type="button" className="tile-ab"><IconDownload /></button><More /></>} />
+          <Card title="Moby-Dick" by="Herman Melville" mark="M" color="ochre" foot="New" box={box[1]} tools={<><button type="button" className="tile-ab"><IconDownload /></button><More /></>} />
+        </Library>
+        {dialog && (
+          <div className="dm-modal">
+            <div className="modal ks">
+              <div className="modal-head"><h2 className="modal-title">Keyboard shortcuts</h2><button type="button" className="modal-close"><IconClose /></button></div>
+              {GROUPS.filter((g) => SHOWN.includes(g.id)).map((g) => (
+                <section key={g.id} className="ks-set">
+                  <h3>{g.title}</h3>
+                  {SHORTCUTS.filter((s) => s.group === g.id).map((s) => (
+                    <KeysRow key={s.id} s={s} keys={keysOf(s)} listen={s.id === 'nextPage' ? listen : null} />
+                  ))}
+                </section>
+              ))}
+              {changed && <div className="ks-foot"><span className="login-link">Reset all</span></div>}
+            </div>
+          </div>
+        )}
+      </>
+    ),
+    start: reset,
+    beats: [
+      { tap: '.dm-gear', then: () => setMenu(true), wait: 800 },
+      { tap: '.dm-ks', then: () => { setMenu(false); setDialog(true); }, wait: 900 },
+      { tap: '.dm-cap-nextPage-0', then: () => setListen(0), wait: 1100 },
+      { then: () => { setNext((k) => [NEW_KEY, ...k.slice(1)]); setListen(null); }, wait: 1000 },
+      { tap: '.dm-add-nextPage', then: () => setListen(-1), wait: 1100 },
+      { then: () => { setNext((k) => [...k, MORE_KEY]); setListen(null); }, wait: 2400 },
+    ] as Beat[],
+  };
+}
+
 /* ------------------------------------------------------------------ */
 
 function Scene({ id, narrow }: { id: DemoId; narrow: boolean }) {
@@ -1007,6 +1126,7 @@ function Scene({ id, narrow }: { id: DemoId; narrow: boolean }) {
     find: useFindScene,
     panels: usePanelsScene,
     offline: useOfflineScene,
+    shortcuts: useShortcutsScene,
   };
   // One kind of scene per Demo (its id never changes while open), so its hooks keep their order.
   const { view, start, beats } = scenes[id]({ narrow, screen, size });

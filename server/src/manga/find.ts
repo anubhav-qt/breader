@@ -1,4 +1,4 @@
-import { MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
+import { isOneshot, MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
 import { log } from '../log.ts';
 import { namedWhole } from './names.ts';
 
@@ -235,6 +235,8 @@ function startsAt(places: Place[], next: string | undefined): Map<string, string
 /** Series that go by the same name, found in one place or several. */
 interface Group {
   side: boolean;
+  /** A oneshot's: never joined with the series it shares names with. */
+  oneshot: boolean;
   /** The first known kind of its series: one of another kind is another series. */
   kind: MangaKind | null;
   names: Set<string>;
@@ -264,12 +266,13 @@ export function rank(q: string | undefined, lots: Array<{ place: Place; found: F
   for (const turn of turns) {
     const item: MangaFound = { ...turn.found.item, ...namesOf(turn.found.names, turn.found.people) };
     const side = item.card.side;
+    const oneshot = isOneshot(item.card.title);
     const kind = item.card.kind;
     const names = item.keys;
     const named = (g: Group) => sameNames({ keys: [...g.names], stems: [...g.stems], people: [...g.people], edition: null }, item);
-    let group = groups.find((g) => g.side === side && sameKind(g.kind, kind) && named(g));
+    let group = groups.find((g) => g.side === side && g.oneshot === oneshot && sameKind(g.kind, kind) && named(g));
     if (!group) {
-      group = { side, kind, names: new Set(), stems: new Set(), people: new Set(), places: new Set(), first: turn.at, items: [] };
+      group = { side, oneshot, kind, names: new Set(), stems: new Set(), people: new Set(), places: new Set(), first: turn.at, items: [] };
       groups.push(group);
     }
     if (group.kind === null) group.kind = kind;

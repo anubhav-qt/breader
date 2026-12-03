@@ -139,14 +139,12 @@ describe('the notes', () => {
     }
   });
 
-  it('offer See how only with a video the start page has', async () => {
+  // Every DemoId has its words and its scene (Demo.tsx, checked by the types), on the start page or not.
+  it('offer See how with the videos made for them', async () => {
     const { NOTES } = await vi.importActual<typeof import('./notes')>('./notes');
-    const { BOOKS, MANGA } = await import('../guide/cards');
-    const videos = new Set([...BOOKS, ...MANGA].map((c) => c.id));
-    for (const n of NOTES) {
-      if (n.demo) expect(videos.has(n.demo)).toBe(true);
-    }
     const publicNote = NOTES.find((n) => n.id === '2026-11-26');
     expect(publicNote?.demo).toBe('public');
+    const keysNote = NOTES.find((n) => n.id === '2026-12-03');
+    expect(keysNote?.demo).toBe('shortcuts');
   });
 });

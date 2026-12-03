@@ -552,6 +552,17 @@ export const users = pgTable('users', {
   version: version(),
 });
 
+/**
+ * A logged-in reader's keyboard shortcuts, only the ones they changed (shared KeysKept), so they
+ * follow the account to every device. Never a library's: a library's key can be shared. Fed.
+ */
+export const accountKeys = pgTable('account_keys', {
+  userId: text('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  keys: jsonb('keys').notNull(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+  version: version(),
+});
+
 /** One way to log in: a password (provider "credential") or Google. Fed. */
 export const accounts = pgTable(
   'accounts',
@@ -756,6 +767,8 @@ export const feedback = pgTable(
     kind: text('kind').notNull(),
     body: text('body').notNull(),
     libraryId: text('library_id').references(() => libraries.id, { onDelete: 'set null' }),
+    /** The browser's own random id (FeedbackSender), so a reader with no library is told too. */
+    sender: text('sender'),
     release: text('release'),
     doneAt: at('done_at'),
     workingAt: at('working_at'),
@@ -763,7 +776,7 @@ export const feedback = pgTable(
     toldWorkingAt: at('told_working_at'),
     toldDoneAt: at('told_done_at'),
   },
-  (t) => [index('feedback_at_idx').on(t.at), index('feedback_library_idx').on(t.libraryId)],
+  (t) => [index('feedback_at_idx').on(t.at), index('feedback_library_idx').on(t.libraryId), index('feedback_sender_idx').on(t.sender)],
 );
 
 /**
@@ -928,6 +941,7 @@ export const mirrorTombstones = pgTable(
 export const FED_TABLES = {
   users: ['id'],
   accounts: ['id'],
+  account_keys: ['user_id'],
   libraries: ['id'],
   copied_books: ['copy_id', 'book_id'],
   blobs: ['id'],
