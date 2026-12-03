@@ -18,6 +18,7 @@ import type { Where } from './AddWhere';
 import { WhoReads } from './WhoReads';
 import './add.css';
 import { Loader } from '../../components/Loader';
+import { oneAtATime } from '../../lib/oneAtATime';
 
 type Step =
   | { kind: 'choose' }
@@ -147,6 +148,19 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     await afterAdding(true);
   };
 
+  // A double click adds it once (oneAtATime); the button waits while it goes in.
+  const [adding, setAdding] = useState(false);
+  const latestAdd = useRef(add);
+  latestAdd.current = add;
+  const addOnce = useRef(oneAtATime(async () => {
+    setAdding(true);
+    try {
+      await latestAdd.current();
+    } finally {
+      setAdding(false);
+    }
+  })).current;
+
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
@@ -251,8 +265,8 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
                 <AiSwitch id="add-ai" label={AI_LABEL} why={AI_WHY} on={readAlong} onChange={setReadAlong} />
               )}
               <div className="add-actions">
-                <button type="button" className="btn btn-ghost" onClick={() => setStep({ kind: 'choose' })}>Choose another</button>
-                <button type="button" className="btn btn-primary" onClick={() => void add()}>{step.format === 'CBZ' ? 'Add manga' : 'Add book'}</button>
+                <button type="button" className="btn btn-ghost" disabled={adding} onClick={() => setStep({ kind: 'choose' })}>Choose another</button>
+                <button type="button" className="btn btn-primary" disabled={adding} onClick={() => void addOnce.run()}>{step.format === 'CBZ' ? 'Add manga' : 'Add book'}</button>
               </div>
             </>
           )}

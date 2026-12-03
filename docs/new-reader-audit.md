@@ -46,6 +46,8 @@ fresh visit finds, and how to test one.
   library's copied key, "That's your own key" and the feedback replies' thin toast stay. In a book, the
   keys that move the place say nothing (seconds, sentence, chapter); volume, mute, speed and text size
   still say their new value (`Reader.tsx`).
+- A double click on Add book added the book twice (found live, 2026-12-03). It runs once now and the
+  buttons wait while it goes in (`oneAtATime`, `lib/oneAtATime.ts`, in `AddBook.tsx`).
 
 ## Found (tested in the browser)
 
