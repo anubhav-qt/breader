@@ -40,7 +40,7 @@ vi.mock('phonon-tts/raw', () => {
   return { initSync: () => {}, Model };
 });
 
-const { Phonon } = await import('@breader/shared/speech');
+const { Phonon, softStart } = await import('@breader/shared/speech');
 const none = new Uint8Array(0);
 
 describe('Phonon', () => {
@@ -50,7 +50,10 @@ describe('Phonon', () => {
     failNext = true;
     await expect(phonon.say('phonon:everly', 'One.')).rejects.toThrow('The sentence broke.');
     const said = await phonon.say('phonon:everly', 'Two.');
-    expect(said).toEqual(new Float32Array([0.5, 0.5]));
+    // The clip comes faded in (softStart), as every clip does.
+    const clip = new Float32Array([0.5, 0.5]);
+    softStart(clip);
+    expect(said).toEqual(clip);
     expect(calls).toEqual(['start', 'stop', 'start', 'stop']);
   });
 });
