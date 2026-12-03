@@ -57,6 +57,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   reading aloud first, then panels. The server image is Debian (`node:24-trixie-slim`) for native ONNX.
   Every voice is Phonon (ADR 0005, `docs/adr/0005-phonon-voices.md`, `shared/src/speech.ts`),
   WebAssembly on one thread, the same code on devices and in the engine; letting go of it ends its worker.
+  Each clip's first 30 ms fade in (`softStart`): Phonon starts every clip with a small click.
   English is Phonon 31M: 37 voices, the list shows 25 readers, the 12 character voices are for the AI cast.
   French, German, Spanish and Portuguese are Phonon 40m, a model each, 65 readers (ADR 0006,
   `docs/adr/0006-book-languages.md`). A book reads in its own language's voices: the `ai-langs` job

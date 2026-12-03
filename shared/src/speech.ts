@@ -12,6 +12,21 @@ import type { Lang } from './voices.ts';
 /** Phonon's sound comes at this many samples a second. */
 export const PHONON_RATE = 24_000;
 
+/**
+ * Every clip Phonon makes starts with a small click, in every voice: about 12 ms, then its own
+ * quiet. Faded in over this long, what's left of it is no louder than that quiet. A voice's first
+ * sound comes 60 ms in at the earliest, so the words are untouched.
+ */
+export const SOFT_START_S = 0.03;
+
+/** Fades the start of a clip in, from nothing, over SOFT_START_S. */
+export function softStart(samples: Float32Array) {
+  const n = Math.min(samples.length, Math.round(SOFT_START_S * PHONON_RATE));
+  for (let i = 0; i < n; i++) {
+    samples[i] *= i / n;
+  }
+}
+
 /** How freely it reads, and its seed: the same as Phonon's own packages, so a line always sounds the same. */
 const TEMPERATURE = 0.3;
 const SEED = 4242424242424242n;
@@ -75,6 +90,7 @@ export class Phonon {
       out.set(f, at);
       at += f.length;
     }
+    softStart(out);
     return out;
   }
 
