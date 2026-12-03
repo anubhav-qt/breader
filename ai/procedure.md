@@ -176,7 +176,7 @@ The owner's side, run by the owner or by an agent the owner asks to run it, neve
    ```
 
    `--verify` must say every book matches what's in `ai/out`.
-3. **Unsure lines left?** `mark` settles them twice already, since now and then one answer decides almost none of them. If the book's `report.md` still shows more than a handful, settle them again, then import again:
+3. **Unsure lines left?** `mark` settles them twice already, since now and then one answer decides almost none of them. Lines still unsure after that keep their best guess, `unknown` or a name, without the `?`, so no book is held back by them; the log says how many. To ask about a line again, put its `?` back, then settle and import again:
 
    ```bash
    npm --prefix ai run mark -- <key> --settle

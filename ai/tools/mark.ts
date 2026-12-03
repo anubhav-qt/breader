@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { Balancer } from './balancer.ts';
 import { castLang, castVoices } from './casting.ts';
 import { castText, context, isCastLine, keptParts, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
-import { mend, mendPart, onOneLine, readMarks, withFixes, without } from './marks.ts';
+import { mend, mendPart, onOneLine, readMarks, withFixes, without, withoutDoubt } from './marks.ts';
 import { AI, blockAt, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, writeText, type Book } from './lib.ts';
 import { stopIfStopped } from './jobs.ts';
 import type { Msg } from './nim.ts';
@@ -484,15 +484,26 @@ async function settleSome(book: Book, lb: Balancer, all: Unsure[]): Promise<Unsu
   return items;
 }
 
-/** A quote still given to no one after settling keeps the unknown voice for good: nothing more can be asked about it. */
-export function acceptUnknown(book: Book) {
+/**
+ * After settling, nothing more can be asked: every line still unsure keeps its best guess for good,
+ * "unknown" or a name, and the count goes in the log. Freaks, one line in all and unsure after every
+ * settle, was 100% unsure and failed check --final on every try.
+ */
+export function acceptGuesses(book: Book): number {
+  let kept = 0;
   for (const { n } of book.parts) {
     const file = marksFile(book, n);
     if (!existsSync(file)) continue;
     const marks = readFileSync(file, 'utf8');
-    const accepted = marks.replace(/^(\d+:\d+\.\d+ unknown) \?$/gm, '$1');
+    const accepted = marks.split('\n').map((line) => {
+      const sure = withoutDoubt(line.trim());
+      if (sure === line.trim()) return line;
+      kept++;
+      return sure;
+    }).join('\n');
     if (accepted !== marks) writeText(file, accepted);
   }
+  return kept;
 }
 
 /**
@@ -557,7 +568,8 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
   // nearly all (Mushoku Vol. 12: 0 of 18, then 17 of 18). So whatever is left gets a second go.
   stageOf.set(key, 'Settling unsure lines (2 of 2)');
   await settle(book, lb);
-  acceptUnknown(book);
+  const kept = acceptGuesses(book);
+  if (kept) console.log(`${tag}: ${kept} lines still unsure after settling keep their best guess.`);
   stageOf.set(key, 'Casting the voices');
   const told = loadQueue().books.find((b) => b.key === key)?.lang;
   await castVoices(book, lb, castLang(told));

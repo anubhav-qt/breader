@@ -317,6 +317,16 @@ export function readMarks(book: Book, only?: number[]): Marks {
 }
 
 /**
+ * A quote's or words' line without its unsure mark ("marlo?" or a "?" among its flags): the words
+ * in quotes stay as they are, "?" and all. Any other line comes back as it was.
+ */
+export function withoutDoubt(line: string): string {
+  if (!QUOTE.test(line) && !WORDS.test(line)) return line;
+  const about = line.match(/^\d+:\d+(?:\.\d+|(?:@\d+)?\s+".*")\s+/)![0];
+  return about + line.slice(about.length).replace(/\?/g, ' ').trim().split(/\s+/).join(' ');
+}
+
+/**
  * Someone else's words quoted inside a line ("She told me, ‘never come back’"), added by their
  * words with that person's id (procedure.md, 5.2): the line is cut around them, so they're read in
  * that person's voice and the rest stays with the speaker. A piece left with nothing to say (just

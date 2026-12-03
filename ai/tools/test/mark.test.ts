@@ -22,8 +22,8 @@ const { Balancer } = await import('../balancer.ts');
 const { castPass } = await import('../cast.ts');
 const { startBook } = await import('../fetch.ts');
 const { castOf, LADDER, mergeCast } = await import('../kimi.ts');
-const { acceptUnknown, fixBatches, garbled, markParts, marksFile, quotesAsked, settle, withQuote } = await import('../mark.ts');
-const { mend, mendPart } = await import('../marks.ts');
+const { acceptGuesses, fixBatches, garbled, markParts, marksFile, quotesAsked, settle, withQuote } = await import('../mark.ts');
+const { mend, mendPart, withoutDoubt } = await import('../marks.ts');
 const { blockAt } = await import('../lib.ts');
 const { validate } = await import('../validate.ts');
 
@@ -219,8 +219,37 @@ test('a settle answer that breaks a part leaves the part as it was', async () =>
   settles = ['U1 0:2.1 no-one-in-the-cast\ncast newcomer F | Newcomer | Someone | 0:2 "she"'];
   await settle(book, lb);
   assert.equal(readFileSync(marksFile(book, 1), 'utf8'), unsure);
-  acceptUnknown(book);
+  acceptGuesses(book);
   assert.equal(readFileSync(marksFile(book, 1), 'utf8'), unsure.replace('unknown ?', 'unknown'), 'for good, once nothing settles it');
+});
+
+test('after settling, every line still unsure keeps its best guess, so a book can pack', async () => {
+  // Freaks: one line in the whole book, added by its words, given to no one and kept unsure by every
+  // settle answer, was 100% unsure on every try and never packed.
+  const unsure = MARKS.replace('0:2.1 marlo', '0:2.1 unknown ?')
+    .replace('0:2.2 marlo', '0:2.2 marlo?')
+    .replace('0:3.1 elena', '0:3.1 elena think ?')
+    .replace('0:7 "I should never have come back" elena think', '0:7 "I should never have come back" unknown ?');
+  writeFileSync(marksFile(book, 1), unsure);
+  // The answer Freaks got each time: its marks file again, with no U numbers.
+  settles = [unsure, unsure];
+  await settle(book, lb);
+  await settle(book, lb);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), unsure, 'nothing settled');
+  acceptGuesses(book);
+  const sure = MARKS.replace('0:2.1 marlo', '0:2.1 unknown')
+    .replace('0:3.1 elena', '0:3.1 elena think')
+    .replace('0:7 "I should never have come back" elena think', '0:7 "I should never have come back" unknown');
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), sure);
+  assert.equal(validate(book, true).marks.spans.filter((s) => s.unsure).length, 0);
+});
+
+test('a line keeps its words when its unsure mark goes', () => {
+  assert.equal(withoutDoubt('0:0 "What was even that?" unknown ?'), '0:0 "What was even that?" unknown');
+  assert.equal(withoutDoubt('0:4@2 "Who? Me?" marlo? think'), '0:4@2 "Who? Me?" marlo think');
+  assert.equal(withoutDoubt('12:3.1 ines ? think'), '12:3.1 ines think');
+  assert.equal(withoutDoubt('12:3.1 - '), '12:3.1 - ');
+  assert.equal(withoutDoubt('narrator third'), 'narrator third');
 });
 
 test('a change of voice at a paragraph with no text is left out of the cast', () => {

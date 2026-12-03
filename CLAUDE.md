@@ -146,7 +146,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Whole-book steps (cast pass, music plan, Revisit entries and review) read the book's digest then:
   notes made in order, as many parts at a call as fit, each with the notes so far (`ai/tools/digest.ts`,
   `digest.json` in the book's folder, carried on after a stop). Settling unsure marks takes the parts that
-  hold them, in calls that fit (`settleCall`, `ai/tools/mark.ts`).
+  hold them, in calls that fit (`settleCall`, `ai/tools/mark.ts`). After the two settle passes, a line
+  still unsure keeps its best guess without its `?` (`acceptGuesses`, `withoutDoubt` in `marks.ts`), so
+  `check --final`'s 3% limit can't fail a book on every try (Freaks: one line in all, 100% unsure).
   Music and Revisit notes are guarded the same way: an answer mostly of lines in no shape is asked again (`ai/tools/garbled.ts`), near
   lines and style slips are put right in code (`parseCues`, `ai/tools/notesMend.ts`), fixes go 20 entries at a call, an entry or part
   sent back short only patches what it had, and what's left is closed in code (`goodLines`, `clear`, `notes.ts`).
