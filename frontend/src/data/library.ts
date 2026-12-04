@@ -276,6 +276,15 @@ export function shownCover(rec: BookRecord, covers: Record<string, string>): str
   return covers[rec.id];
 }
 
+/**
+ * A book once this browser keeps its cover. One it found and sends to the server waits for its own
+ * check (shownCover); one fetched from the server keeps the server's word on it.
+ */
+export function withCoverKept(rec: BookRecord, sent: boolean): BookRecord {
+  if (sent) return { ...rec, hasCover: true, coverOk: false };
+  return { ...rec, hasCover: true };
+}
+
 /** Any of the reader's own books can be shared with their key, copies of others' too, and series from Browse. */
 export const canShare = (rec: BookRecord) => rec.source === 'file' || rec.source === 'remote';
 

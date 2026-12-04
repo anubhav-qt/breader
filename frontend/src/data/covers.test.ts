@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BookRecord } from '../books/types';
-import { shownCover } from './library';
+import { shownCover, withCoverKept } from './library';
 
 const covers = { a: 'blob:cover' };
 
@@ -27,5 +27,27 @@ describe('which covers show', () => {
 
   it('shows nothing where this browser holds no picture', () => {
     expect(shownCover(rec({ coverOk: true, id: 'b' }), covers)).toBeUndefined();
+  });
+});
+
+describe('a cover this browser keeps', () => {
+  it('waits for its check when this browser found it and sends it', () => {
+    expect(withCoverKept(rec({ hasCover: false, coverOk: true }), true)).toMatchObject({ hasCover: true, coverOk: false });
+  });
+
+  it('keeps the server’s yes when fetched from the server, so it still shows', () => {
+    const kept = withCoverKept(rec({ hasCover: false, coverOk: true }), false);
+    expect(kept.hasCover).toBe(true);
+    expect(shownCover(kept, covers)).toBe('blob:cover');
+  });
+
+  it('keeps a cover from before the check showing when fetched', () => {
+    const kept = withCoverKept(rec({ hasCover: false }), false);
+    expect(kept.coverOk).toBeUndefined();
+    expect(shownCover(kept, covers)).toBe('blob:cover');
+  });
+
+  it('keeps the server’s no when fetched', () => {
+    expect(shownCover(withCoverKept(rec({ coverOk: false }), false), covers)).toBeUndefined();
   });
 });

@@ -130,7 +130,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   A reader's uploaded book shows a new cover only once the model said it's really that book's
   (`server/src/jobs/covers.ts`, once per image in `cover_checks`, marked as `library_items.cover_ok`;
   `shownCover`, `frontend/src/data/library.ts`). Covers from before the check (`cover_waits` null)
-  show until a no; `coverOk` on the wire is true, false (waits or no) or left out (old). Manga (uploaded too), samples and previews aren't checked.
+  show until a no; `coverOk` on the wire is true, false (waits or no) or left out (old). Only a cover a device
+  found and sends waits there; one it fetches keeps the server's word (`withCoverKept`, `data/library.ts`). Manga (uploaded too), samples and previews aren't checked.
   Covers go at 512px, behind the server's other model calls (`later`, `lib/tidier.ts`); one with no answer waits 6 hours.
   50 a run, every 30 minutes, or a minute after a full run the model answered in.
 - A book too long for a model is cut to fit it: the parts nearest the one being worked on, by the

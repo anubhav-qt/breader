@@ -8,7 +8,7 @@ import { clearLocal, store } from '../lib/store';
 import { onNews, tell, withData } from '../lib/tabs';
 import type { BookEdit, BookRecord, ReadMark, ReadState } from '../books/types';
 import { normColor, pickColor } from './colors';
-import { sampleRecords, shownCover } from './library';
+import { sampleRecords, shownCover, withCoverKept } from './library';
 import { newId, newLibraryKey } from '../lib/key';
 import { countLocked } from './readTime';
 import { queueSharedAdd, sendSharedAdds } from './sharedAdds';
@@ -381,8 +381,7 @@ async function storeCover(id: string, cover: Blob, upload: boolean) {
     URL.revokeObjectURL(covers[id]);
     covers = without(covers, id);
   }
-  // A new cover waits for its own check (shownCover).
-  await change((d) => ({ records: d.records.map((r) => (r.id === id ? { ...r, hasCover: true, coverOk: false } : r)) }), [], { uploads: upload ? [id] : [] });
+  await change((d) => ({ records: d.records.map((r) => (r.id === id ? withCoverKept(r, upload) : r)) }), [], { uploads: upload ? [id] : [] });
 }
 
 async function addBook(rec: BookRecord, blob: Blob | string, cover?: Blob) {

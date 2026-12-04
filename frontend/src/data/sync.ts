@@ -105,8 +105,10 @@ const DAY = 86_400_000;
  * Raised when the pull gains a field that an older app drops (18+ marks, languages). The server
  * ships before the app, so a tab still on the old app may pull a book's new field and lose it; a
  * browser that last pulled with a lower number pulls its whole library once, to have them.
+ * 2: covers this browser fetched were kept as waiting for their check (2026-11-26 to 2026-12-04),
+ * which hid them here for good; a fresh pull gives every book the server's word again.
  */
-const FIELDS = 1;
+export const FIELDS = 2;
 
 const fresh = (libraryId: string | null = null): SyncState => ({
   libraryId,
