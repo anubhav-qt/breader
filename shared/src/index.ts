@@ -14,3 +14,4 @@ export * from './news.ts';
 export * from './protocol.ts';
 export * from './public.ts';
 export * from './report.ts';
+export * from './trackers.ts';

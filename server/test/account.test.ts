@@ -120,6 +120,44 @@ describe('accounts', () => {
     expect(retired.ownerAccountId).not.toBeNull();
   });
 
+  it('moves the lists another library connected and the series it found on them, unsure ones still unsure', async () => {
+    const home = browser();
+    const address = await signUp(home);
+    const account = (await link(home)).body;
+    const toId = account.library.id as string;
+    const { b: away, key: awayKey, libraryId: awayId } = await registered();
+    const kept = book({ title: 'Kept', source: 'remote', format: 'CBZ', url: `mangadex:${crypto.randomUUID()}:en` });
+    const unsure = book({ title: 'Unsure', source: 'remote', format: 'CBZ', url: `mangadex:${crypto.randomUUID()}:en` });
+    expect((await away.post('/v1/sync/push', push('lists', { type: 'book.put', book: kept }, { type: 'book.put', book: unsure }))).status).toBe(200);
+    const put = await away.post('/v1/sync/push', push('lists', {
+      type: 'tracker.put',
+      series: [
+        { bookId: kept.id, anilist: 11, mal: 12, sure: true, listed: 'Kept' },
+        { bookId: unsure.id, anilist: 13, mal: null, sure: false, listed: 'Maybe' },
+      ],
+    }));
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    await primary.pool.query(`UPDATE tracker_series SET sent = '{"anilist":{"read":3,"status":"reading"},"mal":{"read":3,"status":"reading"}}' WHERE library_id = $1`, [awayId]);
+    const linkRow = `INSERT INTO tracker_links (library_id, tracker, user_name, access_sealed) VALUES ($1, $2, $3, 'sealed')`;
+    await primary.pool.query(linkRow, [awayId, 'anilist', 'away-ani']);
+    await primary.pool.query(linkRow, [awayId, 'mal', 'away-mal']);
+    await primary.pool.query(linkRow, [toId, 'mal', 'home-mal']);
+    await logIn(away, address);
+    expect((await link(away, { key: awayKey, claim: true })).body.outcome).toBe('claimed');
+
+    const links = await primary.pool.query('SELECT library_id, tracker, user_name FROM tracker_links WHERE library_id = ANY($1) ORDER BY tracker', [[awayId, toId]]);
+    expect(links.rows).toEqual([
+      { library_id: toId, tracker: 'anilist', user_name: 'away-ani' },
+      { library_id: toId, tracker: 'mal', user_name: 'home-mal' },
+    ]);
+    const series = await primary.pool.query('SELECT library_id, book_id, sure, sent FROM tracker_series WHERE library_id = ANY($1) ORDER BY listed', [[awayId, toId]]);
+    expect(series.rows).toEqual([
+      { library_id: toId, book_id: kept.id, sure: true, sent: {} },
+      { library_id: toId, book_id: unsure.id, sure: false, sent: {} },
+    ]);
+    expect((await home.get('/v1/trackers/unsure')).body.series).toEqual([{ bookId: unsure.id, listed: 'Maybe' }]);
+  });
+
   it('can leave another library’s books where they are', async () => {
     const home = browser();
     const address = await signUp(home);

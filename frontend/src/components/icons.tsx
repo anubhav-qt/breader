@@ -14,6 +14,19 @@ export const IconUpload = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><pa
 export const IconDownload = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><path d="M12 4.5V15M7.5 10.5 12 15l4.5-4.5" /><path d="M4.5 14.5v3a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-3" /></svg>);
 export const IconPaste = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><rect x="5" y="5" width="14" height="16" rx="2.5" /><rect x="9" y="3" width="6" height="4" rx="1.2" /><path d="M8.5 12h7M8.5 16h4.5" /></svg>);
 export const IconKey = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><circle cx="8" cy="14" r="4.5" /><path d="m11.3 10.8 8.2-8.2M16.5 5.5l2.5 2.5M14 8l2 2" /></svg>);
+/** Two chain links: linked to another site. */
+export const IconLink = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><path d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6" /><path d="M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6" /></svg>);
+/**
+ * A chain in two halves, for a site to connect: apart and broken (`ic-chain-*` drawn apart,
+ * features/lists/lists.css), or joined when a parent says so.
+ */
+export const IconChain = (p: P) => (
+  <svg {...base} strokeWidth={1.9} {...p}>
+    <path className="ic-chain-a" d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6" />
+    <path className="ic-chain-b" d="M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6" />
+    <path className="ic-chain-cut" d="M8 2.5v2.5M2.5 8H5M16 19v2.5M19 16h2.5" />
+  </svg>
+);
 /** A keyboard: its keys. */
 export const IconKeyboard = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" /></svg>);
 /** A thumb up: good. Turned over, a thumb down. */

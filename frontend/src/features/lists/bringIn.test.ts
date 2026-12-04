@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { placeChapter, type AniCard, type ListEntry, type MangaFound } from '@breader/shared/manga';
 import type { ReadState } from '../../books/types';
 import type { About } from '../manga/MangaPage';
-import { importList, type ImportHands } from './bringIn';
+import { importList, type ImportHands, type ListIds } from './bringIn';
 
 vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {
@@ -34,7 +34,7 @@ function handsFor(o: {
   malCards?: Record<string, AniCard>;
   had?: Record<string, string>;
 }) {
-  const asked = { kept: [] as Array<{ ids: number[]; adult: boolean }>, found: [] as number[], mal: [] as number[][], added: [] as string[], at: [] as Array<number | null> };
+  const asked = { kept: [] as Array<{ ids: number[]; adult: boolean }>, found: [] as number[], mal: [] as number[][], added: [] as string[], at: [] as Array<number | null>, on: [] as ListIds[], back: [] as string[] };
   const statuses: Record<string, string> = {};
   const reads: Record<string, ReadState> = {};
   let clock = 0;
@@ -61,11 +61,13 @@ function handsFor(o: {
       for (const f of found) if (o.had?.[f.card.id]) return o.had[f.card.id];
       return null;
     },
-    add: async (_about, url, at) => {
+    add: async (_about, url, at, on) => {
       asked.added.push(url);
       asked.at.push(at);
+      asked.on.push(on);
       return `rec-${url}`;
     },
+    bringBack: (id) => { asked.back.push(id); },
     setStatus: (id, status) => { statuses[id] = status; },
     setRead: (id, read) => { reads[id] = read; },
     urlOf: (f) => f.card.id,
@@ -97,6 +99,8 @@ describe('bringing a list into My manga', () => {
     expect(placeChapter(h.reads['rec-dex-1'].pos)).toBe(13);
     expect(s.total).toBe(1);
     expect(s.added).toEqual([['rec-dex-1', null]]);
+    // Its ids go with the add itself, never apart from it.
+    expect(h.asked.on).toEqual([{ anilist: 1, mal: null, listed: 'Listed 1', sure: true }]);
     expect(s.done[s.done.length - 1]).toBe(1);
     // Known already: no site is searched.
     expect(h.asked.found).toEqual([]);
@@ -108,6 +112,7 @@ describe('bringing a list into My manga', () => {
     const r = await importList('anilist', [entry(2)], h.hands, st);
     expect(r.unsure).toBe(1);
     expect(s.added).toEqual([['rec-sw:a:2', 'Listed 2']]);
+    expect(h.asked.on).toEqual([{ anilist: 2, mal: null, listed: 'Listed 2', sure: false }]);
     // Not started: it stays New.
     expect(h.reads).toEqual({});
   });
@@ -130,6 +135,8 @@ describe('bringing a list into My manga', () => {
     expect(h.asked.added).toEqual([]);
     expect(h.statuses).toEqual({ 'mine-4': 'paused' });
     expect(h.reads).toEqual({});
+    // Kept only in a shared library, it comes back into My manga.
+    expect(h.asked.back).toEqual(['mine-4']);
   });
 
   it('names those no site has, and those that failed, and goes on', async () => {
@@ -151,6 +158,8 @@ describe('bringing a list into My manga', () => {
     const h = handsFor({ malCards: { 100: card(9100) }, kept: { 9100: [onDex('dex-9100')] } });
     const r = await importList('mal', entries, h.hands, steps().steps);
     expect(h.asked.mal.map((ids) => ids.length)).toEqual([50, 1]);
+    // Its own MyAnimeList id, with AniList's.
+    expect(h.asked.on).toEqual([{ anilist: 9100, mal: 100, listed: 'Listed 100', sure: false }]);
     expect(r.added).toBe(1);
     expect(r.missing).toHaveLength(50);
   });

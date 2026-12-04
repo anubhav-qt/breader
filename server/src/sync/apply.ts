@@ -5,6 +5,7 @@ import { blobs, libraryItems, librarySettings, readingStates, readingTime, voice
 import { ApiError } from '../lib/errors.ts';
 import { forgetSaves, sharedSomewhere, usedBy } from '../lib/shelf.ts';
 import { usable } from '../lib/voices.ts';
+import { checkSeries, saveSeries } from '../trackers/series.ts';
 import { settleAi } from './ai.ts';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -347,6 +348,16 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           set: { words: sql`excluded.words`, usedAt: sql`now()` },
           setWhere: sql`${voiceUses.words} < excluded.words`,
         });
+      return;
+    }
+
+    case 'tracker.put': {
+      await saveSeries(tx, libraryId, m.series);
+      return;
+    }
+
+    case 'tracker.checked': {
+      await checkSeries(tx, libraryId, { bookId: m.bookId, keep: m.keep, to: m.to }, false);
       return;
     }
 

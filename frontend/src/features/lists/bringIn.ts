@@ -28,8 +28,13 @@ export interface ImportHands {
   about(found: MangaFound, adult: boolean): Promise<About>;
   /** The series in My manga read from one of these copies, by its id; null when none is. */
   had(found: MangaFound[]): string | null;
-  /** Adds the series, read from url, as if added when the list last changed it (at); gives its id. */
-  add(about: About, url: string, at: number | null): Promise<string>;
+  /**
+   * Adds the series, read from url, as if added when the list last changed it (at); gives its id.
+   * on: its ids on the lists, sent with it, so one found by name alone never syncs before a check.
+   */
+  add(about: About, url: string, at: number | null, on: ListIds): Promise<string>;
+  /** A series in My manga only through a shared library: back in My manga. */
+  bringBack(id: string): void;
   setStatus(id: string, status: ListEntry['status']): void;
   setRead(id: string, read: ReadState): void;
   /** The url a copy is read from (manga/copies.ts urlOf). */
@@ -46,6 +51,16 @@ export interface ImportSteps {
   onDone(done: number): void;
   /** A series in My manga. unsureOf: the list's title, when it was found by name alone, not by the list's own link. */
   onAdded(id: string, unsureOf: string | null): void;
+}
+
+/** A series' ids on AniList and MyAnimeList, as the list named them, and its title there. */
+export interface ListIds {
+  anilist: number;
+  /** Known when the list is MyAnimeList's; else the server looks it up. */
+  mal: number | null;
+  listed: string;
+  /** Found by the list's own link; false: by its name alone, to check. */
+  sure: boolean;
 }
 
 export interface ImportResult {
@@ -121,14 +136,14 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
 
   // Series appear one after another, at least APART_MS between two.
   let lastAdded: number | null = null;
-  const addPaced = async (about: About, url: string, listed: number | null) => {
+  const addPaced = async (about: About, url: string, listed: number | null, on: ListIds) => {
     // Its turn is taken before waiting, so series looked for at once still come apart.
     const now = hands.now();
     let at = now;
     if (lastAdded !== null) at = Math.max(now, lastAdded + APART_MS);
     lastAdded = at;
     if (at > now) await hands.wait(at - now);
-    return hands.add(about, url, listed);
+    return hands.add(about, url, listed, on);
   };
 
   const bring = async ({ entry, card }: Carded) => {
@@ -139,6 +154,7 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
     }
     const had = hands.had(found);
     if (had !== null) {
+      hands.bringBack(had);
       hands.setStatus(had, entry.status);
       result.had += 1;
       return;
@@ -146,7 +162,10 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
     const first = found[0];
     const about = await hands.about(first, card.adult);
     const sure = linksTo(await linksOf(found, about, card.adult, hands), tracker, entry.id, card.id);
-    const id = await addPaced(about, hands.urlOf(first, hands.lang), listedAt(entry, hands.now()));
+    let mal: number | null = null;
+    if (tracker === 'mal') mal = entry.id;
+    const on: ListIds = { anilist: card.id, mal, listed: entry.title, sure };
+    const id = await addPaced(about, hands.urlOf(first, hands.lang), listedAt(entry, hands.now()), on);
     hands.setStatus(id, entry.status);
     const read = readOf(entry, hands.now());
     if (read) hands.setRead(id, read);

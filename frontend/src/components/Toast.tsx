@@ -18,6 +18,10 @@ export interface ToastMessage {
   thin?: boolean;
   /** How long it shows, when that isn't the usual. */
   ms?: number;
+  /** The longest it may say (a count at 3 digits): its width is kept for that, on one line. */
+  room?: string;
+  /** Offers Check: it goes as Check opens, and once nothing is left to check. */
+  check?: boolean;
 }
 
 const SHOW_MS = 2600;
@@ -95,6 +99,16 @@ function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number
     </>
   );
 
+  let text = <span className="toast-text">{toast.text}</span>;
+  if (toast.room) {
+    text = (
+      <span className="toast-text has-room">
+        <span>{toast.text}</span>
+        <span className="toast-room" aria-hidden="true">{toast.room}</span>
+      </span>
+    );
+  }
+
   return (
     <motion.div
       className={`toast${action ? ' has-action' : ''}${stay ? ' is-stay' : ''}${toast.thin ? ' is-thin' : ''}`}
@@ -107,7 +121,7 @@ function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
     >
-      <span className="toast-text">{toast.text}</span>
+      {text}
       {stay ? <span className="toast-choices">{choices}</span> : choices}
     </motion.div>
   );

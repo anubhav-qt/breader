@@ -151,6 +151,13 @@ const Env = z.object({
   MANGADEX: bool.default(true),
   /** Breader's MyAnimeList app's client id: reads a reader's public list to bring it in (manga/mal.ts). */
   MAL_CLIENT_ID: z.string().min(1).optional(),
+  /** Its secret: with it, readers connect MyAnimeList to keep their list in step (trackers/). */
+  MAL_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Breader's AniList app (anilist.co/settings/developer): readers connect AniList with it (trackers/). */
+  ANILIST_CLIENT_ID: z.string().min(1).optional(),
+  ANILIST_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Whether this server sends readers' manga to their connected lists every minute (trackers/run.ts); on the ThinkPad by default. */
+  TRACKER_SYNC: bool.optional(),
   MANGA_CACHE_DIR: z.string().default('/data/manga'),
   MANGA_CACHE_MB: z.coerce.number().int().min(16).max(1_000_000).optional(),
   /**

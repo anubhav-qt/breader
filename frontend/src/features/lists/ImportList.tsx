@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { TRACKER_USER, TRACKERS, type ListEntry, type Tracker } from '@breader/shared/manga';
 import { Modal } from '../../components/Modal';
 import { lists } from '../../lib/mangadex';
@@ -76,18 +76,37 @@ export function ImportList({ onClose, onList }: Props) {
 
   const shown = error ?? typed;
 
+  const pick = (t: Tracker) => {
+    setTracker(t);
+    setError(null);
+  };
+  /** The arrows move between the sites as in any radio group, and focus goes with the pick. */
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    let step = 0;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step = 1;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step = -1;
+    if (step === 0) return;
+    e.preventDefault();
+    const at = TRACKERS.indexOf(tracker);
+    const next = TRACKERS[(at + step + TRACKERS.length) % TRACKERS.length];
+    pick(next);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-site="${next}"]`)?.focus();
+  };
+
   return (
     <Modal title="Import list" onClose={close} width={420} className="il">
-      <div className="il-sites" role="radiogroup" aria-label="From">
+      <div className="il-sites" role="radiogroup" aria-label="From" onKeyDown={arrows}>
         {TRACKERS.map((t) => (
           <button
             key={t}
             type="button"
             role="radio"
+            data-site={t}
             aria-checked={tracker === t}
+            tabIndex={tracker === t ? 0 : -1}
             className="il-site"
             disabled={busy}
-            onClick={() => { setTracker(t); setError(null); }}
+            onClick={() => pick(t)}
           >
             {NAMES[t]}
           </button>

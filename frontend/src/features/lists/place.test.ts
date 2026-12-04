@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { placeChapter } from '@breader/shared/manga';
-import { linksTo, readOf } from './place';
+import { PLACE_PER, placeChapter, placeKey } from '@breader/shared/manga';
+import type { ReadState } from '../../books/types';
+import { finishedStatus, furtherOf, linksTo, readOf } from './place';
 
 const NOW = 1_700_000_000_000;
 
@@ -32,6 +33,8 @@ describe('where a series from a list opens', () => {
     const unread = readOf({ status: 'completed', chapters: 0, of: null, at: null }, NOW)!;
     expect(unread.mark!.progress).toBe(1);
     expect(unread.line).toBe('');
+    // None read: a list kept in step (server trackers/plan.ts chaptersRead) isn't told one was.
+    expect(placeChapter(unread.pos)).toBe(0);
   });
 
   it('was last read when the list last changed it, never later than now', () => {
@@ -61,5 +64,54 @@ describe('whether a site’s series is surely the one on the list', () => {
     expect(linksTo([], 'anilist', 30002, 30002)).toBe(false);
     expect(linksTo(links('https://anilist.co/manga/300021'), 'anilist', 30002, 30002)).toBe(false);
     expect(linksTo(links('https://myanimelist.net/manga/2'), 'anilist', 30002, 30002)).toBe(false);
+  });
+});
+
+/** A read at chapter n, this far through the series. */
+function readAt(n: number, progress: number): ReadState {
+  const pos = { section: 0, block: (placeKey(n) + 1) * PLACE_PER, offset: 0 };
+  return { pos, progress, line: '', lastOpened: 0, mark: { pos, progress, line: '' } };
+}
+
+describe('the further of two reads of one series', () => {
+  it('is the one at the later chapter, whatever the share of the series says', () => {
+    const early = readAt(3, 0.9);
+    const late = readAt(12, 0.2);
+    expect(furtherOf(early, late)).toBe(late);
+    expect(furtherOf(late, early)).toBe(late);
+  });
+
+  it('is a finished one over any other', () => {
+    const done = readAt(2, 1);
+    expect(furtherOf(readAt(40, 0.99), done)).toBe(done);
+  });
+
+  it('goes by the share in the same chapter, and keeps the first when they’re the same', () => {
+    const a = readAt(5, 0.1);
+    const b = readAt(5, 0.3);
+    expect(furtherOf(a, b)).toBe(b);
+    expect(furtherOf(a, readAt(5, 0.1))).toBe(a);
+  });
+
+  it('is whichever there is when one is missing', () => {
+    const a = readAt(5, 0.1);
+    expect(furtherOf(a, undefined)).toBe(a);
+    expect(furtherOf(undefined, a)).toBe(a);
+    expect(furtherOf(undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('marking a series finished, on the lists', () => {
+  it('completes it, whatever it was', () => {
+    expect(finishedStatus(undefined, true)).toEqual({ status: 'completed' });
+    expect(finishedStatus('reading', true)).toEqual({ status: 'completed' });
+    expect(finishedStatus('dropped', true)).toEqual({ status: 'completed' });
+    expect(finishedStatus('completed', true)).toBeNull();
+  });
+
+  it('taken back, it’s completed no longer, and any other status stays', () => {
+    expect(finishedStatus('completed', false)).toEqual({ status: undefined });
+    expect(finishedStatus('paused', false)).toBeNull();
+    expect(finishedStatus(undefined, false)).toBeNull();
   });
 });

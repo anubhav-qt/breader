@@ -3,6 +3,7 @@ import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import { chaptersIn, noList } from './anilist.ts';
 import { USER_AGENT } from './mangadex.ts';
+import { Busy, Pace } from './pace.ts';
 
 /*
  * MyAnimeList (myanimelist.net/apiconfig/references/api/v2): a reader's public manga list, read with
@@ -40,6 +41,8 @@ export interface Mal {
 }
 
 const unreachable = () => new ApiError(503, 'mal_unreachable', 'Breader can’t reach MyAnimeList just now. Try again in a minute.');
+const busy = () => new ApiError(503, 'mal_busy', 'MyAnimeList is busy just now. Try again in a minute.');
+const MINUTE = 60_000;
 
 /** A time MyAnimeList writes (2017-11-11T19:51:22+00:00), in ms; null when it's missing or not a time. */
 export function timeOf(s: string | undefined): number | null {
@@ -78,10 +81,19 @@ function nextOf(page: RawPage): string | null {
   return null;
 }
 
-export function makeMal(opts: { clientId: string; fetch?: typeof fetch }): Mal {
+export function makeMal(opts: { clientId: string; fetch?: typeof fetch; pace?: [number, number] }): Mal {
   const fetchFn = opts.fetch ?? fetch;
+  // MyAnimeList names no limit; it answers too many calls with 429. A call a second keeps well under it.
+  const [count, per] = opts.pace ?? [60, MINUTE];
+  const pace = new Pace(count, per, 20_000);
 
   async function page(url: string): Promise<RawPage> {
+    try {
+      await pace.take();
+    } catch (err) {
+      if (err instanceof Busy) throw busy();
+      throw err;
+    }
     let res: Response;
     try {
       res = await fetchFn(url, {
@@ -94,6 +106,13 @@ export function makeMal(opts: { clientId: string; fetch?: typeof fetch }): Mal {
     }
     // Not found, or a list kept private.
     if (res.status === 404 || res.status === 403) throw noList();
+    if (res.status === 429) {
+      const after = Number(res.headers.get('retry-after')) * 1000;
+      let wait = 30_000;
+      if (after > 0) wait = Math.min(MINUTE, after);
+      pace.hold(Date.now() + wait);
+      throw busy();
+    }
     const body = (await res.json().catch(() => null)) as RawPage | null;
     if (!res.ok || !body) {
       log.warn({ status: res.status }, 'MyAnimeList refused a call');

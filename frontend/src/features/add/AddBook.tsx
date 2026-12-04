@@ -17,7 +17,7 @@ import { BulkAdd } from './BulkAdd';
 import type { Where } from './AddWhere';
 import { WhoReads } from './WhoReads';
 import './add.css';
-import { Loader } from '../../components/Loader';
+import { Ring } from '../../components/Ring';
 import { oneAtATime } from '../../lib/oneAtATime';
 
 type Step =
@@ -222,7 +222,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
 
           {step.kind === 'reading' && (
             <div className="add-busy">
-              <Loader />
+              <Ring size={16} />
               <span>{`Reading ${step.name}…`}</span>
             </div>
           )}

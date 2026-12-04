@@ -41,6 +41,8 @@ import { makePanels } from './panels/index.ts';
 import { archiveOlder } from './panels/kept.ts';
 import { PANEL_ROUND } from './panels/round.ts';
 import { makeSpeech } from './speech/index.ts';
+import { makeTrackerSites, trackerIds } from './trackers/index.ts';
+import { runTrackers, type TrackerRun } from './trackers/run.ts';
 
 startReporting('api');
 const env = loadEnv();
@@ -142,7 +144,9 @@ const bookFiles = { poke: () => {} };
 const walking = !!manga && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env));
 let shelf: SavedShelf | null = null;
 if (walking) shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'));
-const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf };
+// AniList and MyAnimeList, for readers who connect their lists (trackers/).
+const trackers = makeTrackerSites(env);
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
@@ -370,6 +374,37 @@ if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
   runNow[runKind('manga-adult')] = () => void run(true);
 }
 
+// Readers' manga sent to their connected AniList and MyAnimeList lists every minute (trackers/run.ts):
+// on the ThinkPad, or where TRACKER_SYNC says. A lock keeps two servers from running at once.
+let trackersAt: NodeJS.Timeout | undefined;
+if (Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(env))) {
+  const run: TrackerRun = { pool: primary.pool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null };
+  if (manga) run.ids = trackerIds(manga, trackers.anilist);
+  let syncing = false;
+  const turn = async (now = false) => {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const r = await asJob(primary.pool, 'trackers', () => runTrackers(run, prefetching.signal), { evenIfOff: now });
+      if (r && (r.sent || r.found)) log.info(r, 'sent readers’ manga to their lists');
+      if (r && !prefetching.signal.aborted) await recordOk(primary.pool, 'trackers', r);
+    } catch (err) {
+      log.error({ err }, 'sending readers’ manga to their lists failed');
+      report(err, { job: 'trackers' });
+      await recordError(primary.pool, 'trackers', err).catch(() => {});
+    } finally {
+      syncing = false;
+    }
+  };
+  const again = (ms: number) => {
+    trackersAt = setTimeout(() => void turn().finally(() => {
+      if (!prefetching.signal.aborted) again(60_000);
+    }), ms);
+  };
+  again(30_000);
+  runNow[runKind('trackers')] = () => void turn(true);
+}
+
 // What nobody gave a book (its genres, author, series), filled in by the model every 30 minutes, the
 // first soon after a start (jobs/fill.ts). Each book is asked about once, whichever libraries hold it.
 let fillAt: NodeJS.Timeout | undefined;
@@ -533,6 +568,7 @@ const stop = () => {
   clearTimeout(prefetchAt);
   clearTimeout(keepAt);
   clearTimeout(adultAt);
+  clearTimeout(trackersAt);
   clearTimeout(walkAt);
   clearTimeout(fillAt);
   clearTimeout(coversAt);

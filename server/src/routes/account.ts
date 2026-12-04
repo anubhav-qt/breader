@@ -167,6 +167,32 @@ async function claim(pool: pg.Pool, fromId: string, toId: string, userId: string
       );
     }
 
+    // The lists it found series on, and the sites it connected that the account hasn't. What was
+    // sent went to the other library's lists, so each moved series and each newly connected site
+    // starts over; a series still unsure stays unsure.
+    await c.query(
+      `WITH moved AS (
+         DELETE FROM tracker_series WHERE library_id = $1 AND book_id NOT IN (SELECT book_id FROM tracker_series WHERE library_id = $2) RETURNING *
+       )
+       INSERT INTO tracker_series (library_id, book_id, anilist_id, mal_id, sure, listed, found_at, sent)
+       SELECT $2, book_id, anilist_id, mal_id, sure, listed, found_at, '{}'::jsonb FROM moved`,
+      [fromId, toId],
+    );
+    await c.query('DELETE FROM tracker_series WHERE library_id = $1', [fromId]);
+    const { rows: links } = await c.query<{ tracker: string }>(
+      `WITH moved AS (
+         DELETE FROM tracker_links WHERE library_id = $1 AND tracker NOT IN (SELECT tracker FROM tracker_links WHERE library_id = $2) RETURNING *
+       )
+       INSERT INTO tracker_links (library_id, tracker, user_name, access_sealed, refresh_sealed, expires_at, asked_at, broken_at, created_at)
+       SELECT $2, tracker, user_name, access_sealed, refresh_sealed, expires_at, asked_at, broken_at, created_at FROM moved
+       RETURNING tracker`,
+      [fromId, toId],
+    );
+    for (const { tracker } of links) {
+      await c.query('UPDATE tracker_series SET sent = sent - $2::text WHERE library_id = $1', [toId, tracker]);
+    }
+    await c.query('DELETE FROM tracker_links WHERE library_id = $1', [fromId]);
+
     // Voices move over, and so does what this library heard in others' voices.
     await c.query('UPDATE voices SET library_id = $2 WHERE library_id = $1', [fromId, toId]);
     await c.query(

@@ -77,7 +77,7 @@ export default defineConfig({
   // Fonts are never inlined, however small: index.html preloads them by name, and a face kept for
   // other letters (unicode-range) is fetched only if a page has them.
   build: {
-    rollupOptions: { input: { main: 'index.html', admin: 'admin.html' } },
+    rollupOptions: { input: { main: 'index.html', admin: 'admin.html', anilist: 'anilist.html', mal: 'mal.html' } },
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
   },
   // Error reports name the commit they came from; Cloudflare Pages provides it at build time.

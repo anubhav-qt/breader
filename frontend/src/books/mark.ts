@@ -1,4 +1,4 @@
-import type { Position, ReadMark, ReadState } from './types';
+import type { LoadedBook, Position, ReadMark, ReadState, RemoteChapter } from './types';
 
 /** Faster than this, in words a minute, pages are being passed, not read. */
 const PACE = 1200;
@@ -22,6 +22,25 @@ export function laterMark(a: ReadMark | undefined, b: ReadMark | undefined): Rea
   const nb = b.n ?? 0;
   if (na !== nb) return na > nb ? a : b;
   return b.progress > a.progress ? b : a;
+}
+
+/** The chapters read by the time chapter i is reached when it has no number: up to the last numbered one before it. */
+export function numberedBefore(chapters: Array<Pick<RemoteChapter, 'number'>>, i: number): number {
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const n = chapters[j].number;
+    if (n !== null) return Math.max(0, Math.floor(n));
+  }
+  return 0;
+}
+
+/** A manga's mark in a chapter with no number says the numbered chapters read before it, for the lists. */
+export function withChaptersRead(mark: ReadMark, book: LoadedBook): ReadMark {
+  const plain: ReadMark = { ...mark };
+  delete plain.chapters;
+  if (book.kind !== 'manga' || !book.readBefore) return plain;
+  const chapters = book.readBefore(mark.pos);
+  if (chapters === undefined) return plain;
+  return { ...plain, chapters };
 }
 
 const samePos = (a: Position, b: Position) => a.section === b.section && a.block === b.block && a.offset === b.offset;

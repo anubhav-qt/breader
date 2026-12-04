@@ -29,3 +29,9 @@ ai/panels/model/yolo*.pt
 # (panels-<hash>), not Git LFS, whose budget is spent. live.json names the live one by its hash.
 ai/panels/model/live.onnx
 ai/panels/model/rounds/*/best.pt
+
+# Mockups and plans already built into the app
+docs/loader-prototype.html
+docs/loader-everywhere.html
+docs/skeleton-mockup.html
+docs/trackers-sync-plan.md

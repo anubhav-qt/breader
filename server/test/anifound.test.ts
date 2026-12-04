@@ -48,6 +48,15 @@ describe('where an AniList series is read', () => {
     expect(found.map((f) => f.card.id)).toEqual(['sw:1:vagabond']);
   });
 
+  it('says a miss is an error, not none, when a site didn’t answer', async () => {
+    const short = (items: MangaFound[]) => async (): Promise<MangaSearchResult> => ({ items, next: null, short: true });
+    await expect(copiesOfCard(card(), short([catalog]), 'en', false)).rejects.toThrow('Not every site answered');
+    // Found anyway: that's the answer.
+    const real = site('sw:1:vagabond', ['Vagabond']);
+    const found = await copiesOfCard(card(), short([real]), 'en', false);
+    expect(found.map((f) => f.card.id)).toEqual(['sw:1:vagabond']);
+  });
+
   it('turns away the same name begun years apart', () => {
     expect(isCardsSeries(card(), dex('a', ['Vagabond'], 1998))).toBe(true);
     expect(isCardsSeries(card(), dex('b', ['Vagabond'], 2015))).toBe(false);

@@ -107,6 +107,8 @@ export interface MangaBook {
    */
   anchor?(page: number): number;
   locate?(pos: Position): number;
+  /** At a place in a chapter with no number (an extra): the numbered chapters before it. Undefined in a numbered one. */
+  readBefore?(pos: Position): number | undefined;
   cleanup?: () => void;
 }
 
@@ -206,4 +208,6 @@ export interface ReadMark {
   progress: number;
   line: string;
   n?: number;
+  /** In a manga's chapter with no number (an extra): the numbered chapters read before it, for the lists. */
+  chapters?: number;
 }

@@ -338,6 +338,7 @@ export async function find(places: Place[], q: string | undefined, next: string 
   const carry: string[] = [];
   let answered = false;
   let failed: unknown = null;
+  let short = false;
   for (let i = 0; i < asked.length; i++) {
     const place = asked[i];
     const answer = answers[i];
@@ -347,15 +348,19 @@ export async function find(places: Place[], q: string | undefined, next: string 
       if (answer.lot.next !== null) carry.push(`${place.key}:${answer.lot.next}`);
     } else if (answer.late) {
       answered = true;
+      short = true;
       carry.push(`${place.key}:${at.get(place.key)}`);
     } else {
       log.warn({ err: answer.error, place: place.name }, 'a place couldn’t be searched, so the search goes on without it');
       if (failed === null) failed = answer.error;
+      short = true;
     }
   }
   if (!answered && failed !== null) throw failed;
 
   let carryOn: string | null = null;
   if (carry.length > 0) carryOn = carry.join(',');
-  return { items: rank(q, lots, strict), next: carryOn };
+  const result: MangaSearchResult = { items: rank(q, lots, strict), next: carryOn };
+  if (short) result.short = true;
+  return result;
 }

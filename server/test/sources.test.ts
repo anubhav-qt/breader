@@ -356,9 +356,9 @@ describe('one search everywhere', () => {
 
     sw.state.broken = new Set(['11', '22', '33']);
     const none = await b.get('/v1/manga/search?q=none&lang=en');
-    // MangaDex answered, with nothing: an empty lot, not an error.
+    // MangaDex answered, with nothing: an empty lot, not an error, but short of the sources that failed.
     expect(none.status).toBe(200);
-    expect(none.body).toEqual({ items: [], next: null });
+    expect(none.body).toEqual({ items: [], next: null, short: true });
   });
 
   it('shows from a source only series every chapter of it has, an ongoing one lacking at most its newest two', async () => {
@@ -829,6 +829,10 @@ describe('how a search ranks', () => {
     const r = await find([quick, late, broken], undefined, undefined, 50);
     expect(titlesOf(r.items)).toEqual(['MangaDex: Quick']);
     expect(r.next).toBe('sw7:0,md:10');
+    // Not every site was asked, so a miss may not be one.
+    expect(r.short).toBe(true);
+    const whole = await find([quick], undefined, undefined, 50);
+    expect(whole.short).toBeUndefined();
 
     const asked: string[] = [];
     const watch = (p: Place): Place => place(p.key, p.name, (at) => {

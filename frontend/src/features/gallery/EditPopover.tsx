@@ -7,6 +7,7 @@ import { BOOK_COLORS, colorVars, isPicked, rgbToHex } from '../../data/colors';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
 import { IconCheck, IconClose, IconList, IconPlus, IconStar, IconTrash } from '../../components/icons';
+import { useImportMark } from '../lists/importState';
 import { seriesKey, spellSeries, type SeriesName } from './series';
 import { SeriesField, type SeriesValue } from './SeriesField';
 import { genreIds, joinGenres } from '@breader/shared/genres';
@@ -39,6 +40,8 @@ interface Props {
   onFinish?: (finished: boolean) => void;
   /** A series from MangaDex: its chapters, who made them, and the language they're read in. */
   onChapters?: () => void;
+  /** Opens Check (features/lists/CheckList.tsx); shown only for a series an import found by name alone. */
+  onCheck?: () => void;
   /** The reader has other books the AI reads, so this one can go before them. */
   canFirst?: boolean;
   onClose: () => void;
@@ -82,7 +85,8 @@ function genreEdit(b: ShelfItem, genres: string): BookEdit | undefined {
  * recolour, change the language the reader gave it, share, let an AI read along, download a manga to read offline, mark finished,
  * favourite or remove.
  */
-export function EditPopover({ book, seriesNames, noSeries = false, anchor, others = [], onChange, onChangeOther, onRemove, libraries = [], onAddTo, onFinish, onChapters, canFirst = false, onClose }: Props) {
+export function EditPopover({ book, seriesNames, noSeries = false, anchor, others = [], onChange, onChangeOther, onRemove, libraries = [], onAddTo, onFinish, onChapters, onCheck, canFirst = false, onClose }: Props) {
+  const unsure = useImportMark(book.id).unsure;
   const ref = useRef<HTMLDivElement>(null);
   // Followed once here, for the AI switch and the one under it; a manga has no AI.
   const progress = useAiProgress(book.id, !!book.ai && book.format !== 'CBZ');
@@ -321,6 +325,12 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
           <button type="button" className="ep-act" title="Its chapters, and the language they’re read in" onClick={onChapters}>
             <IconList />
             <span>Chapters</span>
+          </button>
+        )}
+        {onCheck && unsure && (
+          <button type="button" className="ep-act" title="Whether it’s the series on your list" onClick={onCheck}>
+            <IconCheck />
+            <span>Check</span>
           </button>
         )}
         {onFinish && (

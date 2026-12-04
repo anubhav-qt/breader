@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LIST_STATUSES } from './manga.ts';
 import { LIBRARY_NAME_CHARS, PREFS_CHARS, SHELF_LIMIT, SPEECH_CHARS, SYNC } from './limits.ts';
+import { MOST_TRACKER_SERIES, TrackerSeries } from './trackers.ts';
 
 /*
  * The wire format between the app and the server. Both sides validate with these schemas, so a
@@ -119,6 +120,8 @@ export const ReadMark = z.object({
   progress: z.number().min(0).max(1),
   line: z.string().max(1000),
   n: z.number().int().nonnegative().optional(),
+  /** In a manga's chapter with no number (an extra): the numbered chapters read before it, for the lists. */
+  chapters: z.number().int().nonnegative().max(1_000_000).optional(),
 });
 export type ReadMark = z.infer<typeof ReadMark>;
 
@@ -186,6 +189,13 @@ export const Mutation = z.discriminatedUnion('type', [
   z.object({ id: MutationId, type: z.literal('voice.remove'), voiceId: Id }),
   /** Words this library has heard in someone's voice so far: it only grows. */
   z.object({ id: MutationId, type: z.literal('voice.use'), voiceId: Id, words: z.number().int().min(0).max(1_000_000_000) }),
+  /** Series a list import found, with their ids on the lists: sent with the books, so one found by name alone never syncs before it's checked. */
+  z.object({ id: MutationId, type: z.literal('tracker.put'), series: z.array(TrackerSeries).min(1).max(MOST_TRACKER_SERIES) }),
+  /**
+   * A series the reader checked: right after all (keep), or another picked in its place (to), which
+   * takes its ids. Discarded, the book's removal says it: kept behind the removal, Undo brings it back unsure.
+   */
+  z.object({ id: MutationId, type: z.literal('tracker.checked'), bookId: Id, keep: z.boolean(), to: Id.optional() }),
 ]);
 export type Mutation = z.infer<typeof Mutation>;
 type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

@@ -125,7 +125,7 @@ export function makeManga(opts: MangaOptions): Manga {
   const dex = makeMangaDex({ disk, covers, fetch: opts.fetch, pace: opts.pace, store, pooled: opts.pooled });
   const anilist = makeAniList({ covers, fetch: opts.fetch, store, pace });
   let mal: Mal | null = null;
-  if (opts.malClientId) mal = makeMal({ clientId: opts.malClientId, fetch: opts.fetch });
+  if (opts.malClientId) mal = makeMal({ clientId: opts.malClientId, fetch: opts.fetch, pace });
   let suwayomi: Suwayomi | null = null;
   if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled });
 
@@ -350,10 +350,12 @@ export function makeManga(opts: MangaOptions): Manga {
       // popular in place of a rating made Top rated Popular over again.
       const rated = !w.q && w.sort === 'rated';
       const places: Place[] = [];
+      let unlisted = false;
       if (suwayomi && !rated) {
         try {
           places.push(...(await suwayomi.places(w)));
         } catch (err) {
+          unlisted = true;
           log.warn({ err }, 'Suwayomi’s sources couldn’t be listed, so the search goes on without them');
         }
       }
@@ -382,7 +384,9 @@ export function makeManga(opts: MangaOptions): Manga {
       let items = lot.items;
       if (same) items = await same.settle(items, Math.min(GROUP_WAIT, SEARCH_WITHIN - (Date.now() - began)));
       if (tab) items = await curate!.check(tab, items);
-      return { ...lot, items };
+      const result: MangaSearchResult = { ...lot, items };
+      if (unlisted) result.short = true;
+      return result;
     },
 
     series: (id, adult) => dex.series(id, adult),

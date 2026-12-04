@@ -1,4 +1,4 @@
-import { PLACE_PER, placeKey, type ListEntry, type MangaLink, type Tracker } from '@breader/shared/manga';
+import { PLACE_PER, placeChapter, placeKey, type ListEntry, type ListStatus, type MangaLink, type Tracker } from '@breader/shared/manga';
 import type { ReadState } from '../../books/types';
 
 /*
@@ -29,7 +29,8 @@ export function readOf(entry: Pick<ListEntry, 'status' | 'chapters' | 'of' | 'at
   if (entry.status === 'completed') {
     let line = '';
     if (read > 0) line = `Ch. ${read}`;
-    const pos = chapterStart(Math.max(1, read));
+    // None read is chapter 0's place: it opens at the first chapter there is, and counts none read.
+    const pos = chapterStart(Math.max(0, read));
     return { pos, progress: 1, line, lastOpened, mark: { pos, progress: 1, line } };
   }
   if (read <= 0) return null;
@@ -56,4 +57,40 @@ export function linksTo(links: MangaLink[], tracker: Tracker, listId: number, ca
   const pages = [trackerPage(tracker, listId)];
   if (cardId !== null) pages.push(trackerPage('anilist', cardId));
   return links.some((l) => pages.includes(l.url.replace(/\/+$/, '')));
+}
+
+/** How far a read got: finished first, then the chapter its mark is at, then how far through. */
+function reach(read: ReadState): [finished: number, chapter: number, progress: number] {
+  const mark = read.mark ?? read;
+  let finished = 0;
+  if (mark.progress >= 1) finished = 1;
+  const chapter = placeChapter(mark.pos ?? read.pos) ?? 0;
+  return [finished, chapter, mark.progress];
+}
+
+/** The further of two reads of one series (Check's Not it, picking one already in My manga). */
+export function furtherOf(a: ReadState | undefined, b: ReadState | undefined): ReadState | undefined {
+  if (!a || !b) return a ?? b;
+  const ra = reach(a);
+  const rb = reach(b);
+  for (let i = 0; i < ra.length; i += 1) {
+    if (ra[i] !== rb[i]) {
+      if (rb[i] > ra[i]) return b;
+      return a;
+    }
+  }
+  return a;
+}
+
+/**
+ * A series marked finished is completed on the reader's lists, even when its site doesn't say how
+ * many chapters it has; taken back, it's no longer completed. Null: its status stays as it is.
+ */
+export function finishedStatus(status: ListStatus | undefined, finished: boolean): { status: ListStatus | undefined } | null {
+  if (finished) {
+    if (status === 'completed') return null;
+    return { status: 'completed' };
+  }
+  if (status === 'completed') return { status: undefined };
+  return null;
 }

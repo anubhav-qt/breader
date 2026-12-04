@@ -1,5 +1,6 @@
 import type { ShelfItem } from '../../data/useLibrary';
 import { ImportProgress } from '../lists/ImportProgress';
+import { useImportMark } from '../lists/importState';
 import { CoverCard } from './CoverCard';
 import { pickedOf } from './picking';
 import { Tile } from './Tile';
@@ -20,6 +21,9 @@ export function MangaLibrary({ books, coversOnly, ...shared }: Props) {
   const [reading, ...rest] = books;
   // Only when series join or leave the wall do its covers glide to their new places.
   const layoutKey = rest.map((b) => b.key ?? b.id).join('|');
+  // Found by name alone, it's dashed to check, as the covers below are.
+  let heroClass = 'mg-hero';
+  if (useImportMark(reading.id).unsure) heroClass += ' is-unsure';
 
   return (
     <>
@@ -33,7 +37,7 @@ export function MangaLibrary({ books, coversOnly, ...shared }: Props) {
           enter={shared.enter}
           now={shared.now}
           radius={26}
-          className="mg-hero"
+          className={heroClass}
           open={(reading.key ?? reading.id) === shared.editingId}
           picked={pickedOf(shared.picked, [reading])}
           onOpen={shared.onOpen}

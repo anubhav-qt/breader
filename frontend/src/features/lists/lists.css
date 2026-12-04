@@ -30,3 +30,63 @@
 @media (prefers-reduced-motion: reduce) {
   .il-bar > span { transition: none; }
 }
+
+/* Settings, AniList and MAL (ConnectSync.tsx): each site, then the switches. */
+.cs-wait { margin: 0 0 8px; color: var(--ink-2); font: var(--ui-w) 13px/1 var(--ui); }
+.cs-site { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+/* The site and the user it's connected as: side by side, or on a phone the user under it. */
+.cs-site-who { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.cs-name { flex: 1 0 auto; font: 400 26px/1 var(--read); color: var(--ink); }
+.cs-user { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--ui-w) 13px/1.2 var(--ui); color: var(--ink-2); }
+@media (max-width: 720px) {
+  .cs-site-who { flex-direction: column; align-items: stretch; gap: 2px; }
+  .cs-name { flex: none; }
+}
+.cs-btn { flex: none; width: 34px; height: 34px; padding: 0; }
+.cs-btn svg { width: 18px; height: 18px; overflow: visible; }
+/* Not connected: the chain's halves apart, cut. Connected: joined, on white. */
+.cs-btn :is(.ic-chain-a, .ic-chain-b, .ic-chain-cut) { transition: transform 260ms var(--ease-snappy), opacity 200ms ease; }
+.cs-btn .ic-chain-a { transform: translate(2px, -2px); }
+.cs-btn .ic-chain-b { transform: translate(-2px, 2px); }
+.cs-btn.is-joined :is(.ic-chain-a, .ic-chain-b) { transform: none; }
+.cs-btn.is-joined .ic-chain-cut { opacity: 0; }
+/* Just connected by a login: it joins as the sheet opens. */
+.cs-btn.is-new { animation: cs-join-fill 420ms ease both; }
+.cs-btn.is-new .ic-chain-a { animation: cs-join-a 420ms var(--ease-snappy) both; }
+.cs-btn.is-new .ic-chain-b { animation: cs-join-b 420ms var(--ease-snappy) both; }
+.cs-btn.is-new .ic-chain-cut { animation: cs-join-cut 200ms ease both; }
+@keyframes cs-join-fill { from { background: var(--fill); color: var(--ink); } }
+@keyframes cs-join-a { from { transform: translate(2px, -2px); } }
+@keyframes cs-join-b { from { transform: translate(-2px, 2px); } }
+@keyframes cs-join-cut { from { opacity: 1; } }
+/* The one being connected or disconnected, while it is. */
+.cs-btn[aria-busy="true"] svg { animation: cs-busy 0.9s ease-in-out infinite alternate; }
+@keyframes cs-busy { from { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  .cs-btn :is(.ic-chain-a, .ic-chain-b, .ic-chain-cut) { transition: none; }
+  .cs-btn.is-new, .cs-btn.is-new * { animation: none; }
+  .cs-btn[aria-busy="true"] svg { animation: none; opacity: 0.5; }
+}
+.cs-switches { display: flex; flex-direction: column; padding: 6px 0 2px; }
+.cs-switch { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 0; font: var(--ui-w) 14px/1 var(--ui); color: var(--ink); }
+.cs-switch:disabled { opacity: 0.4; cursor: default; }
+.cs-switch[aria-checked="true"] .switch { background: var(--ink); }
+.cs-switch[aria-checked="true"] .switch::after { transform: translateX(16px); }
+.cs-actions { display: flex; gap: 8px; margin-top: 10px; }
+.cs-actions .btn { flex: 1; height: 40px; }
+.cs-error { margin-top: 12px; font: var(--ui-w) 12px/1.4 var(--ui); }
+
+/* Check, Not it (PickSeries.tsx): the closest the sites find, a search, Discard. */
+.ps-listed { margin: 0 0 12px; font: var(--ui-w) 13px/1.3 var(--ui); color: var(--ink-2); overflow-wrap: anywhere; }
+.ps-rows { margin-bottom: 8px; }
+.ps-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 4px; margin: -4px; border-radius: 10px; text-align: left; }
+.ps-row:hover:not(:disabled) { background: var(--fill); }
+.ps-row:disabled { cursor: default; }
+.ps-picking { flex: none; font: var(--ui-w) 12px/1 var(--ui); color: var(--ink-2); }
+.ps-wait { margin: 0 0 10px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); }
+.ps-more { display: block; height: 32px; padding: 0 10px; margin: 0 0 10px -10px; font-size: 13px; }
+.ps-search { margin: 4px 0 12px; }
+/* Sync now, queued: the ring beside the word, in the button's own ink. */
+.cs-sync { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.cs-sync .ring { color: currentColor; }
+.cs-wait .ring { color: var(--ink-2); }

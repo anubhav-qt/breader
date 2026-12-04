@@ -1,0 +1,3 @@
+/* The ring and the opening word (Ring.tsx, Reveal.tsx): Doto's square dots in the ink colour. */
+.ring { flex: none; display: block; color: var(--ink); }
+.reveal { flex: none; display: block; max-width: 80vw; height: auto; color: var(--ink); }

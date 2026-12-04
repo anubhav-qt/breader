@@ -130,6 +130,12 @@ describe('reading a reader’s AniList list', () => {
     expect(r.status).toBe(404);
     expect(r.body.code).toBe('list_not_found');
     expect(r.body.message).toBe('No public list by that name.');
+    const hidden = await listsApp({
+      anilist: () => ({ status: 403, json: { errors: [{ message: 'Private User', status: 403 }], data: { MediaListCollection: null } } }),
+    });
+    const p = await hidden.get<TrackerList>('/lists/anilist/private_user');
+    expect(p.status).toBe(404);
+    expect(p.body.code).toBe('list_not_found');
   });
 
   it('refuses a user name neither site could have, asking no one', async () => {
@@ -216,6 +222,24 @@ describe('reading a reader’s MyAnimeList list', () => {
     expect(o.status).toBe(503);
     expect(o.body.code).toBe('mal_off');
     expect(off.malAsked).toHaveLength(0);
+  });
+
+  it('takes 30 lookups a minute from one network', async () => {
+    const { get } = await listsApp({ malClientId: 'client' });
+    for (let i = 0; i < 30; i += 1) expect((await get('/lists/mal/someone')).status).toBe(200);
+    const r = await get('/lists/mal/someone');
+    expect(r.status).toBe(429);
+    expect(r.body.code).toBe('too_many');
+  });
+
+  it('waits as MyAnimeList says after too many calls, asking it nothing meanwhile', async () => {
+    const busy = await listsApp({ malClientId: 'client', mal: () => ({ status: 429, json: {} }) });
+    const r = await busy.get('/lists/mal/someone');
+    expect(r.status).toBe(503);
+    expect(r.body.code).toBe('mal_busy');
+    const again = await busy.get('/lists/mal/someone');
+    expect(again.body.code).toBe('mal_busy');
+    expect(busy.malAsked).toHaveLength(1);
   });
 });
 

@@ -1,3 +1,4 @@
+import { ApiError } from '../lib/errors.ts';
 import { MOST_NAMES, sameKind, sameSeries, seriesName, type AniCard, type MangaFound, type MangaSearchResult } from '@breader/shared';
 
 /*
@@ -49,20 +50,29 @@ export function isCardsSeries(card: AniCard, f: MangaFound, names = keysOf(card)
   return true;
 }
 
-/** Everywhere it was found, the first the one it opens at; none when no site has it. */
+/** Not found while a site failed or was late: not kept as none, so it's looked for again. */
+const short = () => new ApiError(503, 'manga_short', 'Not every site answered just now. Try again in a minute.');
+
+/**
+ * Everywhere it was found, the first the one it opens at; none when no site has it. When it isn't
+ * found and a site didn't answer, that's an error, not none: none is kept for days.
+ */
 export async function copiesOfCard(card: AniCard, search: Search, lang: string | undefined, adult: boolean): Promise<MangaFound[]> {
   const names = keysOf(card);
   if (names.length === 0) return [];
   const asks = [card.title];
   const other = card.names.find((n) => n !== card.title && latin(n));
   if (other) asks.push(other);
+  let unsure = false;
   for (const q of asks) {
     const r = await search({ q, lang, adult, doujinshi: false, names });
+    if (r.short) unsure = true;
     const items = r.items.filter((f) => isCardsSeries(card, f, names));
     const entries = entriesOf(items).filter((e) => !e[0].card.side && sameKind(e[0].card.kind, card.kind));
     if (entries.length === 0) continue;
     entries.sort((a, b) => b.length - a.length);
     return entries[0];
   }
+  if (unsure) throw short();
   return [];
 }

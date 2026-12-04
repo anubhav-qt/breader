@@ -3,6 +3,7 @@ import { ApiError, OfflineError } from '../lib/api';
 import { mangadex, sources } from '../lib/mangadex';
 import { store } from '../lib/store';
 import { WORDS_PER_MANGA_PAGE } from '../lib/format';
+import { numberedBefore } from './mark';
 import type { BookRecord, MangaBook, Position, RemoteChapter, TocItem } from './types';
 
 /* Chapters kept offline (kept.ts) come with a manga's first page, not with the library. */
@@ -199,6 +200,12 @@ function bookOf(rec: BookRecord, remote: NonNullable<MangaBook['remote']>, total
       // In the chapter the place names, at its page; past it (that one's gone), at the start of the next.
       if (c) return c.first + (keyed(c.number!) === Math.floor(pos.block / PER) - 1 ? Math.min(pos.block % PER, c.pages - 1) : 0);
       return Math.max(0, Math.min(total - 1, pos.section));
+    },
+    readBefore: (pos: Position) => {
+      if (hosted.length === 0) return undefined;
+      const c = at(Math.max(0, Math.min(total - 1, pos.section)));
+      if (c.number !== null) return undefined;
+      return numberedBefore(chapters, chapters.indexOf(c));
     },
   };
 }

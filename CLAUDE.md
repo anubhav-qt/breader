@@ -32,6 +32,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   manga's answers kept in R2 under `answers/` so a restart reads them back (`server/src/lib/answers.ts`).
 - The app knows every server (`VITE_API_SERVERS`, home first), times their `/health` and picks
   (`frontend/src/lib/servers.ts`, `frontend/src/lib/api.ts`); timeouts and gateway errors move to the next.
+- Loaders are Doto dots (`components/dots.ts`): `Ring.tsx` waits (14 to 30 px,
+  all rings in one frame), `Reveal.tsx` opens a book: the ring, and once a book that was waited for is in, the
+  word "breader" written out before it opens (a quick open skips it). Less motion: still dots. A series' page
+  shows its chapters coming as rows (`features/manga/ChapterSkeleton.tsx`). The reader's code loads with the book.
 - A piece of the app that fails to load (an old build's file, a dropped connection) reloads the page,
   once a minute at most, and only then goes to Sentry (`frontend/src/lib/stale-build.ts`).
 - Each library's 2 comics read most lately go in the public R2 bucket `breader-pages`, the chapter
@@ -245,8 +249,24 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `library_items.edit_status`). The app's import (`frontend/src/features/lists/`): + Add's Lists or the
   empty Manga shelf's Import list; series come in 3 at a time with Rise in (`bringIn.ts`), sure when
   MangaDex links the tracker page, else dashed; dated by the list (`at`), opened at the chapter after the
-  last read (`place.ts`, `opensAtMark` in `books/mark.ts`). Not built yet: Connect and sync in Settings,
-  the series page's Import, write-back, the one library.
+  last read (`place.ts`, `opensAtMark` in `books/mark.ts`).
+  Connect and sync (Settings, AniList and MAL, `ConnectSync.tsx`): each site's
+  own OAuth login in the same tab, back at `/anilist` or `/mal` (`anilist.html`, `mal.html`, `loginBack.ts`), the
+  server swaps the code (`routes/trackers.ts`) and keeps the tokens sealed in `tracker_links` (`trackers/links.ts`),
+  per library. Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings: Auto Sync sends a series as it's
+  read further (off: Sync now), Sync all adds a series not on the list (off: only those on it). `trackers/run.ts` (every minute,
+  the ThinkPad or `TRACKER_SYNC`) writes each series' chapters and status (`plan.ts`, never lowers a list) by its
+  ids in `tracker_series` (from the import, else `ids.ts`). One found by name alone is unsure (dashed) and never
+  syncs until Check (`CheckList.tsx`, `PickSeries.tsx`, `POST /v1/trackers/checked`). A login the site takes back
+  is marked broken until the reader connects again; its chain button drops it. A series an import found and a
+  Check ride the sync's outbox with their books (`tracker.put`, `tracker.checked`, `sync/apply.ts`); the unsure list
+  follows the server but keeps what's still waiting there (`reconcile`, `importState.ts`), and one import runs at a
+  time on a device (a lock in localStorage, beat every 5 s). The list is read only once the library is ready, so a
+  starting tab never wipes it (App.tsx). The "N to check" toast closes once nothing is left to check, in any tab
+  (`nothingToCheck`, `importState.ts`). Check is also in a dashed series' ⋯; Not it merges into
+  a series already in My manga (`furtherOf`); Discard has Undo. Mark as finished sets `completed` on the lists
+  (`finishedStatus`); a mark in an extra with no number says the chapters read before it (`ReadMark.chapters`).
+  Not built yet: the series page's Import.
 - ADR 0001 (`docs/adr/0001-four-servers.md`): 4 servers, regional read copies, edge-cached
   pages, the app picks the server (no Worker). Point 1 built: pages and covers are public
   (`shared/src/public.ts`), skip CORS, sent with no cookie; errors are `no-store`. Live since 2026-11-07, kept by a

@@ -568,6 +568,56 @@ export const accountKeys = pgTable('account_keys', {
   version: version(),
 });
 
+/**
+ * AniList or MyAnimeList connected to a library (trackers/), its login's tokens sealed (lib/seal.ts),
+ * to keep the reader's list where they are. Fed.
+ */
+export const trackerLinks = pgTable(
+  'tracker_links',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    /** anilist | mal */
+    tracker: text('tracker').notNull(),
+    /** The user name on the site. */
+    userName: text('user_name').notNull(),
+    accessSealed: text('access_sealed').notNull(),
+    /** MyAnimeList's refresh token, sealed; null on AniList. */
+    refreshSealed: text('refresh_sealed'),
+    expiresAt: at('expires_at'),
+    /** Sync now: every series is caught up on the next run, then this is cleared. */
+    askedAt: at('asked_at'),
+    /** The site stopped taking the login: nothing is sent until the reader connects again. */
+    brokenAt: at('broken_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    version: version(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.tracker] })],
+);
+
+/**
+ * A library series' ids on AniList and MyAnimeList, and what was last sent to each list. Set by an
+ * import, or found by the sync (trackers/ids.ts). One found by name alone waits for the reader's
+ * check before anything is sent. Fed.
+ */
+export const trackerSeries = pgTable(
+  'tracker_series',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    bookId: text('book_id').notNull(),
+    anilistId: integer('anilist_id'),
+    malId: integer('mal_id'),
+    sure: boolean('sure').notNull(),
+    /** Its title on the reader's list, to check it by; '' when it wasn't imported. */
+    listed: text('listed').notNull().default(''),
+    /** When the sync last looked for its ids; null for an import's. */
+    foundAt: at('found_at'),
+    /** What was last sent to each list: { anilist: { read, status }, mal: … }. */
+    sent: jsonb('sent').notNull().default(sql`'{}'::jsonb`),
+    version: version(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.bookId] })],
+);
+
 /** One way to log in: a password (provider "credential") or Google. Fed. */
 export const accounts = pgTable(
   'accounts',
@@ -961,5 +1011,7 @@ export const FED_TABLES = {
   commenters: ['library_id'],
   comments: ['id'],
   page_panels: ['chapter', 'n'],
+  tracker_links: ['library_id', 'tracker'],
+  tracker_series: ['library_id', 'book_id'],
 } as const;
 export type FedTable = keyof typeof FED_TABLES;

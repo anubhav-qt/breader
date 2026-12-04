@@ -252,3 +252,19 @@
   .mds-ch-t:empty { display: none; }
   .mds-ch:has(.mds-ch-t:empty) { grid-template-areas: "n g d"; }
 }
+/* A series' chapters on their way (ChapterSkeleton.tsx): the rows' own grid, soft blocks where the words go. */
+.sk-row { pointer-events: none; }
+.sk { display: block; height: 10px; border-radius: 3px; background: var(--fill); animation: mdx-wait 1.1s ease-in-out infinite alternate; }
+.sk-n { width: 40px; }
+.sk-t { height: 16px; }
+.sk-g { width: 70%; height: 9px; }
+.sk-d { width: 64px; height: 9px; justify-self: end; }
+@media (max-width: 720px) {
+  .sk-n { grid-area: n; }
+  .sk-t { grid-area: t; }
+  .sk-g { grid-area: g; }
+  .sk-d { grid-area: d; width: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; }
+}

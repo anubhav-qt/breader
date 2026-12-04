@@ -54,6 +54,8 @@ interface Props {
   onKeepAll?: (books: ShelfItem[], series: string) => void;
   /** A series from MangaDex: its page, for its chapters and their language. */
   onChapters?: (book: ShelfItem) => void;
+  /** Opens Check, for a series an import found by name alone. */
+  onCheck?: () => void;
   /** What an empty library says, in place of its Add a book or Add a manga button. */
   empty?: Elements;
   /** Picking books to favourite or remove together: the ones ticked. Absent while not picking. */
@@ -78,7 +80,7 @@ const canBeFirst = (b: ShelfItem) => !!b.ai && b.format !== 'CBZ' && b.source !=
  * The library: the most recent books as a bento block, one card per book, whether or not it's in a
  * series. Below it, every book again, by genre, series or date (Shelves).
  */
-export function Gallery({ books, seriesNames, place, view, manga = false, coversOnly = false, now, id, labelledBy, hidden = false, onOpen, onAdd, onEdit, onRemove, onAddTo, librariesOf, onFinish, onKeep, onKeepAll, onChapters, empty, picked, onPick, head }: Props) {
+export function Gallery({ books, seriesNames, place, view, manga = false, coversOnly = false, now, id, labelledBy, hidden = false, onOpen, onAdd, onEdit, onRemove, onAddTo, librariesOf, onFinish, onKeep, onKeepAll, onChapters, onCheck, empty, picked, onPick, head }: Props) {
   let shelf: 'books' | 'manga' = 'books';
   if (manga) shelf = 'manga';
   const first = useRef(!entered[shelf]);
@@ -200,6 +202,7 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
               // A shared book not started has no reading of the reader's own to finish.
               onFinish={onFinish && editingBook.source !== 'shelf' ? (finished) => onFinish(editingBook, finished) : undefined}
               onChapters={onChapters && editingBook.source === 'remote' ? () => { setEditing(null); onChapters(editingBook); } : undefined}
+              onCheck={onCheck ? () => { setEditing(null); onCheck(); } : undefined}
               // Only the reader's own copy can be their first, and only with another book of theirs to go before.
               canFirst={canBeFirst(editingBook) && books.filter(canBeFirst).length > 1}
               onClose={closeEdit}

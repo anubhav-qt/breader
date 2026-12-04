@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconChat, IconEye, IconKey, IconKeyboard, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
+import { IconChat, IconEye, IconKey, IconKeyboard, IconLink, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, readLabels, renameLabel, type LibraryLabels } from '../../data/labels';
 import { useSyncStatus } from '../../data/sync';
 import { loginError, sendVerification, type AccountState } from '../../lib/account';
@@ -27,15 +27,17 @@ interface Props {
   onFeedback: () => void;
   /** The keyboard's shortcuts, to change (features/keys); absent where there's no keyboard. */
   onShortcuts?: () => void;
+  /** AniList and MyAnimeList, connected and kept in step (features/lists/ConnectSync.tsx). */
+  onTrackers: () => void;
 }
 
 /**
  * The header's settings: the guide first, then manga's covers on their own, for the owner the thumbs
  * on panels while reading (reader/panelVotes.ts), the names of the
- * switch between libraries, the library key, asking for a feature or giving feedback, and logging
+ * switch between libraries, the library key, AniList and MyAnimeList, asking for a feature or giving feedback, and logging
  * in, or who's logged in and logging out.
  */
-export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback, onShortcuts }: Props) {
+export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback, onShortcuts, onTrackers }: Props) {
   const guideKey = namesOf(useBindings(), 'guide')[0];
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -192,6 +194,9 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
             )}
             <button type="button" className="acct-item" onClick={() => leaveFor(onKey)}>
               <IconKey /><span> Library key</span>
+            </button>
+            <button type="button" className="acct-item" onClick={() => leaveFor(onTrackers)}>
+              <IconLink /><span> AniList and MAL</span>
             </button>
             <button type="button" className="acct-item" onClick={() => leaveFor(onFeedback)}>
               <IconChat /><span> Request a feature / Feedback</span>

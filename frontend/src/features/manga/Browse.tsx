@@ -12,7 +12,7 @@ import { endOf, liveWanted, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
 import './manga.css';
-import { Loader } from '../../components/Loader';
+import { Ring } from '../../components/Ring';
 
 /*
  * The Manga shelf's Browse, opened by its button in the header: one search across every place Breader's computer looks (MangaDex
@@ -645,7 +645,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
               </li>
             ))}
           </ul>
-          <div ref={end} className="mdx-end">{ani.next || !aniSettled ? <Loader /> : null}</div>
+          <div ref={end} className="mdx-end">{ani.next || !aniSettled ? <Ring size={22} /> : null}</div>
         </>
       );
     }
@@ -696,7 +696,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           {found.state === 'error' && failed(found.message)}
           {found.state !== 'error' && shelfNow?.failed && failed(shelfNow.failed, retryShelf)}
           <div ref={end} className="mdx-end">
-            {searchEnd === 'loading' && <Loader />}
+            {searchEnd === 'loading' && <Ring size={22} />}
             {searchEnd === 'more' && <button type="button" className="btn btn-quiet mdx-more-end" onClick={findMore}>Find more</button>}
           </div>
         </>
@@ -713,7 +713,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
         <ul className="mdx-grid">
           {items.map((c) => <li key={c.key}>{siteCard(c)}</li>)}
         </ul>
-        <div ref={end} className="mdx-end">{coming ? <Loader /> : null}</div>
+        <div ref={end} className="mdx-end">{coming ? <Ring size={22} /> : null}</div>
       </>
     );
   }

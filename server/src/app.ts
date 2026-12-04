@@ -17,6 +17,7 @@ import { fileRoutes } from './routes/files.ts';
 import { healthRoutes } from './routes/health.ts';
 import { keysRoutes } from './routes/keys.ts';
 import { libraryRoutes } from './routes/libraries.ts';
+import { trackerRoutes } from './routes/trackers.ts';
 import { mangaRoutes } from './routes/manga.ts';
 import { newsRoutes } from './routes/news.ts';
 import { shelfRoutes } from './routes/shelf.ts';
@@ -111,6 +112,7 @@ export function makeApp(deps: Deps) {
   app.route('/v1', audiobookRoutes());
   app.route('/v1', panelRoutes(deps));
   app.route('/v1', mangaRoutes(deps));
+  app.route('/v1', trackerRoutes(deps));
 
   app.notFound((c) => {
     neverKept(c);

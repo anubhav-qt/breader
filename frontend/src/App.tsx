@@ -31,13 +31,13 @@ import type { BookEdit, BookRecord, LoadedBook, Position, ReadState } from './bo
 import { normColor } from './data/colors';
 import { canRemove, canShare, mixedCovers, mixedRecords, placeholderRecords, PREVIEW_MODES, sampleRecords, seriesRecords, type PreviewMode } from './data/library';
 import { useMangaPreview } from './data/mangaPreview';
-import type { AccountResponse, FeedLibrary } from '@breader/shared/protocol';
+import type { AccountResponse, FeedLibrary, NewMutation } from '@breader/shared/protocol';
 import { ADULT_RATINGS, namesOf, type ListEntry, type MangaFound, type Tracker } from '@breader/shared/manga';
 import { useLabels } from './data/labels';
 import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
 import { feedName, onFeedShelf } from './features/shared/facts';
 import { LibraryHead } from './features/shared/LibraryHead';
-import { flush, openWithKey, useSyncStatus } from './data/sync';
+import { flush, openWithKey, trackersWaiting, useSyncStatus } from './data/sync';
 import { useLibrary, withReading, type RemovedBook, type ShelfItem } from './data/useLibrary';
 import type { Where } from './features/add/AddWhere';
 import type { Shown } from './features/add/AddTo';
@@ -50,9 +50,15 @@ import { detectSeries, seriesKey, seriesNames } from './features/gallery/series'
 import { fillGaps, genreFor } from './features/gallery/fill';
 import { urlOf } from './features/manga/copies';
 import { CheckList } from './features/lists/CheckList';
+import { ConnectSync } from './features/lists/ConnectSync';
 import { ImportList } from './features/lists/ImportList';
-import { importing } from './features/lists/importState';
+import { importing, useNothingToCheck } from './features/lists/importState';
+import type { ListIds } from './features/lists/bringIn';
+import { furtherOf } from './features/lists/place';
+import { aboutOf, copiesOf, readUrlOf } from './features/lists/series';
+import { hasBack, unsureSeries } from './features/lists/trackers';
 import { useListImport } from './features/lists/useListImport';
+import { endRoom, endWords } from './features/lists/words';
 import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
@@ -62,7 +68,7 @@ import { springs } from './lib/springs';
 import { reloadsForPiece } from './lib/stale-build';
 import { readLocal, writeLocal } from './lib/store';
 import './app.css';
-import { Loader } from './components/Loader';
+import { Reveal } from './components/Reveal';
 import { OpeningBack } from './components/OpeningBack';
 import type { Elements } from './lib/elements';
 import { allHidden, useAdultShown, withoutAdult } from './lib/adultShown';
@@ -224,12 +230,16 @@ const RETURN_PARAMS = ['login', 'error', 'verify', 'reset'];
  * The reader, Browse, a series' page and Add book come in pieces of their own, so the library
  * opens on less. Each is fetched once the app is idle, so it's here before it's wanted.
  */
-const loadReader = () => import('./features/reader/Reader');
+/** The reader's code once it's here: a book opens only after it is (startLoad), so it never waits on it. */
+let readerCode: typeof import('./features/reader/Reader') | null = null;
+const loadReader = () => import('./features/reader/Reader').then((m) => {
+  readerCode = m;
+  return m;
+});
 const loadBrowse = () => import('./features/manga/Browse');
 const loadFeed = () => import('./features/shared/PublicFeed');
 const loadPage = () => import('./features/manga/MangaPage');
 const loadAdd = () => import('./features/add/AddBook');
-const Reader = lazy(() => loadReader().then((m) => ({ default: m.Reader })));
 const Browse = lazy(() => loadBrowse().then((m) => ({ default: m.Browse })));
 const PublicFeed = lazy(() => loadFeed().then((m) => ({ default: m.PublicFeed })));
 const MangaPage = lazy(() => loadPage().then((m) => ({ default: m.MangaPage })));
@@ -429,6 +439,8 @@ export default function App() {
   const hostRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<{ id: string; book: LoadedBook } | null>(null);
   const openAnimDone = useRef(false);
+  /** A book that was waited for, its loader writing the word before it opens (Reveal.tsx). */
+  const [revealing, setRevealing] = useState<{ id: string; run: number } | null>(null);
   const loadedId = useRef<string | null>(null);
   /** Goes up each time the reader steps back from a book still opening, so that load is dropped when it comes. */
   const openRun = useRef(0);
@@ -691,6 +703,12 @@ export default function App() {
     await lib.makeKey();
   }, [lib]);
 
+  /** A library the server knows: made quietly if there's none, then sent there. */
+  const libraryOnServer = useCallback(async () => {
+    await ensureKey();
+    await flush();
+  }, [ensureKey]);
+
   const startLoad = useCallback(async (id: string, given?: BookRecord, at?: Position) => {
     const rec = given ?? recordById.get(id);
     if (!rec) return null;
@@ -699,8 +717,10 @@ export default function App() {
     void checkDevice();
     try {
       if (rec.source === 'remote') await ensureKey();
-      // A series from a Suwayomi source opens a few chapters around its place.
-      const book = await loadRecord(rec, at ?? lib.reads[id]?.pos);
+      // A series from a Suwayomi source opens a few chapters around its place. The reader's own code
+      // comes with it, so the book opens once, with no second wait for that.
+      const both = await Promise.all([loadRecord(rec, at ?? lib.reads[id]?.pos), loadReader()]);
+      const book = both[0];
       // The reader went back while it was opening: nothing more to do with it.
       if (run !== openRun.current) return null;
       loadedId.current = id;
@@ -731,14 +751,23 @@ export default function App() {
     openAnimDone.current = false;
     loadedId.current = null;
     const run = openRun.current;
+    setRevealing(null);
     setOpening({ id: rec.id, rect });
     void startLoad(rec.id, rec, at).then((b) => {
       // Gone back from: another book may be opening by now, and this one has no say over it.
       if (run !== openRun.current) return;
       if (!b) setOpening(null);
-      else if (openAnimDone.current) finishOpen(rec.id);
+      // Waited for, the loader becomes the word first (Reveal.tsx), then the book takes over.
+      else if (openAnimDone.current) setRevealing({ id: rec.id, run });
     });
-  }, [startLoad, finishOpen]);
+  }, [startLoad]);
+
+  /** The word written out once a book that was waited for is in: then it opens, unless gone back from meanwhile. */
+  const revealed = useCallback(() => {
+    if (!revealing) return;
+    setRevealing(null);
+    if (revealing.run === openRun.current) finishOpen(revealing.id);
+  }, [revealing, finishOpen]);
 
   /** Back from a book still opening: it stops, and the reader stays where they were. */
   const stopOpening = useCallback(() => {
@@ -849,7 +878,7 @@ export default function App() {
   }, [route, recordById, startLoad]);
 
   /** A series into My manga, read from the copy picked: its cover kept here, its genres from its tags. */
-  const addNewSeries = useCallback(async (about: About, url: string, at?: number): Promise<BookRecord> => {
+  const addNewSeries = useCallback(async (about: About, url: string, at?: number, found?: ListIds): Promise<BookRecord> => {
     let cover: Blob | undefined = undefined;
     if (about.kind === 'mangadex') {
       const s = about.series;
@@ -859,7 +888,10 @@ export default function App() {
       if (s.cover) cover = await sources.cover(s.cover);
     }
     const rec = seriesRecord(about, url, lib.nextColor(), at);
-    await lib.addRemote(rec, cover);
+    // A list import's ids for it go with it, so one found by name alone never syncs before a check.
+    const also: NewMutation[] = [];
+    if (found) also.push({ type: 'tracker.put', series: [{ bookId: rec.id, ...found }] });
+    await lib.addRemote(rec, cover, also);
     setPreview('live');
     // As with a first book: a key gives it somewhere to sync, and its pages a library to go to.
     await ensureKey();
@@ -871,10 +903,10 @@ export default function App() {
    * minute, and a second tap meanwhile gets the same book, not another copy.
    */
   const addingSeries = useRef(new Map<string, Promise<BookRecord>>());
-  const addSeries = useCallback((about: About, url: string, at?: number): Promise<BookRecord> => {
+  const addSeries = useCallback((about: About, url: string, at?: number, found?: ListIds): Promise<BookRecord> => {
     const going = addingSeries.current.get(url);
     if (going) return going;
-    const adding = addNewSeries(about, url, at);
+    const adding = addNewSeries(about, url, at, found);
     addingSeries.current.set(url, adding);
     const done = () => { addingSeries.current.delete(url); };
     adding.then(done, done);
@@ -884,18 +916,83 @@ export default function App() {
   /** Import list (features/lists): a reader's AniList or MyAnimeList list read by user name, then Check. */
   const [importOpen, setImportOpen] = useState(false);
   const [checking, setChecking] = useState(false);
+  /** Check opens: the message offering it has said its piece. */
+  const openCheck = useCallback(() => {
+    setToast((t) => {
+      if (t?.check) return null;
+      return t;
+    });
+    setChecking(true);
+  }, []);
+  // Nothing left to check, here or by another tab: the message offering Check goes.
+  const nothingLeft = useNothingToCheck();
+  useEffect(() => {
+    if (!nothingLeft) return;
+    setToast((t) => {
+      if (t?.check) return null;
+      return t;
+    });
+  }, [nothingLeft]);
+  /** Settings, AniList and MAL; open at once when a site's login just sent the reader back. */
+  const [trackersOpen, setTrackersOpen] = useState(hasBack);
   const runImport = useListImport({
     records: lib.records,
     lang: mdPrefs.lang,
+    ready: ensureKey,
     add: addSeries,
+    setSharedOnly: lib.setSharedOnly,
     editBook: lib.editBook,
     saveRead: lib.saveRead,
     say,
-    onCheck: () => setChecking(true),
+    onCheck: openCheck,
   });
+  // Add to and Check read the reader's books as they are after each change, not as they were when it opened.
+  const recordsNow = useRef(lib.records);
+  recordsNow.current = lib.records;
+  // Series an import on any device found by name alone wait for a check here too: asked again for
+  // each library and account, and offered from what this device knows when the server can't say.
+  const hasLibraryNow = account.status === 'in' || !!lib.key;
+  let accountNow = '';
+  if (account.status === 'in' && account.user) accountNow = account.user.email;
+  const libraryNow = `${accountNow}|${lib.key ?? ''}`;
+  /** The library they were asked for: none until it has loaded, when its key is known at last. */
+  const libraryWas = useRef<string | null>(null);
+  useEffect(() => {
+    // Still loading: its key coming in is no other library, and its books aren't here to count yet.
+    if (!lib.ready) return;
+    if (libraryWas.current === null) libraryWas.current = libraryNow;
+    // Another library: the last one's are not this one's.
+    if (libraryWas.current !== libraryNow) {
+      libraryWas.current = libraryNow;
+      if (!importing.get().running) importing.clear();
+    }
+    if (!hasLibraryNow) return;
+    let live = true;
+    const ask = async () => {
+      try {
+        // A library just made reaches the server first: asked before, it would look lost there.
+        await flush();
+        const r = await unsureSeries();
+        const waiting = await trackersWaiting();
+        // An import running here adds its own as it goes; the server hears of them after.
+        if (live && !importing.get().running) importing.reconcile(r.series.map((x) => ({ id: x.bookId, title: x.listed })), waiting);
+      } catch {
+        // Offline, or the server is away: what this device knows is offered.
+      }
+      // Each open offers Check again while any are left; an import running says it at its end.
+      const now = importing.get();
+      if (!live || now.running) return;
+      const ids = new Set(recordsNow.current.map((b) => b.id));
+      const left = now.unsure.filter((u) => ids.has(u.id)).length;
+      const words = endWords(left, 0);
+      if (words) say(words, { action: { label: 'Check', run: openCheck }, stay: true, room: endRoom(left, 0), check: true });
+    };
+    void ask();
+    return () => { live = false; };
+  }, [lib.ready, hasLibraryNow, libraryNow, say, openCheck]);
   const openImport = useCallback(() => {
     setChoosing(false);
-    if (importing.get().running) {
+    if (importing.busy()) {
       say('A list is still coming in.');
       return;
     }
@@ -994,18 +1091,21 @@ export default function App() {
   }, [route, recordById, lib]);
 
   /* Removing a book takes it out of every view at once, with a few seconds to undo. */
-  const removeBook = useCallback(async (id: string, fromKeyboard = false) => {
+  /** Removes a book, with Undo on a toast; one put back by another (Check's Not it) goes quietly. */
+  const removeBook = useCallback(async (id: string, fromKeyboard = false, undoable = true, onUndo?: () => void) => {
     const rec = recordById.get(id);
     if (!rec) return;
     const title = lib.edits[id]?.title?.trim() || rec.title;
     forget(id);
     const removed = lib.records.some((r) => r.id === id) ? await lib.removeBook(id) : null;
     setHidden((h) => new Set(h).add(id));
+    if (!undoable) return;
     const undo = async () => {
       // Focus on the toast (or nowhere) would be lost with it, so it goes to the card that came back.
       const a = document.activeElement;
       const refocus = !a || a === document.body || !!a.closest('.toast-host');
       if (removed) await lib.restoreBook(removed);
+      onUndo?.();
       setHidden((h) => {
         const next = new Set(h);
         next.delete(id);
@@ -1019,6 +1119,43 @@ export default function App() {
     };
     say(`Removed “${title}”`, { action: { label: 'Undo', run: () => void undo() }, focus: fromKeyboard });
   }, [recordById, lib, say]);
+
+  /**
+   * Check's Not it: the series picked put in the dashed one's place, where it was read to and sits
+   * on the list. One already in My manga takes its place instead of a second copy, read as far as
+   * the further of the two. It takes the dashed one's ids on the lists, sure now.
+   */
+  const replaceSeries = useCallback(async (id: string, found: MangaFound[], adult: boolean): Promise<string> => {
+    const ids = new Set(found.map((f) => f.card.id));
+    let rec = recordsNow.current.find((r) => r.id !== id && r.source === 'remote' && copiesOf(r.url).some((k) => ids.has(k)));
+    if (rec) {
+      lib.setSharedOnly(rec.id, false);
+    } else {
+      const first = found[0];
+      const about = await aboutOf(first, adult);
+      rec = await addSeries(about, readUrlOf(first, mdPrefs.lang));
+    }
+    const read = furtherOf(lib.reads[rec.id], lib.reads[id]);
+    if (read && read !== lib.reads[rec.id]) lib.saveRead(rec.id, read);
+    const status = lib.edits[id]?.status;
+    if (status) lib.editBook(rec.id, { status });
+    await lib.queueTrackers([{ type: 'tracker.checked', bookId: id, keep: false, to: rec.id }]);
+    // Undo would bring it back beside the one in its place.
+    await removeBook(id, false, false);
+    return rec.id;
+  }, [addSeries, lib, mdPrefs.lang, removeBook]);
+
+  /** Check's Keep: it's the series on the list after all, and syncs from now on. */
+  const keepSeries = useCallback((id: string) => {
+    importing.checked(id);
+    void lib.queueTrackers([{ type: 'tracker.checked', bookId: id, keep: true }]);
+  }, [lib]);
+
+  /** Check's Discard: out of My manga, with Undo bringing it back still to check. The server keeps it behind the removal. */
+  const discardSeries = useCallback((id: string, listed: string) => {
+    importing.checked(id);
+    void removeBook(id, false, true, () => importing.unchecked({ id, title: listed }));
+  }, [removeBook]);
 
   /** Removes a book, first asking about the other place when it's in both the reader's books and their shared library. */
   const askRemove = useCallback((id: string, fromKeyboard = false, then?: () => void) => {
@@ -1268,9 +1405,14 @@ export default function App() {
   }, [lib]);
 
   const reading = route.name === 'read' && loaded?.id === route.id ? loaded : null;
+  /** A book opened by its address and waited for: its loader writes the word over it before going. */
+  const [coverFor, setCoverFor] = useState<string | null>(null);
+  if (route.name === 'read' && !reading && !opening && coverFor !== route.id) setCoverFor(route.id);
+  if (route.name !== 'read' && coverFor !== null) setCoverFor(null);
   // A reader on its way back into its card stays on screen until it gets there.
   const leaving = !reading && closing && loaded?.id === closing.id ? loaded : null;
   const shown = reading ?? leaving;
+  const Reader = readerCode?.Reader;
   const shownRec = shown ? recordById.get(shown.id) : undefined;
   const shownId = shown?.id;
   // The open book's series as the library shows it, filled in where its file names none: its books share their character voices.
@@ -1346,9 +1488,6 @@ export default function App() {
     setAddingTo({ entries, shown, theirs, what });
   }, [recordById]);
   const closeAddTo = useCallback(() => setAddingTo(null), []);
-  // The sheet reads the reader's books as they are after each change, not as they were when it opened.
-  const recordsNow = useRef(lib.records);
-  recordsNow.current = lib.records;
   const { startShelfBook, setShared, setSharedOnly, removeBook: removeOwn, nextColor } = lib;
   const addToHands = useMemo<Hands>(() => ({
     records: () => recordsNow.current,
@@ -1803,6 +1942,7 @@ export default function App() {
                 onFeedback={() => setFeedbackOpen(true)}
                 // A device with a mouse or trackpad is thought to have a keyboard: phones get no shortcuts.
                 onShortcuts={mouse ? () => setShortcutsOpen(true) : undefined}
+                onTrackers={() => setTrackersOpen(true)}
                 news={news}
               />
             )}
@@ -1832,6 +1972,7 @@ export default function App() {
               onKeep={t === 'shelf' && showing !== 'own' ? (b) => openAddTo([b]) : undefined}
               onKeepAll={t === 'shelf' && showing !== 'own' ? (books, series) => void keepAll(books, series) : undefined}
               onChapters={chaptersOf}
+              onCheck={t === 'mine' ? openCheck : undefined}
               empty={emptyOf(c, t)}
               onRemove={(b, fromKeyboard) => askRemove(b.id, fromKeyboard)}
               onAddTo={(b) => openAddTo([b])}
@@ -1894,9 +2035,8 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {shown && shownRec && (
+      {shown && shownRec && Reader && (
         <div className={`rd-host${leaving ? ' is-leaving' : ''}`} ref={hostRef}>
-          <Suspense fallback={<div className="loading"><Loader /><span> Opening…</span></div>}>
           <Reader
             key={shown.id}
             record={shownRec}
@@ -1918,15 +2058,16 @@ export default function App() {
             // A series opened a few chapters at a time, with the next few added as it's read on.
             onBook={(grown) => setLoaded((l) => (l && l.id === shown.id ? { id: l.id, book: grown } : l))}
           />
-          </Suspense>
         </div>
       )}
-      {route.name === 'read' && !reading && !opening && (
-        <div className="loading">
-          <OpeningBack onBack={leaveLoading} />
-          <Loader /><span> Opening…</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {route.name === 'read' && !opening && (!reading || coverFor === route.id) && (
+          <motion.div key="loading" className="loading" exit={{ opacity: 0, transition: { duration: 0.28 } }}>
+            {!reading && <OpeningBack onBack={leaveLoading} />}
+            <Reveal done={!!reading} onEnd={() => setCoverFor(null)} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {opening && (
@@ -1944,10 +2085,10 @@ export default function App() {
               if (loadedId.current === opening.id) finishOpen(opening.id);
             }}
           >
-            {loaded?.id !== opening.id && (
+            {(loaded?.id !== opening.id || revealing?.id === opening.id) && (
               <>
-                <OpeningBack onBack={stopOpening} />
-                <span className="opening-note"><Loader /><span> Opening…</span></span>
+                {loaded?.id !== opening.id && <OpeningBack onBack={stopOpening} />}
+                <Reveal done={loaded?.id === opening.id} onEnd={revealed} />
               </>
             )}
           </motion.div>
@@ -1970,8 +2111,30 @@ export default function App() {
             onClose={() => setChoosing(false)}
           />
         )}
+        {trackersOpen && (
+          <ConnectSync
+            key="connect-sync"
+            ready={libraryOnServer}
+            onClose={() => setTrackersOpen(false)}
+            onImport={() => {
+              setTrackersOpen(false);
+              openImport();
+            }}
+          />
+        )}
         {importOpen && <ImportList key="import-list" onClose={() => setImportOpen(false)} onList={importRead} />}
-        {checking && <CheckList key="check-list" books={everything.mine} onClose={() => setChecking(false)} onRemove={(id) => void removeBook(id)} />}
+        {checking && (
+          <CheckList
+            key="check-list"
+            books={everything.mine}
+            onClose={() => setChecking(false)}
+            onKeep={keepSeries}
+            onDiscard={discardSeries}
+            onReplace={replaceSeries}
+            lang={mdPrefs.lang}
+            adult={mdPrefs.adult}
+          />
+        )}
         {adding && (
           <Suspense key="add" fallback={null}>
           <AddBook

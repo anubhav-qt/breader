@@ -219,7 +219,12 @@ off elsewhere. An answer the store has lost but the archive kept is given at onc
 behind the reader. Series for adults show only to readers who turn on
 **Show 18+**, and series tagged loli or shota never show. `MANGADEX=false` turns it all off.
 `MAL_CLIENT_ID` (Breader's app at myanimelist.net/apiconfig) lets readers bring in a MyAnimeList list;
-without it only AniList lists come in.
+without it only AniList lists come in. With `MAL_CLIENT_SECRET` too, readers connect MyAnimeList in
+Settings to keep their list in step; `ANILIST_CLIENT_ID` and `ANILIST_CLIENT_SECRET` (Breader's app at
+anilist.co/settings/developer) do the same for AniList. Each app's redirect URL is the app's own page
+for it: `https://breader.site/anilist` and `https://breader.site/mal` (`http://127.0.0.1:5173/...` on dev);
+Pages serves them from `anilist.html` and `mal.html`. A site without its pair isn't offered. The sync
+runs every minute on the ThinkPad; `TRACKER_SYNC=true` or `false` says otherwise elsewhere.
 Render has it too, with Suwayomi's sources through the one on AWS (*Suwayomi on AWS for Render*),
 without the panel model: readers' devices find panels there, and panels kept serve all. It has no
 Redis, so each kind of answer gets 2 MB of its memory, the ones used longest ago going first, and

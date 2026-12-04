@@ -316,12 +316,36 @@ function enqueue(s: SyncState, m: NewMutation) {
 export async function queueLocked(muts: NewMutation[], uploads: string[] = []) {
   if (!muts.length && !uploads.length) return;
   const s = await load();
-  // A snapshot still to come carries these changes with it.
-  if (!s.libraryId || s.needsSnapshot) return;
+  if (!s.libraryId) return;
+  // A snapshot still to come carries these changes with it, but for what a list import found: the
+  // library can't make those again.
+  if (s.needsSnapshot) {
+    muts = muts.filter(isTracker);
+    uploads = [];
+  }
+  if (!muts.length && !uploads.length) return;
   for (const m of muts) enqueue(s, m);
   for (const id of uploads) if (!s.uploads.includes(id)) s.uploads.push(id);
   await save(s);
   schedule();
+}
+
+/** What a list import found or the reader checked (features/lists): no other change carries it. */
+function isTracker(m: NewMutation): boolean {
+  return m.type === 'tracker.put' || m.type === 'tracker.checked';
+}
+
+/** The books whose list ids or check haven't reached the server yet, from every tab. */
+export async function trackersWaiting(): Promise<{ found: Set<string>; checked: Set<string> }> {
+  const found = new Set<string>();
+  const checked = new Set<string>();
+  for (const m of (await read()).outbox) {
+    if (m.type === 'tracker.put') {
+      for (const s of m.series) found.add(s.bookId);
+    }
+    if (m.type === 'tracker.checked') checked.add(m.bookId);
+  }
+  return { found, checked };
 }
 
 /** Queue one change for the server. */
@@ -357,7 +381,9 @@ async function queueSnapshotLocked() {
   if (prefs) muts.push({ type: 'settings.put', prefs });
   muts.push(...(await allCountsLocked(ids)));
   if (resend) for (const r of s.removed ?? []) if (!ids.has(r.id)) muts.push({ type: 'book.remove', bookId: r.id });
-  s.outbox = muts.map((m) => ({ ...m, id: s.nextId++ }) as Mutation);
+  // What a list import found stays: the library can't make it again.
+  const found = s.outbox.filter(isTracker);
+  s.outbox = [...muts, ...found].map((m) => ({ ...m, id: s.nextId++ }) as Mutation);
   const files = mine.filter((r) => r.source === 'file' && !r.origin);
   s.uploads = (resend ? files : files.filter((r) => !r.fileId || (r.hasCover && !r.coverId))).map((r) => r.id);
   s.recheck = resend ? files.map((r) => r.id) : [];
@@ -424,7 +450,8 @@ export async function signedIn<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== 'signed_out') throw e;
-    const key = host!.snapshot().key;
+    // Breader may still be starting: with no library open there's no key to reopen it with.
+    const key = host?.snapshot().key;
     if (!key) throw e;
     try {
       await api.post<LibraryResponse>('/v1/session/key', { key });

@@ -318,7 +318,7 @@ html:has(.mgv) { overscroll-behavior-x: none; }
 .mg-wait { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; font: var(--ui-w) 12.5px/1.4 var(--ui); color: var(--r-mu); }
 .mg-wait-in { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; }
 /* The loader in the reader's colours, its turning page on the grey box. */
-.mg-wait .ld { color: var(--r-fg); --ld-bg: var(--r-fill); }
+.mg-wait .ring { color: var(--r-fg); }
 /* A tall page in the scroll is many screens long: the label stays in the middle of the screen while the page is in view, and in the middle of a page shorter than that. */
 .mg-scroll .mg-wait-in { position: sticky; top: calc(50% - 49px); bottom: calc(50% - 49px); }
 /* A click on a picture brings its panel closer (MangaView.tsx); on a touch screen, two taps. */

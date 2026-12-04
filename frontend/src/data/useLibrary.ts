@@ -14,6 +14,7 @@ import { countLocked } from './readTime';
 import { queueSharedAdd, sendSharedAdds } from './sharedAdds';
 import { shelfCover } from './shelf';
 import { KEYS_STORE } from '../features/keys/store';
+import { finishedStatus } from '../features/lists/place';
 import { adopt, editFromWire, enterAccount, fromWire, queueLocked, startSync, toWire, type LibraryData, type SyncHost } from './sync';
 
 export interface ShelfItem extends BookRecord {
@@ -405,13 +406,20 @@ async function addBook(rec: BookRecord, blob: Blob | string, cover?: Blob) {
  * A series from MangaDex: no file, as its pages come from there as they're read. Its cover is kept
  * in this browser only; other devices fetch their own.
  */
-async function addRemote(rec: BookRecord, cover?: Blob) {
+async function addRemote(rec: BookRecord, cover?: Blob, also: NewMutation[] = []) {
   if (cover) {
     rec = { ...rec, hasCover: true };
     await store.set(`cover:${rec.id}`, cover);
     noCover.delete(rec.id);
   }
-  await change((d) => ({ records: [rec, ...d.records.filter((r) => r.id !== rec.id)] }), [{ type: 'book.put', book: toWire(rec) }]);
+  // Anything sent with it (a list import's ids for it) goes in the same change, so never apart.
+  const muts: NewMutation[] = [{ type: 'book.put', book: toWire(rec) }, ...also];
+  await change((d) => ({ records: [rec, ...d.records.filter((r) => r.id !== rec.id)] }), muts);
+}
+
+/** What a list import found or the reader checked (features/lists), queued with the library's other changes. */
+function queueTrackers(muts: NewMutation[]): Promise<void> {
+  return change(() => ({}), muts);
 }
 
 /** Reads a remote book from another address: a series in another language. It opens afresh. */
@@ -594,11 +602,21 @@ function setFinished(id: string, finished: boolean, card: Pick<ReadState, 'progr
     const was = r.mark ?? at;
     if (was.progress < 1) beforeFinished.set(id, { pos: was.pos, progress: was.progress, line: was.line });
     saveRead(id, { ...r, mark: { ...at, progress: 1, line: r.mark?.line ?? at.line, ...(n ? { n } : {}) } });
+    finishOnLists(id, true);
     return;
   }
   const back = beforeFinished.get(id) ?? (at.progress < 1 ? at : { pos: { section: 0, block: 0, offset: 0 }, progress: 0, line: '' });
   beforeFinished.delete(id);
   saveRead(id, { ...r, mark: { ...back, n: n + 1 } });
+  finishOnLists(id, false);
+}
+
+/** A series marked finished, or taken back, says so on the reader's lists. Books have no list. */
+function finishOnLists(id: string, finished: boolean) {
+  const rec = view.records.find((x) => x.id === id);
+  if (!rec || rec.source !== 'remote') return;
+  const edit = finishedStatus(view.edits[id]?.status, finished);
+  if (edit !== null) editBook(id, edit);
 }
 
 /**
@@ -708,7 +726,7 @@ export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
     started ??= start().then(sendWaitingAdds);
   }, []);
   const state = useSyncExternalStore(subscribe, getView);
-  return { ...state, nextColor, addBook, addRemote, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
+  return { ...state, nextColor, addBook, addRemote, queueTrackers, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
 }
 
 export type Library = ReturnType<typeof useLibrary>;

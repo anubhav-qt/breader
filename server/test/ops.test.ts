@@ -221,6 +221,11 @@ describe('admin controls', () => {
     await post('/admin/jobs/clean-up/on', { on: true });
     expect((await readAdminState(primary.pool)).jobsOff).toEqual([]);
     expect((await post('/admin/jobs/rm-rf/run', {})).status).toBe(400);
+    // The lists' sync is one of the API's jobs.
+    expect((await post('/admin/jobs/trackers/run', {})).status).toBe(202);
+    await post('/admin/jobs/trackers/on', { on: false });
+    expect((await readAdminState(primary.pool)).jobsOff).toEqual(['trackers']);
+    await post('/admin/jobs/trackers/on', { on: true });
   });
 
   it('hands each command to one taker, and lets old ones go', async () => {

@@ -25,6 +25,8 @@ describe('clean-up', () => {
     const [keep, old, recent] = [book(), book(), book()];
     await b.post('/v1/sync/push', push('c', { type: 'book.put', book: keep }, { type: 'book.put', book: old }, { type: 'book.put', book: recent }));
     await b.post('/v1/sync/push', push('c', { type: 'read.put', bookId: old.id, read: { progress: 0.5, line: '', lastOpened: Date.now() } }));
+    // A series' ids on the lists, kept behind its removal for Undo.
+    await q(`INSERT INTO tracker_series (library_id, book_id, sure) VALUES ($1, $2, false), ($1, $3, false)`, [libraryId, old.id, recent.id]);
     const before = (await b.get('/v1/sync/pull?since=0')).body.rev;
     await b.post('/v1/sync/push', push('c', { type: 'book.remove', bookId: old.id }, { type: 'book.remove', bookId: recent.id }));
     const after = (await b.get('/v1/sync/pull?since=0')).body.rev;
@@ -34,6 +36,8 @@ describe('clean-up', () => {
     const rows = await q('SELECT book_id FROM library_items WHERE library_id = $1 ORDER BY book_id', [libraryId]);
     expect(rows.rows.map((r) => r.book_id)).toEqual([keep.id, recent.id].sort());
     expect((await q('SELECT 1 FROM reading_states WHERE library_id = $1', [libraryId])).rowCount).toBe(0);
+    const ids = await q('SELECT book_id FROM tracker_series WHERE library_id = $1', [libraryId]);
+    expect(ids.rows.map((r) => r.book_id)).toEqual([recent.id]);
 
     // A browser that pulled before the removal never saw it: it gets everything, marked full.
     const stale = (await b.get(`/v1/sync/pull?since=${before}`)).body;

@@ -336,6 +336,8 @@ export function makeAniList(opts: AniListOptions): AniList {
     }
     const body = (await res.json().catch(() => null)) as { data?: T; errors?: Array<{ status?: number }> } | null;
     if (res.status === 404 || body?.errors?.some((e) => e.status === 404)) throw notFound();
+    // A reader's list kept private ("Private User") is one AniList won't show: not found, as MyAnimeList says it.
+    if (res.status === 403 || body?.errors?.some((e) => e.status === 403)) throw notFound();
     if (!res.ok || !body?.data) {
       log.warn({ status: res.status }, 'AniList refused a call');
       throw unreachable();

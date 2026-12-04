@@ -11,7 +11,7 @@ import { MangaZoom, type Look } from './MangaZoom';
 import { useNarrowPortrait, type MangaDir, type MangaLayout } from './settings';
 import { WHOLE, shownOf, stepsOf } from './steps';
 import { runTurn } from './turn';
-import { Loader } from '../../components/Loader';
+import { Ring } from '../../components/Ring';
 
 /*
  * A manga's pages. Scrolled, they're a column read downwards, with no gaps between them, each
@@ -824,7 +824,7 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
   const waiting = (i: number) => (
     <span className="mg-wait" role="status">
       <span className="mg-wait-in">
-        <Loader size="large" />
+        <Ring size={30} />
         <span>{`Loading page ${i + 1}`}</span>
       </span>
     </span>

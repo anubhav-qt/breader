@@ -17,7 +17,8 @@ import { useAniFound } from './aniPick';
 import type { AniShown } from './aniShown';
 import { alsoOf, alsoUrls, copyKey, sharpest, urlOf, useCopies, type Copy, type Place } from './copies';
 import './manga.css';
-import { Loader } from '../../components/Loader';
+import { Ring } from '../../components/Ring';
+import { ChapterSkeleton } from './ChapterSkeleton';
 
 /*
  * A series' page, with an address of its own (#/manga/<id>), so a chapter read from it comes back
@@ -447,7 +448,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
         <section className="mdc" aria-label="Where it’s read from">
           <div className="mds-ch-head">
             <span>From Breader</span>
-            {!settled && <span className="mdc-note"><Loader /><span> Finding the best of each chapter</span></span>}
+            {!settled && <span className="mdc-note"><Ring size={14} /><span>Finding the best of each chapter</span></span>}
             {copiesNote && <span className="mdc-note">{copiesNote}</span>}
           </div>
         </section>
@@ -482,7 +483,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
             )}
           </span>
         </div>
-        {list.state === 'loading' && <p className="mds-wait"><Loader /><span> Finding its chapters…</span></p>}
+        {list.state === 'loading' && <ChapterSkeleton />}
         {list.state === 'error' && <p className="mds-error">{list.message}</p>}
         {chapters.length > 0 && (
           <ol className="mds-chapters">

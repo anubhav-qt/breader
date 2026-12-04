@@ -76,7 +76,10 @@ export async function purgeTombstones(pool: pg.Pool): Promise<number> {
         [library_id, SYNC.tombstoneDays],
       );
       if (!gone.rows.length) return 0;
-      await c.query('DELETE FROM reading_states WHERE library_id = $1 AND book_id = ANY($2)', [library_id, gone.rows.map((g) => g.book_id)]);
+      const ids = gone.rows.map((g) => g.book_id);
+      await c.query('DELETE FROM reading_states WHERE library_id = $1 AND book_id = ANY($2)', [library_id, ids]);
+      // A discarded series' ids were kept behind its removal for Undo: gone with it now.
+      await c.query('DELETE FROM tracker_series WHERE library_id = $1 AND book_id = ANY($2)', [library_id, ids]);
       const rev = gone.rows.reduce((m, g) => Math.max(m, g.rev), 0);
       await c.query('UPDATE libraries SET purged_rev = greatest(purged_rev, $2) WHERE id = $1', [library_id, rev]);
       return gone.rows.length;

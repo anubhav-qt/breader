@@ -260,6 +260,8 @@ export function namesIn(found: MangaFound[]): string[] {
 export interface MangaSearchResult {
   items: MangaFound[];
   next: string | null;
+  /** A place failed or was late, so not every site was asked: what's missing may be there. */
+  short?: true;
 }
 
 /**

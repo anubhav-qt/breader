@@ -4,6 +4,7 @@ import { streamSSE } from 'hono/streaming';
 import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { ApiError, parse } from '../lib/errors.ts';
+import { rateLimit } from '../lib/http.ts';
 import { log } from '../log.ts';
 import type { Cover } from '../manga/covers.ts';
 import type { Picture } from '../manga/disk.ts';
@@ -193,7 +194,7 @@ export function mangaRoutes(deps: Deps) {
   });
 
   // A reader's list on AniList or MyAnimeList, by their user name, to bring into My manga: read fresh each time.
-  r.get('/manga/lists/:tracker/:user', async (c) => {
+  r.get('/manga/lists/:tracker/:user', rateLimit({ name: 'manga-lists', max: 30, windowMs: 60_000 }), async (c) => {
     const tracker = parse(TrackerName, c.req.param('tracker'));
     const user = parse(TrackerUser, c.req.param('user'));
     c.header('Cache-Control', 'private, no-store');
