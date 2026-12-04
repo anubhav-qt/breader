@@ -33,6 +33,13 @@ export function trackerPrefsOf(prefs: Record<string, unknown> | null | undefined
   return out;
 }
 
+/** The switches with one changed: Sync turned on turns Auto Sync on with it, which the reader may turn off after. */
+export function withSwitch(prefs: TrackerPrefs, key: keyof TrackerPrefs, on: boolean): TrackerPrefs {
+  const out = { ...prefs, [key]: on };
+  if (key === 'sync' && on) out.auto = true;
+  return out;
+}
+
 /** A connected site, as the app shows it. */
 export interface TrackerLinkView {
   tracker: Tracker;

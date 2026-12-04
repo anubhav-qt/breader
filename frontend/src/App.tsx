@@ -2029,6 +2029,8 @@ export default function App() {
             placeOf={placeOf}
             onRead={(about, picked, had, from, rect) => readSeries(about, picked, had, from, rect)}
             onAddTo={openSeriesAddTo}
+            trackedOf={(rec) => lib.edits[rec.id]?.track !== false}
+            onTrack={(rec, on) => void editBook(rec.id, { track: on })}
             onBack={leaveSeries}
           />
           </Suspense>

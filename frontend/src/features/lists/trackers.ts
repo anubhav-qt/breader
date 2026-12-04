@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   trackerPrefsOf,
   trackerReturnPath,
+  withSwitch,
   type TrackerLinkView,
   type TrackerPrefs,
   type TrackersAnswer,
@@ -30,7 +31,7 @@ export function readTrackerPrefs(): TrackerPrefs {
 
 /** Changes one switch, here and on the reader's other browsers. */
 export function setTrackerPref(key: keyof TrackerPrefs, on: boolean) {
-  writeSetting(PREFS, { ...readTrackerPrefs(), [key]: on });
+  writeSetting(PREFS, withSwitch(readTrackerPrefs(), key, on));
 }
 
 /** The switches, following changes made here, in this device's other tabs and on the reader's other browsers. */

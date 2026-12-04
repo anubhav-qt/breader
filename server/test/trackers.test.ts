@@ -653,6 +653,16 @@ describe('keeping the lists where the reader is', () => {
     expect(r.anilist.saved.filter((x) => x.access === r.access).length).toBe(1);
   });
 
+  it('leaves a series out that the reader keeps off their trackers, and sends it once they let it', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    await r.b.post('/v1/sync/push', push(r.libraryId, { type: 'edit.put', bookId: r.s.id, edit: { track: false } }));
+    await run(r);
+    expect(r.anilist.spots.filter((x) => x.access === r.access)).toEqual([]);
+    await r.b.post('/v1/sync/push', push(r.libraryId, { type: 'edit.put', bookId: r.s.id, edit: { track: null } }));
+    await run(r);
+    expect(r.anilist.saved.filter((x) => x.access === r.access).map((x) => x.progress)).toEqual([5]);
+  });
+
   it('never sends a series found by name alone until the reader keeps it', async () => {
     const r = await syncing({ sync: true, auto: true, all: true });
     await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId, mal: null, sure: false, listed: 'Maybe' }] });

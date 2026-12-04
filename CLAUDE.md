@@ -253,8 +253,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Connect and sync (Settings, AniList and MAL, `ConnectSync.tsx`): each site's
   own OAuth login in the same tab, back at `/anilist` or `/mal` (`anilist.html`, `mal.html`, `loginBack.ts`), the
   server swaps the code (`routes/trackers.ts`) and keeps the tokens sealed in `tracker_links` (`trackers/links.ts`),
-  per library. Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings: Auto Sync sends a series as it's
-  read further (off: Sync now), Sync all adds a series not on the list (off: only those on it). `trackers/run.ts` (every minute,
+  per library. Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings (Sync on turns Auto Sync on, `withSwitch`):
+  Auto Sync sends a series as it's read further (off: Sync now), Sync all adds a series not on the list (off: only those on it).
+  A series is kept off them by its own Sync to connected trackers, in its ⋯ and on its page (`edit.track` false, `edit_track`). `trackers/run.ts` (every minute,
   the ThinkPad or `TRACKER_SYNC`) writes each series' chapters and status (`plan.ts`, never lowers a list) by its
   ids in `tracker_series` (from the import, else `ids.ts`). One found by name alone is unsure (dashed) and never
   syncs until Check (`CheckList.tsx`, `PickSeries.tsx`, `POST /v1/trackers/checked`). A login the site takes back

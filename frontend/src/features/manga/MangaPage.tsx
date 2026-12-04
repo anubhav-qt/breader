@@ -61,6 +61,10 @@ interface Props {
   onRead: (about: About, picked: Picked, had: BookRecord | undefined, from: Position | undefined, rect: DOMRect | undefined) => Promise<void> | void;
   /** The Add to list, for this series: every library it can go in, My manga one of them. */
   onAddTo: (about: About, picked: Picked, had: BookRecord | undefined) => void;
+  /** Whether a series in My manga goes to the reader's connected trackers. */
+  trackedOf: (rec: BookRecord) => boolean;
+  /** Sends it to them, or keeps it off. */
+  onTrack: (rec: BookRecord, on: boolean) => void;
   /** What its Back goes back to: Browse, My manga, or the series it was opened from. */
   from: string;
   /** Its AniList id, when it was picked from AniList: what's related to it and like it, at once. */
@@ -80,6 +84,16 @@ function errorText(e: unknown): string {
   if (e instanceof ApiError && e.code === 'laptop_off') return 'Breader’s computer can’t be reached right now.';
   if (e instanceof Error) return e.message;
   return 'Breader couldn’t reach it.';
+}
+
+/** Whether a series of the reader's own goes to their connected AniList and MyAnimeList. */
+function TrackBox({ on, onFlip }: { on: boolean; onFlip: (on: boolean) => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={on} className="mds-track" onClick={() => onFlip(!on)}>
+      <span className="mds-box">{on && <IconCheck />}</span>
+      <span>Sync to connected trackers</span>
+    </button>
+  );
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -125,7 +139,7 @@ function startLang(found: MangaFound[], recordOf: Props['recordOf'], prefs: Mang
   return langs[0];
 }
 
-function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onAddTo, from, al, kept, onOpen, covered, onBack }: Props) {
+function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
   const labels = useLabels();
   const main = start[0];
   // A series in one of the reader's libraries opens, 18+ or not, whatever Browse's 18+ is.
@@ -245,6 +259,9 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
   const hadAt = had ? remoteOf(had.url) : null;
   // Only in the reader's shared library, it isn't in My manga.
   const inPersonal = !!had && !had.sharedOnly;
+  /** The reader's own series from a site, which can go to their trackers. */
+  let own: BookRecord | undefined;
+  if (had && inPersonal && had.source === 'remote') own = had;
   let hadKey: string | null = null;
   if (hadAt && hadAt.kind === 'mangadex') hadKey = copyKey(hadAt.series, hadAt.group);
   else if (hadAt) hadKey = copyKey(hadAt.id, hadAt.group);
@@ -442,6 +459,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
             <button type="button" className="btn btn-primary" disabled={!canRead || busy} onClick={() => a && once(() => onRead(a, pickedNow, had, undefined, rect()))}>{readLabel}</button>
             <button type="button" className="btn btn-quiet mds-add" disabled={!a} onClick={() => a && onAddTo(a, pickedNow, had)}><IconPlus /><span> Add to</span></button>
             {inPersonal && <span className="mds-in"><IconCheck /><span>{` In ${labels.mine}`}</span></span>}
+            {own && <TrackBox on={trackedOf(own)} onFlip={(on) => onTrack(own, on)} />}
           </div>
         </div>
 

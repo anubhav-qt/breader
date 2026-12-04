@@ -196,6 +196,7 @@ export function syncRoutes(deps: Deps) {
               ai: i.ai,
               ...(i.editAdult !== null ? { adult: i.editAdult } : {}),
               ...(i.editStatus !== null ? { status: i.editStatus as ListStatus } : {}),
+              ...(i.editTrack !== null ? { track: i.editTrack } : {}),
               ...(elsewhere.has(i.bookId) ? { aiElsewhere: true } : {}),
             },
             removedAt: ms(i.removedAt),

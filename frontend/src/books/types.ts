@@ -186,6 +186,8 @@ export interface BookEdit {
   adult?: boolean;
   /** Where it is on the reader's list, as brought in from AniList or MyAnimeList; none goes by how far it's read. */
   status?: ListStatus;
+  /** False keeps a series off the reader's connected AniList and MyAnimeList; none sends it. */
+  track?: boolean;
   /** Someone else turned the AI switch on for it first, as the server says. Never sent back. */
   aiElsewhere?: boolean;
 }

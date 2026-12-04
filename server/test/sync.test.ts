@@ -121,6 +121,20 @@ describe('sync', () => {
     expect(bad.body.rejected).toHaveLength(1);
   });
 
+  it('keeps a series off the reader’s trackers when told, and sends it again once cleared', async () => {
+    const { b } = await registered();
+    const a = book();
+    await b.post('/v1/sync/push', push('laptop', { type: 'book.put', book: a }));
+    expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).not.toHaveProperty('track');
+    await b.post('/v1/sync/push', push('laptop', { type: 'edit.put', bookId: a.id, edit: { track: false } }));
+    await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { title: 'Renamed' } }));
+    expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).toMatchObject({ title: 'Renamed', track: false });
+    await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { track: null } }));
+    expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).not.toHaveProperty('track');
+    const bad = await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { track: 'no' } }));
+    expect(bad.body.rejected).toHaveLength(1);
+  });
+
   it('removes with a tombstone, so Undo works across browsers', async () => {
     const { b } = await registered();
     const a = book();

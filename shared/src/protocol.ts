@@ -107,6 +107,8 @@ export const Edit = z.object({
   adult: z.boolean().nullable().optional(),
   /** Where it is on the reader's list (reading, planning…); null goes by how far it's read. */
   status: z.enum(LIST_STATUSES).nullable().optional(),
+  /** False keeps the series off the reader's connected AniList and MyAnimeList; null goes back to sending it. */
+  track: z.boolean().nullable().optional(),
 });
 export type Edit = z.infer<typeof Edit>;
 

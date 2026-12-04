@@ -136,6 +136,7 @@ async function seriesOf(pool: pg.Pool, libraryId: string): Promise<SeriesRow[]> 
        LEFT JOIN tracker_series t ON t.library_id = i.library_id AND t.book_id = i.book_id
       WHERE i.library_id = $1 AND i.removed_at IS NULL AND NOT i.shared_only
         AND i.source = 'remote' AND i.format = 'CBZ' AND i.url IS NOT NULL
+        AND i.edit_track IS NOT FALSE
       ORDER BY r.read_at DESC NULLS LAST, i.book_id`,
     [libraryId],
   );

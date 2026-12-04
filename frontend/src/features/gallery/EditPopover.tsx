@@ -291,6 +291,13 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
           <button type="button" className="switch" role="switch" aria-checked={!!book.adult} aria-labelledby="ep-adult" onClick={() => onChange({ adult: !book.adult })} />
         </div>
       )}
+      {/* A series of the reader's own goes to their AniList and MyAnimeList unless they keep it off. */}
+      {book.source === 'remote' && !book.sharedOnly && (
+        <div className="ep-share">
+          <span className="ep-label" id="ep-track">Sync to connected trackers</span>
+          <button type="button" className="switch" role="switch" aria-checked={book.tracked} aria-labelledby="ep-track" onClick={() => onChange({ track: !book.tracked })} />
+        </div>
+      )}
       {onAddTo && (
         <>
           <div className="ep-label" id="ep-libs">Libraries</div>

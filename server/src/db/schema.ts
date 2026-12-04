@@ -196,6 +196,8 @@ export const libraryItems = pgTable(
      * dropped), as brought in from AniList or MyAnimeList or set by the reader. Null goes by how far it's read.
      */
     editStatus: text('edit_status'),
+    /** False keeps the series off the reader's connected trackers (`trackers/run.ts`); null sends it. */
+    editTrack: boolean('edit_track'),
     /**
      * An AI reads the book along with the reader, for Revisit and 2 voices (ai_notes). On here once
      * any library holding the same file said yes (ai_books), and on for good.

@@ -28,6 +28,8 @@ export interface ShelfItem extends BookRecord {
   ai: boolean;
   /** Someone else turned that on first (BookEdit.aiElsewhere). */
   aiElsewhere: boolean;
+  /** A series sent to the reader's connected trackers, unless they keep it off (BookEdit.track). */
+  tracked: boolean;
   /** The genres it was added with, under the reader's own picks (`genre` is what it's filed under). */
   addedGenre?: string;
   /** Set by the reader in the edit popover, which a guess never replaces. */
@@ -217,6 +219,7 @@ export const editToWire = (patch: BookEdit): Edit => ({
   ...('ai' in patch ? { ai: !!patch.ai } : {}),
   ...('adult' in patch ? { adult: patch.adult ?? null } : {}),
   ...('status' in patch ? { status: patch.status ?? null } : {}),
+  ...('track' in patch ? { track: patch.track === false ? false : null } : {}),
 });
 
 /** Merges what other browsers did. Changes the server hasn't seen yet (`pending`) win. */
@@ -261,10 +264,11 @@ export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[
     if (mine?.ai !== undefined) edit.ai = mine.ai;
     if (mine?.adult !== undefined) edit.adult = mine.adult ?? undefined;
     if (mine?.status !== undefined) edit.status = mine.status ?? undefined;
+    if (mine?.track !== undefined) edit.track = mine.track ?? undefined;
     for (const k of Object.keys(edit) as Array<keyof BookEdit>) {
       if (edit[k] === undefined) delete edit[k];
-      // A switch off is no edit; but an 18+ mark of false says it isn't 18+, over the one it has.
-      else if (edit[k] === false && k !== 'adult') delete edit[k];
+      // A switch off is no edit; but an 18+ mark of false says it isn't 18+, and a series kept off the trackers is one.
+      else if (edit[k] === false && k !== 'adult' && k !== 'track') delete edit[k];
     }
     if (Object.keys(edit).length) edits[b.id] = edit;
     else delete edits[b.id];
@@ -759,6 +763,7 @@ export function withReading(
     favorite: !!e.favorite,
     ai: !!e.ai,
     aiElsewhere: !!e.aiElsewhere,
+    tracked: e.track !== false,
     // The reader's own 18+ mark over the one it has.
     ...(e.adult !== undefined ? { adult: e.adult } : {}),
     opened: !!r,
