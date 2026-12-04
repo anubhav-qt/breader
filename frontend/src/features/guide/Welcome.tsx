@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { IconChevron, IconPaste, IconPlus, IconSearch } from '../../components/icons';
+import { IconChevron, IconDownload, IconPaste, IconPlus, IconSearch } from '../../components/icons';
+import { ImportProgress } from '../lists/ImportProgress';
 import type { DemoId } from './Demo';
 import { BOOKS, MANGA, type Card } from './cards';
 import './guide.css';
@@ -90,7 +91,7 @@ export function WelcomeBooks({ onAdd, onPaste, onPublic, onGuide }: { onAdd: () 
 }
 
 /** Your own manga, none yet. `onBrowse` is null where Breader's computer has nowhere to find manga. */
-export function WelcomeManga({ onBrowse, onAdd, onPublic, onGuide }: { onBrowse: (() => void) | null; onAdd: () => void; onPublic: () => void; onGuide: () => void }) {
+export function WelcomeManga({ onBrowse, onList, onAdd, onPublic, onGuide }: { onBrowse: (() => void) | null; onList: (() => void) | null; onAdd: () => void; onPublic: () => void; onGuide: () => void }) {
   return (
     <div className="wl">
       <Cards list={MANGA} actOf={(id) => mangaAct(id, { onBrowse, onAdd, onPublic })} />
@@ -98,8 +99,10 @@ export function WelcomeManga({ onBrowse, onAdd, onPublic, onGuide }: { onBrowse:
       <h1 className="wl-h">Start with a manga</h1>
       <div className="wl-acts">
         {onBrowse && <button type="button" className="btn btn-primary wl-main" onClick={onBrowse}><IconSearch /><span> Find manga</span></button>}
+        {onList && <button type="button" className="btn btn-quiet wl-second" onClick={onList}><IconDownload /><span> Import list</span></button>}
         <button type="button" className={`btn ${onBrowse ? 'btn-quiet wl-second' : 'btn-primary wl-main'}`} onClick={onAdd}><IconPlus /><span> Add CBZ files</span></button>
       </div>
+      <ImportProgress />
       {!onBrowse && <span className="wl-note">Breader’s computer can’t look for manga right now.</span>}
     </div>
   );

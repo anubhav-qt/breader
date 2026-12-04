@@ -90,7 +90,7 @@ const LIST_CHUNK = 500;
 const READER_LIST = `query ($user: String, $chunk: Int) {
   MediaListCollection(userName: $user, type: MANGA, chunk: $chunk, perChunk: ${LIST_CHUNK}) {
     hasNextChunk
-    lists { isCustomList entries { status progress media { ...card } } }
+    lists { isCustomList entries { status progress updatedAt media { ...card chapters } } }
   }
 }
 ${CARD}`;
@@ -122,10 +122,14 @@ interface RawMedia {
   coverImage?: { extraLarge?: string | null; large?: string | null } | null;
   startDate?: { year?: number | null } | null;
   tags?: Array<{ name?: string | null } | null> | null;
+  /** Only a reader's list asks for it. */
+  chapters?: number | null;
 }
 interface RawListEntry {
   status?: string | null;
   progress?: number | null;
+  /** In seconds. */
+  updatedAt?: number | null;
   media?: RawMedia | null;
 }
 interface RawReaderList {
@@ -250,6 +254,12 @@ function cardOf(m: RawMedia): AniCard {
 /** A series that can be brought in from a reader's list: a manga, not a novel, and never a tag no one is shown. */
 const listable = (m: RawMedia | null | undefined): m is RawMedia => !!m && m.format !== 'NOVEL' && !never(m);
 
+/** How many chapters a series has, when it's said: a list's 0 means it doesn't know. */
+export function chaptersIn(n: number | null | undefined): number | null {
+  if (!n || n < 0) return null;
+  return n;
+}
+
 /** A reader's list's series as Breader keeps them, each once: a series on two of their lists keeps the first. */
 export function entriesOf(raw: RawReaderList[]): ListEntry[] {
   const entries: ListEntry[] = [];
@@ -263,7 +273,10 @@ export function entriesOf(raw: RawReaderList[]): ListEntry[] {
         if (!listable(m) || !status || seen.has(m.id)) continue;
         seen.add(m.id);
         const card = cardOf(m);
-        entries.push({ id: m.id, title: card.title, status, chapters: Math.max(0, e?.progress ?? 0), card });
+        const chapters = Math.max(0, e?.progress ?? 0);
+        let at: number | null = null;
+        if (e?.updatedAt && e.updatedAt > 0) at = e.updatedAt * 1000;
+        entries.push({ id: m.id, title: card.title, status, chapters, of: chaptersIn(m.chapters), at, card });
       }
     }
   }

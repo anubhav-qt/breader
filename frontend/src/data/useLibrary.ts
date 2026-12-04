@@ -206,7 +206,7 @@ const without = <T>(o: Record<string, T>, id: string) => {
   return out;
 };
 
-const editToWire = (patch: BookEdit): Edit => ({
+export const editToWire = (patch: BookEdit): Edit => ({
   ...('title' in patch ? { title: patch.title?.trim() || null } : {}),
   ...('color' in patch ? { color: patch.color ?? null } : {}),
   ...('favorite' in patch ? { favorite: !!patch.favorite } : {}),
@@ -215,6 +215,7 @@ const editToWire = (patch: BookEdit): Edit => ({
   ...('genre' in patch ? { genre: patch.genre ?? null } : {}),
   ...('ai' in patch ? { ai: !!patch.ai } : {}),
   ...('adult' in patch ? { adult: patch.adult ?? null } : {}),
+  ...('status' in patch ? { status: patch.status ?? null } : {}),
 });
 
 /** Merges what other browsers did. Changes the server hasn't seen yet (`pending`) win. */
@@ -258,6 +259,7 @@ export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[
     if (mine?.genre !== undefined) edit.genre = mine.genre ?? undefined;
     if (mine?.ai !== undefined) edit.ai = mine.ai;
     if (mine?.adult !== undefined) edit.adult = mine.adult ?? undefined;
+    if (mine?.status !== undefined) edit.status = mine.status ?? undefined;
     for (const k of Object.keys(edit) as Array<keyof BookEdit>) {
       if (edit[k] === undefined) delete edit[k];
       // A switch off is no edit; but an 18+ mark of false says it isn't 18+, over the one it has.

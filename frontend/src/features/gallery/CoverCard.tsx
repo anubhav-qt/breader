@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, type Transition } from 'motion/react';
 import { useShelfCover } from '../../data/shelf';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
+import { useImportMark } from '../lists/importState';
 import { cardNames, markFor } from './names';
 import { chapterText, progressText } from './text';
 import { Pick, Tools } from './Tools';
@@ -40,6 +41,10 @@ export interface Stack {
   finished: number;
 }
 
+/** Rise in: from a little lower and smaller, as a list's series come in one after another. */
+const RISE_FROM = { opacity: 0, y: 16, scale: 0.96 };
+const RISE: Transition = { duration: 0.46, ease: [0.2, 0.8, 0.2, 1] };
+
 /** How far it's read, from 0 to 1: a series by its finished books. */
 function readOf(b: ShelfItem, stack?: Stack) {
   if (stack) return stack.finished / stack.count;
@@ -65,6 +70,7 @@ export function CoverCard({ item, enter, words, manga = false, number, stack, op
   useShelfCover(artRef, b);
   const [broken, setBroken] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const mark = useImportMark(b.id);
   const n = cardNames(b, item.author);
   const drawn = !b.coverUrl || broken;
   const title = stack ? stack.name : n.title;
@@ -78,16 +84,29 @@ export function CoverCard({ item, enter, words, manga = false, number, stack, op
   if (drawn) classes += ' is-drawn';
   if (stack) classes += ' is-stack';
   if (picked) classes += ' is-picked';
+  // Brought in from a list (features/lists): it rises in, blank till its cover's here; dashed to check.
+  if (mark.rising) classes += ' is-rising';
+  if (mark.rising && (loaded || drawn)) classes += ' is-in';
+  if (mark.unsure) classes += ' is-unsure';
+
+  // The library's first appearance is there at once; a card added or put back later settles in
+  // place, and one brought in from a list rises in.
+  let initial: false | { opacity: number; scale: number; y?: number } = { opacity: 0, scale: 0.97 };
+  let transition: Transition = springs.smooth;
+  if (mark.rising) {
+    initial = RISE_FROM;
+    transition = RISE;
+  }
+  if (enter && !mark.rising) initial = false;
 
   return (
     <motion.div
       className={classes}
       style={bookVars(b)}
-      // The library's first appearance is there at once; a card added or put back later settles in place.
-      initial={enter ? false : { opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={initial}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.2 } }}
-      transition={springs.smooth}
+      transition={transition}
       layout="position"
       layoutDependency={layoutKey}
     >

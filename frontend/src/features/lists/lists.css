@@ -1,0 +1,32 @@
+/* Import list (ImportList.tsx) and Check (CheckList.tsx): a list brought in from AniList or MyAnimeList. */
+.il-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: var(--fill); }
+.il-site { height: 34px; border-radius: 9px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); transition: background-color 140ms ease, color 140ms ease; }
+.il-site:hover:not(:disabled) { color: var(--ink); }
+.il-site[aria-checked='true'] { background: var(--canvas); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.il .add-label { display: block; margin: 0 0 8px; }
+.il-foot { min-height: 18px; margin: 8px 0 14px; font: var(--ui-w) 12px/1.4 var(--ui); }
+.il-error { margin: 0; color: var(--danger); }
+.il-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.il-rows { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.il-row { display: flex; align-items: center; gap: 12px; }
+.il-cover {
+  flex: none; width: 40px; aspect-ratio: 1 / 1.42; border-radius: 3px 7px 7px 3px;
+  background: var(--fill) center 22% / cover no-repeat;
+  box-shadow: inset 0 0 0 1px var(--tile-border);
+}
+.il-names { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.il-title, .il-listed { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.il-title { font: var(--ui-w) 14px/1.25 var(--ui); color: var(--ink); }
+.il-listed { font: var(--ui-w) 12px/1.25 var(--ui); color: var(--ink-2); }
+.il-row .btn { height: 32px; padding: 0 12px; font-size: 13px; }
+.il-head { margin: 0 0 8px; font: var(--ui-w) 12.5px/1 var(--ui); color: var(--ink-2); }
+.il-missing { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; font: var(--ui-w) 14px/1.3 var(--ui); color: var(--ink); }
+
+/* While a list comes in: how far, above the wall. */
+.il-progress { display: flex; align-items: center; gap: 14px; height: 40px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.il-bar { position: relative; flex: 0 1 220px; height: 3px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.il-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--ink); border-radius: inherit; transition: width 260ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .il-bar > span { transition: none; }
+}

@@ -1,4 +1,4 @@
-import { MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type SavedName, type SavedPage, type SourceSeries } from '@breader/shared/manga';
+import { MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
 import { api, ApiError, mangaUrl, OfflineError } from './api';
 import { cloudChapters, cloudPage, cloudPages } from './cloud';
 import { readLocal, writeLocal } from './store';
@@ -132,6 +132,13 @@ export const anilist = {
   /** The same for many at once (MOST_KEPT at most), as far as the server knows already: one it doesn't is left out. */
   foundKept: (ids: number[], lang: string, adult: boolean) =>
     ask(() => api.manga.get<AniListKept>(`/v1/manga/anilist/found${query({ ids: ids.join(','), lang: lang || undefined, adult: adult ? 1 : undefined })}`, 20_000)).then((r) => r.found),
+  /** AniList's cards for MyAnimeList ids (MOST_MAL_IDS at most): one it doesn't know is left out. */
+  malCards: (ids: number[]) => ask(() => api.manga.get<MalCards>(`/v1/manga/anilist/mal?ids=${ids.join(',')}`, 20_000)).then((r) => r.cards),
+};
+
+/** A reader's public manga list on AniList or MyAnimeList, by their user name: no login. */
+export const lists = {
+  read: (tracker: Tracker, user: string) => ask(() => api.manga.get<TrackerList>(`/v1/manga/lists/${tracker}/${encodeURIComponent(user)}`, 60_000)).then((r) => r.entries),
 };
 
 /** What the manga walk saved (server manga/shelf.ts): every series in it a site has, looked through first by a search. */

@@ -242,7 +242,11 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   a reader's public list read by user name, no login (`GET /manga/lists/:tracker/:user`, `readerList` in
   `manga/anilist.ts` and `manga/mal.ts`, MAL with `MAL_CLIENT_ID`); a MAL series' AniList card, 50 ids
   at a time (`GET /manga/anilist/mal`). A series' list status is a reader's edit (`edit.status`,
-  `library_items.edit_status`). Not built yet: the app's side, write-back, the one library.
+  `library_items.edit_status`). The app's import (`frontend/src/features/lists/`): + Add's Lists or the
+  empty Manga shelf's Import list; series come in 3 at a time with Rise in (`bringIn.ts`), sure when
+  MangaDex links the tracker page, else dashed; dated by the list (`at`), opened at the chapter after the
+  last read (`place.ts`, `opensAtMark` in `books/mark.ts`). Not built yet: Connect and sync in Settings,
+  the series page's Import, write-back, the one library.
 - ADR 0001 (`docs/adr/0001-four-servers.md`): 4 servers, regional read copies, edge-cached
   pages, the app picks the server (no Worker). Point 1 built: pages and covers are public
   (`shared/src/public.ts`), skip CORS, sent with no cookie; errors are `no-store`. Live since 2026-11-07, kept by a

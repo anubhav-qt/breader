@@ -87,6 +87,7 @@ export const FEATURES: Feature[] = [
   { id: 'audiobook-bar', group: 'Audiobooks', name: 'Keep listening', what: 'Close the audiobook and it plays on. Play and pause stay at the top, beside Select.', where: 'The top of the library', keys: ['toggle', 'back5', 'on5', 'back10', 'on10', 'prev', 'next'], since: day(2026, 11, 7) },
 
   // Manga
+  { id: 'import-list', group: 'Manga', name: 'Import list', what: 'Bring in your AniList or MyAnimeList manga list by your user name: each series, where it is on your list and how far you read. Any it isn’t sure of are dashed, to check.', where: '+ Add, then Lists', since: day(2026, 12, 4) },
   { id: 'series-page', group: 'Manga', name: 'A series’ page', what: 'Its chapters, each read from the sharpest copy found.', where: 'Pick a series in Find manga' },
   { id: 'panels', group: 'Manga', name: 'Panel by panel', what: 'One panel at a time, fitted to the screen.', where: 'Aa, then Layout, then Panels' },
   { id: 'panels-anywhere', group: 'Manga', name: 'Panels on any device', what: 'This device finds a page’s panels itself. One that can’t has Breader’s computer find them.', where: 'Happens by itself, in Panels', since: day(2026, 11, 9) },

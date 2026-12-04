@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
-import { markTracker, screenWords, type Place } from '../../books/mark';
+import { markTracker, opensAtMark, screenWords, type Place } from '../../books/mark';
 import { remoteOf } from '../../books/remote';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { paintBars } from '../../lib/bars';
@@ -548,6 +548,8 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   // device that's still on its way here. A chapter picked to open at is read there now.
   const savedAt = useRef(latest?.lastOpened ?? 0);
   const picked = useRef(!!initial?.pos && !samePos(initial.pos, latest?.pos));
+  // Opening at the mark, the first place found is the mark (opensAtMark).
+  const atMark = useRef(opensAtMark(initial));
   /** Reading on from one chapter into the next, behind the mark, and not yet asked about since a jump: the chapters to ask about. */
   const askedAt = useCallback((l: Loc, mark: ReadMark) => {
     const v = visit;
@@ -569,8 +571,16 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     lastAt.current = l.progress;
     if (moved > 0 && moved <= 1500) wordsRead.current += Math.round(moved);
     const pos = { section: l.section, block: l.block, offset: l.offset };
-    const before = marker.get();
-    const mark = marker.step({ pos, progress: l.progress, line: l.line, screen: l.screen });
+    const place = { pos, progress: l.progress, line: l.line, screen: l.screen };
+    let before = marker.get();
+    let mark: ReadMark;
+    if (first && atMark.current) {
+      mark = marker.set(place);
+      before = mark;
+    } else {
+      mark = marker.step(place);
+    }
+    atMark.current = false;
     let lastOpened = Date.now();
     if (first && savedAt.current && !picked.current) lastOpened = savedAt.current;
     picked.current = false;

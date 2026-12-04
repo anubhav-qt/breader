@@ -1,4 +1,4 @@
-import type { Position, ReadMark } from './types';
+import type { Position, ReadMark, ReadState } from './types';
 
 /** Faster than this, in words a minute, pages are being passed, not read. */
 const PACE = 1200;
@@ -22,6 +22,19 @@ export function laterMark(a: ReadMark | undefined, b: ReadMark | undefined): Rea
   const nb = b.n ?? 0;
   if (na !== nb) return na > nb ? a : b;
   return b.progress > a.progress ? b : a;
+}
+
+const samePos = (a: Position, b: Position) => a.section === b.section && a.block === b.block && a.offset === b.offset;
+
+/**
+ * Whether a book opens right at its mark, not finished: the reader is at the mark then, however
+ * far through it was thought to be (a list brought in guesses it; a series' chapters change).
+ */
+export function opensAtMark(read: ReadState | undefined): boolean {
+  if (!read?.pos) return false;
+  const mark = read.mark ?? read;
+  if (mark.progress >= 1) return false;
+  return !mark.pos || samePos(read.pos, mark.pos);
 }
 
 /**

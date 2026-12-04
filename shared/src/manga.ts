@@ -482,6 +482,9 @@ export type Tracker = (typeof TRACKERS)[number];
 export const LIST_STATUSES = ['reading', 'planning', 'completed', 'paused', 'dropped'] as const;
 export type ListStatus = (typeof LIST_STATUSES)[number];
 
+/** A user name as AniList and MyAnimeList allow them: letters, digits, _ and -. */
+export const TRACKER_USER = /^[A-Za-z0-9_-]{2,20}$/;
+
 /** A series on a reader's list. */
 export interface ListEntry {
   /** Its id on the list it came from: AniList's, or MyAnimeList's. */
@@ -491,6 +494,10 @@ export interface ListEntry {
   status: ListStatus;
   /** Chapters read. */
   chapters: number;
+  /** Chapters the series has, when the list knows: null while it's still coming out. */
+  of: number | null;
+  /** When the reader last changed it on their list, in ms; null when the list doesn't say. */
+  at: number | null;
   /** AniList's card for it, to find where it's read; null for a MyAnimeList series AniList doesn't know. */
   card: AniCard | null;
 }

@@ -1,4 +1,5 @@
 import type { ShelfItem } from '../../data/useLibrary';
+import { ImportProgress } from '../lists/ImportProgress';
 import { CoverCard } from './CoverCard';
 import { pickedOf } from './picking';
 import { Tile } from './Tile';
@@ -40,6 +41,7 @@ export function MangaLibrary({ books, coversOnly, ...shared }: Props) {
           onKeep={shared.onKeep}
         />
       </section>
+      <ImportProgress />
       {rest.length > 0 && (
         <section className="mg-wall" aria-label="Your manga">
           <div className="cv-wall">

@@ -1,7 +1,7 @@
 import type { ListEntry, ListStatus } from '@breader/shared';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
-import { noList } from './anilist.ts';
+import { chaptersIn, noList } from './anilist.ts';
 import { USER_AGENT } from './mangadex.ts';
 
 /*
@@ -26,8 +26,8 @@ const STATUS: Record<string, ListStatus> = {
 };
 
 interface RawItem {
-  node?: { id?: number; title?: string; media_type?: string } | null;
-  list_status?: { status?: string; num_chapters_read?: number; is_rereading?: boolean } | null;
+  node?: { id?: number; title?: string; media_type?: string; num_chapters?: number } | null;
+  list_status?: { status?: string; num_chapters_read?: number; is_rereading?: boolean; updated_at?: string } | null;
 }
 interface RawPage {
   data?: RawItem[];
@@ -41,6 +41,14 @@ export interface Mal {
 
 const unreachable = () => new ApiError(503, 'mal_unreachable', 'Breader can’t reach MyAnimeList just now. Try again in a minute.');
 
+/** A time MyAnimeList writes (2017-11-11T19:51:22+00:00), in ms; null when it's missing or not a time. */
+export function timeOf(s: string | undefined): number | null {
+  if (!s) return null;
+  const ms = Date.parse(s);
+  if (Number.isNaN(ms)) return null;
+  return ms;
+}
+
 /** A page's series as Breader keeps them. */
 export function entriesOf(items: RawItem[]): ListEntry[] {
   const entries: ListEntry[] = [];
@@ -52,7 +60,7 @@ export function entriesOf(items: RawItem[]): ListEntry[] {
     if (!status) continue;
     if (item.list_status?.is_rereading) status = 'reading';
     const chapters = Math.max(0, item.list_status?.num_chapters_read ?? 0);
-    entries.push({ id, title, status, chapters, card: null });
+    entries.push({ id, title, status, chapters, of: chaptersIn(item.node?.num_chapters), at: timeOf(item.list_status?.updated_at), card: null });
   }
   return entries;
 }
@@ -97,7 +105,7 @@ export function makeMal(opts: { clientId: string; fetch?: typeof fetch }): Mal {
   return {
     async readerList(user) {
       const first = new URL(`${API}/users/${encodeURIComponent(user)}/mangalist`);
-      first.searchParams.set('fields', 'list_status,media_type');
+      first.searchParams.set('fields', 'list_status,media_type,num_chapters');
       first.searchParams.set('limit', String(PAGE));
       first.searchParams.set('nsfw', 'true');
       const entries: ListEntry[] = [];

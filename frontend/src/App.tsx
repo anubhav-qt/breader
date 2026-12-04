@@ -32,7 +32,7 @@ import { normColor } from './data/colors';
 import { canRemove, canShare, mixedCovers, mixedRecords, placeholderRecords, PREVIEW_MODES, sampleRecords, seriesRecords, type PreviewMode } from './data/library';
 import { useMangaPreview } from './data/mangaPreview';
 import type { AccountResponse, FeedLibrary } from '@breader/shared/protocol';
-import { ADULT_RATINGS, namesOf, type MangaFound } from '@breader/shared/manga';
+import { ADULT_RATINGS, namesOf, type ListEntry, type MangaFound, type Tracker } from '@breader/shared/manga';
 import { useLabels } from './data/labels';
 import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
 import { feedName, onFeedShelf } from './features/shared/facts';
@@ -49,6 +49,10 @@ import { Gallery } from './features/gallery/Gallery';
 import { detectSeries, seriesKey, seriesNames } from './features/gallery/series';
 import { fillGaps, genreFor } from './features/gallery/fill';
 import { urlOf } from './features/manga/copies';
+import { CheckList } from './features/lists/CheckList';
+import { ImportList } from './features/lists/ImportList';
+import { importing } from './features/lists/importState';
+import { useListImport } from './features/lists/useListImport';
 import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
@@ -112,9 +116,12 @@ function seriesNow(route: Route): SeriesAt | null {
 const seriesId = (s: SeriesAt) => s.found[0].card.id;
 
 /** A series in My manga, as found where it's read from: what its card knows, until its page has the rest. */
-/** A series as one of the reader's books, read from this url; its cover comes apart. */
-function seriesRecord(about: About, url: string, color: string): BookRecord {
-  const now = Date.now();
+/**
+ * A series as one of the reader's books, read from this url; its cover comes apart. `at`: when it
+ * came into the reader's hands, for one brought in from their list; now otherwise.
+ */
+function seriesRecord(about: About, url: string, color: string, at?: number): BookRecord {
+  const now = at ?? Date.now();
   let author = '';
   let genre = '';
   let adult = false;
@@ -842,7 +849,7 @@ export default function App() {
   }, [route, recordById, startLoad]);
 
   /** A series into My manga, read from the copy picked: its cover kept here, its genres from its tags. */
-  const addNewSeries = useCallback(async (about: About, url: string): Promise<BookRecord> => {
+  const addNewSeries = useCallback(async (about: About, url: string, at?: number): Promise<BookRecord> => {
     let cover: Blob | undefined = undefined;
     if (about.kind === 'mangadex') {
       const s = about.series;
@@ -851,7 +858,7 @@ export default function App() {
       const s = about.series;
       if (s.cover) cover = await sources.cover(s.cover);
     }
-    const rec = seriesRecord(about, url, lib.nextColor());
+    const rec = seriesRecord(about, url, lib.nextColor(), at);
     await lib.addRemote(rec, cover);
     setPreview('live');
     // As with a first book: a key gives it somewhere to sync, and its pages a library to go to.
@@ -864,15 +871,42 @@ export default function App() {
    * minute, and a second tap meanwhile gets the same book, not another copy.
    */
   const addingSeries = useRef(new Map<string, Promise<BookRecord>>());
-  const addSeries = useCallback((about: About, url: string): Promise<BookRecord> => {
+  const addSeries = useCallback((about: About, url: string, at?: number): Promise<BookRecord> => {
     const going = addingSeries.current.get(url);
     if (going) return going;
-    const adding = addNewSeries(about, url);
+    const adding = addNewSeries(about, url, at);
     addingSeries.current.set(url, adding);
     const done = () => { addingSeries.current.delete(url); };
     adding.then(done, done);
     return adding;
   }, [addNewSeries]);
+
+  /** Import list (features/lists): a reader's AniList or MyAnimeList list read by user name, then Check. */
+  const [importOpen, setImportOpen] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const runImport = useListImport({
+    records: lib.records,
+    lang: mdPrefs.lang,
+    add: addSeries,
+    editBook: lib.editBook,
+    saveRead: lib.saveRead,
+    say,
+    onCheck: () => setChecking(true),
+  });
+  const openImport = useCallback(() => {
+    setChoosing(false);
+    if (importing.get().running) {
+      say('A list is still coming in.');
+      return;
+    }
+    setImportOpen(true);
+  }, [say]);
+  const importRead = useCallback((tracker: Tracker, entries: ListEntry[]) => {
+    setImportOpen(false);
+    setCategory('manga');
+    setTab('mine');
+    void runImport(tracker, entries);
+  }, [runImport]);
 
   /** Read from a series' sheet: into My manga if it isn't, then open, at the chapter picked if one was. */
   const readSeries = useCallback(async (about: About, picked: Picked, had: BookRecord | undefined, from: Position | undefined, rect: DOMRect | undefined) => {
@@ -1709,7 +1743,7 @@ export default function App() {
       return <WelcomeShared manga={c === 'manga'} onShare={addTo(c)} onOpen={() => setLibrariesOpen('key')} onGuide={() => openGuide('sharing')} />;
     }
     if (c === 'manga') {
-      return <WelcomeManga onBrowse={mdOn === false ? null : () => setTab('browse')} onAdd={() => setAdding({ mode: 'file' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
+      return <WelcomeManga onBrowse={mdOn === false ? null : () => setTab('browse')} onList={mdOn === false ? null : openImport} onAdd={() => setAdding({ mode: 'file' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
     }
     return <WelcomeBooks onAdd={() => setAdding({ mode: 'file' })} onPaste={() => setAdding({ mode: 'paste' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
   };
@@ -1932,9 +1966,12 @@ export default function App() {
             key="add-what"
             onBooks={() => { setChoosing(false); setCategory('books'); setAdding({ mode: 'file' }); }}
             onManga={mdOn === false ? null : () => { setChoosing(false); setCategory('manga'); setTab('browse'); }}
+            onList={mdOn === false ? null : openImport}
             onClose={() => setChoosing(false)}
           />
         )}
+        {importOpen && <ImportList key="import-list" onClose={() => setImportOpen(false)} onList={importRead} />}
+        {checking && <CheckList key="check-list" books={everything.mine} onClose={() => setChecking(false)} onRemove={(id) => void removeBook(id)} />}
         {adding && (
           <Suspense key="add" fallback={null}>
           <AddBook

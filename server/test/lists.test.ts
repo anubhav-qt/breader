@@ -30,7 +30,7 @@ const media = (id: number, english: string | null, over: Record<string, unknown>
 });
 
 const BERSERK = media(30002, 'Berserk');
-const DRESS = media(101583, 'My Dress-Up Darling');
+const DRESS = media(101583, 'My Dress-Up Darling', { chapters: 119 });
 const NOVEL = media(5, 'A Novel', { format: 'NOVEL' });
 const NEVER = media(9, 'Never', { tags: [{ name: 'Lolicon' }] });
 
@@ -74,7 +74,7 @@ describe('reading a reader’s AniList list', () => {
     const { gql, get } = await listsApp({
       anilist: () =>
         collection([
-          { isCustomList: false, entries: [{ status: 'CURRENT', progress: 120, media: BERSERK }, { status: 'COMPLETED', progress: 119, media: DRESS }] },
+          { isCustomList: false, entries: [{ status: 'CURRENT', progress: 120, updatedAt: 1_764_000_000, media: BERSERK }, { status: 'COMPLETED', progress: 119, media: DRESS }] },
           { isCustomList: false, entries: [{ status: 'PLANNING', progress: 0, media: NOVEL }, { status: 'PAUSED', progress: 3, media: NEVER }] },
           // A list of their own holds the same series again.
           { isCustomList: true, entries: [{ status: 'CURRENT', progress: 120, media: BERSERK }] },
@@ -83,14 +83,16 @@ describe('reading a reader’s AniList list', () => {
     const r = await get<TrackerList>('/lists/anilist/Reader_1');
     expect(r.status).toBe(200);
     expect(r.cache).toBe('private, no-store');
-    expect(r.body.entries.map((e) => [e.id, e.title, e.status, e.chapters])).toEqual([
-      [30002, 'Berserk', 'reading', 120],
-      [101583, 'My Dress-Up Darling', 'completed', 119],
+    expect(r.body.entries.map((e) => [e.id, e.title, e.status, e.chapters, e.of, e.at])).toEqual([
+      [30002, 'Berserk', 'reading', 120, null, 1_764_000_000_000],
+      [101583, 'My Dress-Up Darling', 'completed', 119, 119, null],
     ]);
     expect(r.body.entries[0].card).toMatchObject({ id: 30002, title: 'Berserk', kind: 'manga', adult: false });
     expect(gql).toHaveLength(1);
     expect(gql[0].variables).toEqual({ user: 'Reader_1', chunk: 1 });
     expect(gql[0].query).toContain('MediaListCollection(userName: $user, type: MANGA');
+    expect(gql[0].query).toContain('...card chapters');
+    expect(gql[0].query).toContain('updatedAt');
   });
 
   it('counts rereading as reading, and a series on two of their lists once', async () => {
@@ -143,8 +145,8 @@ describe('reading a reader’s AniList list', () => {
 });
 
 describe('reading a reader’s MyAnimeList list', () => {
-  const item = (id: number, title: string, status: string, read: number, more: Record<string, unknown> = {}) => ({
-    node: { id, title, media_type: 'manga', main_picture: {} },
+  const item = (id: number, title: string, status: string, read: number, more: Record<string, unknown> = {}, of = 0) => ({
+    node: { id, title, media_type: 'manga', main_picture: {}, num_chapters: of },
     list_status: { status, num_chapters_read: read, is_rereading: false, ...more },
   });
 
@@ -154,11 +156,12 @@ describe('reading a reader’s MyAnimeList list', () => {
       mal: () => ({
         json: {
           data: [
-            item(2, 'Berserk', 'reading', 120),
+            item(2, 'Berserk', 'reading', 120, { updated_at: '2025-11-24T16:00:00+00:00' }),
+            item(8, 'Odd time', 'reading', 1, { updated_at: 'not a time' }),
             item(3, 'Some Novel', 'reading', 4),
             item(4, 'Waiting', 'plan_to_read', 0),
             item(5, 'Held', 'on_hold', 9),
-            item(6, 'Again', 'completed', 50, { is_rereading: true }),
+            item(6, 'Again', 'completed', 50, { is_rereading: true }, 50),
             item(7, 'Gone', 'dropped', 1),
           ].map((x) => (x.node.id === 3 ? { ...x, node: { ...x.node, media_type: 'light_novel' } } : x)),
           paging: {},
@@ -167,15 +170,16 @@ describe('reading a reader’s MyAnimeList list', () => {
     });
     const r = await get<TrackerList>('/lists/mal/Reader-1');
     expect(r.status).toBe(200);
-    expect(r.body.entries.map((e) => [e.id, e.title, e.status, e.chapters, e.card])).toEqual([
-      [2, 'Berserk', 'reading', 120, null],
-      [4, 'Waiting', 'planning', 0, null],
-      [5, 'Held', 'paused', 9, null],
-      [6, 'Again', 'reading', 50, null],
-      [7, 'Gone', 'dropped', 1, null],
+    expect(r.body.entries.map((e) => [e.id, e.title, e.status, e.chapters, e.of, e.at, e.card])).toEqual([
+      [2, 'Berserk', 'reading', 120, null, Date.parse('2025-11-24T16:00:00Z'), null],
+      [8, 'Odd time', 'reading', 1, null, null, null],
+      [4, 'Waiting', 'planning', 0, null, null, null],
+      [5, 'Held', 'paused', 9, null, null, null],
+      [6, 'Again', 'reading', 50, 50, null, null],
+      [7, 'Gone', 'dropped', 1, null, null, null],
     ]);
     expect(malAsked[0].pathname).toBe('/v2/users/Reader-1/mangalist');
-    expect(malAsked[0].searchParams.get('fields')).toBe('list_status,media_type');
+    expect(malAsked[0].searchParams.get('fields')).toBe('list_status,media_type,num_chapters');
     expect(malAsked[0].searchParams.get('nsfw')).toBe('true');
     expect(malHeaders[0].get('x-mal-client-id')).toBe('the-client-id');
   });
