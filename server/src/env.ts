@@ -149,6 +149,8 @@ const Env = z.object({
    * enough that a page fetched once stays, and 2 GB elsewhere.
    */
   MANGADEX: bool.default(true),
+  /** Breader's MyAnimeList app's client id: reads a reader's public list to bring it in (manga/mal.ts). */
+  MAL_CLIENT_ID: z.string().min(1).optional(),
   MANGA_CACHE_DIR: z.string().default('/data/manga'),
   MANGA_CACHE_MB: z.coerce.number().int().min(16).max(1_000_000).optional(),
   /**

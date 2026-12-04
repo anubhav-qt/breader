@@ -10,6 +10,7 @@ import { Disk, pictureType, type Picture, type Pooled } from './disk.ts';
 import { DEADLINE, find, GRACE, type Place, type Wanted } from './find.ts';
 import { copiesOfCard, isCardsSeries } from './anifound.ts';
 import { makeAniList, type AniList, type AniListAsk } from './anilist.ts';
+import { makeMal, type Mal } from './mal.ts';
 import { makeMangaDex } from './mangadex.ts';
 import type { Curate, Tab } from './curate.ts';
 import type { Same } from './same.ts';
@@ -54,6 +55,8 @@ export interface Manga {
   aniFound(alId: number, lang: string | undefined, adult: boolean): Promise<MangaFound[]>;
   /** The same for many at once, as far as it's kept already, asking no site: one not kept is left out, to be asked alone. */
   aniFoundKept(alIds: number[], lang: string | undefined, adult: boolean): Promise<Record<string, MangaFound[]>>;
+  /** MyAnimeList, for reading a reader's list: on where the server has Breader's client id (MAL_CLIENT_ID). */
+  mal: Mal | null;
   /** Ahead of readers: shelves each English source's Popular and Updated lists, or checks MangaDex's first lots without Suwayomi, then finds where the first 20 pages of each AniList list are read in English (5 of each kind alone), with their covers. */
   warm(): Promise<void>;
 }
@@ -69,6 +72,8 @@ export interface MangaOptions {
   store?: Store | null;
   /** Breader's Suwayomi server, when it has one. */
   suwayomi?: string;
+  /** Breader's MyAnimeList client id, which reads a reader's public list. */
+  malClientId?: string;
   /** How long a lot it hasn't seen may take a source for it to be browsed (suwayomi.ts). Tests go faster. */
   browseWithin?: number;
   /** Which series found are one, as the model told (same.ts). */
@@ -119,6 +124,8 @@ export function makeManga(opts: MangaOptions): Manga {
   const pace = opts.pace?.api;
   const dex = makeMangaDex({ disk, covers, fetch: opts.fetch, pace: opts.pace, store, pooled: opts.pooled });
   const anilist = makeAniList({ covers, fetch: opts.fetch, store, pace });
+  let mal: Mal | null = null;
+  if (opts.malClientId) mal = makeMal({ clientId: opts.malClientId, fetch: opts.fetch });
   let suwayomi: Suwayomi | null = null;
   if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled });
 
@@ -286,6 +293,7 @@ export function makeManga(opts: MangaOptions): Manga {
 
   const self: Manga = {
     anilist,
+    mal,
 
     async aniFound(alId, lang, adult) {
       const card = await anilist.card(alId);

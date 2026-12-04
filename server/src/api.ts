@@ -92,6 +92,7 @@ if (archiveMb > 0) {
   mangaOptions.archive = archive;
 }
 if (env.SUWAYOMI_URL) mangaOptions.suwayomi = env.SUWAYOMI_URL;
+if (env.MAL_CLIENT_ID) mangaOptions.malClientId = env.MAL_CLIENT_ID;
 // The storage pool (manga/pool.ts, ADR 0004): readers' chapters in several free buckets. Any
 // server asks it for a page before asking the site.
 let storagePool: Pool | null = null;

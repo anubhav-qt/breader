@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, type MangaKind } from './manga.ts';
+import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKERS, type MangaKind } from './manga.ts';
 
 /*
  * What the manga routes (server routes/manga.ts) take, checked. Apart from manga.ts so the app,
@@ -113,3 +113,16 @@ export const AniListKeptQuery = AniListFoundQuery.extend({
     .refine((ids) => ids.length <= MOST_KEPT, `At most ${MOST_KEPT} at once`),
 });
 export type AniListKeptQuery = z.input<typeof AniListKeptQuery>;
+
+/** The list it's on: anilist or mal. */
+export const TrackerName = z.enum(TRACKERS);
+/** MyAnimeList ids, for AniList's cards for them: 1,2,3. */
+export const MalIdsQuery = z.object({
+  ids: z
+    .string()
+    .regex(/^\d{1,9}(,\d{1,9})*$/, 'Not MyAnimeList ids')
+    .transform((v) => [...new Set(v.split(',').map(Number))])
+    .refine((ids) => ids.length <= MOST_MAL_IDS, `At most ${MOST_MAL_IDS} at once`),
+});
+/** A user name on AniList (letters and digits, 2 to 20) or MyAnimeList (also _ and -, 2 to 16). */
+export const TrackerUser = z.string().regex(/^[A-Za-z0-9_-]{2,20}$/, 'Not a user name');

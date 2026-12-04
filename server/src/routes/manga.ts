@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MangaSeriesQuery, SavedNamesQuery, SavedQuery, SourceId, type AniListKept, type AniListPage, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage } from '@breader/shared';
+import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { ApiError, parse } from '../lib/errors.ts';
 import { log } from '../log.ts';
@@ -167,6 +167,13 @@ export function mangaRoutes(deps: Deps) {
     return c.json({ found: await manga!.aniFoundKept(ids, lang, !!adult) } satisfies AniListKept);
   });
 
+  // AniList's cards for a page of a MyAnimeList list's series, as the app brings them in.
+  r.get('/manga/anilist/mal', async (c) => {
+    const { ids } = parse(MalIdsQuery, c.req.query());
+    c.header('Cache-Control', 'private, max-age=600');
+    return c.json({ cards: await manga!.anilist.byMal(ids) } satisfies MalCards);
+  });
+
   r.get('/manga/anilist/cover/:id', async (c) => {
     const { size } = parse(MangaCoverQuery, c.req.query());
     return cover(c, await manga!.anilist.cover(parse(AniListId, c.req.param('id')), Number(size) as 256 | 512));
@@ -183,6 +190,16 @@ export function mangaRoutes(deps: Deps) {
     const { adult } = parse(AniListAboutQuery, c.req.query());
     c.header('Cache-Control', 'private, max-age=3600');
     return c.json(await manga!.anilist.about(parse(AniListId, c.req.param('id')), !!adult));
+  });
+
+  // A reader's list on AniList or MyAnimeList, by their user name, to bring into My manga: read fresh each time.
+  r.get('/manga/lists/:tracker/:user', async (c) => {
+    const tracker = parse(TrackerName, c.req.param('tracker'));
+    const user = parse(TrackerUser, c.req.param('user'));
+    c.header('Cache-Control', 'private, no-store');
+    if (tracker === 'anilist') return c.json({ entries: await manga!.anilist.readerList(user) } satisfies TrackerList);
+    if (!manga!.mal) throw new ApiError(503, 'mal_off', 'MyAnimeList isn’t on, on this server.');
+    return c.json({ entries: await manga!.mal.readerList(user) } satisfies TrackerList);
   });
 
   // A series on one of Suwayomi's sources, by its source and address (SourceId).

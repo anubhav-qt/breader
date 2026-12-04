@@ -467,3 +467,42 @@ export interface AniListAbout extends AniCard {
   related: AniRelated[];
   similar: AniCard[];
 }
+
+/*
+ * A reader's list on AniList or MyAnimeList, read to bring it into My manga (server manga/lists.ts):
+ * each series with where it is on the list and how far they read. Read by user name, with no login:
+ * a public list needs none on either site.
+ */
+
+/** The lists a reader can bring in. */
+export const TRACKERS = ['anilist', 'mal'] as const;
+export type Tracker = (typeof TRACKERS)[number];
+
+/** Where a series is on a reader's list, by the names Breader gives them; rereading counts as reading. */
+export const LIST_STATUSES = ['reading', 'planning', 'completed', 'paused', 'dropped'] as const;
+export type ListStatus = (typeof LIST_STATUSES)[number];
+
+/** A series on a reader's list. */
+export interface ListEntry {
+  /** Its id on the list it came from: AniList's, or MyAnimeList's. */
+  id: number;
+  /** Its title on that list. */
+  title: string;
+  status: ListStatus;
+  /** Chapters read. */
+  chapters: number;
+  /** AniList's card for it, to find where it's read; null for a MyAnimeList series AniList doesn't know. */
+  card: AniCard | null;
+}
+
+export interface TrackerList {
+  entries: ListEntry[];
+}
+
+/** MyAnimeList ids AniList is asked about at once (a page of its), for their cards. */
+export const MOST_MAL_IDS = 50;
+
+/** AniList's cards for MyAnimeList ids: one it doesn't know, or that can't be read here, is left out. */
+export interface MalCards {
+  cards: Record<string, AniCard>;
+}

@@ -1,4 +1,4 @@
-import { MANGA_KINDS, type AniCard, type AniListAbout, type AniListPage, type AniListSort, type AniRelated, type AniRelation, type MangaCard, type MangaKind } from '@breader/shared';
+import { MANGA_KINDS, MOST_MAL_IDS, type AniCard, type ListEntry, type ListStatus, type AniListAbout, type AniListPage, type AniListSort, type AniRelated, type AniRelation, type MangaCard, type MangaKind } from '@breader/shared';
 import { both, Memo, MemoryStore, type Store } from '../lib/cache.ts';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
@@ -84,9 +84,34 @@ ${CARD}`;
 const FIND = `query ($search: String) { Media(search: $search, type: MANGA, format_not_in: [NOVEL]) { ${ABOUT_FIELDS} } }
 ${CARD}`;
 const COVER = `query ($id: Int) { Media(id: $id) { id coverImage { extraLarge large } } }`;
+/** A reader's list comes this many series at a time, the most AniList gives. */
+const LIST_CHUNK = 500;
+/** A reader's manga list, without the lists they made themselves: those hold the same series again. */
+const READER_LIST = `query ($user: String, $chunk: Int) {
+  MediaListCollection(userName: $user, type: MANGA, chunk: $chunk, perChunk: ${LIST_CHUNK}) {
+    hasNextChunk
+    lists { isCustomList entries { status progress media { ...card } } }
+  }
+}
+${CARD}`;
+/** Series by their MyAnimeList ids, as many as a page holds. */
+const BY_MAL = `query ($ids: [Int]) {
+  Page(perPage: ${MOST_MAL_IDS}) { media(idMal_in: $ids, type: MANGA) { idMal ...card } }
+}
+${CARD}`;
+/** Where a series is on a reader's list, by Breader's names: rereading is reading. */
+const LIST_STATUS: Record<string, ListStatus> = {
+  CURRENT: 'reading',
+  REPEATING: 'reading',
+  PLANNING: 'planning',
+  COMPLETED: 'completed',
+  PAUSED: 'paused',
+  DROPPED: 'dropped',
+};
 
 interface RawMedia {
   id: number;
+  idMal?: number | null;
   type?: string | null;
   format?: string | null;
   status?: string | null;
@@ -98,6 +123,16 @@ interface RawMedia {
   startDate?: { year?: number | null } | null;
   tags?: Array<{ name?: string | null } | null> | null;
 }
+interface RawListEntry {
+  status?: string | null;
+  progress?: number | null;
+  media?: RawMedia | null;
+}
+interface RawReaderList {
+  hasNextChunk?: boolean | null;
+  lists?: Array<{ isCustomList?: boolean | null; entries?: Array<RawListEntry | null> | null } | null> | null;
+}
+
 interface RawAbout extends RawMedia {
   relations?: { edges?: Array<{ relationType?: string | null; node?: RawMedia | null } | null> | null } | null;
   recommendations?: { nodes?: Array<{ rating?: number | null; mediaRecommendation?: RawMedia | null } | null> | null } | null;
@@ -135,6 +170,10 @@ export interface AniList {
   cardKept(id: number): Promise<AniCard | undefined>;
   /** The series from its lists whose names are closest to what's typed, asking no one (names.ts). */
   names(ask: NamesAsk): AniCard[];
+  /** A reader's manga list, by their user name: every series on it a reader can read, novels left out. */
+  readerList(user: string): Promise<ListEntry[]>;
+  /** Cards by MyAnimeList ids, MOST_MAL_IDS at most: one AniList doesn't know, or can't show, is left out. */
+  byMal(ids: number[]): Promise<Record<string, AniCard>>;
 }
 
 export interface AniListOptions {
@@ -148,6 +187,8 @@ export interface AniListOptions {
 const busy = () => new ApiError(503, 'anilist_busy', 'AniList is busy just now. Try again in a minute.');
 const unreachable = () => new ApiError(503, 'anilist_unreachable', 'Breader can’t reach AniList just now. Try again in a minute.');
 const notFound = () => new ApiError(404, 'anilist_not_found', 'AniList doesn’t have that.');
+/** No user by that name, or one whose list is private. */
+export const noList = () => new ApiError(404, 'list_not_found', 'No public list by that name.');
 
 const never = (m: RawMedia) => (m.tags ?? []).some((t) => NEVER_TAGS.has((t?.name ?? '').trim().toLowerCase()));
 
@@ -204,6 +245,29 @@ function cardOf(m: RawMedia): AniCard {
     year: m.startDate?.year ?? null,
     adult: !!m.isAdult,
   };
+}
+
+/** A series that can be brought in from a reader's list: a manga, not a novel, and never a tag no one is shown. */
+const listable = (m: RawMedia | null | undefined): m is RawMedia => !!m && m.format !== 'NOVEL' && !never(m);
+
+/** A reader's list's series as Breader keeps them, each once: a series on two of their lists keeps the first. */
+export function entriesOf(raw: RawReaderList[]): ListEntry[] {
+  const entries: ListEntry[] = [];
+  const seen = new Set<number>();
+  for (const chunk of raw) {
+    for (const list of chunk.lists ?? []) {
+      if (!list || list.isCustomList) continue;
+      for (const e of list.entries ?? []) {
+        const m = e?.media;
+        const status = LIST_STATUS[e?.status ?? ''];
+        if (!listable(m) || !status || seen.has(m.id)) continue;
+        seen.add(m.id);
+        const card = cardOf(m);
+        entries.push({ id: m.id, title: card.title, status, chapters: Math.max(0, e?.progress ?? 0), card });
+      }
+    }
+  }
+  return entries;
 }
 
 /** A related or similar series that can be shown: a manga (not an anime), not a novel, and not for adults unless they're shown. */
@@ -426,6 +490,39 @@ export function makeAniList(opts: AniListOptions): AniList {
     async cover(id, size) {
       const url = await coverUrl(id);
       return opts.covers.get(`al:${id}`, `al:${id}`, size, () => picture(url));
+    },
+
+    async readerList(user) {
+      const chunks: RawReaderList[] = [];
+      let chunk = 1;
+      let more = true;
+      while (more) {
+        const got = await call<{ MediaListCollection: RawReaderList | null }>(READER_LIST, { user, chunk })
+          .then((r) => r.MediaListCollection)
+          .catch((e: unknown) => {
+            if (e instanceof ApiError && e.code === 'anilist_not_found') return null;
+            throw e;
+          });
+        if (!got) throw noList();
+        for (const list of got.lists ?? []) noteCovers((list?.entries ?? []).map((e) => e?.media));
+        chunks.push(got);
+        more = !!got.hasNextChunk;
+        chunk++;
+      }
+      return entriesOf(chunks);
+    },
+
+    async byMal(ids) {
+      const out: Record<string, AniCard> = {};
+      if (ids.length === 0) return out;
+      const r = await call<{ Page: { media?: RawMedia[] } }>(BY_MAL, { ids });
+      const media = r.Page.media ?? [];
+      noteCovers(media);
+      for (const m of media) {
+        if (!m.idMal || !listable(m)) continue;
+        out[m.idMal] = cardOf(m);
+      }
+      return out;
     },
   };
 }

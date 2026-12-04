@@ -209,6 +209,7 @@ describe('the daily prefetch', () => {
       anilist: {} as never,
     aniFound: async () => [],
     aniFoundKept: async () => ({}),
+    mal: null,
     } satisfies Manga;
     return { manga, asked };
   }

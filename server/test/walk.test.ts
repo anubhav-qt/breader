@@ -103,6 +103,7 @@ function fakeManga() {
       return [sw(`sw:${id}`, `Series ${id}`)];
     }),
     aniFoundKept: async () => ({}),
+    mal: null,
   } satisfies Manga;
   return { manga, asked };
 }
