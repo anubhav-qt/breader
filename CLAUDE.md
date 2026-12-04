@@ -250,6 +250,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   empty Manga shelf's Import list; series come in 3 at a time with Rise in (`bringIn.ts`), sure when
   MangaDex links the tracker page, else dashed; dated by the list (`at`), opened at the chapter after the
   last read (`place.ts`, `opensAtMark` in `books/mark.ts`).
+  The app keys reach production sealed in the image (`server/trackers-keys.enc`, `trackers/sealedKeys.ts`, `npm run seal-trackers -w server`).
   Connect and sync (Settings, AniList and MAL, `ConnectSync.tsx`): each site's
   own OAuth login in the same tab, back at `/anilist` or `/mal` (`anilist.html`, `mal.html`, `loginBack.ts`), the
   server swaps the code (`routes/trackers.ts`) and keeps the tokens sealed in `tracker_links` (`trackers/links.ts`),

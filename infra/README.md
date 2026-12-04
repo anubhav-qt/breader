@@ -223,7 +223,11 @@ without it only AniList lists come in. With `MAL_CLIENT_SECRET` too, readers con
 Settings to keep their list in step; `ANILIST_CLIENT_ID` and `ANILIST_CLIENT_SECRET` (Breader's app at
 anilist.co/settings/developer) do the same for AniList. Each app's redirect URL is the app's own page
 for it: `https://breader.site/anilist` and `https://breader.site/mal` (`http://127.0.0.1:5173/...` on dev);
-Pages serves them from `anilist.html` and `mal.html`. A site without its pair isn't offered. The sync
+Pages serves them from `anilist.html` and `mal.html`. A site without its pair isn't offered. All four
+come in the image too, sealed with `ADMIN_TOKEN` (`server/trackers-keys.enc`, as the NVIDIA key is), so
+production needs none of them in `.env`; one set there wins. After a new key or `ADMIN_TOKEN`, run
+`npm run seal-trackers -w server` on a machine with `infra/.env.mal` and `infra/.env`, commit the file
+and ship. A token that doesn't open it leaves the trackers off and says so in the API's log. The sync
 runs every minute on the ThinkPad; `TRACKER_SYNC=true` or `false` says otherwise elsewhere.
 Render has it too, with Suwayomi's sources through the one on AWS (*Suwayomi on AWS for Render*),
 without the panel model: readers' devices find panels there, and panels kept serve all. It has no

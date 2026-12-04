@@ -91,6 +91,8 @@ COPY --from=native /native/node_modules ./node_modules
 # whole, and only the build of pdf.js it uses.
 COPY --from=build /app/ai/dist ./ai/dist
 COPY ai/procedure.md ai/nvidia-key.enc ./ai/
+# Breader's AniList and MyAnimeList app keys, sealed the same way (src/trackers/sealedKeys.ts).
+COPY server/trackers-keys.enc ./
 COPY --from=build /app/ai/node_modules ./ai/node_modules
 COPY --from=build /app/node_modules/pdfjs-dist/package.json ./node_modules/pdfjs-dist/
 COPY --from=build /app/node_modules/pdfjs-dist/legacy/build/pdf.mjs /app/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs ./node_modules/pdfjs-dist/legacy/build/

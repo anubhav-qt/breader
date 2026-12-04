@@ -42,10 +42,15 @@ import { archiveOlder } from './panels/kept.ts';
 import { PANEL_ROUND } from './panels/round.ts';
 import { makeSpeech } from './speech/index.ts';
 import { makeTrackerSites, trackerIds } from './trackers/index.ts';
+import { withSealedKeys } from './trackers/sealedKeys.ts';
 import { runTrackers, type TrackerRun } from './trackers/run.ts';
 
 startReporting('api');
-const env = loadEnv();
+// AniList and MyAnimeList's app keys: the settings', else the sealed ones in the image (trackers/sealedKeys.ts).
+const settled = withSealedKeys(loadEnv());
+const env = settled.env;
+if (settled.from === 'sealed') log.info('tracker keys: opened the sealed ones in the image');
+if (settled.from === 'wrong token') log.warn('tracker keys: trackers-keys.enc doesn’t open with this ADMIN_TOKEN; seal it again (npm run seal-trackers -w server)');
 if (env.NODE_ENV === 'production' && env.CLIENT_IP_HEADER === 'none') {
   log.warn('CLIENT_IP_HEADER is not set, so every reader shares one rate limit (the proxy’s address)');
 }
