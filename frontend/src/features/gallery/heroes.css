@@ -1,0 +1,98 @@
+/*
+ * Recent (Hero.tsx): the books read last in one row, each a card in its colour (its cover's, or
+ * the one the reader picked), its cover at the left and its words beside it.
+ */
+.heroes {
+  --hero-h: 300px;
+  --hero-inset: 18px;
+  --hero-gap: 22px;
+  --hero-title: 32px;
+  display: grid;
+  gap: 18px;
+}
+.heroes[data-count="2"] { --hero-title: 34px; }
+.heroes[data-count="1"] { --hero-h: 250px; --hero-inset: 14px; --hero-gap: 18px; --hero-title: 28px; gap: 10px; }
+
+.hero { height: var(--hero-h); border-radius: 28px; }
+.hero-card {
+  --art-w: calc((var(--hero-h) - 2 * var(--hero-inset)) * 0.7);
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+  transition: background-color 300ms ease, color 300ms ease;
+}
+.hero-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--tile-border);
+  pointer-events: none;
+  transition: box-shadow 220ms ease;
+}
+.hero-card:hover::after { box-shadow: inset 0 0 0 1px var(--tile-border-hover); }
+/* A picked card's ring, which the keyboard's ring shows over. */
+.hero.is-picked .hero-card::after { box-shadow: inset 0 0 0 3px var(--hero-ink); }
+.hero-card:has(.tile-hit:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.hero-card:hover .tile-more { opacity: 1; }
+
+/* The cover, the card's height but its inset, cropped to a book's shape; drawn when it has none. */
+.hero-art {
+  position: absolute;
+  top: var(--hero-inset);
+  left: var(--hero-inset);
+  z-index: 1;
+  width: var(--art-w);
+  height: calc(var(--hero-h) - 2 * var(--hero-inset));
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 6px 14px 14px 6px;
+  background: var(--bc);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hero-ink) 14%, transparent);
+  pointer-events: none;
+}
+.hero-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+
+/* Its words: when, its name, its author, and how far at the foot. */
+.hero-face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  left: calc(var(--hero-inset) + var(--art-w) + var(--hero-gap));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--hero-inset) 18px var(--hero-inset) 0;
+  text-align: left;
+  pointer-events: none;
+}
+/* The first line keeps clear of the corner's buttons. */
+.hero-face > :first-child { max-width: 100%; padding-right: calc(var(--tools, 1) * 36px - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A word longer than the line breaks rather than running past the card. */
+.hero-title { font-size: var(--hero-title); overflow-wrap: break-word; }
+.hero-foot { display: grid; gap: 9px; width: 100%; margin-top: auto; padding-top: 14px; }
+.hero-foot .t-meta { overflow: hidden; text-overflow: ellipsis; }
+.hero .tile-tools { top: 14px; right: 14px; }
+
+/* Found by name alone: dashed to check, as the covers below are. */
+.hero.is-unsure::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: 5;
+  border-radius: 31px;
+  border: 1px dashed var(--ink-2);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-card { transition: none; }
+}

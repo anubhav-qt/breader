@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../../lib/springs';
-import { isCut } from './fit';
+
+/** A title its lines can't all show: they end in an ellipsis. */
+const isCut = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1;
 
 /** How long the pointer must rest before the full title appears. */
 const REST_MS = 500;
@@ -35,12 +37,12 @@ export function TitleHint({ root }: { root: RefObject<HTMLElement | null> }) {
       const hit = document.elementFromPoint(x, y);
       if (!hit || !el.contains(hit) || hit.closest('.tile-tools')) return;
       // Titles don't take the pointer (the card's button does), so find the one under it.
-      const title = hit.closest('.tile')?.querySelector<HTMLElement>('.tile-face:not(.is-ink) .t-title');
+      const title = hit.closest('.hero-card')?.querySelector<HTMLElement>('.hero-title');
       if (!title || !isCut(title)) return;
       const r = title.getBoundingClientRect();
       const top = r.top + parseFloat(getComputedStyle(title).paddingTop);
       if (x < r.left || x > r.right || y < top || y > r.bottom) return;
-      setHint({ id: ++n, text: title.dataset.full ?? title.textContent ?? '', x, y });
+      setHint({ id: ++n, text: title.textContent ?? '', x, y });
     };
     const rest = () => {
       hide();

@@ -4,16 +4,17 @@ import type { BookEdit } from '../../books/types';
 import { canRemove, canShare } from '../../data/library';
 import type { ShelfItem } from '../../data/useLibrary';
 import { IconPlus } from '../../components/icons';
-import { Bento } from './layouts/Bento';
-import { RECENT } from './layouts/slots';
-import { MangaLibrary } from './MangaLibrary';
+import { ImportProgress } from '../lists/ImportProgress';
+import { Groups } from './Groups';
+import { Hero } from './Hero';
 import { cardAuthor, cardAuthors } from './names';
+import { pickedOf } from './picking';
+import { heroesFor } from './recent';
 import { findSeries, seriesAuthors, type Series, type SeriesName } from './series';
 import { SeriesDialog } from './SeriesDialog';
-import { Shelves } from './Shelves';
 import type { View } from './shelving';
 import { TitleHint } from './TitleHint';
-import type { GalleryItem } from './types';
+import { useElementWidth } from './useElementWidth';
 import './gallery.css';
 import type { Elements } from '../../lib/elements';
 
@@ -25,11 +26,11 @@ interface Props {
   /** Every series in either library, offered as a series name is typed. */
   seriesNames: SeriesName[];
   now: number;
-  /** Which library, for the view below Recent it keeps. */
+  /** Which library, for the groups below Recent it keeps. */
   place: string;
-  /** The view below Recent until the reader picks one. */
+  /** The groups below Recent until the reader picks. */
   view: View;
-  /** Manga: set out by its covers (MangaLibrary), and no series anywhere, not even in a card's menu. */
+  /** Manga: how far goes by chapter, and no series anywhere, not even in a card's menu. */
   manga?: boolean;
   /** Manga's covers without their titles on them. */
   coversOnly?: boolean;
@@ -77,8 +78,8 @@ const entered = { books: false, manga: false };
 const canBeFirst = (b: ShelfItem) => !!b.ai && b.format !== 'CBZ' && b.source !== 'shelf' && b.source !== 'sample';
 
 /**
- * The library: the most recent books as a bento block, one card per book, whether or not it's in a
- * series. Below it, every book again, by genre, series or date (Shelves).
+ * The library, books and manga alike: Recent, the books read last as heroes in one row (one on
+ * phones, two at middling widths, three when wide), then the rest in groups (Groups).
  */
 export function Gallery({ books, seriesNames, place, view, manga = false, coversOnly = false, now, id, labelledBy, hidden = false, onOpen, onAdd, onEdit, onRemove, onAddTo, librariesOf, onFinish, onKeep, onKeepAll, onChapters, onCheck, empty, picked, onPick, head }: Props) {
   let shelf: 'books' | 'manga' = 'books';
@@ -105,10 +106,9 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
   const stacks = useMemo(() => new Map([...series].filter(([, s]) => s.books.length > 1)), [series]);
   // A series' cards all go by the name most of its books give first.
   const authors = useMemo(() => seriesAuthors(stacks, (raw) => cardAuthor(raw).author, cardAuthors), [stacks]);
-  const recent = useMemo(
-    () => books.slice(0, RECENT).map((b): GalleryItem => ({ key: b.key ?? b.id, book: b, author: authors.get(b.id) })),
-    [books, authors],
-  );
+  const [recentRef, width] = useElementWidth<HTMLElement>();
+  const heroes = books.slice(0, heroesFor(width));
+  const rest = useMemo(() => books.slice(heroes.length), [books, heroes.length]);
   // The series whose dialog is open, as it is now: edits made in it show at once.
   const open = showing ? [...series.values()].find((s) => s.key === showing) : undefined;
   const openSeries = useCallback((s: { key: string }) => { setEditing(null); setShowing(s.key); }, []);
@@ -154,33 +154,54 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
     openBook = (b) => onPick([b]);
     showSeries = (s) => onPick(s.books);
   }
-  const shared = { now, enter: first.current, editingId: editing?.id, picked, onOpen: openBook, onEdit: openEdit, onKeep };
-  // Shelves below only add something once there's more than Recent holds, or a series to show.
-  const more = books.length > RECENT || stacks.size > 0;
+  const enter = first.current;
+  const heroKey = heroes.map((b) => b.key ?? b.id).join('|');
   return (
     <motion.div {...panel} ref={scrollRef} className="gallery" layoutScroll>
       {head}
-      {manga && <MangaLibrary books={books} coversOnly={coversOnly} {...shared} />}
-      {!manga && (
-        <section className="recent" aria-label="Recent">
-          {/* "Recent" only means something when more books follow it. */}
-          {more ? <div className="gallery-head"><span>Recent</span></div> : <div className="gallery-top" />}
-          <Bento items={recent} {...shared} />
-        </section>
-      )}
-      {!manga && more && (
-        <Shelves
-          books={books}
-          stacks={stacks}
+      <section ref={recentRef} className="recent" aria-label="Recent">
+        {/* "Recent" only means something when more books follow it. */}
+        {rest.length > 0 ? <div className="gallery-head"><span>Recent</span></div> : <div className="gallery-top" />}
+        <div className="heroes" data-count={heroesFor(width)} style={{ gridTemplateColumns: `repeat(${heroesFor(width)}, minmax(0, 1fr))` }}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {heroes.map((b) => (
+              <Hero
+                key={b.key ?? b.id}
+                item={{ key: b.key ?? b.id, book: b, author: authors.get(b.id) }}
+                now={now}
+                enter={enter}
+                manga={manga}
+                open={(b.key ?? b.id) === editing?.id}
+                picked={pickedOf(picked, [b])}
+                layoutKey={heroKey}
+                onOpen={openBook}
+                onEdit={openEdit}
+                onKeep={onKeep}
+              />
+            ))}
+          </AnimatePresence>
+        </div>
+      </section>
+      {manga && <ImportProgress />}
+      {rest.length > 0 && (
+        <Groups
+          books={rest}
+          manga={manga}
           series={series}
           authors={authors}
           place={place}
           initial={view}
           root={scrollRef}
-          onSeries={showSeries}
-          onKeepAll={onKeepAll}
+          now={now}
+          enter={enter}
+          editingId={editing?.id}
+          picked={picked}
           coversOnly={coversOnly}
-          {...shared}
+          onOpen={openBook}
+          onEdit={openEdit}
+          onKeep={onKeep}
+          onKeepAll={onKeepAll}
+          onSeries={showSeries}
         />
       )}
       <Suspense fallback={null}>

@@ -123,7 +123,13 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   cached answer made that way, or with the model too slow (`modelMissed`), is redone behind the next
   reader to ask for it, from the store or the archive (`@unasked`, Memo in `lib/cache.ts`); a page of
   AniList's list, 3 at a time (`regroupBehind`, `manga/index.ts`).
-- Covers: outside the books' bento, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
+- The library (`gallery/Gallery.tsx`), books and manga alike: Recent's heroes (`Hero.tsx`; 1 on phones, 2 from 720px,
+  3 from 1180px, `recent.ts`), each in its cover's colour (`coverColour.ts`: its edges count more, kept per cover in
+  `breader.coverColours.v1`) unless the reader picked one (`ownColor`; From the Cover in the ⋯ clears it). A book's
+  cover counts only once it's checked (`shownCover`). Below, one heading is a dropdown (`Groups.tsx`, `shelving.ts`):
+  books by Series, Status, Genre or Date, manga by Status, Genre or Date, kept per library on this device; a manga's
+  status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title.
+- Covers: outside Recent, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers
   (Settings, on by default, this device) hides how far and the name, but for a drawn card's name.
   A series' stack shows the cover of the book it stands on (`nextIn`, `gallery/series.ts`): the one the

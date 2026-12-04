@@ -1,198 +1,36 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { ShelfItem } from '../../data/useLibrary';
-import { readLocal, writeLocal } from '../../lib/store';
-import { springs } from '../../lib/springs';
 import { IconBack, IconChevron } from '../../components/icons';
 import { CoverCard } from './CoverCard';
 import { KeepSeries } from './KeepSeries';
 import { pickedOf } from './picking';
 import { finishedIn, type Series } from './series';
-import { VIEWS, byDate, byGenre, bySeries, isView, type Shelf, type View } from './shelving';
+import type { Shelf } from './shelving';
 import './shelves.css';
 
-/** Cards a row starts with, and adds as it nears its end; shelves the series and dates start with. */
+/*
+ * A shelf as a row that scrolls sideways: the public feed's libraries (features/shared/PublicFeed.tsx).
+ */
+
+/** Cards a row starts with, and adds as it nears its end. */
 const PAGE = 20;
 
-interface Props {
-  books: ShelfItem[];
-  /** Series of two or more books, by book id: one card each on a genre's shelf. */
-  stacks: Map<string, Series>;
-  /** Every series, however few books, by book id. */
-  series: Map<string, Series>;
+interface ListProps {
   /** The name a series' cards go by, by book id. */
   authors: Map<string, string>;
-  /** Which library: the choice of view is kept for each. */
-  place: string;
-  /** The view it starts with until the reader picks one. */
-  initial: View;
-  /** The library's scroller, which brings in more shelves. */
-  root: RefObject<HTMLElement | null>;
-  now: number;
   enter: boolean;
   editingId?: string;
-  /** Picking books to favourite or remove together: the ones ticked. Absent while not picking. */
   picked?: ReadonlySet<string>;
   onOpen: (book: ShelfItem, rect: DOMRect) => void;
   onEdit: (book: ShelfItem, anchor: HTMLElement) => void;
   onKeep?: (book: ShelfItem) => void;
-  /** Someone's shared library: a series' shelf can put all its books in the reader's own. */
   onKeepAll?: (books: ShelfItem[], series: string) => void;
   onSeries: (s: Series) => void;
-  /** The covers without their titles and how far they're read (Settings, Only covers). */
   coversOnly?: boolean;
 }
 
-/**
- * Below Recent, the whole library again: by genre, by series or by date, picked on the right of
- * the heading. Each shelf is a row that scrolls sideways.
- */
-export function Shelves({ books, stacks, series, authors, place, initial, root, now, enter, editingId, picked, onOpen, onEdit, onKeep, onKeepAll, onSeries, coversOnly = false }: Props) {
-  const key = `breader.view.${place}.v1`;
-  const [chosen, setChosen] = useState<View | null>(() => {
-    const v = readLocal<unknown>(key, null);
-    return isView(v) ? v : null;
-  });
-  // A library with no series yet starts on its genres.
-  const view = chosen ?? (initial === 'series' && !series.size ? 'genre' : initial);
-  const section = useRef<HTMLElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
-
-  const pick = (v: View) => {
-    if (v === view) return;
-    setChosen(v);
-    writeLocal(key, v);
-    const el = section.current;
-    const scroller = root.current;
-    if (!el || !scroller) return;
-    // Read from the top of the new view, when the old one was scrolled past its heading.
-    if (el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) scroller.scrollTop = el.offsetTop;
-    // The old view leaves before the new one arrives, and the library would be short enough in
-    // between to pull the page up: it keeps its height until the new view is in.
-    el.style.minHeight = `${el.offsetHeight}px`;
-  };
-  useLayoutEffect(() => {
-    const el = section.current;
-    if (!el?.style.minHeight) return;
-    const f = requestAnimationFrame(() => { el.style.minHeight = ''; });
-    return () => cancelAnimationFrame(f);
-  }, [view]);
-  const onArrow = (e: KeyboardEvent) => {
-    const i = VIEWS.findIndex((v) => v.id === view);
-    const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: VIEWS.length - 1 } as Record<string, number>)[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    const next = VIEWS[(to + VIEWS.length) % VIEWS.length].id;
-    pick(next);
-    tabs.current?.querySelector<HTMLElement>(`[data-view="${next}"]`)?.focus();
-  };
-
-  const shelves = useMemo(() => {
-    if (view === 'genre') return byGenre(books, stacks);
-    if (view === 'series') return bySeries(series.values());
-    return byDate(books, now);
-  }, [view, books, stacks, series, now]);
-  const title = VIEWS.find((v) => v.id === view)!.title;
-  const panel = `${place}-shelves`;
-
-  return (
-    <section ref={section} className="shelves" aria-labelledby={`${panel}-title`}>
-      <div className="shelves-head">
-        <div className="shelves-title">
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.h2
-              key={title}
-              id={`${panel}-title`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }}
-              transition={springs.smooth}
-            >
-              {title}
-            </motion.h2>
-          </AnimatePresence>
-        </div>
-        <div ref={tabs} className="views" role="tablist" aria-label="Shelve by" onKeyDown={onArrow}>
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              role="tab"
-              className="view-tab"
-              data-view={v.id}
-              aria-selected={view === v.id}
-              aria-controls={panel}
-              tabIndex={view === v.id ? 0 : -1}
-              onClick={() => pick(v.id)}
-            >
-              <span>{v.label}</span>
-              {view === v.id && <motion.span className="view-line" layoutId={`view-line-${place}`} transition={springs.snappy} />}
-            </button>
-          ))}
-        </div>
-      </div>
-      <motion.div
-        key={view}
-        id={panel}
-        role="tabpanel"
-        aria-labelledby={`${panel}-title`}
-        className="shelf-list"
-        // Only a change of view slides in; the library's first appearance is there at once.
-        initial={enter ? false : { opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={springs.smooth}
-      >
-        <ShelfList
-          shelves={shelves}
-          // Genres all show at once; series and dates come in as the library scrolls to them.
-          lazy={view !== 'genre'}
-          authors={authors}
-          root={root}
-          now={now}
-          enter={enter}
-          editingId={editingId}
-          picked={picked}
-          onOpen={onOpen}
-          onEdit={onEdit}
-          onKeep={onKeep}
-          onKeepAll={onKeepAll}
-          onSeries={onSeries}
-          coversOnly={coversOnly}
-        />
-      </motion.div>
-    </section>
-  );
-}
-
-type ListProps = Pick<Props, 'authors' | 'root' | 'now' | 'enter' | 'editingId' | 'picked' | 'onOpen' | 'onEdit' | 'onKeep' | 'onKeepAll' | 'onSeries' | 'coversOnly'> & {
-  shelves: Shelf[];
-  lazy: boolean;
-};
-
-function ShelfList({ shelves, lazy, root, ...rest }: ListProps) {
-  const [limit, setLimit] = useState(PAGE);
-  const end = useRef<HTMLDivElement>(null);
-  const more = lazy && limit < shelves.length;
-
-  useEffect(() => {
-    const el = end.current;
-    if (!more || !el) return;
-    const io = new IntersectionObserver((seen) => {
-      if (seen.some((s) => s.isIntersecting)) setLimit((n) => n + PAGE);
-    }, { root: root.current, rootMargin: '0px 0px 900px 0px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [more, limit, root]);
-
-  return (
-    <>
-      {(lazy ? shelves.slice(0, limit) : shelves).map((s) => <Row key={s.key} shelf={s} {...rest} />)}
-      {more && <div ref={end} className="shelf-more" aria-hidden="true" />}
-    </>
-  );
-}
-
-type RowProps = Omit<ListProps, 'shelves' | 'lazy' | 'root'> & {
+type RowProps = ListProps & {
   shelf: Shelf;
   /** What its name opens, where it isn't a series: a library in the public feed (features/shared/PublicFeed.tsx). */
   onName?: () => void;

@@ -21,6 +21,29 @@ export const QUIET_THROUGH = '2026-11-23';
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-04-3',
+    title: 'What’s new',
+    lines: [
+      'Libraries have a new look.',
+    ],
+  },
+  {
+    id: '2026-12-04-2',
+    title: 'What’s new',
+    lines: [
+      'Import your Anilist and MyAnimeList profile libraries with progress just by entering your username.',
+    ],
+    demo: 'lists',
+  },
+  {
+    id: '2026-12-04',
+    title: 'What’s new',
+    lines: [
+      'Connect your Anilist and/or MyAnimeList accounts in settings to sync your manga progress automatically.',
+    ],
+    demo: 'trackers',
+  },
+  {
     id: '2026-12-03',
     title: 'What’s new',
     lines: [

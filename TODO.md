@@ -31,6 +31,13 @@
 - [ ] Devils (sha256 `e60217b3…`) was fixed by hand on 2026-11-18: 65 lines cut or given to who says them. A full re-mark would lose that. Its cast still has old duplicate ids.
 - [ ] Other books marked before 2026-11-18 have the same kinds of mistakes: run the tag check over them (not checked yet).
 
+## Attack on Titan (AniList 53390), found 2026-12-04
+- [ ] Check says "Not found: Attack on Titan": the server kept an empty "no site has it" answer
+      (`al-found`, `aniFoundMemo`, kept 3 days) and the import reads only that (`foundKept`, `bringIn.ts`).
+      A fresh search finds it on 2 sites. Why the empty answer was kept: not checked yet.
+- [ ] Browse's Find more hid Attack on Titan: the model joined it with its spin-off "No Regrets",
+      so loading No Regrets dropped the original from the list (`manga/same.ts`, `Browse.tsx`).
+
 ## Input mode setting
 - [ ] Add a setting for **mouse-first** (default) or **keyboard-first**.
   - Mouse-first is what the current design assumes: left nav, hover reveals, clicks.

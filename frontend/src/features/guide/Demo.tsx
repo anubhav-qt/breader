@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Modal } from '../../components/Modal';
 import { Logo } from '../../components/Logo';
-import { IconAddBook, IconBack, IconCaret, IconChat, IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconGlobe, IconKey, IconKeyboard, IconList, IconMore, IconPencil, IconPeople, IconPlus, IconSearch, IconSettings, IconSpeaker } from '../../components/icons';
+import { IconAddBook, IconBack, IconCaret, IconChat, IconCheck, IconChevron, IconClose, IconDownload, IconEye, IconChain, IconGlobe, IconKey, IconKeyboard, IconLink, IconList, IconMore, IconPencil, IconPeople, IconPlus, IconSearch, IconSettings, IconSpeaker } from '../../components/icons';
 import { BOOK_COLORS, colorVars } from '../../data/colors';
 import { AppearancePanel, Segmented } from '../reader/Panels';
 import { DEFAULTS, THEMES, type MangaLayout, type ReaderSettings } from '../reader/settings';
@@ -21,9 +21,11 @@ import '../../components/library-switch.css';
 import '../gallery/shelves.css';
 import '../shared/shared.css';
 import '../add/addTo.css';
+import '../lists/lists.css';
 import '../../components/steps.css';
 import '../account/account.css';
 import '../keys/shortcuts.css';
+import './guide.css';
 import './demo.css';
 import type { Elements } from '../../lib/elements';
 
@@ -36,7 +38,7 @@ import type { Elements } from '../../lib/elements';
  * motion asked for, the picture holds still at its end and the words carry it.
  */
 
-export type DemoId = 'read' | 'listen' | 'audiobook' | 'share' | 'public' | 'find' | 'panels' | 'offline' | 'shortcuts';
+export type DemoId = 'read' | 'listen' | 'audiobook' | 'share' | 'public' | 'find' | 'panels' | 'offline' | 'shortcuts' | 'lists' | 'trackers';
 
 const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   read: {
@@ -74,6 +76,14 @@ const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   shortcuts: {
     title: 'Keyboard shortcuts',
     steps: ['Open Settings, then Keyboard shortcuts.', 'Click a key, then press the new one.', 'Click + to add one more key.'],
+  },
+  lists: {
+    title: 'Import a list',
+    steps: ['On the Manga shelf, tap Import list, or + then Lists.', 'Pick AniList or MyAnimeList, and type your user name.', 'Each series comes in where you left it.'],
+  },
+  trackers: {
+    title: 'AniList and MAL',
+    steps: ['Open Settings, then AniList and MAL.', 'Tap the chain beside a site, and log in there.', 'Turn Sync on. As you read further, your list follows.'],
   },
 };
 
@@ -363,9 +373,9 @@ function useListenScene({ narrow }: { narrow: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* The library: the header's switches, and the cards (gallery/Tile.tsx) with their tools. */
+/* The library: the header's switches, and a card with its tools, drawn here as it once was. */
 
-// The patches of colour a card wears (gallery/blots.ts), fixed here.
+// The patches of colour the card wears, fixed here.
 const MASK = [
   'radial-gradient(circle 110px at 92% 10%, #000 109px, transparent 110px)',
   'radial-gradient(circle 84px at 8% 80%, #000 83px, transparent 84px)',
@@ -1017,6 +1027,7 @@ function SettingsButton({ open }: { open: boolean }) {
           <button type="button" role="switch" aria-checked={false} className="acct-item acct-toggle"><IconEye /><span> Only covers</span><span className="switch" /></button>
           <button type="button" className="acct-item"><IconPencil /><span> Rename libraries</span></button>
           <button type="button" className="acct-item"><IconKey /><span> Library key</span></button>
+          <button type="button" className="acct-item dm-al"><IconLink /><span> AniList and MAL</span></button>
           <button type="button" className="acct-item"><IconChat /><span> Request a feature / Feedback</span></button>
         </div>
       )}
@@ -1112,6 +1123,159 @@ function useShortcutsScene({ narrow }: { narrow: boolean }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Import a list: the empty Manga shelf's Import list, the dialog (lists/ImportList.tsx), and the series coming in. */
+
+/** What the list brings in: each series where the reader left it. */
+const LISTED = [
+  { title: 'Frieren', mark: 'F', color: 'sky', foot: 'Ch. 127' },
+  { title: 'Vinland Saga', mark: 'V', color: 'ochre', foot: 'Ch. 88' },
+  { title: 'Dandadan', mark: 'D', color: 'rose', foot: 'Ch. 154' },
+];
+const LIST_SIZE = 12;
+const LIST_USER = 'mika_reads';
+
+function useListsScene({ narrow }: { narrow: boolean }) {
+  const [step, setStep] = useState<'shelf' | 'form' | 'reading' | number>('shelf');
+  const [user, setUser] = useState('');
+  const box = slots(narrow, LISTED.length).map((b) => ({ ...b, top: 52 }));
+  const done = typeof step === 'number' ? step : 0;
+  let shown = 0;
+  if (done > 0) shown = Math.min(LISTED.length, done);
+  const dialog = step === 'form' || step === 'reading';
+  return {
+    view: (
+      <>
+        <Library narrow={narrow} manga>
+          {step === 'shelf' && (
+            <div className="dm-start">
+              <h1 className="wl-h">Start with a manga</h1>
+              <div className="wl-acts">
+                <button type="button" className="btn btn-primary wl-main"><IconSearch /><span> Find manga</span></button>
+                <button type="button" className="btn btn-quiet wl-second dm-lists"><IconDownload /><span> Import list</span></button>
+              </div>
+            </div>
+          )}
+          {done > 0 && done < LIST_SIZE && (
+            <div className="dm-listing">
+              <div className="il-progress" role="status">
+                <div className="il-bar"><span style={{ width: `${Math.round((done / LIST_SIZE) * 100)}%` }} /></div>
+                <span>{`${done} / ${LIST_SIZE}`}</span>
+              </div>
+            </div>
+          )}
+          {LISTED.slice(0, shown).map((c, i) => (
+            <div key={c.title} className="dm-rise">
+              <Card title={c.title} by="MangaDex" mark={c.mark} color={c.color} foot={c.foot} box={box[i]} tools={<More />} />
+            </div>
+          ))}
+        </Library>
+        {dialog && (
+          <div className="dm-modal">
+            <div className="modal il">
+              <div className="modal-head"><h2 className="modal-title">Import list</h2><button type="button" className="modal-close"><IconClose /></button></div>
+              <div className="il-sites">
+                <button type="button" role="radio" aria-checked={true} className="il-site">AniList</button>
+                <button type="button" role="radio" aria-checked={false} className="il-site">MyAnimeList</button>
+              </div>
+              <label className="add-label">AniList user name</label>
+              <input className="add-input dm-user" value={user} readOnly tabIndex={-1} />
+              <div className="il-foot" />
+              <div className="il-actions">
+                <button type="button" className="btn btn-ghost">Cancel</button>
+                <button type="button" className="btn btn-primary dm-import" disabled={user === ''}>{step === 'reading' ? 'Reading…' : 'Import'}</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    ),
+    start: () => { setStep('shelf'); setUser(''); },
+    beats: [
+      { tap: '.dm-lists', then: () => setStep('form'), wait: 800 },
+      { tap: '.dm-user', type: { text: LIST_USER, set: setUser }, wait: 500 },
+      { tap: '.dm-import', then: () => setStep('reading'), wait: 1000 },
+      { then: () => setStep(3), wait: 900 },
+      { then: () => setStep(6), wait: 700 },
+      { then: () => setStep(9), wait: 700 },
+      { then: () => setStep(LIST_SIZE), wait: 2400 },
+    ] as Beat[],
+  };
+}
+
+/* AniList and MAL: Settings, the sheet (lists/ConnectSync.tsx), a site connected and Sync turned on. */
+
+const TRACK_SWITCHES = ['Sync', 'Auto Sync', 'Sync all', 'Sync 18+'];
+
+function useTrackersScene({ narrow }: { narrow: boolean }) {
+  const [menu, setMenu] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [link, setLink] = useState<'none' | 'busy' | 'joined'>('none');
+  const [sync, setSync] = useState(false);
+  const box = slots(narrow, 3);
+  // As a reader first finds them (TRACKER_PREFS): only Sync is off, and 18+.
+  const isOn = (name: string) => {
+    if (name === 'Sync') return sync;
+    if (name === 'Sync 18+') return false;
+    return true;
+  };
+  const sites = [
+    { name: 'AniList', joined: link === 'joined', busy: link === 'busy' },
+    { name: 'MyAnimeList', joined: false, busy: false },
+  ];
+  return {
+    view: (
+      <>
+        <Library narrow={narrow} manga settings={<SettingsButton open={menu} />}>
+          <Card title="Frieren" by="MangaDex" mark="F" color="sky" foot="Ch. 127" box={box[0]} tools={<More />} />
+          <Card title="Vinland Saga" by="MangaDex" mark="V" color="ochre" foot="Ch. 88" box={box[1]} tools={<More />} />
+        </Library>
+        {sheet && (
+          <div className="dm-modal">
+            <div className="modal cs">
+              <div className="modal-head"><h2 className="modal-title">AniList and MAL</h2><button type="button" className="modal-close"><IconClose /></button></div>
+              {sites.map((s) => {
+                let className = 'btn btn-quiet cs-btn';
+                if (s.joined) className = 'btn btn-primary cs-btn is-joined is-new';
+                return (
+                  <div key={s.name} className="cs-site">
+                    <span className="cs-site-who">
+                      <span className="cs-name">{s.name}</span>
+                      {s.joined && <span className="cs-user">{LIST_USER}</span>}
+                    </span>
+                    <button type="button" className={`${className} dm-chain-${s.name}`} aria-busy={s.busy}><IconChain /></button>
+                  </div>
+                );
+              })}
+              {link === 'joined' && (
+                <div className="cs-switches">
+                  {TRACK_SWITCHES.map((name) => (
+                    <button key={name} type="button" role="switch" aria-checked={isOn(name)} className={`cs-switch dm-sw-${name.split(' ')[0]}`} disabled={name !== 'Sync' && !sync}>
+                      <span>{name}</span>
+                      <span className="switch" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="cs-actions">
+                <button type="button" className="btn btn-quiet">Import list</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    ),
+    start: () => { setMenu(false); setSheet(false); setLink('none'); setSync(false); },
+    beats: [
+      { tap: '.dm-gear', then: () => setMenu(true), wait: 800 },
+      { tap: '.dm-al', then: () => { setMenu(false); setSheet(true); }, wait: 900 },
+      { tap: '.dm-chain-AniList', then: () => setLink('busy'), wait: 1200 },
+      { then: () => setLink('joined'), wait: 1100 },
+      { tap: '.dm-sw-Sync .switch', then: () => setSync(true), wait: 2600 },
+    ] as Beat[],
+  };
+}
+
+/* ------------------------------------------------------------------ */
 
 function Scene({ id, narrow }: { id: DemoId; narrow: boolean }) {
   const screen = useRef<HTMLDivElement>(null);
@@ -1127,6 +1291,8 @@ function Scene({ id, narrow }: { id: DemoId; narrow: boolean }) {
     panels: usePanelsScene,
     offline: useOfflineScene,
     shortcuts: useShortcutsScene,
+    lists: useListsScene,
+    trackers: useTrackersScene,
   };
   // One kind of scene per Demo (its id never changes while open), so its hooks keep their order.
   const { view, start, beats } = scenes[id]({ narrow, screen, size });

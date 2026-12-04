@@ -47,6 +47,9 @@ export const FEATURES: Feature[] = [
 
   // Your library
   { id: 'shelves', group: 'Your library', name: 'Books and Manga', what: 'Two shelves, each with your own library and the shared ones.', where: 'Books or Manga, at the top' },
+  { id: 'recent', group: 'Your library', name: 'Recent', what: 'What you read last, big, in its cover’s colour. Pick another in its ⋯, or From the Cover to go back.', where: 'The top of the library', since: day(2026, 12, 4) },
+  { id: 'group-by', group: 'Your library', name: 'Group by', what: 'The rest of your books by series, status, genre or date; manga by status, genre or date.', where: 'The heading under Recent', since: day(2026, 12, 4) },
+  { id: 'find-title', group: 'Your library', name: 'Find a title', what: 'Show only the books or manga whose title has what you type.', where: 'The magnifier beside the heading under Recent', since: day(2026, 12, 4) },
   { id: 'edit', group: 'Your library', name: 'Edit a book', what: 'Its name, series, genres and colour. Mark it finished or a favourite, or remove it.', where: 'The ⋯ on its card, or right-click the card' },
   { id: 'any-colour', group: 'Your library', name: 'Any colour', what: 'Give a book any colour: tap the rainbow after the colours, or type or paste its code, like #2f6f8f.', where: 'The ⋯ on its card, under Colour', since: day(2026, 11, 9) },
   { id: 'series', group: 'Your library', name: 'Series', what: 'Books of a series sit together, in order. Breader guesses the series as you add a book.', where: 'A book’s ⋯, then Series' },

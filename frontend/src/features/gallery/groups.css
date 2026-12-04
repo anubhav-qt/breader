@@ -1,0 +1,124 @@
+/*
+ * Below Recent (Groups.tsx): one heading row, the dropdown that is the heading at the left and
+ * the search at the right, then each group's name, how many, and its covers in a wall.
+ */
+.groups { margin-top: 30px; }
+.groups-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  padding: 14px 0 6px;
+  background: linear-gradient(var(--canvas) 72%, transparent);
+}
+
+/* The dropdown: the heading itself, with a caret. */
+.groups-pick { position: relative; min-width: 0; }
+.groups-drop {
+  display: flex;
+  font: inherit;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  color: var(--ink);
+}
+.groups-title { margin: 0; font: var(--ui-w-strong) 15px/1 var(--ui); }
+.groups-name { display: block; white-space: nowrap; }
+.groups-drop svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); transition: transform 160ms ease; }
+.groups-drop[aria-expanded="true"] svg { transform: rotate(180deg); }
+.groups-drop:focus-visible { outline: none; }
+.groups-drop:focus-visible .groups-name { text-decoration: underline 2px; text-underline-offset: 4px; }
+.groups-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  width: 200px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--tile-border), var(--float-shadow);
+}
+.groups-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font: var(--ui-w) 14px/1 var(--ui);
+  color: var(--ink);
+  text-align: left;
+}
+.groups-item:hover, .groups-item:focus-visible { background: var(--fill); outline: none; }
+.groups-item svg { width: 16px; height: 16px; }
+
+/* The search: an icon, opened to a small field. */
+.groups-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.groups-icon:hover { color: var(--ink); background: var(--fill); }
+.groups-icon:focus-visible { outline: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--accent); }
+.groups-icon svg { width: 16px; height: 16px; }
+.groups-icon.is-small { width: 24px; height: 24px; border-radius: 7px; }
+.groups-icon.is-small svg { width: 13px; height: 13px; }
+.groups-icon.is-small:hover { background: var(--canvas); }
+.groups-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 220px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 4px 0 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  color: var(--ink);
+}
+.groups-find:focus-within { box-shadow: inset 0 0 0 1px var(--tile-border-hover); }
+.groups-find > svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); }
+.groups-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: var(--ui-w) 13px/1 var(--ui);
+}
+.groups-find input::placeholder { color: var(--ink-2); }
+
+/* The groups: each its name and how many, then its covers. */
+.groups-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 12px; }
+.groups-more { height: 1px; margin-top: -34px; }
+.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.group-head { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 26px; }
+.group-name { min-width: 0; margin: 0; font: var(--ui-w-strong) 13px/1.2 var(--ui); color: var(--ink); }
+.group-name > span, .group-name button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-name button { display: flex; align-items: center; gap: 4px; max-width: 100%; font: inherit; color: inherit; text-align: left; }
+.group-name button svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); transition: transform 180ms ease, color 180ms ease; }
+.group-name button:hover svg, .group-name button:focus-visible svg { color: var(--ink); transform: translateX(3px); }
+.group-name button:focus-visible { outline: none; }
+.group-name button:focus-visible span { text-decoration: underline 2px; text-underline-offset: 4px; }
+.group-count { flex: none; font: var(--ui-w) 13px/1.2 var(--ui); color: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .groups-drop svg, .group-name button svg { transition: none; }
+}
+
+/* A search nothing's title has. */
+.groups-none { margin: 40px auto 0; }

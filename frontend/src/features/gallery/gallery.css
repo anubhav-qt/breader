@@ -1,4 +1,4 @@
-/* Gallery scroller: Recent (bento) on top, the shelves below (shelves.css) */
+/* Gallery scroller: Recent (heroes.css) on top, the groups below (groups.css) */
 .gallery {
   position: relative;
   flex: 1;
@@ -60,8 +60,6 @@
 .tile:has(.tile-hit:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--accent); }
 
 .tile { --pad-y: 20px; --pad-x: 22px; }
-.tile-hero { --pad-y: 30px; --pad-x: 34px; }
-.tile-small { --pad-y: 16px; --pad-x: 18px; }
 
 .tile-face {
   position: absolute;
@@ -76,10 +74,6 @@
   pointer-events: none;
 }
 .tile-face.is-ink { z-index: 1; background: var(--bc); color: var(--bc-ink); }
-/* On the library's first appearance the patches fade in: opacity alone, so the graphics chip does it with no repaint. */
-.tile-face.is-ink.is-fading { animation: ink-in 420ms ease-out both; }
-@keyframes ink-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .tile-face.is-ink.is-fading { animation: none; } }
 /* The first line of text keeps clear of the corner button. */
 .tile-face > :first-child { padding-right: calc(var(--tools, 1) * 36px); }
 .tile-hit { position: absolute; inset: 0; z-index: 2; border-radius: inherit; }
@@ -143,73 +137,14 @@
 }
 .t-author { font: var(--ui-w) 12.5px/1.3 var(--ui); opacity: 0.75; margin-top: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-meta { font: var(--ui-w) 12.5px/1.2 var(--ui); opacity: 0.78; white-space: nowrap; }
-/* The line where the reader stopped: one style on every card that shows it. */
-.t-line {
-  max-width: 100%;
-  margin-top: auto;
-  padding-top: 0.3em;
-  font-family: var(--read);
-  font-size: 24px;
-  line-height: 1.1;
-  text-wrap: pretty;
-  overflow-wrap: break-word;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.t-subtitle {
-  max-width: 100%;
-  margin-top: 2px;
-  font-family: var(--read);
-  font-size: 24px;
-  line-height: 1.05;
-  opacity: 0.72;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.t-foot { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 18px; }
-
-/*
- * Titles: a size for each kind of card, a step smaller where the card is narrow, and a square's
- * bigger beside its cover. The fitting (fit.ts) then gives each title the lines its card has room
- * for, and cuts what still won't fit.
- */
-.tile-hero .t-title { font-size: 40px; }
-.tile-square .t-title { font-size: 32px; }
-.tile-wide .t-title { font-size: 22px; }
+/* The guide's card (guide/Demo.tsx) is a tall one: its title's size. */
 .tile-tall .t-title { font-size: 28px; }
-.tile-small .t-title { font-size: 20px; }
-@container (min-width: 800px) {
-  .tile-hero .t-title { font-size: 48px; }
-}
-/* Where the cover shows (see Covers, below). */
-@container (min-width: 440px) {
-  .tile-square.has-art .t-title { font-size: 38px; }
-}
-@container (max-width: 599px) {
-  .tile-hero .t-title { font-size: 36px; }
-}
-@container (max-width: 469px) {
-  .t-subtitle { font-size: 20px; }
-}
-@container (max-width: 379px) {
-  .tile-square .t-title { font-size: 26px; }
-}
-@container (max-width: 229px) {
-  .c-name .c-sub { font-size: 17px; }
-}
-@container (max-width: 189px) {
-  .tile-tall .t-title { font-size: 24px; }
-  .tile-small .t-title { font-size: 18px; }
-}
 
 /*
- * Cards without a cover beside them are set like one: the author, a big dotted mark (the volume's
- * number, or the title's first letter) in the book's colour, the title at the foot, and how far.
+ * The guide's card is set like a drawn cover: the author, a big dotted mark in the book's colour,
+ * the title at the foot, and how far.
  */
-.tile:not(.has-art) > .tile-face {
+.tile > .tile-face {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -231,7 +166,7 @@
 .is-ink .c-mark { color: var(--bc-ink); }
 .c-name {
   grid-area: name;
-  /* The whole of its row, text at the foot, so the fitting knows the room it has. */
+  /* The whole of its row, text at the foot. */
   align-self: stretch;
   min-height: 0;
   max-width: 100%;
@@ -239,18 +174,6 @@
   flex-direction: column;
   justify-content: flex-end;
   align-items: flex-start;
-}
-.c-sub {
-  max-width: 100%;
-  margin-top: 3px;
-  font-family: var(--read);
-  font-size: 20px;
-  line-height: 1.02;
-  opacity: 0.72;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 .c-foot {
   grid-area: foot;
@@ -268,157 +191,6 @@
   opacity: 0.75;
 }
 .c-foot > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.c-short { display: none; }
-/* Small cards: the mark, the title, and how far under it. */
-.tile-small:not(.has-art) > .tile-face { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "mark" "name" "foot"; }
-.tile-small .c-by, .tile-small .c-sub, .tile-small .c-foot > :nth-child(2) { display: none; }
-.tile-small > .tile-face > .c-mark { margin-top: 0; font-size: min(22cqh, 30cqw); }
-.tile-small > .tile-face .t-title { -webkit-line-clamp: 2; }
-.tile-small .c-foot { margin-top: 4px; padding: 0; border: 0; }
-/* Wide cards: the mark at the left, the rest beside it. */
-.tile-wide:not(.has-art) > .tile-face {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "mark by" "mark name" "mark foot";
-  gap: 0 24px;
-}
-.tile-wide .c-mark { margin: 0; align-self: center; font-size: min(66cqh, 22cqw); }
-.tile-wide .c-name .t-title { -webkit-line-clamp: 2; }
-/* Room for two lines of title between the author and the foot. */
-.tile-wide .c-foot { margin-top: 8px; }
-/* Shorter cards keep the subtitle for the ones with room, and short squares (a phone's wall) are set out like the small ones. */
-@container (max-height: 299px) {
-  .tile:not(.tile-hero) .c-sub { display: none; }
-}
-@container (max-height: 199px) {
-  .tile.tile-square:not(.has-art) > .tile-face { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "mark" "name" "foot"; }
-  .tile.tile-square :is(.c-by, .c-foot > :nth-child(2), .c-long) { display: none; }
-  .tile-square .c-short { display: inline; }
-  .tile.tile-square > .tile-face > .c-mark { margin-top: 0; font-size: min(22cqh, 30cqw); }
-  .tile.tile-square .c-foot { margin-top: 4px; padding: 0; border: 0; }
-}
-
-/* Narrow heroes (phones) give the text more of the card. */
-@container (max-width: 420px) {
-  .tile-hero > .tile-face { padding: 24px; }
-}
-
-/* Show only what fits. */
-@container (max-height: 259px) {
-  .tile:not(.tile-hero) .t-eyebrow { display: none; }
-}
-@container (max-width: 229px) {
-  .t-line { display: none; }
-}
-@container (max-height: 199px) {
-  .tile-square .t-line { display: none; }
-}
-
-/*
- * Covers, on the two most recent books only. The cover keeps its own proportions (never cropped),
- * sits centred top to bottom, clear of the corner button, and has the same corners all round.
- */
-.tile { --art-inset: 50px; --art-w: min(40cqw, (100cqh - 2 * var(--art-inset)) * var(--art-ratio, 0.6667)); }
-.tile-art { display: none; }
-@container (min-width: 440px) {
-  .tile.has-art > .tile-art {
-    position: absolute;
-    top: 50%;
-    right: var(--pad-x);
-    z-index: 3;
-    display: block;
-    width: var(--art-w);
-    aspect-ratio: var(--art-ratio, 0.6667);
-    transform: translateY(-50%);
-    border-radius: 12px;
-    overflow: hidden;
-    box-shadow: 0 0 0 1px var(--tile-border);
-    pointer-events: none;
-  }
-  .tile.has-art > .tile-face { padding-right: calc(var(--pad-x) + var(--art-w) + 28px); }
-  /* The cover drawn for a recent book without one: its colour, author, mark and title. */
-  .tile.has-art > .tile-art.is-made {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    padding: calc(var(--art-w) * 0.08);
-    background: var(--bc);
-    color: var(--bc-ink);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--bc-ink) 14%, transparent);
-  }
-}
-.tile-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tile.has-art .t-foot { margin-top: 14px; }
-.mc-by { max-width: 100%; font: var(--ui-w) 10px/1.2 var(--ui); text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mc-mark { margin-top: 8px; font: 900 calc(var(--art-w) * 0.42) / 0.82 var(--ui); letter-spacing: -0.02em; }
-.mc-title {
-  margin-top: auto;
-  font-family: var(--read);
-  font-weight: 700;
-  font-size: calc(var(--art-w) * 0.15);
-  line-height: 1.02;
-  text-wrap: balance;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
-}
-
-/*
- * Manga's hero (MangaLibrary): the cover big at the left, at any width, its corner's buttons on it,
- * and the series' colour filling the rest of the card as it's read, as on every card.
- */
-.tile.is-manga > :is(.tile-art, .tile-face, .tile-tools) {
-  --mg-inset: 28px;
-  --mg-gap: 34px;
-  --mg-art-w: min(44cqw, (100cqh - 2 * var(--mg-inset)) * var(--art-ratio, 0.6667));
-}
-@container (max-width: 559px) {
-  .tile.is-manga > :is(.tile-art, .tile-face, .tile-tools) { --mg-inset: 14px; --mg-gap: 18px; --mg-art-w: min(40cqw, (100cqh - 2 * var(--mg-inset)) * var(--art-ratio, 0.6667)); }
-  .tile-hero.is-manga .t-title { font-size: 28px; }
-  .tile.is-manga > .tile-face { padding-right: 18px; }
-}
-.tile.is-manga.has-art > .tile-art {
-  position: absolute;
-  top: 50%;
-  left: var(--mg-inset);
-  right: auto;
-  z-index: 3;
-  display: block;
-  width: var(--mg-art-w);
-  aspect-ratio: var(--art-ratio, 0.6667);
-  transform: translateY(-50%);
-  border-radius: 6px 14px 14px 6px;
-  overflow: hidden;
-  box-shadow: 0 0 0 1px var(--tile-border);
-  pointer-events: none;
-}
-/* Its drawn cover keeps its colour on narrow cards too, not only past 440px. */
-.tile.is-manga.has-art > .tile-art.is-made {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: calc(var(--mg-art-w) * 0.08);
-  background: var(--bc);
-  color: var(--bc-ink);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bc-ink) 14%, transparent);
-}
-.tile.is-manga.has-art > .tile-face { padding-left: calc(var(--mg-inset) + var(--mg-art-w) + var(--mg-gap)); }
-/*
- * The corner's buttons on the cover's corner, so the words beside it have the card's whole width,
- * sized with the cover, as on the wall's (covers.css).
- */
-.tile.is-manga > .tile-tools {
-  --tool: clamp(20px, var(--mg-art-w) * 0.1875, 30px);
-  top: calc(50cqh - var(--mg-art-w) / var(--art-ratio, 0.6667) / 2 + var(--tool) * 0.27);
-  right: calc(100cqw - var(--mg-inset) - var(--mg-art-w) + var(--tool) * 0.27);
-  gap: calc(var(--tool) * 0.17);
-}
-.tile.is-manga :is(.tile-more, .tile-fav, .tile-pick) { width: var(--tool); height: var(--tool); }
-.tile.is-manga .tile-tools svg { width: calc(var(--tool) * 0.53); height: calc(var(--tool) * 0.53); }
-.tile.is-manga > .tile-face > :first-child { padding-right: 0; }
-.tile.is-manga .t-foot { margin-top: auto; padding-top: 16px; }
-.tile.is-manga .t-meta { font-size: 14px; }
 
 /* The full title, after the pointer rests on a shortened one. */
 .title-hint {
@@ -443,9 +215,6 @@
   .gallery { padding: 0 16px 120px; }
   .t-eyebrow, .t-author, .t-meta, .c-by, .c-foot { opacity: 0.9; }
 }
-
-/* Recent: bento. Positioned, so a card being removed can fade out where it stood. */
-.bento { position: relative; display: grid; grid-auto-rows: 132px; gap: 14px; }
 
 /* Edit popover: name, colour, favourite, remove */
 .ep {

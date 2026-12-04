@@ -48,6 +48,7 @@ import type { LoginStart } from './features/account/LoginDialog';
 import { Gallery } from './features/gallery/Gallery';
 import { detectSeries, seriesKey, seriesNames } from './features/gallery/series';
 import { fillGaps, genreFor } from './features/gallery/fill';
+import { startView } from './features/gallery/shelving';
 import { urlOf } from './features/manga/copies';
 import { CheckList } from './features/lists/CheckList';
 import { ConnectSync } from './features/lists/ConnectSync';
@@ -1305,15 +1306,31 @@ export default function App() {
   }, [route.name, adding, addFiles]);
 
   /** The guide, from settings, an empty library, a tip or ? in the library; `q`: what it looks for first. */
-  /** The button under a What's new video: Public's opens Public; the others have none yet. */
+  /** The button under a What's new video: it opens what the video showed, where there's one to open. */
   const demoAct = (id: DemoId) => {
-    if (id !== 'public') return null;
-    const run = () => {
-      setNewsDemo(null);
-      setPeek(null);
-      setTab('public');
-    };
-    return { label: 'Open Public', run };
+    if (id === 'public') {
+      const run = () => {
+        setNewsDemo(null);
+        setPeek(null);
+        setTab('public');
+      };
+      return { label: 'Open Public', run };
+    }
+    if (id === 'lists' && mdOn !== false) {
+      const run = () => {
+        setNewsDemo(null);
+        openImport();
+      };
+      return { label: 'Import list', run };
+    }
+    if (id === 'trackers') {
+      const run = () => {
+        setNewsDemo(null);
+        setTrackersOpen(true);
+      };
+      return { label: 'Open AniList and MAL', run };
+    }
+    return null;
   };
 
   const openGuide = useCallback((q?: string) => {
@@ -1956,8 +1973,7 @@ export default function App() {
               books={shelves[c][t]}
               seriesNames={offeredSeries}
               place={t}
-              // Shared libraries are browsed by genre; one's own books, by series.
-              view={t === 'shelf' ? 'genre' : 'series'}
+              view={startView(c === 'manga', t === 'shelf')}
               manga={c === 'manga'}
               coversOnly={coversOnly}
               now={now}

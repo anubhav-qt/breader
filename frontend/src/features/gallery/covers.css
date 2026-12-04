@@ -1,6 +1,6 @@
 /*
- * Manga's library (MangaLibrary): the series being read as the hero (its rules are with the cards',
- * in gallery.css), then every other one as its cover (CoverCard), in a wall, the one read last first.
+ * A book or series as its cover (CoverCard), in the library's walls (groups.css), its shared rows
+ * and dialogs.
  */
 .cv-art {
   position: relative;
@@ -118,14 +118,10 @@
   overflow: hidden;
 }
 
-/* The hero, then the wall: every other series, an even grid of covers. */
-.mg-hero { height: clamp(300px, 30vw, 400px); }
-.mg-wall { margin-top: 18px; }
+/* A wall: an even grid of covers. */
 .cv-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px; }
 
 @media (max-width: 720px) {
-  .mg-hero { height: 250px; }
-  .mg-wall { margin-top: 10px; }
   .cv-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 }
 
@@ -140,12 +136,6 @@
 .cv.is-unsure::before {
   content: ""; position: absolute; inset: -5px; z-index: 5;
   border-radius: 9px 17px 17px 9px; border: 1px dashed var(--ink-2);
-  pointer-events: none;
-}
-.mg-hero.is-unsure { position: relative; }
-.mg-hero.is-unsure::before {
-  content: ""; position: absolute; inset: -5px; z-index: 5;
-  border-radius: 31px; border: 1px dashed var(--ink-2);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {

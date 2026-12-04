@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { AI_ELSEWHERE, AI_LABEL, AI_WHY } from '../../books/ai';
@@ -13,6 +13,7 @@ import { SeriesField, type SeriesValue } from './SeriesField';
 import { genreIds, joinGenres } from '@breader/shared/genres';
 import { GenreField } from './GenreField';
 import { ExactCircle, HexField } from './Exact';
+import { inkFor, rgbCss, useCoverColour } from './coverColour';
 import { Download } from './Download';
 import { LanguageField } from './LanguageField';
 import { BookAiSwitch } from '../ai/AiStatus';
@@ -62,6 +63,12 @@ function FirstSwitch({ bookId, progress }: { bookId: string; progress: AiProgres
       <p className="ep-note" id="ep-first-why">Goes before your other books. Takes a few hours.</p>
     </>
   );
+}
+
+/** From the Cover's swatch: the cover's colour once it's read, the cover itself till then. */
+function coverSwatch(url: string, rgb: ReturnType<typeof useCoverColour>): CSSProperties {
+  if (rgb) return { background: rgbCss(rgb), color: inkFor(rgb) };
+  return { backgroundImage: `url("${url}")`, backgroundSize: 'cover', backgroundPosition: 'center 22%' };
 }
 
 const WIDTH = 288;
@@ -184,17 +191,30 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
     else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
   };
 
-  // The swatches are one stop for Tab; arrow keys move between them and pick as they go. A colour
-  // picked exactly is none of them: Tab lands on the first, and the arrows start from there.
-  const on = BOOK_COLORS.findIndex((c) => c.key === book.color);
+  // The swatches are one stop for Tab; arrow keys move between them and pick as they go. A book
+  // with a cover has From the Cover first: its hero takes its cover's colour until another is
+  // picked. A colour picked exactly is none of them: Tab lands on the first, and the arrows start from there.
+  const cover = useCoverColour(book);
+  const hasCover = !!book.coverUrl;
+  const fromCover = hasCover && !book.ownColor;
+  const choices: Array<string | null> = [...BOOK_COLORS.map((c) => c.key)];
+  if (hasCover) choices.unshift(null);
+  let on = -1;
+  if (fromCover) on = 0;
+  else on = choices.indexOf(book.color);
   const current = Math.max(0, on);
+  const choose = (key: string | null) => {
+    if (key === null) onChange({ color: undefined });
+    else onChange({ color: key });
+  };
   const onSwatchKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const move = MOVES[e.key];
     if (!move || (e.target as HTMLElement).tagName === 'INPUT') return;
     e.preventDefault();
-    const n = BOOK_COLORS.length;
-    const next = on < 0 ? current : (current + move + n) % n;
-    onChange({ color: BOOK_COLORS[next].key });
+    const n = choices.length;
+    let next = current;
+    if (on >= 0) next = (current + move + n) % n;
+    choose(choices[next]);
     (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
   };
 
@@ -202,10 +222,15 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
   const [paletteHex, setPaletteHex] = useState('');
   useLayoutEffect(() => {
     if (isPicked(book.color)) return;
-    const sw = ref.current?.querySelector('.ep-sw.is-on:not(.ep-any)');
+    const sw = ref.current?.querySelector('.ep-sw.is-on:not(.ep-any):not(.ep-cover)');
     setPaletteHex(sw ? rgbToHex(getComputedStyle(sw).backgroundColor) ?? '' : '');
-  }, [book.color]);
-  const shownHex = isPicked(book.color) ? book.color : paletteHex;
+  }, [book.color, book.ownColor]);
+  let shownHex = paletteHex;
+  if (isPicked(book.color)) shownHex = book.color;
+  if (fromCover) {
+    shownHex = '';
+    if (cover) shownHex = rgbToHex(`rgb(${cover.join(', ')})`) ?? '';
+  }
 
   return createPortal(
     <motion.div
@@ -264,22 +289,40 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
       />
       <div className="ep-label" id="ep-colour">Colour</div>
       <div className="ep-swatches" role="radiogroup" aria-labelledby="ep-colour" onKeyDown={onSwatchKey}>
-        {BOOK_COLORS.map((c, i) => (
+        {hasCover && (
           <button
-            key={c.key}
             type="button"
             role="radio"
-            aria-checked={i === on}
-            aria-label={c.label}
-            title={c.label}
-            tabIndex={i === current ? 0 : -1}
-            className={`ep-sw${i === on ? ' is-on' : ''}`}
-            style={colorVars(c.key)}
-            onClick={() => onChange({ color: c.key })}
+            aria-checked={fromCover}
+            aria-label="From the Cover"
+            title="From the Cover"
+            tabIndex={current === 0 ? 0 : -1}
+            className={`ep-sw ep-cover${fromCover ? ' is-on' : ''}`}
+            style={coverSwatch(book.coverUrl!, cover)}
+            onClick={() => choose(null)}
           >
-            {i === on && <IconCheck />}
+            {fromCover && <IconCheck />}
           </button>
-        ))}
+        )}
+        {BOOK_COLORS.map((c) => {
+          const i = choices.indexOf(c.key);
+          return (
+            <button
+              key={c.key}
+              type="button"
+              role="radio"
+              aria-checked={i === on}
+              aria-label={c.label}
+              title={c.label}
+              tabIndex={i === current ? 0 : -1}
+              className={`ep-sw${i === on ? ' is-on' : ''}`}
+              style={colorVars(c.key)}
+              onClick={() => choose(c.key)}
+            >
+              {i === on && <IconCheck />}
+            </button>
+          );
+        })}
         <ExactCircle hex={shownHex} on={on < 0} onPick={(color) => onChange({ color })} />
       </div>
       <HexField hex={shownHex} onPick={(color) => onChange({ color })} />

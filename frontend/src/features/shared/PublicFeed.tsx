@@ -94,7 +94,6 @@ export function PublicFeed({ category, adult, coversOnly, now, hidden, onLibrary
         <Row
           shelf={s}
           authors={NO_AUTHORS}
-          now={now}
           enter={false}
           manga={category === 'manga'}
           coversOnly={coversOnly}

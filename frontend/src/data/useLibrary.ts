@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Edit, Mutation, NewMutation, PullResponse } from '@breader/shared/protocol';
+import type { ListStatus } from '@breader/shared/manga';
 import { forget } from '../books/load';
 import { laterMark } from '../books/mark';
 import { remoteOf } from '../books/remote';
@@ -30,6 +31,10 @@ export interface ShelfItem extends BookRecord {
   aiElsewhere: boolean;
   /** A series sent to the reader's connected trackers, unless they keep it off (BookEdit.track). */
   tracked: boolean;
+  /** The reader picked its colour (BookEdit.color): a hero shows that, not its cover's. */
+  ownColor?: boolean;
+  /** Where it is on the reader's list (BookEdit.status); none goes by how far it's read. */
+  status?: ListStatus;
   /** The genres it was added with, under the reader's own picks (`genre` is what it's filed under). */
   addedGenre?: string;
   /** Set by the reader in the edit popover, which a guess never replaces. */
@@ -760,6 +765,8 @@ export function withReading(
     addedGenre: rec.genre,
     ...(e.series !== undefined || e.genre !== undefined ? { own: { series: e.series !== undefined, genre: e.genre !== undefined } } : {}),
     color: normColor(e.color ?? rec.color, rec.title),
+    ownColor: e.color !== undefined,
+    ...(e.status !== undefined ? { status: e.status } : {}),
     favorite: !!e.favorite,
     ai: !!e.ai,
     aiElsewhere: !!e.aiElsewhere,

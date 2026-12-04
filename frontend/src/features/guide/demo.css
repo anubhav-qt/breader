@@ -124,3 +124,10 @@
 .dm-feed .shelf-list { margin-top: 18px; }
 .dm-row { display: flex; gap: 14px; margin-top: 10px; }
 .dm-feed .pub-head { padding-top: 0; }
+
+/* Import a list: how far it's come, and each series rising in. */
+.dm-listing { position: absolute; left: 36px; right: 36px; top: 0; }
+.dm-lib.is-narrow .dm-listing { left: 24px; right: 24px; }
+.dm-rise .dm-slot { animation: dm-rise 420ms ease both; }
+@keyframes dm-rise { from { opacity: 0; transform: translateY(14px); } }
+.dm-start { position: absolute; inset: 0 0 60px; display: grid; place-content: center; justify-items: center; gap: 22px; }
