@@ -1,5 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import type { MangaKind } from '@breader/shared/manga';
+import type { ListStatus, MangaKind } from '@breader/shared/manga';
 
 /** CBZ: a manga or comic, its pages as pictures in a zip. */
 export type Format = 'EPUB' | 'PDF' | 'TXT' | 'MD' | 'Text' | 'CBZ';
@@ -182,6 +182,8 @@ export interface BookEdit {
   ai?: boolean;
   /** The reader's own 18+ mark, over the one it has: false is kept, as it says it isn't. */
   adult?: boolean;
+  /** Where it is on the reader's list, as brought in from AniList or MyAnimeList; none goes by how far it's read. */
+  status?: ListStatus;
   /** Someone else turned the AI switch on for it first, as the server says. Never sent back. */
   aiElsewhere?: boolean;
 }

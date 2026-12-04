@@ -108,6 +108,19 @@ describe('sync', () => {
     expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).toMatchObject({ title: 'Again', ai: true });
   });
 
+  it('keeps where a series is on the reader’s list, set apart from the other edits, and clears it', async () => {
+    const { b } = await registered();
+    const a = book();
+    await b.post('/v1/sync/push', push('laptop', { type: 'book.put', book: a }));
+    await b.post('/v1/sync/push', push('laptop', { type: 'edit.put', bookId: a.id, edit: { status: 'planning' } }));
+    await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { title: 'Renamed' } }));
+    expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).toMatchObject({ title: 'Renamed', status: 'planning' });
+    await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { status: null } }));
+    expect((await b.get('/v1/sync/pull?since=0')).body.books[0].edit).not.toHaveProperty('status');
+    const bad = await b.post('/v1/sync/push', push('phone', { type: 'edit.put', bookId: a.id, edit: { status: 'watching' } }));
+    expect(bad.body.rejected).toHaveLength(1);
+  });
+
   it('removes with a tombstone, so Undo works across browsers', async () => {
     const { b } = await registered();
     const a = book();

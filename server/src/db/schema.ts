@@ -192,6 +192,11 @@ export const libraryItems = pgTable(
     /** The reader's own 18+ mark for it: true or false over `adult`, null to go by `adult`. */
     editAdult: boolean('edit_adult'),
     /**
+     * Where it is on the reader's list (shared LIST_STATUSES: reading, planning, completed, paused,
+     * dropped), as brought in from AniList or MyAnimeList or set by the reader. Null goes by how far it's read.
+     */
+    editStatus: text('edit_status'),
+    /**
      * An AI reads the book along with the reader, for Revisit and 2 voices (ai_notes). On here once
      * any library holding the same file said yes (ai_books), and on for good.
      */

@@ -107,8 +107,9 @@ const DAY = 86_400_000;
  * browser that last pulled with a lower number pulls its whole library once, to have them.
  * 2: covers this browser fetched were kept as waiting for their check (2026-11-26 to 2026-12-04),
  * which hid them here for good; a fresh pull gives every book the server's word again.
+ * 3: where a series is on the reader's list (edit.status), brought in from AniList or MyAnimeList.
  */
-export const FIELDS = 2;
+export const FIELDS = 3;
 
 const fresh = (libraryId: string | null = null): SyncState => ({
   libraryId,
@@ -256,6 +257,7 @@ export function editFromWire(e: SyncedBook['edit']): BookEdit | null {
   if (e.genre != null) out.genre = e.genre;
   if (e.ai) out.ai = true;
   if (e.adult != null) out.adult = e.adult;
+  if (e.status != null) out.status = e.status;
   if (e.aiElsewhere) out.aiElsewhere = true;
   return Object.keys(out).length ? out : null;
 }
@@ -349,7 +351,7 @@ async function queueSnapshotLocked() {
   const muts: NewMutation[] = mine.map((r) => ({ type: 'book.put', book: resend && !r.origin ? { ...toWire(r), fileId: null, coverId: null } : toWire(r) }));
   for (const [bookId, read] of Object.entries(reads)) if (ids.has(bookId)) muts.push({ type: 'read.put', bookId, read: readToWire(read) });
   for (const [bookId, e] of Object.entries(edits)) {
-    if (ids.has(bookId)) muts.push({ type: 'edit.put', bookId, edit: { title: e.title?.trim() || null, color: e.color ?? null, favorite: !!e.favorite, series: e.series ?? null, seriesIndex: e.seriesIndex ?? null, genre: e.genre ?? null, ai: !!e.ai, adult: e.adult ?? null } });
+    if (ids.has(bookId)) muts.push({ type: 'edit.put', bookId, edit: { title: e.title?.trim() || null, color: e.color ?? null, favorite: !!e.favorite, series: e.series ?? null, seriesIndex: e.seriesIndex ?? null, genre: e.genre ?? null, ai: !!e.ai, adult: e.adult ?? null, status: e.status ?? null } });
   }
   const prefs = readLocal<Record<string, unknown> | null>(SETTINGS, null);
   if (prefs) muts.push({ type: 'settings.put', prefs });

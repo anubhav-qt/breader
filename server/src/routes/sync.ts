@@ -1,7 +1,7 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { Mutation, PushRequest, SYNC, type PullResponse, type PushResponse, type ReadMark } from '@breader/shared';
+import { Mutation, PushRequest, SYNC, type PullResponse, type ListStatus, type PushResponse, type ReadMark } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import type { Db } from '../db/client.ts';
 import { libraries, libraryItems, librarySettings, readingStates, syncClients, syncMeta } from '../db/schema.ts';
@@ -195,6 +195,7 @@ export function syncRoutes(deps: Deps) {
               genre: i.editGenre,
               ai: i.ai,
               ...(i.editAdult !== null ? { adult: i.editAdult } : {}),
+              ...(i.editStatus !== null ? { status: i.editStatus as ListStatus } : {}),
               ...(elsewhere.has(i.bookId) ? { aiElsewhere: true } : {}),
             },
             removedAt: ms(i.removedAt),

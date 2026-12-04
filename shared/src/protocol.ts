@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LIST_STATUSES } from './manga.ts';
 import { LIBRARY_NAME_CHARS, PREFS_CHARS, SHELF_LIMIT, SPEECH_CHARS, SYNC } from './limits.ts';
 
 /*
@@ -103,6 +104,8 @@ export const Edit = z.object({
   ai: z.boolean().optional(),
   /** The reader's own 18+ mark, over the one it has; null goes back to that. */
   adult: z.boolean().nullable().optional(),
+  /** Where it is on the reader's list (reading, planning…); null goes by how far it's read. */
+  status: z.enum(LIST_STATUSES).nullable().optional(),
 });
 export type Edit = z.infer<typeof Edit>;
 

@@ -212,6 +212,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
       if (m.edit.genre !== undefined) set.editGenre = m.edit.genre;
       if (m.edit.ai !== undefined) set.ai = m.edit.ai;
       if (m.edit.adult !== undefined) set.editAdult = m.edit.adult;
+      if (m.edit.status !== undefined) set.editStatus = m.edit.status;
       const done = await tx.update(libraryItems).set(set).where(item(libraryId, m.bookId)).returning({ id: libraryItems.bookId });
       if (!done.length) throw notFound();
       // Once on, on for good: a switch turned off goes back on.
