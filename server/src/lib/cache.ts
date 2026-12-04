@@ -290,12 +290,12 @@ export class Memo<T> {
     return kept.value;
   }
 
-  /** What's kept for the key, if anything, and whether it was made without a model's word. */
-  async kept(key: string): Promise<{ value: T; unasked: boolean } | undefined> {
+  /** What's kept for the key, if anything, whether it was made without a model's word, and when it was made (null: not known). */
+  async kept(key: string): Promise<{ value: T; unasked: boolean; at: number | null } | undefined> {
     const kept = await this.store.get(this.name(key));
     if (kept === undefined) return undefined;
-    if (isAged(kept)) return { value: kept.v as T, unasked: kept['@unasked'] === true };
-    return { value: kept as T, unasked: false };
+    if (isAged(kept)) return { value: kept.v as T, unasked: kept['@unasked'] === true, at: kept['@at'] };
+    return { value: kept as T, unasked: false, at: null };
   }
 
   /** Keeps an answer found some other way (a series that came in a search). */

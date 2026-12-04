@@ -361,6 +361,19 @@ describe('one search everywhere', () => {
     expect(none.body).toEqual({ items: [], next: null, short: true });
   });
 
+  it('says a search is short while Suwayomi lists no sites yet, as it starts, and keeps no such list', async () => {
+    const { b, sw } = await setup();
+    const all = sw.state.sources;
+    sw.state.sources = all.filter((x) => x.id === '0');
+    sw.state.series = [{ id: 1, source: '11', title: 'Solo Leveling' }];
+    const early = await b.get('/v1/manga/search?q=solo&lang=en');
+    expect(early.status).toBe(200);
+    expect(early.body).toEqual({ items: [], next: null, short: true });
+    sw.state.sources = all;
+    const ready = await b.get('/v1/manga/search?q=solo%20leveling&lang=en');
+    expect(shown(ready.body)).toEqual(['Asura Scans: Solo Leveling']);
+  });
+
   it('shows from a source only series every chapter of it has, an ongoing one lacking at most its newest two', async () => {
     const { b, sw } = await setup();
     sw.state.series = [
@@ -791,6 +804,37 @@ describe('how a search ranks', () => {
     expect(sameSeries([alone[0]], alone[1])).toBe(false);
     expect(sameSeries([items[0]], items[1])).toBe(true);
     expect(sameSeries([items[2]], items[3])).toBe(false);
+  });
+
+  it('keeps one site’s "X - subtitle" apart from its "X", whoever made both and however they’re grouped', () => {
+    const wc = place('sw1', 'Weeb Central', async () => ({ found: [], next: null }));
+    const mf = place('sw2', 'MangaFire', async () => ({ found: [], next: null }));
+    const isayama = ['Hajime Isayama'];
+    const items = rank(undefined, [
+      { place: mf, found: [found('MangaFire', 'Attack on Titan', false, ['Attack on Titan'], isayama), found('MangaFire', 'Monster')] },
+      {
+        place: wc,
+        found: [
+          found('Weeb Central', 'Monster'),
+          found('Weeb Central', 'Attack on Titan', false, ['Attack on Titan'], isayama),
+          found('Weeb Central', 'Attack on Titan - No Regrets', false, ['Attack on Titan - No Regrets'], [...isayama, 'Gan Sunaaku']),
+          found('Weeb Central', 'Attack on Titan - No Regrets (Color)', false, ['Attack on Titan - No Regrets (Color)'], [...isayama, 'Gan Sunaaku']),
+        ],
+      },
+    ]);
+    // Two places have each of the first two; the spin-off is one site's alone.
+    expect(titlesOf(items)).toEqual(['MangaFire: Attack on Titan', 'Weeb Central: Attack on Titan', 'Weeb Central: Monster', 'MangaFire: Monster', 'Weeb Central: Attack on Titan - No Regrets', 'Weeb Central: Attack on Titan - No Regrets (Color)']);
+    const [aot, aotWc, , , noRegrets, color] = items;
+    expect(sameSeries([aot, aotWc], noRegrets)).toBe(false);
+    expect(sameSeries([noRegrets], color)).toBe(true);
+    // A group the model got wrong joins them no more on one site, while another site's X still joins.
+    const wrong = (f: MangaFound) => ({ ...f, keys: [...f.keys, 'G2EEEE95AF7F3'] });
+    expect(sameSeries([wrong(aotWc)], wrong(noRegrets))).toBe(false);
+    expect(sameSeries([wrong(aot)], wrong(aotWc))).toBe(true);
+    // Two sites' Frieren, one with its subtitle: still one.
+    const frieren = found('MangaDex', 'Frieren', false, ['Frieren'], ['Yamada Kanehito']);
+    const [one, two] = rank(undefined, [{ place: mf, found: [found('MangaFire', 'Frieren: Beyond Journey’s End', false, ['Frieren: Beyond Journey’s End'], ['Yamada Kanehito'])] }, { place: wc, found: [frieren] }]);
+    expect(sameSeries([one], two)).toBe(true);
   });
 
   it('keeps a oneshot apart from the series it shares names and people with', () => {

@@ -181,22 +181,31 @@ describe('saying where a page of series is read', () => {
     expect({ anilist: calls.length, dex: dexCalls.length }).toEqual(asked);
   });
 
-  it('gives one past its time as it was, leaving the looking again to one asked alone', async () => {
+  it('trusts "read nowhere" 6 hours, then leaves it out of a page and looks again, waited for, when asked alone', async () => {
     const { dexCalls, get } = await anilistApp();
     await get('?sort=popular&page=1');
     await get(`/${FMA.id}/found?lang=en`);
     const asked = dexCalls.length;
-    const later = Date.now() + 4 * 24 * 3_600_000;
-    const now = vi.spyOn(Date, 'now').mockReturnValue(later);
+    const at = (hours: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + hours * 3_600_000);
+    const hourLater = at(1);
     try {
       expect((await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`)).body.found).toEqual({ [FMA.id]: [] });
-      await new Promise((done) => setTimeout(done, 50));
-      expect(dexCalls).toHaveLength(asked);
       await get(`/${FMA.id}/found?lang=en`);
-      await new Promise((done) => setTimeout(done, 50));
-      expect(dexCalls.length).toBeGreaterThan(asked);
+      expect(dexCalls).toHaveLength(asked);
     } finally {
-      now.mockRestore();
+      hourLater.mockRestore();
+    }
+    const later = at(7);
+    try {
+      expect((await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`)).body.found).toEqual({});
+      expect(dexCalls).toHaveLength(asked);
+      // Looked for again before the answer, not behind it.
+      await get(`/${FMA.id}/found?lang=en`);
+      expect(dexCalls.length).toBeGreaterThan(asked);
+      // Found nowhere again just now: trusted again.
+      expect((await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`)).body.found).toEqual({ [FMA.id]: [] });
+    } finally {
+      later.mockRestore();
     }
   });
 

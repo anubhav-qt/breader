@@ -207,6 +207,11 @@ export function namesOf(titles: string[], people: string[] = []): SeriesNames {
   return { keys, stems: stems.filter((x) => !keys.includes(x)), people: who, edition };
 }
 
+/** Whether a's main title is one of b's names: "Attack on Titan - No Regrets" and "Attack on Titan". */
+export function namedAfter(a: SeriesNames, b: SeriesNames): boolean {
+  return (a.stems ?? []).some((s) => b.keys.includes(s));
+}
+
 /**
  * Whether two places' series go by the same name: one of their names, or one's whole name the
  * other's main title ("Frieren", "Frieren: Beyond Journey's End") when someone made both. Without
@@ -215,7 +220,23 @@ export function namesOf(titles: string[], people: string[] = []): SeriesNames {
 export function sameNames(a: SeriesNames, b: SeriesNames): boolean {
   if (a.keys.some((k) => b.keys.includes(k))) return true;
   if (!(a.people ?? []).some((p) => (b.people ?? []).includes(p))) return false;
-  return (a.stems ?? []).some((s) => b.keys.includes(s)) || (b.stems ?? []).some((s) => a.keys.includes(s));
+  return namedAfter(a, b) || namedAfter(b, a);
+}
+
+/** A group's key among a series' names (server manga/same.ts): a G, then 12 capitals and digits, which no title keys to. */
+export function isGroupKey(k: string): boolean {
+  return /^G[0-9A-F]{12}$/.test(k);
+}
+
+/**
+ * One site's series, and another it lists by that one's name with a subtitle added: two works,
+ * whatever else would join them (the original's author credited on the spin-off, a group the model
+ * got wrong). Attack on Titan and Attack on Titan - No Regrets, both on Weeb Central.
+ */
+export function listedApart(a: MangaFound, b: MangaFound): boolean {
+  if (a.source !== b.source) return false;
+  if (a.keys.some((k) => !isGroupKey(k) && b.keys.includes(k))) return false;
+  return namedAfter(a, b) || namedAfter(b, a);
 }
 
 /** What a site puts in a oneshot's name: "Tokyo Ghoul (Oneshot)", "Chainsaw Man [One-Shot]". */
@@ -226,13 +247,14 @@ export function isOneshot(title: string): boolean {
   return ONESHOT.test(title);
 }
 
-/** Whether this is the same series as those found: the same name, side works with side works, oneshots with oneshots, no clash of kinds. One card in Browse. */
+/** Whether this is the same series as those found: the same name, side works with side works, oneshots with oneshots, no clash of kinds, not one site's spin-off of another (listedApart). One card in Browse. */
 export function sameSeries(found: MangaFound[], f: MangaFound): boolean {
   if (found.length === 0) return false;
   if (found[0].card.side !== f.card.side) return false;
   if (isOneshot(found[0].card.title) !== isOneshot(f.card.title)) return false;
   for (const x of found) {
     if (!sameKind(x.card.kind, f.card.kind)) return false;
+    if (listedApart(x, f)) return false;
   }
   return found.some((x) => sameNames(x, f));
 }

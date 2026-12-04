@@ -57,6 +57,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   doujinshi or anthology shows only for its whole name typed over 90% right (`SIDE_CLOSE`,
   `namedWhole`, its "(Doujinshi)" or "dj" left out), saved or live (`wantedSide`, `find.ts`;
   MangaDex asks for them apart, first lot only). A oneshot is never one of a series' copies (`isOneshot`).
+  One site's "X" and "X - subtitle" are two works, whatever else joins them (`listedApart`, shared): the model is
+  told so and its groups checked (`withoutApart`), and a kept group joining them splits when a lot shows both
+  (`joinedWrongly`, `manga/same.ts`). An AniList series found on no site is trusted so 6 hours (`ANI_NONE_FOR`,
+  `manga/index.ts`), then looked for again; a Suwayomi listing no sites yet (starting) makes a search short.
 - The ThinkPad's voices and panel model run in the `engine` service (ADR 0002,
   `docs/adr/0002-one-engine.md`, `server/src/engine/`). The API's scheduler hands it each job:
   reading aloud first, then panels. The server image is Debian (`node:24-trixie-slim`) for native ONNX.

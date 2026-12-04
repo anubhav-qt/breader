@@ -534,7 +534,10 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   const sources = () =>
     sourceList.get('all', async () => {
       const r = await ask<{ sources: { nodes: RawSource[] } }>(SOURCES, {}, null);
-      return r.sources.nodes.filter((s) => s.id !== LOCAL);
+      const sites = r.sources.nodes.filter((s) => s.id !== LOCAL);
+      // None yet, as while it starts: not kept, and a search without them says it's short.
+      if (sites.length === 0) throw unreachable();
+      return sites;
     });
 
   /** The language a source's chapters are in: English for one in many. */

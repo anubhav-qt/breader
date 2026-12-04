@@ -105,6 +105,11 @@ const COPIES_KEPT = 3 * COPIES_FOR;
 /** How long where an AniList series is read is fresh: sites add series now and then; given at once for a month after, while it's looked for again. */
 const ANI_FOUND_FOR = 3 * 24 * 3_600_000;
 const ANI_FOUND_KEPT = 30 * 24 * 3_600_000;
+/**
+ * How long "no site has it" is trusted: a site can answer nothing without failing (its sites not
+ * listed yet, a page it couldn't read), and a series a reader looks for shouldn't stay unread for days.
+ */
+const ANI_NONE_FOR = 6 * 3_600_000;
 /** Pages of each AniList list warmed ahead of readers (30 series a page), with every kind on and with each kind alone, and series looked for at once. */
 const ANI_WARM_PAGES = 20;
 const ANI_WARM_KIND_PAGES = 5;
@@ -116,6 +121,14 @@ const ANI_WARM_LIGHT_PAGES = 2;
 const ANI_WARM_LIGHT_KIND_PAGES = 1;
 /** The kinds Browse offers (Comics isn't), as it asks AniList for them. */
 export const BROWSE_KINDS: readonly MangaKind[] = ['manga', 'manhwa', 'manhua'];
+
+/** Kept as found nowhere long enough ago to look again; one kept with no time, too. */
+function oldNone(kept: { value: MangaFound[]; at: number | null } | undefined): boolean {
+  if (kept === undefined) return false;
+  if (kept.value.length > 0) return false;
+  if (kept.at === null) return true;
+  return Date.now() - kept.at > ANI_NONE_FOR;
+}
 
 export function makeManga(opts: MangaOptions): Manga {
   const disk = new Disk(opts.dir, opts.cacheBytes, pictureType, opts.archive?.pages ?? null);
@@ -301,7 +314,9 @@ export function makeManga(opts: MangaOptions): Manga {
       const wide = adult || card.adult;
       const key = aniFoundKey(alId, lang, wide);
       const look = () => copiesOfCard(card, (q) => self.search(q), lang, wide);
-      const found = await aniFoundMemo.get(key, look);
+      // An old "nowhere" is looked for again, and waited for.
+      const again = oldNone(await aniFoundMemo.kept(key));
+      const found = await aniFoundMemo.get(key, look, again);
       const right = found.filter((f) => isCardsSeries(card, f));
       // Kept before matching was this strict, with another series in it: looked for again now,
       // the rest of what's kept staying as it is.
@@ -322,6 +337,8 @@ export function makeManga(opts: MangaOptions): Manga {
         const key = aniFoundKey(alId, lang, wide);
         const kept = await aniFoundMemo.kept(key);
         if (kept === undefined) return;
+        // An old "nowhere": asked alone, which looks again.
+        if (oldNone(kept)) return;
         const found = kept.value;
         if (kept.unasked && !modelsOff()) {
           regroupBehind(key, () => copiesOfCard(card, (q) => self.search(q), lang, wide));

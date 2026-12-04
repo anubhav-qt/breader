@@ -6,7 +6,7 @@ import { BACKUP_MS, makeTidier, makeTidiers, ModelsOffline, NVIDIA_MODEL, parseJ
 import { modelsOff, noting, withoutModels } from '../src/lib/unasked.ts';
 import { checkedFills } from '../src/jobs/fill.ts';
 import { checkedOut, makeCurate, tabKey, type Checks, type Tab } from '../src/manga/curate.ts';
-import { checkedGroups, groupKey, makeSame, type Groups } from '../src/manga/same.ts';
+import { checkedGroups, groupKey, joinedWrongly, makeSame, withoutApart, type Groups } from '../src/manga/same.ts';
 
 function found(id: string, title: string, source: string, people: string[] = []): MangaFound {
   const card = { id, title, cover: null, status: null, adult: false, side: false, kind: 'manga' as const };
@@ -270,6 +270,46 @@ describe('series that are one, as the model groups them', () => {
     expect(tidier.calls).toBe(1);
     // What a search shows before its whole lot has the groups already.
     expect(sameSeries([same.known(lot)[0]], same.known(lot)[2])).toBe(true);
+  });
+
+  it('never lets the model group one site’s "X" with its "X - subtitle"', async () => {
+    const lot = [
+      found('sw:1:aot', 'Attack on Titan', 'Weeb Central'),
+      found('sw:2:aot', 'Attack on Titan', 'MangaFire'),
+      found('sw:1:nr', 'Attack on Titan - No Regrets', 'Weeb Central'),
+    ];
+    expect(withoutApart([0, 1, 2], lot)).toEqual([1]);
+    expect(withoutApart([0, 1], lot)).toEqual([0, 1]);
+    const groups = memoryGroups();
+    const same = makeSame({ groups, tidier: fakeTidier(() => ({ groups: [[0, 1, 2]] })), store: new MemoryStore(100) });
+    const out = await same.settle(lot, 5_000);
+    expect(sameSeries([out[0], out[1]], out[2])).toBe(false);
+    expect(new Set(groups.rows.values()).size).toBe(3);
+  });
+
+  it('takes a spin-off out of the group it was put in with its original before, and keeps that', async () => {
+    const lot = [
+      found('sw:1:aot', 'Attack on Titan', 'Weeb Central'),
+      found('sw:2:aot', 'Attack on Titan', 'MangaFire'),
+      found('sw:1:nr', 'Attack on Titan - No Regrets', 'Weeb Central'),
+      found('sw:2:nrp', 'Attack on Titan: No Regrets - Prologue', 'MangaFire'),
+    ];
+    const groups = memoryGroups();
+    for (const f of lot) groups.rows.set(f.card.id, 'G2EEEE95AF7F3');
+    expect(joinedWrongly(lot, groups.rows).map((f) => f.card.id)).toEqual(['sw:1:nr', 'sw:2:nrp']);
+    const same = makeSame({ groups, tidier: null, store: new MemoryStore(100) });
+    const out = await same.settle(lot, 1_000);
+    expect(sameSeries([out[0]], out[1])).toBe(true);
+    expect(sameSeries([out[1]], out[2])).toBe(false);
+    expect(sameSeries([out[1]], out[3])).toBe(false);
+    expect(groups.rows.get('sw:1:aot')).toBe('G2EEEE95AF7F3');
+    expect(groups.rows.get('sw:1:nr')).not.toBe('G2EEEE95AF7F3');
+    expect(groups.rows.get('sw:2:nrp')).not.toBe('G2EEEE95AF7F3');
+    // Shown apart at once next time too, from memory.
+    const known = same.known(lot);
+    expect(sameSeries([known[1]], known[2])).toBe(false);
+    // A lot without the original leaves the spin-off as it is.
+    expect(joinedWrongly([lot[2], lot[3]], groups.rows)).toEqual([]);
   });
 
   it('shows the lot as its names group it when the model is slow, and keeps the answer for next time', async () => {

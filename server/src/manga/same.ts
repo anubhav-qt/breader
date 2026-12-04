@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
-import type { MangaFound } from '@breader/shared';
+import { isGroupKey, listedApart, namedAfter, type MangaFound } from '@breader/shared';
 import type { Store } from '../lib/cache.ts';
 import type { Tidier } from '../lib/tidier.ts';
 import { modelMissed, modelsOff } from '../lib/unasked.ts';
@@ -59,8 +59,6 @@ export function groupKey(card: string): string {
   return `G${createHash('sha256').update(card).digest('hex').slice(0, 12).toUpperCase()}`;
 }
 
-const isGroupKey = (k: string) => /^G[0-9A-F]{12}$/.test(k);
-
 /** The cards' groups, kept in Supabase. */
 export function pgGroups(pool: pg.Pool): Groups {
   return {
@@ -118,7 +116,7 @@ interface Shown {
 
 const SYSTEM = `You group search results from manga sites. Each line is one series as one site lists it.
 Put cards in a group only when they are the same work: the same story by the same people, listed by another site, in another language or script, under a translated or romanized title, or with or without a subtitle. Authors may be missing or spelt differently.
-Never group: a sequel, prequel or spin-off with its original; an anthology, doujinshi or fan work with what it is based on; a light novel or novel with its manga or manhwa; different works that share a word. When unsure, leave them apart.
+Never group: a sequel, prequel, side story or spin-off with its original (one site listing both "X" and "X - subtitle" means two works); an anthology, doujinshi or fan work with what it is based on; a light novel or novel with its manga or manhwa; different works that share a word. When unsure, leave them apart.
 Cards that already share a "group" are the same series; you may add cards to that group.
 Answer JSON only: {"groups": [[i, i, ...], ...]}, listing only groups of two or more cards, each card at most once.`;
 
@@ -157,6 +155,26 @@ export function checkedGroups(answer: unknown, size: number): number[][] {
       members.push(i);
     }
     if (members.length >= 2) out.push(members);
+  }
+  return out;
+}
+
+/** The model's group without the cards a site lists apart from another in it (listedApart): both leave it. */
+export function withoutApart(members: number[], list: MangaFound[]): number[] {
+  return members.filter((i) => !members.some((j) => j !== i && listedApart(list[i], list[j])));
+}
+
+/**
+ * The cards a kept group joins with one their site lists them apart from (listedApart), named after
+ * it: the spin-offs, as the model grouped them before it was told not to.
+ */
+export function joinedWrongly(list: MangaFound[], groups: Map<string, string>): MangaFound[] {
+  const out: MangaFound[] = [];
+  for (const f of list) {
+    const g = groups.get(f.card.id);
+    if (!g) continue;
+    const original = list.find((x) => groups.get(x.card.id) === g && listedApart(x, f) && namedAfter(f, x));
+    if (original) out.push(f);
   }
   return out;
 }
@@ -226,10 +244,35 @@ export function makeSame(o: { groups: Groups; tidier: Tidier | null; store: Stor
     return out;
   }
 
+  /** Each spin-off a kept group joined wrongly into a group of its own, kept: the groups as they are now. */
+  async function split(list: MangaFound[], groups: Map<string, string>): Promise<Map<string, string>> {
+    const wrong = joinedWrongly(list, groups);
+    if (wrong.length === 0) return groups;
+    const out = new Map(groups);
+    const rows: Array<{ card: string; canon: string; names: string[] }> = [];
+    for (const f of wrong) {
+      const canon = groupKey(`${f.card.id}#apart`);
+      out.set(f.card.id, canon);
+      rows.push({ card: f.card.id, canon, names: f.keys.filter((k) => !isGroupKey(k)) });
+    }
+    try {
+      await o.groups.put(rows, new Map(), 'apart');
+      for (const r of rows) keep(r.card, r.canon);
+      log.info({ cards: rows.map((r) => r.card) }, 'Spin-offs grouped with their original were taken out of its group');
+    } catch (err) {
+      log.warn({ err }, 'spin-offs grouped with their original couldn’t be taken out, so they’re only shown apart');
+    }
+    return out;
+  }
+
   /** Asks the model about one lot's cards, and keeps what it says. */
   async function ask(list: MangaFound[], groups: Map<string, string>) {
     const answer = await o.tidier!.json<unknown>(SYSTEM, JSON.stringify(shown(list, groups)), { timeout: BEHIND, thinking: 'low' });
-    const told = checkedGroups(answer.value, list.length);
+    const told: number[][] = [];
+    for (const g of checkedGroups(answer.value, list.length)) {
+      const members = withoutApart(g, list);
+      if (members.length >= 2) told.push(members);
+    }
     const target = new Map<number, string>();
     const into = new Map<string, string>();
     for (const members of told) {
@@ -300,7 +343,7 @@ export function makeSame(o: { groups: Groups; tidier: Tidier | null; store: Stor
       const byCard = new Map<string, MangaFound>();
       for (const f of items) if (!byCard.has(f.card.id)) byCard.set(f.card.id, f);
       const list = [...byCard.values()].slice(0, MOST_CARDS);
-      let groups = await groupsOf(list.map((f) => f.card.id));
+      let groups = await split(list, await groupsOf(list.map((f) => f.card.id)));
 
       if (o.tidier && list.length >= 2) {
         // Looked at together before when every card has a group and those groups were in one lot.

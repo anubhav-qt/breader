@@ -1,4 +1,4 @@
-import { isOneshot, MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
+import { isOneshot, listedApart, MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
 import { log } from '../log.ts';
 import { namedWhole } from './names.ts';
 
@@ -270,7 +270,9 @@ export function rank(q: string | undefined, lots: Array<{ place: Place; found: F
     const kind = item.card.kind;
     const names = item.keys;
     const named = (g: Group) => sameNames({ keys: [...g.names], stems: [...g.stems], people: [...g.people], edition: null }, item);
-    let group = groups.find((g) => g.side === side && g.oneshot === oneshot && sameKind(g.kind, kind) && named(g));
+    // One site's "X" and "X - subtitle" are two works (listedApart).
+    const apart = (g: Group) => g.items.some((x) => listedApart(x, item));
+    let group = groups.find((g) => g.side === side && g.oneshot === oneshot && sameKind(g.kind, kind) && named(g) && !apart(g));
     if (!group) {
       group = { side, oneshot, kind, names: new Set(), stems: new Set(), people: new Set(), places: new Set(), first: turn.at, items: [] };
       groups.push(group);

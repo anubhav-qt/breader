@@ -32,11 +32,12 @@
 - [ ] Other books marked before 2026-11-18 have the same kinds of mistakes: run the tag check over them (not checked yet).
 
 ## Attack on Titan (AniList 53390), found 2026-12-04
-- [ ] Check says "Not found: Attack on Titan": the server kept an empty "no site has it" answer
-      (`al-found`, `aniFoundMemo`, kept 3 days) and the import reads only that (`foundKept`, `bringIn.ts`).
-      A fresh search finds it on 2 sites. Why the empty answer was kept: not checked yet.
-- [ ] Browse's Find more hid Attack on Titan: the model joined it with its spin-off "No Regrets",
-      so loading No Regrets dropped the original from the list (`manga/same.ts`, `Browse.tsx`).
+- [x] Check said "Not found": a "no site has it" was kept 3 days. Now trusted 6 hours, then looked for
+      again; a Suwayomi with no sites listed yet makes a search short, not none. Which blip made it: not checked.
+- [x] Find more hid it: one site's "X - subtitle" joined its "X" (by the shared author, and by the model's
+      group). Now kept apart (`listedApart`), and old groups split as a lot shows both (`joinedWrongly`).
+- [ ] A spin-off the model grouped with its original where no one site lists both stays joined: no rule
+      tells them apart yet.
 
 ## Input mode setting
 - [ ] Add a setting for **mouse-first** (default) or **keyboard-first**.
