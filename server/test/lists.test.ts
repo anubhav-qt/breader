@@ -138,6 +138,24 @@ describe('reading a reader’s AniList list', () => {
     expect(p.body.code).toBe('list_not_found');
   });
 
+  it('takes a 403 anywhere but a reader’s list as AniList away, never as a series it hasn’t got', async () => {
+    let shut = true;
+    const { gql, get } = await listsApp({
+      anilist: () => {
+        if (shut) return { status: 403, json: { errors: [{ message: 'Forbidden', status: 403 }], data: null } };
+        return { json: { data: { Media: BERSERK } } };
+      },
+    });
+    const away = await get<{ about: unknown }>('/anilist/find?title=Berserk');
+    expect(away.status).toBe(503);
+    expect(away.body.code).toBe('anilist_refused');
+    shut = false;
+    const back = await get<{ about: { id: number } | null }>('/anilist/find?title=Berserk');
+    expect(back.status).toBe(200);
+    expect(back.body.about?.id).toBe(30002);
+    expect(gql).toHaveLength(2);
+  });
+
   it('refuses a user name neither site could have, asking no one', async () => {
     const { gql, malAsked, get } = await listsApp({ malClientId: 'client' });
     for (const name of ['a', 'x'.repeat(21), 'two%20words', 'semi%3Bcolon', '%E2%9C%93']) {

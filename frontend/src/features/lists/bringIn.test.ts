@@ -148,6 +148,17 @@ describe('bringing a list into My manga', () => {
     expect(s.done[s.done.length - 1]).toBe(3);
   });
 
+  it('counts a series added or brought back as such even when its place on the list then fails', async () => {
+    const h = handsFor({ kept: { 9: [onDex('dex-9')], 10: [onDex('dex-10')] }, had: { 'dex-10': 'mine-10' } });
+    h.hands.setStatus = () => { throw new Error('store full'); };
+    const { s, steps: st } = steps();
+    const r = await importList('anilist', [entry(9), entry(10)], h.hands, st);
+    expect(r).toEqual({ added: 1, had: 1, unsure: 1, missing: [] });
+    // Found by name alone, it still goes to Check.
+    expect(s.added).toEqual([['rec-dex-9', 'Listed 9']]);
+    expect(s.done[s.done.length - 1]).toBe(2);
+  });
+
   it('stops all of it when Breader’s computer is off', async () => {
     const h = handsFor({ found: { 8: new ApiError(503, 'laptop_off', 'Off.') } });
     await expect(importList('anilist', [entry(8)], h.hands, steps().steps)).rejects.toMatchObject({ code: 'laptop_off' });

@@ -146,7 +146,10 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
     return hands.add(about, url, listed, on);
   };
 
-  const bring = async ({ entry, card }: Carded) => {
+  /** Those in My manga by now: one whose list place then fails is still not missing. */
+  const inLibrary = new Set<Carded>();
+  const bring = async (one: Carded) => {
+    const { entry, card } = one;
     const found = kept.get(card.id) ?? (await hands.found(card.id, card.adult));
     if (found.length === 0) {
       result.missing.push(entry.title);
@@ -155,8 +158,9 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
     const had = hands.had(found);
     if (had !== null) {
       hands.bringBack(had);
-      hands.setStatus(had, entry.status);
+      inLibrary.add(one);
       result.had += 1;
+      hands.setStatus(had, entry.status);
       return;
     }
     const first = found[0];
@@ -166,16 +170,20 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
     if (tracker === 'mal') mal = entry.id;
     const on: ListIds = { anilist: card.id, mal, listed: entry.title, sure };
     const id = await addPaced(about, hands.urlOf(first, hands.lang), listedAt(entry, hands.now()), on);
-    hands.setStatus(id, entry.status);
-    const read = readOf(entry, hands.now());
-    if (read) hands.setRead(id, read);
+    inLibrary.add(one);
     result.added += 1;
     let unsureOf: string | null = null;
     if (!sure) {
       result.unsure += 1;
       unsureOf = entry.title;
     }
-    steps.onAdded(id, unsureOf);
+    try {
+      hands.setStatus(id, entry.status);
+      const read = readOf(entry, hands.now());
+      if (read) hands.setRead(id, read);
+    } finally {
+      steps.onAdded(id, unsureOf);
+    }
   };
 
   let next = 0;
@@ -188,7 +196,7 @@ export async function importList(tracker: Tracker, entries: ListEntry[], hands: 
         await bring(one);
       } catch (e) {
         if (stopsAll(e)) stop = e;
-        else result.missing.push(one.entry.title);
+        else if (!inLibrary.has(one)) result.missing.push(one.entry.title);
       }
       done += 1;
       steps.onDone(done);

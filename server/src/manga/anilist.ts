@@ -191,8 +191,17 @@ export interface AniListOptions {
 const busy = () => new ApiError(503, 'anilist_busy', 'AniList is busy just now. Try again in a minute.');
 const unreachable = () => new ApiError(503, 'anilist_unreachable', 'Breader can’t reach AniList just now. Try again in a minute.');
 const notFound = () => new ApiError(404, 'anilist_not_found', 'AniList doesn’t have that.');
+/** AniList said no (403): a reader's private list, or AniList shutting Breader out for a while, never "it has none". */
+const refused = () => new ApiError(503, 'anilist_refused', 'Breader can’t reach AniList just now. Try again in a minute.');
 /** No user by that name, or one whose list is private. */
 export const noList = () => new ApiError(404, 'list_not_found', 'No public list by that name.');
+
+/** A reader's list AniList won't give: no such user, or their list kept private (MyAnimeList says it the same way). */
+function listMissing(code: string): boolean {
+  if (code === 'anilist_not_found') return true;
+  if (code === 'anilist_refused') return true;
+  return false;
+}
 
 const never = (m: RawMedia) => (m.tags ?? []).some((t) => NEVER_TAGS.has((t?.name ?? '').trim().toLowerCase()));
 
@@ -336,8 +345,9 @@ export function makeAniList(opts: AniListOptions): AniList {
     }
     const body = (await res.json().catch(() => null)) as { data?: T; errors?: Array<{ status?: number }> } | null;
     if (res.status === 404 || body?.errors?.some((e) => e.status === 404)) throw notFound();
-    // A reader's list kept private ("Private User") is one AniList won't show: not found, as MyAnimeList says it.
-    if (res.status === 403 || body?.errors?.some((e) => e.status === 403)) throw notFound();
+    // Only a reader's list takes this as none (a private one, "Private User"): elsewhere a 403 is
+    // AniList shutting Breader out, and a series looked up meanwhile must not be kept as missing.
+    if (res.status === 403 || body?.errors?.some((e) => e.status === 403)) throw refused();
     if (!res.ok || !body?.data) {
       log.warn({ status: res.status }, 'AniList refused a call');
       throw unreachable();
@@ -515,7 +525,7 @@ export function makeAniList(opts: AniListOptions): AniList {
         const got = await call<{ MediaListCollection: RawReaderList | null }>(READER_LIST, { user, chunk })
           .then((r) => r.MediaListCollection)
           .catch((e: unknown) => {
-            if (e instanceof ApiError && e.code === 'anilist_not_found') return null;
+            if (e instanceof ApiError && listMissing(e.code)) return null;
             throw e;
           });
         if (!got) throw noList();

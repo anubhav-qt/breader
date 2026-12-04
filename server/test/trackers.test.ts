@@ -386,6 +386,12 @@ describe('connecting a list', () => {
     expect((await connect(none, 'anilist', 'c')).status).toBe(404);
   });
 
+  it('counts each look at the trackers once against the limit', async () => {
+    const { b } = await reader();
+    for (let i = 0; i < 300; i += 1) expect((await b.get('/v1/trackers')).status).toBe(200);
+    expect((await b.get('/v1/trackers')).status).toBe(429);
+  });
+
   it('keeps the login sealed and shows the user name', async () => {
     const { b, libraryId } = await reader();
     const code = randomUUID();

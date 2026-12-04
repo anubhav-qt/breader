@@ -52,7 +52,7 @@ export function trackerRoutes(deps: Deps) {
   const sites = deps.trackerSites ?? {};
   const r = new Hono<AppEnv>();
   const limit = rateLimit({ name: 'trackers', max: 300, windowMs: 60_000 });
-  r.use('/trackers', limit, requireLibrary(deps));
+  // Hono's /trackers/* takes /trackers itself too: one use, so a call counts once.
   r.use('/trackers/*', limit, requireLibrary(deps));
   // Each Connect asks the site to swap a code: fewer.
   const connects = rateLimit({ name: 'trackers-connect', max: 20, windowMs: 60_000 });

@@ -323,7 +323,10 @@ export function readMarks(book: Book, only?: number[]): Marks {
 export function withoutDoubt(line: string): string {
   if (!QUOTE.test(line) && !WORDS.test(line)) return line;
   const about = line.match(/^\d+:\d+(?:\.\d+|(?:@\d+)?\s+".*")\s+/)![0];
-  return about + line.slice(about.length).replace(/\?/g, ' ').trim().split(/\s+/).join(' ');
+  const mark = line.slice(about.length);
+  // A sure line stays exactly as it was, its spacing too.
+  if (!mark.includes('?')) return line;
+  return about + mark.replace(/\?/g, ' ').trim().split(/\s+/).join(' ');
 }
 
 /**

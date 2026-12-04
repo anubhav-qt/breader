@@ -244,12 +244,21 @@ test('after settling, every line still unsure keeps its best guess, so a book ca
   assert.equal(validate(book, true).marks.spans.filter((s) => s.unsure).length, 0);
 });
 
+test('lines already sure are neither counted nor written again', () => {
+  const spaced = MARKS.replace('come back" elena think', 'come back" elena  think');
+  assert.notEqual(spaced, MARKS);
+  writeFileSync(marksFile(book, 1), spaced);
+  assert.equal(acceptGuesses(book), 0);
+  assert.equal(readFileSync(marksFile(book, 1), 'utf8'), spaced);
+});
+
 test('a line keeps its words when its unsure mark goes', () => {
   assert.equal(withoutDoubt('0:0 "What was even that?" unknown ?'), '0:0 "What was even that?" unknown');
   assert.equal(withoutDoubt('0:4@2 "Who? Me?" marlo? think'), '0:4@2 "Who? Me?" marlo think');
   assert.equal(withoutDoubt('12:3.1 ines ? think'), '12:3.1 ines think');
   assert.equal(withoutDoubt('12:3.1 - '), '12:3.1 - ');
   assert.equal(withoutDoubt('narrator third'), 'narrator third');
+  assert.equal(withoutDoubt('12:3.1 ines  think'), '12:3.1 ines  think', 'a sure line keeps its spacing');
 });
 
 test('a change of voice at a paragraph with no text is left out of the cast', () => {
