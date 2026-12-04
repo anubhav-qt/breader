@@ -10,7 +10,8 @@ import type { Shelf } from './shelving';
 import './shelves.css';
 
 /*
- * A shelf as a row that scrolls sideways: the public feed's libraries (features/shared/PublicFeed.tsx).
+ * A shelf as a row that scrolls sideways: each of the library's groups (Groups.tsx) and the public
+ * feed's libraries (features/shared/PublicFeed.tsx).
  */
 
 /** Cards a row starts with, and adds as it nears its end. */

@@ -1,14 +1,16 @@
-import { useRef, useState, type CSSProperties } from 'react';
-import { motion } from 'motion/react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { animate, motion, useMotionValue } from 'motion/react';
 import { useShelfCover } from '../../data/shelf';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
 import { useImportMark } from '../lists/importState';
+import { blotsFor, maskFor, radiiFor } from './blots';
 import { inkFor, rgbCss, useCoverColour } from './coverColour';
 import { cardNames, markFor } from './names';
 import { chapterText, progressText, when } from './text';
 import { Tools } from './Tools';
 import type { GalleryItem } from './types';
+import { useSize } from './useSize';
 import { bookVars } from './vars';
 import { canAudiobook } from '../audiobook/made';
 import './covers.css';
@@ -29,6 +31,23 @@ interface Props {
   onOpen: (book: ShelfItem, rect: DOMRect) => void;
   onEdit: (book: ShelfItem, anchor: HTMLElement) => void;
   onKeep?: (book: ShelfItem) => void;
+}
+
+/**
+ * Its words: when, its name, its author, and how far. Drawn twice, once in the page's colours and
+ * once in its own over the patches, so they read over both.
+ */
+function Face({ eyebrow, title, author, foot }: { eyebrow: string; title: string; author?: string; foot: string }): ReactElement {
+  return (
+    <span className="hero-face" aria-hidden="true">
+      <span className="t-eyebrow">{eyebrow}</span>
+      <span className="t-title hero-title">{title}</span>
+      {author && <span className="t-author">{author}</span>}
+      <span className="hero-foot">
+        <span className="t-meta">{foot}</span>
+      </span>
+    </span>
+  );
 }
 
 const join = (...parts: Array<string | false | undefined | 0>) => parts.filter(Boolean).join(' · ');
@@ -63,6 +82,48 @@ function colourVars(b: ShelfItem, cover: ReturnType<typeof useCoverColour>, draw
   return { '--hero-bg': rgbCss(cover), '--hero-ink': inkFor(cover), ...bookVars(b) } as CSSProperties;
 }
 
+function setMask(el: HTMLElement, mask: string) {
+  el.style.setProperty('-webkit-mask-image', mask);
+  el.style.setProperty('mask-image', mask);
+}
+
+/**
+ * How far it's read, as colour: the card fills with its colour in patches that grow until they
+ * merge. A new amount (a book marked finished) grows in rather than jumping there. The mask changes
+ * only when the amount or the card's size does, as each change repaints the card.
+ */
+function usePatches(id: string, progress: number, size: { w: number; h: number }) {
+  const inkRef = useRef<HTMLDivElement>(null);
+  const blots = useMemo(() => blotsFor(id), [id]);
+  const fill = useMotionValue(progress);
+  const shown = useRef('');
+
+  useEffect(() => {
+    if (fill.get() === progress) return;
+    const run = animate(fill, progress, springs.smooth);
+    return () => run.stop();
+  }, [fill, progress]);
+
+  useLayoutEffect(() => {
+    const apply = () => {
+      const el = inkRef.current;
+      if (!el) return;
+      const p = fill.get();
+      let mask = 'none';
+      if (p < 1) mask = maskFor(blots, radiiFor(blots, p, size.w, size.h));
+      if (mask === shown.current) return;
+      shown.current = mask;
+      setMask(el, mask);
+    };
+    // The layer is new when the book is first started: its mask is set again.
+    shown.current = '';
+    apply();
+    return fill.on('change', apply);
+  }, [fill, blots, size.w, size.h, progress]);
+
+  return inkRef;
+}
+
 /**
  * One of Recent's books or series: its cover at the left, on a card in its colour, and beside it
  * when it was read, its name, its author and how far. The card opens it; the corner's buttons (or
@@ -70,7 +131,7 @@ function colourVars(b: ShelfItem, cover: ReturnType<typeof useCoverColour>, draw
  */
 export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen, onEdit, onKeep }: Props) {
   const b = item.book;
-  const ref = useRef<HTMLDivElement>(null);
+  const [ref, size] = useSize<HTMLDivElement>();
   const moreRef = useRef<HTMLButtonElement>(null);
   useShelfCover(ref, b);
   const [broken, setBroken] = useState(false);
@@ -86,7 +147,10 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
   } else if (n.vol) {
     eyebrow = join(`Vol. ${n.vol}`, eyebrow);
   }
-  const read = `${Math.round(Math.min(b.progress, 1) * 100)}%`;
+  let progress = b.progress;
+  if (progress > 1) progress = 1;
+  const inkRef = usePatches(b.id, progress, size);
+  const started = progress > 0;
 
   let classes = 'hero tile-slot';
   if (picked) classes += ' is-picked';
@@ -128,15 +192,12 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
             <img src={b.coverUrl} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />
           )}
         </span>
-        <span className="hero-face" aria-hidden="true">
-          <span className="t-eyebrow">{eyebrow}</span>
-          <span className="t-title hero-title">{n.title}</span>
-          {n.author && <span className="t-author">{n.author}</span>}
-          <span className="hero-foot">
-            <span className="cv-line"><span style={{ width: read }} /></span>
-            <span className="t-meta">{foot}</span>
-          </span>
-        </span>
+        <Face eyebrow={eyebrow} title={n.title} author={n.author} foot={foot} />
+        {started && (
+          <div ref={inkRef} className={enter ? 'hero-ink is-fading' : 'hero-ink'} aria-hidden="true">
+            <Face eyebrow={eyebrow} title={n.title} author={n.author} foot={foot} />
+          </div>
+        )}
         <button
           type="button"
           className="tile-hit"

@@ -3,16 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { ShelfItem } from '../../data/useLibrary';
 import { readLocal, writeLocal } from '../../lib/store';
 import { springs } from '../../lib/springs';
-import { IconCaret, IconCheck, IconChevron, IconClose, IconSearch } from '../../components/icons';
-import { CoverCard } from './CoverCard';
-import { KeepSeries } from './KeepSeries';
-import { pickedOf } from './picking';
+import { IconCaret, IconCheck, IconClose, IconSearch } from '../../components/icons';
 import type { Series } from './series';
 import { groupsBy, isView, viewsFor, withTitle, type Shelf, type View } from './shelving';
+import { Row } from './Shelves';
 import './groups.css';
 
-/** Covers shown at first, and added as the library scrolls near the last of them. */
-const PAGE = 60;
+/** Groups shown at first, and added as the library scrolls near the last of them. */
+const PAGE = 12;
 
 interface Props {
   /** The books below Recent. */
@@ -282,12 +280,11 @@ function Find({ query, onQuery }: { query: string | null; onQuery: (q: string | 
 
 type WallsProps = Omit<Props, 'books' | 'series' | 'place' | 'initial' | 'now'> & { groups: Shelf[] };
 
-/** The groups, each its name, how many, and a wall of covers; more covers come as the library scrolls. */
+/** The groups, each its name, how many, and its covers in a row that scrolls sideways; more groups come as the library scrolls. */
 function Walls({ groups, manga, authors, root, enter, editingId, picked, coversOnly, onOpen, onEdit, onKeep, onKeepAll, onSeries }: WallsProps) {
   const [limit, setLimit] = useState(PAGE);
   const end = useRef<HTMLDivElement>(null);
-  const total = groups.reduce((n, g) => n + g.entries.length, 0);
-  const more = limit < total;
+  const more = limit < groups.length;
 
   useEffect(() => {
     const el = end.current;
@@ -299,64 +296,28 @@ function Walls({ groups, manga, authors, root, enter, editingId, picked, coversO
     return () => io.disconnect();
   }, [more, limit, root]);
 
-  let left = limit;
-  const shown: Shelf[] = [];
-  for (const g of groups) {
-    if (left <= 0) break;
-    shown.push({ ...g, entries: g.entries.slice(0, left) });
-    left -= g.entries.length;
-  }
-
   if (!groups.length) {
     return <div className="gallery-empty groups-none"><p>No match</p></div>;
   }
   return (
     <div className="groups-list">
-      {shown.map((g) => {
-        const s = g.series;
-        const layoutKey = g.entries.map((e) => e.key).join('|');
-        // The whole group's count, though its covers come in as the library scrolls.
-        const count = groups.find((x) => x.key === g.key)!.meta;
-        return (
-          <section key={g.key} className="group" aria-label={g.name}>
-            <header className="group-head">
-              <h3 className="group-name">
-                {s ? (
-                  <button type="button" aria-haspopup="dialog" onClick={() => onSeries(s)}>
-                    <span>{g.name}</span>
-                    <IconChevron aria-hidden="true" />
-                  </button>
-                ) : (
-                  <span>{g.name}</span>
-                )}
-              </h3>
-              <span className="group-count">{count}</span>
-              {/* A series in someone's shared library: all of it can be kept. */}
-              {s && onKeepAll && <KeepSeries name={s.name} books={s.books} onKeepAll={onKeepAll} />}
-            </header>
-            <div className="cv-wall">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {g.entries.map((e) => (
-                  <CoverCard
-                    key={e.key}
-                    item={{ key: e.key, book: e.book, author: authors.get(e.book.id) }}
-                    words={!coversOnly}
-                    manga={manga}
-                    number={e.number}
-                    enter={enter}
-                    open={(e.book.key ?? e.book.id) === editingId}
-                    picked={pickedOf(picked, [e.book])}
-                    layoutKey={layoutKey}
-                    onOpen={onOpen}
-                    onEdit={onEdit}
-                    onKeep={onKeep}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
-          </section>
-        );
-      })}
+      {groups.slice(0, limit).map((g) => (
+        <Row
+          key={g.key}
+          shelf={g}
+          manga={manga}
+          authors={authors}
+          enter={enter}
+          editingId={editingId}
+          picked={picked}
+          coversOnly={coversOnly}
+          onOpen={onOpen}
+          onEdit={onEdit}
+          onKeep={onKeep}
+          onKeepAll={onKeepAll}
+          onSeries={onSeries}
+        />
+      ))}
       {more && <div ref={end} className="groups-more" aria-hidden="true" />}
     </div>
   );

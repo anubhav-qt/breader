@@ -105,19 +105,14 @@
 /* The groups: each its name and how many, then its covers. */
 .groups-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px; margin-top: 12px; }
 .groups-more { height: 1px; margin-top: -34px; }
-.group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.group-head { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 26px; }
-.group-name { min-width: 0; margin: 0; font: var(--ui-w-strong) 13px/1.2 var(--ui); color: var(--ink); }
-.group-name > span, .group-name button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-name button { display: flex; align-items: center; gap: 4px; max-width: 100%; font: inherit; color: inherit; text-align: left; }
-.group-name button svg { flex: none; width: 14px; height: 14px; color: var(--ink-2); transition: transform 180ms ease, color 180ms ease; }
-.group-name button:hover svg, .group-name button:focus-visible svg { color: var(--ink); transform: translateX(3px); }
-.group-name button:focus-visible { outline: none; }
-.group-name button:focus-visible span { text-decoration: underline 2px; text-underline-offset: 4px; }
-.group-count { flex: none; font: var(--ui-w) 13px/1.2 var(--ui); color: var(--ink-2); }
+/* Each group is a shelf (Shelves.tsx), its name set small like the heading's. */
+.groups-list .shelf-name { font: var(--ui-w-strong) 13px/1.2 var(--ui); }
+.groups-list .shelf-name span { padding-top: 0; margin-top: 0; }
+.groups-list .shelf-name button svg { width: 14px; height: 14px; }
+.groups-list .shelf-meta { font: var(--ui-w) 13px/1.2 var(--ui); }
 
 @media (prefers-reduced-motion: reduce) {
-  .groups-drop svg, .group-name button svg { transition: none; }
+  .groups-drop svg { transition: none; }
 }
 
 /* A search nothing's title has. */
