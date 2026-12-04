@@ -35,6 +35,11 @@ export function makePool(url: string, opts: PoolOptions) {
     options: opts.replica ? '-c session_replication_role=replica' : undefined,
   });
   pool.on('error', (err) => log.warn({ err, pool: opts.name }, 'idle database connection failed'));
+  // A connection lent out has no listener of its own, and a lost one (the server killed, the
+  // network gone) would crash the process. Its query fails instead, and the caller handles that.
+  pool.on('connect', (client) => {
+    client.on('error', (err) => log.warn({ err, pool: opts.name }, 'a database connection in use was lost'));
+  });
   if (opts.replay) {
     // Queued on the connection before anything asked of it.
     pool.on('connect', (client) => {

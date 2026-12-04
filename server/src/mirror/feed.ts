@@ -16,6 +16,14 @@ interface Change {
 }
 
 const BATCH = 500;
+/** A reload reads this many rows of a table at a time. */
+const PAGE = 100;
+/**
+ * And sends the copy at most this much JSON in one insert (one longer row goes alone). Postgres
+ * needs several times a JSON's size to read it: 98 rows of AI notes (20 MB) in one insert filled
+ * the 200 MB a small copy has (GCP, 2026-12-03).
+ */
+const PIECE_BYTES = 1024 * 1024;
 /** While records arrive, the feed looks again this soon; once quiet, it waits longer each time, up to QUIET. */
 const QUICK = 2000;
 const QUIET = 30_000;
@@ -54,6 +62,28 @@ export function waitAfter(copied: number, last: number): number {
   if (copied > 0) return QUICK;
   const before = Math.max(last, QUICK);
   return Math.min(before * 2, QUIET);
+}
+
+/**
+ * Groups rows, each JSON text, into pieces of at most `maxBytes` each, in order. A row longer than
+ * that is a piece of its own.
+ */
+export function piecesOf(texts: string[], maxBytes: number): string[][] {
+  const pieces: string[][] = [];
+  let piece: string[] = [];
+  let bytes = 0;
+  for (const text of texts) {
+    const size = Buffer.byteLength(text);
+    if (piece.length > 0 && bytes + size > maxBytes) {
+      pieces.push(piece);
+      piece = [];
+      bytes = 0;
+    }
+    piece.push(text);
+    bytes += size;
+  }
+  if (piece.length > 0) pieces.push(piece);
+  return pieces;
 }
 
 /** Whether a database error is a foreign key the copy's rows broke (Postgres code 23503). */
@@ -139,15 +169,19 @@ export function makeFeed(primary: pg.Pool, mirror: pg.Pool, hooks: FeedHooks = {
       await dst.query(`TRUNCATE ${TABLES.map(q).join(', ')}, mirror_tombstones CASCADE`);
       let total = 0;
       for (const t of TABLES) {
-        await src.query(`DECLARE rows_${t} NO SCROLL CURSOR FOR SELECT to_jsonb(x) AS r FROM ${q(t)} x`);
+        // As text: measured and sent on as it came, never read into objects and written out again.
+        await src.query(`DECLARE rows_${t} NO SCROLL CURSOR FOR SELECT to_jsonb(x)::text AS r FROM ${q(t)} x`);
         for (;;) {
-          const page = await src.query<{ r: Row }>(`FETCH 1000 FROM rows_${t}`);
+          const page = await src.query<{ r: string }>(`FETCH ${PAGE} FROM rows_${t}`);
           if (!page.rows.length) break;
-          await dst.query(`INSERT INTO ${q(t)} SELECT * FROM jsonb_populate_recordset(NULL::${q(t)}, $1::jsonb)`, [
-            JSON.stringify(page.rows.map((p) => p.r)),
-          ]);
-          total += page.rows.length;
-          if (t === 'blobs') page.rows.forEach((p) => hooks.blob?.(p.r));
+          const texts = page.rows.map((p) => p.r);
+          for (const piece of piecesOf(texts, PIECE_BYTES)) {
+            await dst.query(`INSERT INTO ${q(t)} SELECT * FROM jsonb_populate_recordset(NULL::${q(t)}, $1::jsonb)`, [
+              `[${piece.join(',')}]`,
+            ]);
+          }
+          total += texts.length;
+          if (t === 'blobs') texts.forEach((text) => hooks.blob?.(JSON.parse(text) as Row));
         }
         await src.query(`CLOSE rows_${t}`);
       }

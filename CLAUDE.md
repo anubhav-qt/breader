@@ -24,7 +24,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   keeps its place in `feed_copies`; `change_log` is pruned to the slowest (`server/src/jobs/chores.ts`).
 - Any server may have a read copy, any Postgres anywhere (`COPY_URL`, `server/src/mirror/copy.ts`):
   it migrates and feeds it (one feeder per copy, an advisory lock; a failed migration is tried again
-  each minute, `runCopy`). Reads that may come from a copy
+  each minute, `runCopy`). A reload sends the copy 1 MB of rows at a time (`piecesOf`, `feed.ts`), and a
+  connection lost while in use fails its query, never the process (`makePool`). Reads that may come from a copy
   use `c.var.read` (`server/src/db/reads.ts`); writes and a reader's own fresh writes go to the primary.
 - The fallback has 512 MB and no Redis (`light` in `server/src/api.ts`): each kind of answer gets
   2 MB of memory (`memoryRoom`, `server/src/lib/cache.ts`), no daily prefetch, a small warm-up, and

@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { makePool } from '../src/db/client.ts';
+import { primary } from './helpers.ts';
+
+describe('a database connection in use', () => {
+  it('fails its query when the server ends it, and the process carries on', async () => {
+    const url = (primary.pool.options as { connectionString: string }).connectionString;
+    const pool = makePool(url, { name: 'lost-test', max: 1 });
+    const client = await pool.connect();
+    const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+    const working = client.query('SELECT pg_sleep(5)');
+    await primary.pool.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+    await expect(working).rejects.toThrow();
+    // An 'error' with no listener would have crashed the process (and failed this run) by now.
+    await new Promise((done) => setTimeout(done, 200));
+    client.release(true);
+    const again = await pool.query<{ n: number }>('SELECT 1 AS n');
+    expect(again.rows).toEqual([{ n: 1 }]);
+    await pool.end();
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FED_TABLES } from '../src/db/schema.ts';
 import { pruneReadFeed, pruneStaleFeed } from '../src/jobs/chores.ts';
-import { makeFeed, waitAfter } from '../src/mirror/feed.ts';
+import { makeFeed, piecesOf, waitAfter } from '../src/mirror/feed.ts';
 import { book, browser, mirror, primary, push, registered } from './helpers.ts';
 
 const feed = makeFeed(primary.pool, mirror.pool);
@@ -101,6 +101,20 @@ describe('change feed', () => {
     expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
   });
 
+  it('reloads rows far bigger than one piece, exactly, and hands every blob to its hook', async () => {
+    const big = 'x'.repeat(700 * 1024);
+    for (let i = 0; i < 3; i++) {
+      const sha = `big-notes-${Math.random().toString(36).slice(2, 10)}`;
+      await primary.pool.query(`INSERT INTO ai_notes (sha256, data, made, by) VALUES ($1, $2::jsonb, now(), 'test')`, [sha, JSON.stringify({ text: big, n: i })]);
+    }
+    const blobs: unknown[] = [];
+    const watched = makeFeed(primary.pool, mirror.pool, { blob: (row) => blobs.push(row.id) });
+    await watched.reload();
+    expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
+    const { rows } = await primary.pool.query<{ id: string }>('SELECT id FROM blobs ORDER BY id');
+    expect([...blobs].sort()).toEqual(rows.map((r) => r.id));
+  });
+
   it('prunes records the laptop has read once they are an hour old', async () => {
     const { b } = await registered();
     await b.post('/v1/sync/push', push('c', { type: 'book.put', book: book() }));
@@ -138,5 +152,24 @@ describe('feed waits', () => {
   it('never stops waiting once quiet, even straight after a full batch', () => {
     const afterBatch = waitAfter(500, 2000);
     expect(waitAfter(0, afterBatch)).toBe(4000);
+  });
+});
+
+describe('reload pieces', () => {
+  it('keeps rows in order and each piece within the limit', () => {
+    expect(piecesOf(['aa', 'bb', 'cc', 'dd'], 4)).toEqual([['aa', 'bb'], ['cc', 'dd']]);
+    expect(piecesOf(['aa', 'bbb'], 4)).toEqual([['aa'], ['bbb']]);
+  });
+
+  it('sends a row longer than the limit alone', () => {
+    expect(piecesOf(['a', 'long row', 'b'], 4)).toEqual([['a'], ['long row'], ['b']]);
+  });
+
+  it('counts bytes, not letters', () => {
+    expect(piecesOf(['éé', 'é'], 4)).toEqual([['éé'], ['é']]);
+  });
+
+  it('has no pieces for no rows', () => {
+    expect(piecesOf([], 4)).toEqual([]);
   });
 });
