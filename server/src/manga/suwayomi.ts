@@ -415,12 +415,14 @@ function listOf(source: RawSource, w: Wanted): List {
 
 /**
  * A series a search wants by its card and names: 18+ only when asked (or 18+ alone), doujinshi as
- * wantedSide says, and only the kinds asked.
+ * wantedSide says, and only the kinds asked. A search by name keeps every kind: one of a kind not
+ * asked still tells another site's copy of it its kind, and goes after (index.ts, kinded).
  */
 function wants(card: SourceCard, names: string[], w: Wanted): boolean {
   if (card.adult && !w.adult) return false;
   if (!card.adult && w.adultOnly) return false;
   if (card.side && !wantedSide(names, w)) return false;
+  if (w.q) return true;
   return wantedKind(card.kind, w);
 }
 

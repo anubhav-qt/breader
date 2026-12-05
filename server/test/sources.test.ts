@@ -1,14 +1,15 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type MangaFound } from '@breader/shared';
+import { namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
 import { describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
 import type { Store } from '../src/lib/cache.ts';
 import { find, namedLike, rank, wantedName, type Found, type Place } from '../src/manga/find.ts';
 import { makeManga, type MangaOptions } from '../src/manga/index.ts';
+import { makeShelf } from '../src/manga/shelf.ts';
 import { chapterId, chapterTitle, seriesId, suwayomiAddress, tidy } from '../src/manga/suwayomi.ts';
 import type { Uploads } from '../src/manga/uploads.ts';
 import { browser, deps } from './helpers.ts';
@@ -352,7 +353,8 @@ describe('one search everywhere', () => {
     ]);
     const kinds = r.body.items.map((x: MangaFound) => x.kind);
     expect(kinds).toEqual(['source', 'source', 'mangadex', 'source', 'mangadex']);
-    expect(r.body.items[1].card).toEqual({ id: sid(1), title: 'Omniscient Reader’s Viewpoint', cover: `/v1/manga/source/${sid(1)}/cover`, status: 'ongoing', adult: false, side: false, kind: null });
+    // Its site never says its kind: MangaDex's copy of it does.
+    expect(r.body.items[1].card).toEqual({ id: sid(1), title: 'Omniscient Reader’s Viewpoint', cover: `/v1/manga/source/${sid(1)}/cover`, status: 'ongoing', adult: false, side: false, kind: 'manga' });
     expect(r.body.items[2].card.kind).toBe('manga');
     // Every place had nothing more.
     expect(r.body.next).toBeNull();
@@ -489,18 +491,59 @@ describe('one search everywhere', () => {
     // Comics alone, as an old tab may ask: every kind.
     const comics = await b.get('/v1/manga/search?q=source&kinds=comics');
     expect(kinds(comics.body)).toEqual(kinds(all.body));
-    // MangaDex is asked by name for those first published in the kinds' languages and in every
-    // other; for comics alone, as for every kind, the answer kept. Its doujinshi asked for apart aren't these.
+    // MangaDex is asked by name for every kind, whatever kinds are asked: one answer, kept. Its
+    // doujinshi asked for apart aren't these.
     const lists = dexCalls.filter((u) => u.pathname === '/manga' && !u.searchParams.has('includedTags[]'));
-    expect(lists).toHaveLength(2);
+    expect(lists).toHaveLength(1);
     expect(lists[0].searchParams.has('originalLanguage[]')).toBe(false);
     expect(lists[0].searchParams.has('excludedOriginalLanguage[]')).toBe(false);
-    expect(lists[1].searchParams.has('originalLanguage[]')).toBe(false);
-    expect(lists[1].searchParams.getAll('excludedOriginalLanguage[]')).toEqual(['zh', 'zh-hk']);
     expect((await b.get('/v1/manga/search?kinds=books')).status).toBe(400);
     // Browse's lists: the known kinds alone.
     const listed = await b.get('/v1/manga/search');
     expect(kinds(listed.body)).toEqual(['Source Manga: manga', 'Source Manhua: manhua', 'Source Manhwa: manhwa']);
+  });
+
+  it('gives a series whose site never says its kind the kind another copy of it says, and leaves it out when that kind isn’t asked', async () => {
+    const { b, sw } = await setup(['Quiet Blade'], undefined, { 'Quiet Blade': 'ko' });
+    sw.state.series = [
+      { id: 1, source: '11', title: 'Quiet Blade', genre: ['Action'] },
+      { id: 2, source: '22', title: 'Quiet Lone', genre: ['Action'] },
+      { id: 3, source: '33', title: 'Quiet Strip', genre: ['Manhwa'] },
+      { id: 4, source: '22', title: 'Quiet Strip', genre: ['Action'] },
+    ];
+    const kinds = (body: { items: MangaFound[] }) => body.items.map((x) => `${x.source}: ${x.card.title}: ${x.card.kind}`).sort();
+    const all = await b.get('/v1/manga/search?q=quiet');
+    expect(kinds(all.body)).toEqual([
+      'Asura Scans: Quiet Blade: manhwa',
+      'Flame Comics: Quiet Strip: manhwa',
+      'Manga Demon: Quiet Lone: null',
+      'Manga Demon: Quiet Strip: manhwa',
+      'MangaDex: Quiet Blade: manhwa',
+    ]);
+    // Known now, a manhwa isn't a manga: one still of no known kind shows in any search by name.
+    const manga = await b.get('/v1/manga/search?q=quiet&kinds=manga');
+    expect(kinds(manga.body)).toEqual(['Manga Demon: Quiet Lone: null']);
+  });
+
+  it('gives a series whose site never says its kind the kind the walk saved it with, or saved its whole name with', async () => {
+    const shelfDir = await mkdtemp(join(tmpdir(), 'breader-kinds-'));
+    const shelf = makeShelf(join(shelfDir, 'shelf.jsonl'));
+    const { b, sw } = await setup([], undefined, {}, undefined, { saved: shelf });
+    sw.state.series = [
+      { id: 1, source: '11', title: 'Quiet Blade', genre: ['Action'] },
+      { id: 2, source: '22', title: 'Quiet Lone', genre: ['Action'] },
+      { id: 3, source: '22', title: 'Quiet Unsaved', genre: ['Action'] },
+    ];
+    const ani = (id: number, title: string, kind: MangaKind): AniCard => ({ id, title, names: [title], cover: true, kind, format: 'Manga', status: 'ongoing', year: 2020, adult: false });
+    const copy = (id: string, title: string, kind: MangaKind | null) =>
+      ({ kind: 'source', source: 'Asura Scans', card: { id, title, cover: null, status: null, adult: false, side: false, kind }, keys: [], stems: [], people: [], edition: null }) as unknown as MangaFound;
+    // Saved by other names, with another site's copy that says its kind: only its copy tells.
+    await shelf.add({ found: [copy(sid(1), 'Silent Edge', null), copy('sw:9:1', 'Silent Edge', 'manhwa')] });
+    await shelf.add({ al: ani(2, 'Quiet Lone', 'manhua') });
+    const r = await b.get('/v1/manga/search?q=quiet');
+    const kinds = r.body.items.map((x: MangaFound) => `${x.card.title}: ${x.card.kind}`).sort();
+    expect(kinds).toEqual(['Quiet Blade: manhwa', 'Quiet Lone: manhua', 'Quiet Unsaved: null']);
+    await rm(shelfDir, { recursive: true, force: true });
   });
 
   it('looks only in sources of the language asked, and in all of them for any', async () => {

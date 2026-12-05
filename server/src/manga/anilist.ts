@@ -174,6 +174,8 @@ export interface AniList {
   cardKept(id: number): Promise<AniCard | undefined>;
   /** The series from its lists whose names are closest to what's typed, asking no one (names.ts). */
   names(ask: NamesAsk): AniCard[];
+  /** The one known kind of the series from its lists going by this whole name, asking no one. */
+  kindNamed(name: string): MangaKind | null;
   /** A reader's manga list, by their user name: every series on it a reader can read, novels left out. */
   readerList(user: string): Promise<ListEntry[]>;
   /** Cards by MyAnimeList ids, MOST_MAL_IDS at most: one AniList doesn't know, or can't show, is left out. */
@@ -475,6 +477,10 @@ export function makeAniList(opts: AniListOptions): AniList {
 
     names(ask) {
       return names.look(ask);
+    },
+
+    kindNamed(name) {
+      return names.kindNamed(name);
     },
 
     async search(ask) {

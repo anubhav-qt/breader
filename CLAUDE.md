@@ -59,6 +59,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   MangaDex asks for them apart, first lot only). A oneshot is never one of a series' copies (`isOneshot`).
   Comics and series of no known kind are unknown (`knownKind`, `KNOWN_KINDS`, shared): never in Browse's lists, but any
   search by name shows them (`wantedKind`, `find.ts`; `names.ts`), with no Panels mode and no "Comic" label.
+  A search by name asks every kind, then gives an unknown site series the kind its series is known by (`kinded`,
+  `manga/index.ts`): another copy in the lot (`withCopiesKind`, shared), the walk's shelf (`kinds`, `shelf.ts`: a
+  copy it saved, or a whole saved name of one kind), then AniList's lists seen (`kindNamed`); then drops kinds not asked.
   One site's "X" and "X - subtitle" are two works, whatever else joins them (`listedApart`, shared): the model is
   told so and its groups checked (`withoutApart`), and a kept group joining them splits when a lot shows both
   (`joinedWrongly`, `manga/same.ts`). An AniList series found on no site is trusted so 6 hours (`ANI_NONE_FOR`,

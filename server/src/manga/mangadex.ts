@@ -701,10 +701,13 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       // Nothing left to search for, as "<>" leaves: no title goes by that.
       if (!q) return { found: [], next: null };
     }
-    // A search by name, or for one series' copies, finds those of no known kind too: a comic, first
-    // published in another language. Browse's lists keep to the known kinds asked (wantedKind).
+    // A search by name asks every kind: one of a kind not asked still tells another site's copy of
+    // it its kind, and goes after (index.ts, kinded). One for a series' copies finds those of no known
+    // kind too: a comic, first published in another language. Browse's lists keep to the known kinds
+    // asked (wantedKind).
     let kinds = w.kinds;
-    if (q || w.names) kinds = MANGA_KINDS.filter((k) => k === 'comics' || w.kinds.includes(k));
+    if (q) kinds = [...MANGA_KINDS];
+    else if (w.names) kinds = MANGA_KINDS.filter((k) => k === 'comics' || w.kinds.includes(k));
     const ask: Ask = { q, lang: w.lang, field, adult: w.adult, adultOnly: w.adultOnly, doujinshi: w.doujinshi, kinds };
     // Doujinshi are left out of a search by name, but for one whose whole name it is (wantedSide).
     let sides: Promise<Found[]> = Promise.resolve([]);

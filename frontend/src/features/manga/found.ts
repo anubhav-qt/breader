@@ -1,4 +1,4 @@
-import { sameSeries, type MangaFound, type MangaKind } from '@breader/shared/manga';
+import { seriesOf, type MangaFound, type MangaKind } from '@breader/shared/manga';
 import { kindName, mangadex, RATING_NAME, sources, STATUS_NAME } from '../../lib/mangadex';
 
 /*
@@ -27,13 +27,7 @@ export interface EntryView {
 
 /** What a search found, as cards: each series joins the first card it's the same series as, in order. */
 export function entriesOf(items: MangaFound[]): Entry[] {
-  const entries: Entry[] = [];
-  for (const f of items) {
-    const entry = entries.find((e) => sameSeries(e.found, f));
-    if (entry) entry.found.push(f);
-    else entries.push({ key: f.card.id, found: [f] });
-  }
-  return entries;
+  return seriesOf(items).map((found) => ({ key: found[0].card.id, found }));
 }
 
 function coverOf(f: MangaFound): EntryView['cover'] {

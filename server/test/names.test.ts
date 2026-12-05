@@ -96,6 +96,34 @@ describe('the names the server knows', () => {
     expect(look(names, 'quiet', { kinds: ['manhua'] })).toEqual(['Quiet Tale', 'Quiet Comic', 'Quiet Manhua']);
   });
 
+  it('tells the kind of the series going by a whole name, only when they’re all of one known kind', () => {
+    const names = new Names();
+    names.add(card('Quiet Blade', ['Jogyonghan Kal'], { kind: 'manhwa' }), 1);
+    names.add(card('Twin Name', [], { kind: 'manga' }), 2);
+    names.add(card('Twin Name', [], { kind: 'manhua' }), 3);
+    names.add(card('Western One', [], { kind: 'comics' }), 4);
+    expect(names.kindNamed('Quiet Blade')).toBe('manhwa');
+    expect(names.kindNamed('quiet  blade!')).toBe('manhwa');
+    expect(names.kindNamed('Jogyonghan Kal')).toBe('manhwa');
+    // Only a whole name: begun or a letter off isn't enough.
+    expect(names.kindNamed('Quiet')).toBeNull();
+    expect(names.kindNamed('Quiet Blades')).toBeNull();
+    // Two series of one name and two kinds: can't be told.
+    expect(names.kindNamed('Twin Name')).toBeNull();
+    // A comic is no known kind.
+    expect(names.kindNamed('Western One')).toBeNull();
+    expect(names.kindNamed('')).toBeNull();
+    expect(names.kindNamed('!!')).toBeNull();
+  });
+
+  it('tells a doujinshi’s kind only by another doujinshi’s name', () => {
+    const index = new NameIndex<string>();
+    index.add('a', { item: 'a', kind: 'manga', adult: false, names: ['Blue Lock'] }, 1);
+    index.add('b', { item: 'b', kind: 'manhwa', adult: false, names: ['Blue Lock'], side: true }, 2);
+    expect(index.kindNamed('Blue Lock', false)).toBe('manga');
+    expect(index.kindNamed('Blue Lock', true)).toBe('manhwa');
+  });
+
   it('gives eight at most, and keeps a series’ highest place', () => {
     const names = new Names();
     for (let i = 0; i < 12; i++) names.add(card(`Blue ${i}`), 100 + i);

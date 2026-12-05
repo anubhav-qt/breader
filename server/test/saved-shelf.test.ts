@@ -43,6 +43,25 @@ async function stocked() {
   return shelf;
 }
 
+describe('the kinds the walk’s shelf knows', () => {
+  const untold = (id: string, title: string): MangaFound =>
+    ({ kind: 'source', source: 'Toonily', card: { id, title, cover: null, status: null, adult: false, side: false, kind: null }, keys: [], stems: [], people: [], edition: null }) as MangaFound;
+
+  it('knows a copy it saved by its series’ kind, else a series by its whole saved name, after a restart too', async () => {
+    const shelf = makeShelf(file);
+    // A site's series saved with its copies, of no AniList card: the kind its other copy names.
+    await shelf.add({ found: [untold('sw:t:1', 'Edge (Toonily)'), site('sw:a:1', 'Silent Edge')] });
+    await shelf.add({ al: ani(2, 'Quiet Lone', { kind: 'manhua' }) });
+    await shelf.add({ al: ani(3, 'Western One', { kind: 'comics' }) });
+    const asked = [untold('sw:t:1', 'Another Name'), untold('sw:x:2', 'Quiet Lone'), untold('sw:x:3', 'Western One'), untold('sw:x:9', 'Never Saved'), site('sw:a:9', 'Quiet Lone')];
+    const told = Object.fromEntries(await shelf.kinds(asked));
+    // A comic is no known kind to give; one whose site said its kind is left be.
+    expect(told).toEqual({ 'sw:t:1': 'manhwa', 'sw:x:2': 'manhua' });
+    const again = makeShelf(file);
+    expect(Object.fromEntries(await again.kinds(asked))).toEqual(told);
+  });
+});
+
 describe('the walk’s shelf', () => {
   it('finds the three closest, then three more, while there are more', async () => {
     const shelf = await stocked();

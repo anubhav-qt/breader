@@ -126,6 +126,12 @@ if (mangaOn) {
   mangaOptions.same = makeSame({ groups: pgGroups(primary.pool), tidier: tidiers.manga, store: near(answers, 5_000) });
   mangaOptions.curate = makeCurate({ checks: pgChecks(primary.pool), tidier: tidiers.manga });
 }
+// On the ThinkPad, the manga walk and its shelf (manga/shelf.ts): searches look through the shelf first,
+// and a series found whose site never names its kind takes the kind its saved copy has.
+const walking = mangaOn && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env));
+let shelf: SavedShelf | null = null;
+if (walking) shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'));
+mangaOptions.saved = shelf;
 const manga = mangaOn ? makeManga(mangaOptions) : null;
 // A regional server puts the chapters its readers fetch in the pool, where there's room (manga/uploads.ts).
 let uploads: Uploads | null = null;
@@ -152,10 +158,6 @@ if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
 // Asks the jobs that read books' files to run soon (languages, 18+), as a book's file comes in; set below, where they run.
 const bookFiles = { poke: () => {} };
-// On the ThinkPad, the manga walk and its shelf (manga/shelf.ts): searches look through the shelf first.
-const walking = !!manga && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env));
-let shelf: SavedShelf | null = null;
-if (walking) shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'));
 // AniList and MyAnimeList, for readers who connect their lists (trackers/).
 const trackers = makeTrackerSites(env);
 const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };

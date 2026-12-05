@@ -285,6 +285,8 @@ function byCloseness(a: Placed, b: Placed): number {
 
 export class NameIndex<T> {
   private known = new Map<string, Known<T>>();
+  /** Each whole name (keyed), and what goes by it. */
+  private whole = new Map<string, Set<string>>();
 
   /** A thing seen at this place; seen again higher, it keeps the higher place. */
   add(id: string, named: Named<T>, rank: number): void {
@@ -302,6 +304,36 @@ export class NameIndex<T> {
       keys.push(k);
     }
     this.known.set(id, { named, rank: best, keys });
+    for (const k of keys) {
+      let ids = this.whole.get(k.key);
+      if (!ids) {
+        ids = new Set();
+        this.whole.set(k.key, ids);
+      }
+      ids.add(id);
+    }
+  }
+
+  /**
+   * The one known kind of what goes by this whole name, doujinshi only with doujinshi; null when
+   * nothing does, or things of two kinds do (two series of one name).
+   */
+  kindNamed(name: string, side: boolean): MangaKind | null {
+    const key = keyed(name).key;
+    if (!key) return null;
+    const ids = this.whole.get(key);
+    if (!ids) return null;
+    let found: MangaKind | null = null;
+    for (const id of ids) {
+      const k = this.known.get(id);
+      if (!k) continue;
+      if ((k.named.side === true) !== side) continue;
+      const kind = knownKind(k.named.kind);
+      if (kind === null) continue;
+      if (found !== null && found !== kind) return null;
+      found = kind;
+    }
+    return found;
   }
 
   has(id: string): boolean {
@@ -380,6 +412,11 @@ export class Names {
 
   get size(): number {
     return this.index.size;
+  }
+
+  /** The one known kind of the series going by this whole name (NameIndex kindNamed). */
+  kindNamed(name: string): MangaKind | null {
+    return this.index.kindNamed(name, false);
   }
 
   look(ask: NamesAsk, most = MOST_NAMES_SHOWN): AniCard[] {

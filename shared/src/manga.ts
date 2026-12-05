@@ -21,7 +21,7 @@ export const KNOWN_KINDS: readonly MangaKind[] = ['manga', 'manhwa', 'manhua'];
 
 /**
  * A series' kind as readers are shown it, or null when it has none known: a comic, or one no one
- * named. Such a series is never in Browse's lists, and a search shows it only for its whole name.
+ * named. Such a series is never in Browse's lists; any search by name shows it.
  */
 export function knownKind(kind: MangaKind | null | undefined): MangaKind | null {
   if (kind === undefined || kind === null) return null;
@@ -270,6 +270,52 @@ export function sameSeries(found: MangaFound[], f: MangaFound): boolean {
     if (listedApart(x, f)) return false;
   }
   return found.some((x) => sameNames(x, f));
+}
+
+/** What a search found as series: each found joins the first series it's the same as (sameSeries), in order. One card in Browse each. */
+export function seriesOf(items: MangaFound[]): MangaFound[][] {
+  const out: MangaFound[][] = [];
+  for (const f of items) {
+    const series = out.find((s) => sameSeries(s, f));
+    if (series) series.push(f);
+    else out.push([f]);
+  }
+  return out;
+}
+
+/** The one known kind a series' copies name, or null when none does. Copies never clash (sameSeries). */
+export function kindIn(found: MangaFound[]): MangaKind | null {
+  for (const f of found) {
+    const kind = knownKind(f.card.kind);
+    if (kind !== null) return kind;
+  }
+  return null;
+}
+
+/** This site's series, now known to be of this kind. */
+export function withKind(f: MangaFound, kind: MangaKind): MangaFound {
+  if (f.kind !== 'source') return f;
+  return { ...f, card: { ...f.card, kind } };
+}
+
+/**
+ * Each copy whose site never named its kind, given the kind another copy of the same series names:
+ * "The Beginning After the End" on a site that never says is a manhwa as another site says.
+ */
+export function withCopiesKind(items: MangaFound[]): MangaFound[] {
+  const given = new Map<MangaFound, MangaKind>();
+  for (const series of seriesOf(items)) {
+    const kind = kindIn(series);
+    if (kind === null) continue;
+    for (const f of series) {
+      if (knownKind(f.card.kind) === null) given.set(f, kind);
+    }
+  }
+  return items.map((f) => {
+    const kind = given.get(f);
+    if (kind === undefined) return f;
+    return withKind(f, kind);
+  });
 }
 
 /** The most names a search for a series' other copies takes (MangaSearchQuery names). */

@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { FIND_STEP, MOST_KEPT, type AniCard, type MangaFound, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
+import { FIND_STEP, kindIn, knownKind, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
 import { log } from '../log.ts';
 import { MOST_NAMES_SHOWN, NameIndex, type Hit, type Named, type NamesAsk } from './names.ts';
 
@@ -35,6 +35,11 @@ export interface SavedShelf {
   /** The AniList series among these walk ids (al:<id>) not on the shelf yet, put on it when a site has them. */
   fill(ids: Iterable<string>, kept: Kept): Promise<number>;
   size(): Promise<number>;
+  /**
+   * The kinds the shelf knows for these site series of no known kind, by their ids: one saved as a
+   * copy of a series of a kind, else one going by the whole name of saved series of one kind.
+   */
+  kinds(items: MangaFound[]): Promise<Map<string, MangaKind>>;
 }
 
 function idOf(series: SavedSeries): string {
@@ -66,7 +71,16 @@ function namedOf(series: SavedSeries): Named<SavedSeries> {
     if (f.card.side) side = true;
   }
   // AniList lists no doujinshi: one saved from there is an original.
-  return { item: series, kind: series.found[0].card.kind, adult, names, side };
+  return { item: series, kind: kindIn(series.found), adult, names, side };
+}
+
+/** A saved series' known kind: AniList's, else the one its copies name. */
+function kindOfSeries(series: SavedSeries): MangaKind | null {
+  if (series.al) {
+    const kind = knownKind(series.al.kind);
+    if (kind !== null) return kind;
+  }
+  return kindIn(series.found ?? []);
 }
 
 /**
@@ -118,6 +132,17 @@ function isSeries(x: unknown): x is SavedSeries {
 export function makeShelf(file: string): SavedShelf {
   const index = new NameIndex<SavedSeries>();
   let count = 0;
+  /** Each saved copy's series' known kind, by the copy's id. */
+  const copyKinds = new Map<string, MangaKind>();
+
+  /** A series on the shelf from now on: found by searches, and its copies' kind known. */
+  function shelve(id: string, series: SavedSeries): void {
+    index.add(id, namedOf(series), count);
+    count += 1;
+    const kind = kindOfSeries(series);
+    if (kind === null) return;
+    for (const f of series.found ?? []) copyKinds.set(f.card.id, kind);
+  }
 
   async function read(): Promise<void> {
     let text = '';
@@ -144,8 +169,7 @@ export function makeShelf(file: string): SavedShelf {
       }
       const id = idOf(series);
       if (index.has(id)) continue;
-      index.add(id, namedOf(series), count);
-      count += 1;
+      shelve(id, series);
     }
     if (bad > 0) log.warn({ bad }, 'some lines of the walk’s shelf couldn’t be read');
   }
@@ -177,8 +201,7 @@ export function makeShelf(file: string): SavedShelf {
     writing = turn;
     await turn;
     if (index.has(id)) return;
-    index.add(id, namedOf(series), count);
-    count += 1;
+    shelve(id, series);
   }
 
   async function add(series: SavedSeries): Promise<void> {
@@ -251,6 +274,19 @@ export function makeShelf(file: string): SavedShelf {
     async size() {
       await load();
       return count;
+    },
+
+    async kinds(items) {
+      await load();
+      const out = new Map<string, MangaKind>();
+      for (const f of items) {
+        if (f.kind !== 'source') continue;
+        if (knownKind(f.card.kind) !== null) continue;
+        let kind = copyKinds.get(f.card.id) ?? null;
+        if (kind === null) kind = index.kindNamed(f.card.title, f.card.side);
+        if (kind !== null) out.set(f.card.id, kind);
+      }
+      return out;
     },
   };
 }

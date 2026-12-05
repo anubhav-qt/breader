@@ -1,4 +1,4 @@
-import { ANILIST_SORTS, KNOWN_KINDS, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
+import { ANILIST_SORTS, KNOWN_KINDS, knownKind, withCopiesKind, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -8,13 +8,14 @@ import { copiesOf, measure } from './copies.ts';
 import { Covers, type Cover, type CoverWidth } from './covers.ts';
 import type { Archive } from '../lib/archive.ts';
 import { Disk, pictureType, type Picture, type Pooled } from './disk.ts';
-import { DEADLINE, find, GRACE, type Place, type Wanted } from './find.ts';
+import { DEADLINE, find, GRACE, wantedKind, type Place, type Wanted } from './find.ts';
 import { copiesOfCard, isCardsSeries } from './anifound.ts';
 import { makeAniList, type AniList, type AniListAsk } from './anilist.ts';
 import { makeMal, type Mal } from './mal.ts';
 import { makeMangaDex } from './mangadex.ts';
 import type { Curate, Tab } from './curate.ts';
 import type { Same } from './same.ts';
+import type { SavedShelf } from './shelf.ts';
 import { makeSuwayomi, type Suwayomi } from './suwayomi.ts';
 
 /*
@@ -87,6 +88,8 @@ export interface MangaOptions {
    * who added them. Without, every source is everyone's.
    */
   readerSources?: (() => Promise<ReaderSources>) | null;
+  /** The kinds the walk's shelf knows for site series that never name theirs (shelf.ts), where there's a shelf. */
+  saved?: Pick<SavedShelf, 'kinds'> | null;
   /** Where every page and cover is kept for good, behind the cache (lib/archive.ts). */
   archive?: Archive | null;
   /** A server short of memory (the fallback): only Browse's first screens of AniList's lists are warmed. */
@@ -329,6 +332,34 @@ export function makeManga(opts: MangaOptions): Manga {
     await sw.warm(gate);
   }
 
+
+  /**
+   * Site series that never name their kind, given the kind their series is known by: another copy's
+   * in the lot first, then the walk's shelf (a copy it saved, or its whole name), then AniList's
+   * lists seen. One still unknown stays so; one now known of a kind not asked for goes (wantedKind).
+   */
+  async function kinded(items: MangaFound[], w: Wanted): Promise<MangaFound[]> {
+    let out = withCopiesKind(items);
+    let saved = new Map<string, MangaKind>();
+    if (opts.saved) {
+      try {
+        saved = await opts.saved.kinds(out);
+      } catch (err) {
+        log.warn({ err }, 'the walk’s shelf couldn’t say the kinds of series found, so they go by the lot alone');
+      }
+    }
+    out = out.map((f) => {
+      if (f.kind !== 'source') return f;
+      if (knownKind(f.card.kind) !== null) return f;
+      let kind = saved.get(f.card.id) ?? null;
+      if (kind === null) kind = anilist.kindNamed(f.card.title);
+      if (kind === null) return f;
+      return withKind(f, kind);
+    });
+    // A copy given its kind by name gives it to the rest of its series.
+    out = withCopiesKind(out);
+    return out.filter((f) => wantedKind(f.card.kind, w));
+  }
   const self: Manga = {
     anilist,
     mal,
@@ -422,14 +453,15 @@ export function makeManga(opts: MangaOptions): Manga {
         let out = items;
         if (same) out = same.known(out);
         if (tab) out = curate!.known(tab, out);
-        return out;
+        return withCopiesKind(out).filter((f) => wantedKind(f.card.kind, w));
       };
       let some = onSome;
-      if (onSome && (same || tab)) some = (items) => onSome(shown(items));
+      if (onSome) some = (items) => onSome(shown(items));
       const lot = await find(places, w.q, q.next, DEADLINE, grace, !w.names, some);
       let items = lot.items;
       if (same) items = await same.settle(items, Math.min(GROUP_WAIT, SEARCH_WITHIN - (Date.now() - began)));
       if (tab) items = await curate!.check(tab, items);
+      items = await kinded(items, w);
       const result: MangaSearchResult = { ...lot, items };
       if (unlisted) result.short = true;
       return result;

@@ -1,5 +1,5 @@
 import { ApiError } from '../lib/errors.ts';
-import { MOST_NAMES, sameKind, sameSeries, seriesName, type AniCard, type MangaFound, type MangaSearchResult } from '@breader/shared';
+import { kindIn, MOST_NAMES, sameKind, seriesName, seriesOf, type AniCard, type MangaFound, type MangaSearchResult } from '@breader/shared';
 
 /*
  * Where a series AniList knows can be read. AniList knows series, not sites, so its names are looked
@@ -23,17 +23,6 @@ function keysOf(card: AniCard): string[] {
 
 /** Written in Latin letters: a name the sites are likely to have it by. */
 const latin = (s: string) => /^[\x20-\x7e‘’“”–—]+$/.test(s);
-
-/** Each series as one entry: each found joins the first entry it's the same series as, in order. */
-function entriesOf(items: MangaFound[]): MangaFound[][] {
-  const entries: MangaFound[][] = [];
-  for (const f of items) {
-    const entry = entries.find((e) => sameSeries(e, f));
-    if (entry) entry.push(f);
-    else entries.push([f]);
-  }
-  return entries;
-}
 
 /** Years a site's start year may be off AniList's and still be the same series. */
 const YEARS_OFF = 1;
@@ -68,7 +57,7 @@ export async function copiesOfCard(card: AniCard, search: Search, lang: string |
     const r = await search({ q, lang, adult, doujinshi: false, names });
     if (r.short) unsure = true;
     const items = r.items.filter((f) => isCardsSeries(card, f, names));
-    const entries = entriesOf(items).filter((e) => !e[0].card.side && sameKind(e[0].card.kind, card.kind));
+    const entries = seriesOf(items).filter((e) => !e[0].card.side && sameKind(kindIn(e), card.kind));
     if (entries.length === 0) continue;
     entries.sort((a, b) => b.length - a.length);
     return entries[0];
