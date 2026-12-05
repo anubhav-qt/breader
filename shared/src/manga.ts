@@ -29,6 +29,30 @@ export function knownKind(kind: MangaKind | null | undefined): MangaKind | null 
   return kind;
 }
 
+/**
+ * How a series of no known kind reads, as Breader guesses from what its site says of it and its
+ * pages (server manga/guess.ts): manga, a page at a time, or a long strip, as a manhwa or a manhua.
+ */
+export type MangaGuess = 'manga' | 'strip';
+
+/** The kind a series is read as: its own (a comic too), else its guess's; a strip reads as a manhwa does. */
+export function readsAs(kind: MangaKind | null | undefined, guess: MangaGuess | undefined): MangaKind | null {
+  if (kind !== undefined && kind !== null) return kind;
+  if (guess === 'manga') return 'manga';
+  if (guess === 'strip') return 'manhwa';
+  return null;
+}
+
+/**
+ * The kind a series is shown as: its own, else Manga when that's its guess. A comic shows none, and
+ * a strip may be a manhwa or a manhua, so says none either.
+ */
+export function shownKind(kind: MangaKind | null | undefined, guess: MangaGuess | undefined): MangaKind | null {
+  if (kind !== undefined && kind !== null) return knownKind(kind);
+  if (guess === 'manga') return 'manga';
+  return null;
+}
+
 /** Results a search looks at a time in each place, keeping only those that can be read here. */
 export const MANGA_PAGE = 10;
 /** The furthest into MangaDex's results a search can ask, as it stops at 10,000. */
@@ -118,6 +142,8 @@ export interface SourceCard {
   side: boolean;
   /** By its genres, or null when they don't say. */
   kind: MangaKind | null;
+  /** When kind is none known (comics aside), how it reads by Breader's guess, if it's sure. */
+  guess?: MangaGuess;
 }
 
 export interface SourceSeries extends SourceCard {
@@ -292,10 +318,21 @@ export function kindIn(found: MangaFound[]): MangaKind | null {
   return null;
 }
 
-/** This site's series, now known to be of this kind. */
+/** This site's series, now known to be of this kind: a guess at it goes. */
 export function withKind(f: MangaFound, kind: MangaKind): MangaFound {
   if (f.kind !== 'source') return f;
-  return { ...f, card: { ...f.card, kind } };
+  const card: SourceCard = { ...f.card, kind };
+  delete card.guess;
+  return { ...f, card };
+}
+
+/** This site's series, with how it reads by Breader's guess, or with no guess when that's null. */
+export function withGuess(f: MangaFound, guess: MangaGuess | null): MangaFound {
+  if (f.kind !== 'source') return f;
+  const card: SourceCard = { ...f.card };
+  delete card.guess;
+  if (guess !== null) card.guess = guess;
+  return { ...f, card };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { ANILIST_SORTS, KNOWN_KINDS, knownKind, withCopiesKind, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
+import { ANILIST_SORTS, KNOWN_KINDS, knownKind, namesOf, withCopiesKind, withGuess, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -12,6 +12,7 @@ import { DEADLINE, find, GRACE, wantedKind, type Place, type Wanted } from './fi
 import { copiesOfCard, isCardsSeries } from './anifound.ts';
 import { makeAniList, type AniList, type AniListAsk } from './anilist.ts';
 import { makeMal, type Mal } from './mal.ts';
+import { makeLooks, type Looks } from './looks.ts';
 import { makeMangaDex } from './mangadex.ts';
 import type { Curate, Tab } from './curate.ts';
 import type { Same } from './same.ts';
@@ -92,6 +93,11 @@ export interface MangaOptions {
   saved?: Pick<SavedShelf, 'kinds'> | null;
   /** Where every page and cover is kept for good, behind the cache (lib/archive.ts). */
   archive?: Archive | null;
+  /**
+   * Whether a series of no known kind a search finds has its pages looked at behind it, for a
+   * surer guess at its kind (looks.ts): the ThinkPad, never the fallback.
+   */
+  lookAtPages?: boolean;
   /** A server short of memory (the fallback): only Browse's first screens of AniList's lists are warmed. */
   light?: boolean;
   /**
@@ -155,6 +161,9 @@ export function makeManga(opts: MangaOptions): Manga {
     if (!suwayomi) throw off();
     return suwayomi;
   }
+
+  let looks: Looks | null = null;
+  if (suwayomi && opts.lookAtPages) looks = makeLooks({ pages: suwayomi, store: near(store, 5_000) });
 
   const copyStore = near(store, 500);
   const copyMemo = new Memo<MangaCopies>(copyStore, 'manga:v1:copies', COPIES_FOR, COPIES_KEPT);
@@ -338,7 +347,12 @@ export function makeManga(opts: MangaOptions): Manga {
    * in the lot first, then the walk's shelf (a copy it saved, or its whole name), then AniList's
    * lists seen. One still unknown stays so; one now known of a kind not asked for goes (wantedKind).
    */
-  async function kinded(items: MangaFound[], w: Wanted): Promise<MangaFound[]> {
+  /**
+   * Each site series of no known kind given the kind its series is known by: another copy's in the
+   * lot, the walk's shelf's, or AniList's lists'. One still of none takes the guess its pages gave,
+   * when they've been looked at, and is put in line to be looked at when they haven't (looks.ts).
+   */
+  async function known(items: MangaFound[]): Promise<MangaFound[]> {
     let out = withCopiesKind(items);
     let saved = new Map<string, MangaKind>();
     if (opts.saved) {
@@ -358,8 +372,29 @@ export function makeManga(opts: MangaOptions): Manga {
     });
     // A copy given its kind by name gives it to the rest of its series.
     out = withCopiesKind(out);
+    if (!looks) return out;
+    // A comic is known to be one: only one of no kind at all is guessed at.
+    const unknown: string[] = [];
+    for (const f of out) {
+      if (f.kind === 'source' && f.card.kind === null) unknown.push(f.card.id);
+    }
+    if (unknown.length === 0) return out;
+    const looked = await looks.kept(unknown);
+    looks.queue(unknown.filter((id) => !looked.has(id)));
+    return out.map((f) => {
+      if (f.kind !== 'source') return f;
+      const guess = looked.get(f.card.id);
+      if (guess === undefined) return f;
+      return withGuess(f, guess);
+    });
+  }
+
+  /** A search's series with their kinds as known (known()), then those of a kind not asked for left out. */
+  async function kinded(items: MangaFound[], w: Wanted): Promise<MangaFound[]> {
+    const out = await known(items);
     return out.filter((f) => wantedKind(f.card.kind, w));
   }
+
   const self: Manga = {
     anilist,
     mal,
@@ -478,7 +513,17 @@ export function makeManga(opts: MangaOptions): Manga {
       await Promise.all([lists, warmAniList()]);
     },
 
-    sourceSeries: (id, adult) => onSuwayomi().series(id, adult),
+    async sourceSeries(id, adult) {
+      const s = await onSuwayomi().series(id, adult);
+      if (s.kind !== null) return s;
+      // Its kind as a search would know it, from no lot but its own.
+      const [f] = await known([{ kind: 'source', source: s.source, card: s, ...namesOf([s.title], s.authors) }]);
+      if (f.kind !== 'source') return s;
+      const out: SourceSeries = { ...s, kind: f.card.kind };
+      delete out.guess;
+      if (f.card.guess) out.guess = f.card.guess;
+      return out;
+    },
     sourceChapters: (id) => onSuwayomi().chapters(id),
     sourceCover: (id, size, early) => onSuwayomi().cover(id, Number(size) as CoverWidth, early),
     sourcePages: (chapterId) => onSuwayomi().pages(chapterId),

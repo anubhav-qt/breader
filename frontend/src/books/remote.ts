@@ -1,4 +1,4 @@
-import { filledIn, numberOf, pickChapters, PLACE_PER, placeChapter, placeKey, type Fill, type MangaChapter, type MangaKind, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
+import { filledIn, numberOf, pickChapters, PLACE_PER, placeChapter, placeKey, readsAs, type Fill, type MangaChapter, type MangaKind, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
 import { ApiError, OfflineError } from '../lib/api';
 import { mangadex, sources } from '../lib/mangadex';
 import { store } from '../lib/store';
@@ -267,7 +267,7 @@ async function aboutSource(id: string): Promise<About> {
   try {
     // In the library already, it opens whatever 18+ says.
     const s = await kept<SourceSeries>(`srcseries:${id}`, () => sources.series(id, true));
-    return { name: s.source, page: s.link, origin: s.kind };
+    return { name: s.source, page: s.link, origin: readsAs(s.kind, s.guess) };
   } catch {
     return { name: 'its source', page: null };
   }

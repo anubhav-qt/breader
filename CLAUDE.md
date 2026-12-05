@@ -62,6 +62,12 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   A search by name asks every kind, then gives an unknown site series the kind its series is known by (`kinded`,
   `manga/index.ts`): another copy in the lot (`withCopiesKind`, shared), the walk's shelf (`kinds`, `shelf.ts`: a
   copy it saved, or a whole saved name of one kind), then AniList's lists seen (`kindNamed`); then drops kinds not asked.
+  One still of no kind (never a comic) gets a guess, manga or strip (`guess` on its card, `manga/guess.ts`): what its site
+  says (title, people, tags, description; weights in `manga/kinds.json` from `ai/kinds/train.py`), and on the ThinkPad
+  its first chapter's middle pages, looked at behind the search one series at a time and kept 180 days (`manga/looks.ts`).
+  Under `GUESS_BAR` sure it stays unknown. A guess never puts a series in Browse's lists or filters it out; Manga shows
+  "Manga" and reads with Panels, a strip shows no kind and reads scrolled (`shownKind`, `readsAs`, shared). A series' page
+  knows its kind as a search would (`known`, `sourceSeries`).
   One site's "X" and "X - subtitle" are two works, whatever else joins them (`listedApart`, shared): the model is
   told so and its groups checked (`withoutApart`), and a kept group joining them splits when a lot shows both
   (`joinedWrongly`, `manga/same.ts`). An AniList series found on no site is trusted so 6 hours (`ANI_NONE_FOR`,

@@ -34,7 +34,7 @@ type Sharp = (typeof import('sharp'))['default'];
 let encoder: Promise<Sharp | null> | null = null;
 
 /** sharp, or null where it can't be loaded: covers are then sent as the sites sent them. */
-function sharp(): Promise<Sharp | null> {
+export function sharp(): Promise<Sharp | null> {
   encoder ??= import('sharp').then(
     (m) => {
       // Each cover is made once, so libvips's cache of past work (50 MB) would only hold memory.

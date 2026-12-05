@@ -1,4 +1,4 @@
-import { seriesOf, type MangaFound, type MangaKind } from '@breader/shared/manga';
+import { seriesOf, shownKind, type MangaFound, type MangaKind } from '@breader/shared/manga';
 import { kindName, mangadex, RATING_NAME, sources, STATUS_NAME } from '../../lib/mangadex';
 
 /*
@@ -57,6 +57,12 @@ function placesOf(found: MangaFound[]): string {
   return `${sites.size} sites`;
 }
 
+/** The kind a found series is shown as: its own, or Manga when that's a site series' guess. */
+function shownOf(f: MangaFound): MangaKind | null {
+  if (f.kind === 'source') return shownKind(f.card.kind, f.card.guess);
+  return f.card.kind;
+}
+
 /** An entry's card: the first found's title, the first cover any has, and what they know between them. */
 export function viewOf(e: Entry): EntryView {
   let kind: MangaKind | null = null;
@@ -66,7 +72,7 @@ export function viewOf(e: Entry): EntryView {
   let cover: EntryView['cover'] = null;
   let adult = false;
   for (const f of e.found) {
-    if (!kind && f.card.kind) kind = f.card.kind;
+    if (!kind) kind = shownOf(f);
     if (!status && f.card.status) status = f.card.status;
     if (!cover) cover = coverOf(f);
     if (adultOf(f)) adult = true;

@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { namesIn, seriesName, type AniCard, type AniListAbout, type AniRelation, type MangaChapter, type MangaFound, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
+import { namesIn, seriesName, shownKind, type AniCard, type AniListAbout, type AniRelation, type MangaChapter, type MangaFound, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
 import { IconBack, IconCheck, IconOrder, IconOut, IconPlus } from '../../components/icons';
 import { useLabels } from '../../data/labels';
 import { filledIn, laidOut, listOf, madeBy, pickChapters, remoteOf, startOf, type Fill } from '../../books/remote';
@@ -360,7 +360,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
     if (s) {
       people = s.authors;
       description = s.description;
-      const named = kindName(s.kind);
+      const named = kindName(shownKind(s.kind, s.guess));
       if (named) meta.push(named);
     }
     const status = s?.status ?? main.card.status;

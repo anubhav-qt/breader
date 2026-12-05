@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import sharp from 'sharp';
 import { namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
 import { describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
@@ -115,6 +116,10 @@ interface SwSeries {
   chapters?: number[];
   /** Its uploads instead, each by a group, its pages this wide. */
   uploads?: Array<{ n: number; by: string; width: number }>;
+  /** What its site says of it, for the kind guess: a writer and a few words when left out. */
+  said?: { author: string | null; artist: string | null; description: string };
+  /** Its pages as real pictures: a colour strip much taller than wide. */
+  tall?: boolean;
 }
 
 /** Suwayomi with a few sources, answering GraphQL as it does. */
@@ -226,7 +231,7 @@ function fakeSuwayomi() {
       if (!s) return refuse('Collection is empty.');
       const src = sourceById(s.source);
       // One given no genres is a manga, as most sites say: one of no known kind never shows in Browse's lists.
-      const manga = { id: localOf(s), title: s.title, url: urlOf(s), status: s.status ?? 'ONGOING', genre: s.genre ?? ['Manga'], author: 'Writer, Drawer', artist: 'Drawer', description: 'What it is.\r\n\r\n\r\nMore.', realUrl: 'https://example.com/s', source: { id: src.id, name: src.name, isNsfw: src.isNsfw } };
+      const manga = { id: localOf(s), title: s.title, url: urlOf(s), status: s.status ?? 'ONGOING', genre: s.genre ?? ['Manga'], author: s.said ? s.said.author : 'Writer, Drawer', artist: s.said ? s.said.artist : 'Drawer', description: s.said ? s.said.description : 'What it is.\r\n\r\n\r\nMore.', realUrl: 'https://example.com/s', source: { id: src.id, name: src.name, isNsfw: src.isNsfw } };
       return { data: { fetchManga: { manga } } };
     }
     if (query.includes('fetchChapters')) {
@@ -293,6 +298,7 @@ function fakeSuwayomi() {
       calls.push({ op: 'picture', source: String(s?.id) });
       const upload = s && s.uploads?.[Number(m[2]) - localOf(s) * 1000];
       if (upload) return new Response(pageOf(upload.width));
+      if (s?.tall) return new Response(await sharp({ create: { width: 80, height: 1200, channels: 3, background: { r: 200, g: 40, b: 40 } } }).png().toBuffer());
       return new Response(png(Number(m[3])));
     }
     return new Response('nope', { status: 404 });
@@ -543,6 +549,64 @@ describe('one search everywhere', () => {
     const r = await b.get('/v1/manga/search?q=quiet');
     const kinds = r.body.items.map((x: MangaFound) => `${x.card.title}: ${x.card.kind}`).sort();
     expect(kinds).toEqual(['Quiet Blade: manhwa', 'Quiet Lone: manhua', 'Quiet Unsaved: null']);
+    await rm(shelfDir, { recursive: true, force: true });
+  });
+
+  it('guesses how a series of no known kind reads by what its site says and, behind the search, by its pages', async () => {
+    const { b, sw } = await setup([], undefined, {}, undefined, { lookAtPages: true });
+    sw.state.series = [
+      {
+        id: 1,
+        source: '11',
+        title: 'Return of the Mount Hua Sect',
+        genre: ['Action', 'Martial Arts', 'Full Color', 'Long Strip'],
+        said: { author: 'Biga', artist: 'LICO', description: 'The 13th disciple of the Mount Hua Sect, the Plum Blossom Sword Saint, returns in the body of a beggar.' },
+      },
+      {
+        id: 2,
+        source: '22',
+        title: 'Tensei shitara Slime Datta Ken',
+        genre: ['Isekai', 'Shounen', 'Fantasy'],
+        said: { author: 'Fuse', artist: 'Kawakami Taiki', description: 'A salaryman is stabbed and reborn in another world as a slime.' },
+      },
+      // Nothing said that leans either way, and pages much taller than wide.
+      { id: 3, source: '22', title: 'Quiet Untitled', genre: ['Action'], said: { author: null, artist: null, description: '' }, tall: true },
+      { id: 4, source: '33', title: 'Quiet Western', genre: ['Comic'], tall: true },
+    ];
+    const card = async (q: string) => {
+      const r = await b.get(`/v1/manga/search?q=${encodeURIComponent(q)}&kinds=manga`);
+      expect(r.body.items).toHaveLength(1);
+      return r.body.items[0].card;
+    };
+    // Guessed by what's said, still of no known kind: a search by name for manga alone shows both.
+    expect(await card('mount hua')).toMatchObject({ kind: null, guess: 'strip' });
+    expect(await card('slime')).toMatchObject({ kind: null, guess: 'manga' });
+    // A comic is known to be one: never guessed at, nor its pages looked at.
+    expect((await card('western')).guess).toBeUndefined();
+    // Unsure by what's said: its pages are looked at behind the search, then the next has the guess.
+    expect((await card('untitled')).guess).toBeUndefined();
+    await expect.poll(async () => (await card('untitled')).guess, { timeout: 10_000 }).toBe('strip');
+    const pictures = sw.calls.filter((c) => c.op === 'picture').map((c) => c.source);
+    expect(pictures).toContain('3');
+    expect(pictures).not.toContain('4');
+    // Its page has it too, and the reader reads it as a strip.
+    const page = await b.get(`/v1/manga/source/${sid(3, '22')}`);
+    expect(page.body).toMatchObject({ kind: null, guess: 'strip' });
+    // Browse's lists show only the known kinds still.
+    const listed = await b.get('/v1/manga/search?kinds=manga,manhwa,manhua');
+    expect(shown(listed.body)).toEqual([]);
+  });
+
+  it('gives a series page of no known kind the kind a search would know it by', async () => {
+    const shelfDir = await mkdtemp(join(tmpdir(), 'breader-kinds-'));
+    const shelf = makeShelf(join(shelfDir, 'shelf.jsonl'));
+    const { b, sw } = await setup([], undefined, {}, undefined, { saved: shelf });
+    sw.state.series = [{ id: 1, source: '11', title: 'Quiet Lone', genre: ['Action'] }];
+    await shelf.add({ al: { id: 2, title: 'Quiet Lone', names: ['Quiet Lone'], cover: true, kind: 'manhua', format: 'Manga', status: 'ongoing', year: 2020, adult: false } });
+    const page = await b.get(`/v1/manga/source/${sid(1)}`);
+    expect(page.status).toBe(200);
+    expect(page.body.kind).toBe('manhua');
+    expect(page.body.guess).toBeUndefined();
     await rm(shelfDir, { recursive: true, force: true });
   });
 

@@ -18,12 +18,10 @@
 
 ## Give a series of no known kind its kind (after the extensions work)
 - [x] A search gives one the kind of a known copy in the lot, the walk's shelf or AniList's lists (`kinded`).
-- [ ] The rest: a small classifier of our own, no API key. Input: title, author, artist, tags, description;
-      pages (colour, strip height) only for one with none of those (0 of 205 opened unknowns on dev, 2026-12-05).
-      Output: manga, manhwa or manhua with a sureness; under the bar it stays unknown. First try (2026-12-05,
-      logistic regression on dev Suwayomi's 2,175 labelled series plus 4,500 MangaDex ones by first language,
-      a whole site held out): about 60% labelled at 98 to 99.8% right on MangaFire and Weeb Central, but
-      Asura's martial-arts manhwa read as manhua. To do: fix that, pick the bar with the owner, run it in TS.
+- [x] The rest: a guess of our own, no key (`manga/guess.ts`, `manga/looks.ts`): manga or strip, as manhwa and manhua
+      read the same. Held-out sites at 0.95: 50 to 73% guessed, 98.8 to 99.6% right; with pages, 89% of 90 guessed, all right.
+- [x] The owner picked `GUESS_BAR` 0.95 (2026-12-05). On thin info (no people, a tag or two) 0.95 was 98 to 100% right.
+- [ ] Mangakakalot cuts strips into pages about 1500 px tall, so the tall-page rule never fires there; colour still helps.
 
 ## Demo
 - [ ] Check how all the demos look for new users.

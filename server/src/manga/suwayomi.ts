@@ -9,6 +9,7 @@ import type { Cover, Covers, CoverWidth } from './covers.ts';
 import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
 import { namedLike, wantedKind, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { adultGenre, kindGenre, neverGenre, sideGenre, sideTitle, web } from './genres.ts';
+import { guessOf, saidLean, type Said } from './guess.ts';
 import { Busy, Gate, Pace } from './pace.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
 import { Speeds } from './speed.ts';
@@ -159,6 +160,8 @@ export interface Suwayomi {
   /** A place for each source a search looks in; gate: which extensions it may ask, every one without. */
   places(w: Wanted, gate?: SourceGate): Promise<Place[]>;
   series(id: string, adult: boolean): Promise<SourceSeries>;
+  /** What a series' site says of it, for the kind guess (guess.ts), 18+ or not. */
+  said(id: string): Promise<Said>;
   chapters(id: string): Promise<MangaChapters>;
   /** How many pages a chapter has. */
   pages(chapterId: string): Promise<number>;
@@ -302,7 +305,7 @@ function cardOf(m: RawSeries, source: string): SourceCard {
   const known = STATUS.get(m.status);
   if (known) status = known;
   const id = seriesId(source, m.url);
-  return {
+  const card: SourceCard = {
     id,
     title: m.title.trim() || 'Untitled',
     cover: `/v1/manga/source/${id}/cover`,
@@ -311,6 +314,16 @@ function cardOf(m: RawSeries, source: string): SourceCard {
     side: sideGenre(m.genre) || sideTitle(m.title),
     kind: kindGenre(m.genre),
   };
+  // One whose genres name no kind gets a guess by what its site says of it (guess.ts); a comic none.
+  if (card.kind !== null) return card;
+  const guess = guessOf(saidLean(saidOf(m)));
+  if (guess !== null) card.guess = guess;
+  return card;
+}
+
+/** What the site says of a series, for the kind guess. */
+function saidOf(m: Pick<RawSeries, 'title' | 'author' | 'artist' | 'genre' | 'description'>): Said {
+  return { title: m.title, author: m.author, artist: m.artist, genres: m.genre, description: m.description };
 }
 
 /** Its author and artist, each named once. */
@@ -1079,6 +1092,10 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       let source = 'Suwayomi';
       if (m.source) source = m.source.name;
       return { ...card, source, authors: people(m), description: about(m), genres: m.genre, link: web(m.realUrl) };
+    },
+
+    async said(id) {
+      return saidOf(await allowed(refOf(id)));
     },
 
     async chapters(id) {

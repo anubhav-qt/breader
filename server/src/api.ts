@@ -93,7 +93,7 @@ const engine = makeEngine(env);
 const speech = engine ? makeSpeech(env, engine) : null;
 // Manga on both: the fallback reads Suwayomi's sources through the one on AWS (SUWAYOMI_URL), or MangaDex alone without it.
 const mangaOn = env.MANGADEX;
-const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light };
+const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light, lookAtPages: !light };
 // Everything fetched, kept for good on the laptop (lib/archive.ts).
 const archiveMb = mangaArchiveMb(env);
 if (archiveMb > 0) {
