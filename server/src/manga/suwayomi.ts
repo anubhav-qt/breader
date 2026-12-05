@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { gzipSync } from 'node:zlib';
 import { MANGA_PAGE, namesOf, type MangaChapter, type MangaChapters, type SourceCard, type SourceSeries } from '@breader/shared';
 import { freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
+import type { SourceGate } from '../extensions/sources.ts';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import type { Cover, Covers, CoverWidth } from './covers.ts';
@@ -66,7 +67,9 @@ const STATUS = new Map<string, SourceCard['status']>([
   ['ON_HIATUS', 'hiatus'],
 ]);
 
-const SOURCES = 'query { sources { nodes { id name lang supportsLatest } } }';
+/** How often the source list may be fetched again for a reader's own source it lacks. */
+const REFETCH_MS = 60_000;
+const SOURCES = 'query { sources { nodes { id name lang supportsLatest extension { pkgName } } } }';
 const SEARCH = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title url } } }';
 const SERIES = 'mutation($id: Int!) { fetchManga(input: { id: $id }) { manga { id title url status genre author artist description realUrl source { id name } } } }';
 const CHAPTERS = 'mutation($id: Int!) { fetchChapters(input: { mangaId: $id }) { chapters { id url name chapterNumber scanlator uploadDate sourceOrder } } }';
@@ -94,6 +97,8 @@ interface RawSource {
   name: string;
   lang: string;
   supportsLatest: boolean;
+  /** The extension that gives it. */
+  extension: { pkgName: string } | null;
 }
 /** A series a list has, by the number Suwayomi has it by, and its address on the site. */
 interface Listed {
@@ -151,8 +156,8 @@ interface Shelf {
 
 /** Each by its id (SourceId: sw:<source>:<address>, and a chapter's own address after it). */
 export interface Suwayomi {
-  /** A place for each source a search looks in. */
-  places(w: Wanted): Promise<Place[]>;
+  /** A place for each source a search looks in; gate: which extensions it may ask, every one without. */
+  places(w: Wanted, gate?: SourceGate): Promise<Place[]>;
   series(id: string, adult: boolean): Promise<SourceSeries>;
   chapters(id: string): Promise<MangaChapters>;
   /** How many pages a chapter has. */
@@ -162,8 +167,8 @@ export interface Suwayomi {
   page(chapterId: string, n: number, quiet?: boolean): Promise<Picture>;
   /** A series' cover at a width; early: the prefetch's (covers.ts). */
   cover(id: string, width: CoverWidth, early?: number): Promise<Cover>;
-  /** Shelves every English source's Popular and Updated lists ahead of readers, their covers too. */
-  warm(): Promise<void>;
+  /** Shelves every English source's Popular and Updated lists ahead of readers, their covers too; gate as places'. */
+  warm(gate?: SourceGate): Promise<void>;
 }
 
 export interface SuwayomiOptions {
@@ -464,7 +469,8 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   function memo<T>(kind: string, ttl: number, max: number, keep = ttl): Memo<T> {
     return new Memo<T>(near(opts.store, max), `manga:v2:sw-${kind}`, ttl, keep);
   }
-  const sourceList = memo<RawSource[]>('sources', 10 * MINUTE, 1, KEPT);
+  // Kept as source-list: those kept as sources before had no extension.
+  const sourceList = memo<RawSource[]>('source-list', 10 * MINUTE, 1, KEPT);
   const searches = memo<SearchPage>('search', 10 * MINUTE, 300, KEPT);
   const seriesMemo = memo<RawSeries>('series', 6 * HOUR, 3000, KEPT);
   const chapterLists = memo<MangaChapter[]>('chapters', 10 * MINUTE, 300, KEPT);
@@ -531,14 +537,37 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     return body.data;
   }
 
-  const sources = () =>
-    sourceList.get('all', async () => {
-      const r = await ask<{ sources: { nodes: RawSource[] } }>(SOURCES, {}, null);
-      const sites = r.sources.nodes.filter((s) => s.id !== LOCAL);
-      // None yet, as while it starts: not kept, and a search without them says it's short.
-      if (sites.length === 0) throw unreachable();
-      return sites;
-    });
+  async function fetchSources(): Promise<RawSource[]> {
+    const r = await ask<{ sources: { nodes: RawSource[] } }>(SOURCES, {}, null);
+    const sites = r.sources.nodes.filter((s) => s.id !== LOCAL);
+    // None yet, as while it starts: not kept, and a search without them says it's short.
+    if (sites.length === 0) throw unreachable();
+    return sites;
+  }
+
+  const sources = () => sourceList.get('all', fetchSources);
+
+  /** When the list was last fetched again for a reader's own source it lacked. */
+  let refetchedAt = 0;
+
+  /**
+   * The sources, for a search with this gate: fetched again when one of the reader's own isn't on
+   * the list kept, as it was installed since, but only once a minute, as one may never come.
+   */
+  async function sourcesFor(gate: SourceGate | undefined): Promise<RawSource[]> {
+    const all = await sources();
+    if (!gate || gate.own.size === 0) return all;
+    const listed = new Set(all.map(pkgOf));
+    let lacking = false;
+    for (const pkg of gate.own) {
+      if (!listed.has(pkg)) lacking = true;
+    }
+    if (!lacking) return all;
+    const now = Date.now();
+    if (now - refetchedAt < REFETCH_MS) return all;
+    refetchedAt = now;
+    return sourceList.get('all', fetchSources, true);
+  }
 
   /** The language a source's chapters are in: English for one in many. */
   async function langOf(source: string): Promise<string> {
@@ -865,6 +894,19 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     return { found, next };
   }
 
+  /** The extension a source is from; '' when Suwayomi didn't say. */
+  function pkgOf(source: RawSource): string {
+    return source.extension?.pkgName ?? '';
+  }
+
+  /** A source may be asked: every one without a gate, else the core and the reader's own. */
+  function mayAsk(source: RawSource, gate: SourceGate | undefined): boolean {
+    if (!gate) return true;
+    const pkg = pkgOf(source);
+    if (!gate.readerOnly.has(pkg)) return true;
+    return gate.own.has(pkg);
+  }
+
   /** The sources a browse asks: those quick enough, or when not one is, the quickest. */
   function browsed(all: RawSource[]): RawSource[] {
     const quick = all.filter((s) => speeds.quick(s.id, within));
@@ -984,10 +1026,11 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   }
 
   return {
-    async places(w) {
+    async places(w, gate) {
       let asked: RawSource[] = [];
-      for (const s of await sources()) {
+      for (const s of await sourcesFor(gate)) {
         if (w.lang && s.lang.toLowerCase() !== w.lang) continue;
+        if (!mayAsk(s, gate)) continue;
         asked.push(s);
       }
       // Browsing, every source with a shelf, and of the rest only those quick enough (or the
@@ -1005,16 +1048,18 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       }
       const out: Place[] = [];
       for (const s of asked) {
-        out.push({ key: `sw${s.id}`, name: s.name, lot: (at) => lot(s, w, at) });
+        const place: Place = { key: `sw${s.id}`, name: s.name, lot: (at) => lot(s, w, at) };
+        if (gate && gate.readerOnly.has(pkgOf(s))) place.own = true;
+        out.push(place);
       }
       return out;
     },
 
-    async warm() {
+    async warm(gate) {
       if (warming) return;
       warming = true;
       try {
-        const english = (await sources()).filter((s) => s.lang.toLowerCase() === 'en');
+        const english = (await sources()).filter((s) => s.lang.toLowerCase() === 'en' && mayAsk(s, gate));
         // Brought up to date and waited for in turn, not all at once behind what's kept.
         await freshly(() => Promise.all(english.map((s) => shelveSource(s))));
       } catch (err) {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { MangaKind, SavedName } from '@breader/shared/manga';
 import { IconSearch } from '../../components/icons';
 import { saved } from '../../lib/mangadex';
+import type { Elements } from '../../lib/elements';
 import { KeptNames, stepped, worthShowing } from './suggest';
 
 interface Props {
@@ -16,6 +17,8 @@ interface Props {
   onText: (text: string) => void;
   /** Search this now: Enter pressed, or a name picked. */
   onSearch: (q: string) => void;
+  /** At the box's end: Browse's Sources button. */
+  end?: Elements;
 }
 
 /** A short pause in typing before the names are asked for, so not every letter asks. */
@@ -27,7 +30,7 @@ const kept = new KeptNames<SavedName>();
  * Browse's search box. As it's typed, the names of series the manga walk saved drop down under it,
  * those a site has, spelt right however they were typed; picking one searches it.
  */
-export function SearchBox({ text, most, lang, adult, adultOnly, kinds, onText, onSearch }: Props) {
+export function SearchBox({ text, most, lang, adult, adultOnly, kinds, onText, onSearch, end }: Props) {
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -127,6 +130,7 @@ export function SearchBox({ text, most, lang, adult, adultOnly, kinds, onText, o
           onBlur={close}
           onKeyDown={onKey}
         />
+        {end}
       </label>
       {showing && (
         <ul

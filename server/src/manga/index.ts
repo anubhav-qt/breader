@@ -1,7 +1,8 @@
-import { ANILIST_SORTS, MANGA_KINDS, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
+import { ANILIST_SORTS, KNOWN_KINDS, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
+import { coreOnly, gateOf, type ReaderSources, type SourceGate } from '../extensions/sources.ts';
 import { log } from '../log.ts';
 import { copiesOf, measure } from './copies.ts';
 import { Covers, type Cover, type CoverWidth } from './covers.ts';
@@ -26,7 +27,8 @@ import { makeSuwayomi, type Suwayomi } from './suwayomi.ts';
 
 export interface Manga {
   /** onSome: what's found so far, each time a place brings something, before the lot's whole. */
-  search(q: { q?: string; lang?: string; sort?: MangaSort; adult?: boolean; adultOnly?: boolean; doujinshi?: boolean; kinds?: MangaKind[]; names?: string[]; next?: string }, onSome?: (items: MangaFound[]) => void): Promise<MangaSearchResult>;
+  /** ext: the reader's own sources (extensions/sources.ts); without, the core alone. */
+  search(q: { q?: string; lang?: string; sort?: MangaSort; adult?: boolean; adultOnly?: boolean; doujinshi?: boolean; kinds?: MangaKind[]; names?: string[]; next?: string; ext?: string[] }, onSome?: (items: MangaFound[]) => void): Promise<MangaSearchResult>;
   /** A MangaDex series, its chapters in a language, a chapter's page (from 0) and a cover. */
   series(id: string, adult: boolean): Promise<MangaSeries>;
   chapters(id: string, lang: string): Promise<MangaChapters>;
@@ -80,6 +82,11 @@ export interface MangaOptions {
   same?: Same | null;
   /** Which cards don't belong in Browse's tabs, as the model told (curate.ts). */
   curate?: Curate | null;
+  /**
+   * Which of Suwayomi's extensions are readers' own (extensions/sources.ts): asked only for a reader
+   * who added them. Without, every source is everyone's.
+   */
+  readerSources?: (() => Promise<ReaderSources>) | null;
   /** Where every page and cover is kept for good, behind the cache (lib/archive.ts). */
   archive?: Archive | null;
   /** A server short of memory (the fallback): only Browse's first screens of AniList's lists are warmed. */
@@ -119,8 +126,6 @@ const REGROUP_AGAIN = 15 * 60_000;
 /** On a light server: what Browse opens on and the page after, and each kind's first. */
 const ANI_WARM_LIGHT_PAGES = 2;
 const ANI_WARM_LIGHT_KIND_PAGES = 1;
-/** The kinds Browse offers (Comics isn't), as it asks AniList for them. */
-export const BROWSE_KINDS: readonly MangaKind[] = ['manga', 'manhwa', 'manhua'];
 
 /** Kept as found nowhere long enough ago to look again; one kept with no time, too. */
 function oldNone(kept: { value: MangaFound[]; at: number | null } | undefined): boolean {
@@ -208,9 +213,9 @@ export function makeManga(opts: MangaOptions): Manga {
     const pages = opts.light ? ANI_WARM_LIGHT_PAGES : ANI_WARM_PAGES;
     const kindPages = opts.light ? ANI_WARM_LIGHT_KIND_PAGES : ANI_WARM_KIND_PAGES;
     for (let page = 1; page <= pages; page++) {
-      for (const sort of ANILIST_SORTS) ask(sort, page, [...BROWSE_KINDS]);
+      for (const sort of ANILIST_SORTS) ask(sort, page, [...KNOWN_KINDS]);
       if (page > kindPages) continue;
-      for (const kind of BROWSE_KINDS) {
+      for (const kind of KNOWN_KINDS) {
         for (const sort of ANILIST_SORTS) ask(sort, page, [kind]);
       }
     }
@@ -304,6 +309,26 @@ export function makeManga(opts: MangaOptions): Manga {
       });
   }
 
+  /** Which extensions a search may ask: the core and the reader's own; every one without readerSources. */
+  async function gateFor(ext: string[] | undefined, adult: boolean): Promise<SourceGate | undefined> {
+    if (!opts.readerSources) return undefined;
+    return gateOf(await opts.readerSources(), ext, adult);
+  }
+
+  /** Shelves the core's lists ahead of readers: never a reader's own source. */
+  async function warmSources(sw: Suwayomi) {
+    let gate: SourceGate | undefined;
+    if (opts.readerSources) {
+      try {
+        gate = coreOnly(await opts.readerSources());
+      } catch (err) {
+        log.warn({ err }, 'readers’ sources couldn’t be read, so the sources’ lists aren’t shelved now');
+        return;
+      }
+    }
+    await sw.warm(gate);
+  }
+
   const self: Manga = {
     anilist,
     mal,
@@ -355,10 +380,14 @@ export function makeManga(opts: MangaOptions): Manga {
     async search(q, onSome) {
       const began = Date.now();
       const same = opts.same ?? null;
-      // In MANGA_KINDS' order, so the same ask is kept once.
-      let kinds: MangaKind[] = [...MANGA_KINDS];
+      // The known kinds asked, in KNOWN_KINDS' order so the same ask is kept once: a comic is of no
+      // known kind, found only by its whole name (wantedKind). Comics alone asks as every kind.
+      let kinds: MangaKind[] = [...KNOWN_KINDS];
       const asked = q.kinds;
-      if (asked && asked.length > 0) kinds = MANGA_KINDS.filter((k) => asked.includes(k));
+      if (asked) {
+        const known = KNOWN_KINDS.filter((k) => asked.includes(k));
+        if (known.length > 0) kinds = known;
+      }
       const w: Wanted = { lang: q.lang, sort: q.sort, adult: !!q.adult || !!q.adultOnly, doujinshi: !!q.doujinshi, kinds };
       if (q.adultOnly) w.adultOnly = true;
       if (q.q) w.q = q.q;
@@ -370,7 +399,7 @@ export function makeManga(opts: MangaOptions): Manga {
       let unlisted = false;
       if (suwayomi && !rated) {
         try {
-          places.push(...(await suwayomi.places(w)));
+          places.push(...(await suwayomi.places(w, await gateFor(q.ext, w.adult))));
         } catch (err) {
           unlisted = true;
           log.warn({ err }, 'Suwayomi’s sources couldn’t be listed, so the search goes on without them');
@@ -413,7 +442,7 @@ export function makeManga(opts: MangaOptions): Manga {
     coversFor: (id, freshFor) => covers.listed(id, freshFor),
     async warm() {
       // Side by side: shelving the sources' lists takes a while, and AniList's lists shouldn't wait on it.
-      const lists = suwayomi ? suwayomi.warm() : dex.warm();
+      const lists = suwayomi ? warmSources(suwayomi) : dex.warm();
       await Promise.all([lists, warmAniList()]);
     },
 

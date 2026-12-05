@@ -1,4 +1,4 @@
-import { isOneshot, listedApart, MANGA_KINDS, namesOf, sameKind, sameNames, seriesName, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
+import { isOneshot, listedApart, namesOf, sameKind, sameNames, seriesName, knownKind, type MangaFound, type MangaFoundIn, type MangaKind, type MangaSearchResult, type MangaSort } from '@breader/shared';
 import { log } from '../log.ts';
 import { namedWhole } from './names.ts';
 
@@ -41,10 +41,15 @@ export interface Wanted {
   names?: string[];
 }
 
-/** A series of this kind is one a search wants. One of no known kind is wanted only with every kind. */
+/**
+ * A series of this kind is one a search wants. One of no known kind (a comic, or one no one named)
+ * never shows in Browse's lists, but in any search by name, and as one series' copy.
+ */
 export function wantedKind(kind: MangaKind | null, w: Wanted): boolean {
-  if (kind === null) return w.kinds.length === MANGA_KINDS.length;
-  return w.kinds.includes(kind);
+  const known = knownKind(kind);
+  if (known !== null) return w.kinds.includes(known);
+  if (w.q) return true;
+  return w.names !== undefined;
 }
 
 /**
@@ -121,6 +126,8 @@ export interface Place {
   key: string;
   /** Shown under the title of each series it found. */
   name: string;
+  /** A reader's own source (extensions/sources.ts): left out first when there are too many places. */
+  own?: boolean;
   /** Its next lot, from where it had got to ('0' at the start). */
   lot(at: string): Promise<Lot>;
 }
@@ -314,7 +321,11 @@ export function rank(q: string | undefined, lots: Array<{ place: Place; found: F
  */
 export async function find(places: Place[], q: string | undefined, next: string | undefined, deadline = DEADLINE, grace: number | null = GRACE, strict = false, onSome?: (items: MangaFound[]) => void): Promise<MangaSearchResult> {
   const byName = [...places].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
-  const known = byName.slice(0, MOST_PLACES);
+  // Too many: a reader's own sources are left out first, so they never push out the rest.
+  const shared = byName.filter((p) => !p.own);
+  const own = byName.filter((p) => p.own);
+  const kept = new Set([...shared, ...own].slice(0, MOST_PLACES));
+  const known = byName.filter((p) => kept.has(p));
   const at = startsAt(known, next);
   const asked = known.filter((p) => at.has(p.key));
   const going = asked.map((p) => p.lot(at.get(p.key)!));

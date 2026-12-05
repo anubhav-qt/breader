@@ -2023,6 +2023,7 @@ export default function App() {
                 asking18={asking18}
                 onAsking18={setAsking18}
                 onPick={pickInBrowse}
+                onLibrary={libraryOnServer}
               />
             </Suspense>
           )}

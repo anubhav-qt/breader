@@ -760,7 +760,7 @@ describe('answers kept in Redis', () => {
 
     const ttl = (key: string) => redis.keys.get(`manga:v1:${key}`)?.ttl;
     // Lists, series, chapters and verdicts are kept on for three days, given while fetched again (lib/cache.ts).
-    expect(ttl('search:en:followedCount:safe:plain:all:0:')).toBe(72 * HOUR);
+    expect(ttl('search:en:followedCount:safe:plain:manga+manhwa+manhua:0:')).toBe(72 * HOUR);
     expect(ttl(`series:${sid(1)}`)).toBe(72 * HOUR);
     expect(ttl(`chapters:${sid(1)}:en`)).toBe(72 * HOUR);
     expect(ttl(`readable:${sid(1)}:en`)).toBe(72 * HOUR);

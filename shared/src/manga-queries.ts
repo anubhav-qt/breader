@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ExtensionList } from './extensions.ts';
 import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKER_USER, TRACKERS, type MangaKind } from './manga.ts';
 
 /*
@@ -56,6 +57,8 @@ export const MangaSearchQuery = z.object({
   names: Names.optional(),
   /** Each place's series as they come, as server-sent events (MangaSearchEvent), before the whole lot. */
   stream: Flag.optional(),
+  /** The reader's own sources (extensions), asked beside the core: only the approved ones are. */
+  ext: ExtensionList.optional(),
   /** Where the last lot said to carry on from; the first lot without it. */
   next: Next.optional(),
 });

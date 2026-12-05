@@ -1,11 +1,11 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AniCard, MangaFound, SavedSeries } from '@breader/shared';
+import { KNOWN_KINDS, type AniCard, type MangaFound, type SavedSeries } from '@breader/shared';
 import { freshly } from '../lib/cache.ts';
 import { withoutModels } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 import { FRESH_ANYWAY, FRESH_FOR } from './covers.ts';
-import { BROWSE_KINDS, type Manga } from './index.ts';
+import type { Manga } from './index.ts';
 import { cardsOf, sheet, sleep } from './prefetch.ts';
 import { SHELF_LANG, type SavedShelf } from './shelf.ts';
 
@@ -238,7 +238,7 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     const out: Turned = { key, saved: 0, failed: 0 };
     const adult = shelfOf(key) === 'adult';
     const sort = listOf(key) as Exclude<WalkList, 'latest'>;
-    const page = await manga.anilist.list({ sort, page: at.page, adult, adultOnly: adult, kinds: [...BROWSE_KINDS] });
+    const page = await manga.anilist.list({ sort, page: at.page, adult, adultOnly: adult, kinds: [...KNOWN_KINDS] });
     // Past AniList's last page its pages come empty. One with every series left out (kinds Browse
     // hasn't) isn't the end while AniList says there's more.
     if (page.items.length === 0) {
@@ -268,7 +268,7 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
 
   /** One of the sites' Updated lists, as Browse asks for it. */
   const latest = (adult: boolean, next: string | null) =>
-    manga.search({ lang: LANG, sort: 'latest', adult, adultOnly: adult, doujinshi: adult, kinds: [...BROWSE_KINDS], next: next ?? undefined });
+    manga.search({ lang: LANG, sort: 'latest', adult, adultOnly: adult, doujinshi: adult, kinds: [...KNOWN_KINDS], next: next ?? undefined });
 
   /** The next lot of the sites' Updated list. */
   async function latestLot(key: WalkKey, at: Place, state: WalkState, seen: Set<string>, signal?: AbortSignal): Promise<Turned> {

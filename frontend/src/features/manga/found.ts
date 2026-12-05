@@ -1,5 +1,5 @@
 import { sameSeries, type MangaFound, type MangaKind } from '@breader/shared/manga';
-import { KIND_NAME, mangadex, RATING_NAME, sources, STATUS_NAME } from '../../lib/mangadex';
+import { kindName, mangadex, RATING_NAME, sources, STATUS_NAME } from '../../lib/mangadex';
 
 /*
  * The same series found in several places, or twice in one, is one entry: one card in Browse, its
@@ -82,7 +82,8 @@ export function viewOf(e: Entry): EntryView {
     }
   }
   const meta = [placesOf(e.found)];
-  if (kind) meta.push(KIND_NAME[kind]);
+  const named = kindName(kind);
+  if (named) meta.push(named);
   if (year) meta.push(String(year));
   if (status) meta.push(STATUS_NAME[status]);
   if (suggestive) meta.push(RATING_NAME.suggestive);

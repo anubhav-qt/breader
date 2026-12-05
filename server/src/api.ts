@@ -5,6 +5,9 @@ import { makeAuth } from './auth.ts';
 import { connectMirror, connectPrimary } from './db/client.ts';
 import { migrationsBeside } from './db/migrations.ts';
 import { makeReads } from './db/reads.ts';
+import { extensionsClient } from './extensions/client.ts';
+import { keepWanted } from './extensions/keeper.ts';
+import { readerSources } from './extensions/sources.ts';
 import { loadEnv, mangaArchiveMb, mangaCacheMb, onThinkPad } from './env.ts';
 import { pruneStaleFeed } from './jobs/chores.ts';
 import { fillBlanks } from './jobs/fill.ts';
@@ -98,7 +101,11 @@ if (archiveMb > 0) {
   archiveTo(archive);
   mangaOptions.archive = archive;
 }
-if (env.SUWAYOMI_URL) mangaOptions.suwayomi = env.SUWAYOMI_URL;
+if (env.SUWAYOMI_URL) {
+  mangaOptions.suwayomi = env.SUWAYOMI_URL;
+  // Readers' own sources are asked only for the readers who added them (extensions/sources.ts).
+  mangaOptions.readerSources = readerSources(primary.db);
+}
 if (env.MAL_CLIENT_ID) mangaOptions.malClientId = env.MAL_CLIENT_ID;
 // The storage pool (manga/pool.ts, ADR 0004): readers' chapters in several free buckets. Any
 // server asks it for a page before asking the site.
@@ -555,6 +562,26 @@ if (tidier && sampler) {
   };
 }
 
+// On the fallback, readers' own sources go on its Suwayomi, which starts each wake with the core
+// alone (keepWanted, extensions/keeper.ts): every minute while it's awake.
+let wantedAt: NodeJS.Timeout | undefined;
+if (manga && light && env.SUWAYOMI_URL) {
+  const here = extensionsClient(env.SUWAYOMI_URL);
+  let putting = false;
+  const putIn = async () => {
+    if (putting) return;
+    putting = true;
+    try {
+      await keepWanted(primary.db, here);
+    } catch (err) {
+      log.warn({ err }, 'readers’ extensions couldn’t be put on this Suwayomi');
+    } finally {
+      putting = false;
+    }
+  };
+  wantedAt = setInterval(() => void putIn(), 60_000);
+}
+
 // Run now, from the admin page.
 if (Object.keys(runNow).length) {
   commands = setInterval(() => {
@@ -574,6 +601,7 @@ const stop = () => {
   clearTimeout(keepAt);
   clearTimeout(adultAt);
   clearTimeout(trackersAt);
+  clearInterval(wantedAt);
   clearTimeout(walkAt);
   clearTimeout(fillAt);
   clearTimeout(coversAt);

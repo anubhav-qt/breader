@@ -3,8 +3,9 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { ACCOUNT_KINDS, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, musicImportKey, musicImportProblems, queueKey, withStages, type FeedbackItem, type FeedbackKind } from '@breader/shared';
+import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
+import { actOn, adminRows } from '../extensions/admin.ts';
 import { ADMIN_JOBS, addCommand, changeAdminState, runKind } from '../lib/admin.ts';
 import { adminHub, inUseOrder } from '../lib/admin-live.ts';
 import { cancelSignIn, cliproxyFor, finishSignIn, listAccounts, putFirst, removeAccount, signInStatus, startSignIn, type Cliproxy } from '../lib/cliproxy.ts';
@@ -202,6 +203,20 @@ export function adminRoutes(deps: Deps) {
     );
     const items: FeedbackItem[] = rows.map(feedbackItem);
     return c.json({ items });
+  });
+
+  // Readers' own sources (extensions/admin.ts): what was asked for and tried, or the whole store.
+  r.get('/admin/extensions', control, async (c) => {
+    checkToken(c);
+    const all = c.req.query('all') === '1';
+    return c.json<ExtensionsAdminAnswer>({ rows: await adminRows(deps.db, all) });
+  });
+
+  // Tries, approves or refuses some at once: approved is the owner's pick, after the trial.
+  r.post('/admin/extensions', control, async (c) => {
+    checkToken(c);
+    const { pkgs, act } = parse(ExtensionsAct, await readJson(c));
+    return c.json({ changed: await actOn(deps.db, pkgs, act) });
   });
 
   // Being worked on: the library that sent it is told once, the next time it opens Breader.

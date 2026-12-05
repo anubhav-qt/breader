@@ -228,6 +228,11 @@ const Env = z.object({
    * (https://user:password@host, infra/azure/). It's off without its address.
    */
   SUWAYOMI_URL: z.string().url().optional(),
+  /**
+   * A small Suwayomi kept for trying readers' asked-for sources (extensions/trial.ts), so a heavy
+   * or broken one never reaches SUWAYOMI_URL. The worker's trials are off without it.
+   */
+  SUWAYOMI_TRIAL_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof Env>;

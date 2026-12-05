@@ -8,7 +8,7 @@ import type { BookRecord, Position } from '../../books/types';
 import { ApiError } from '../../lib/api';
 import { shortDate } from '../../lib/format';
 import { usePageTitle } from '../../lib/pageTitle';
-import { anilist, byLang, KIND_NAME, langName, mangadex, RATING_NAME, sources, STATUS_NAME, type MangaPrefs } from '../../lib/mangadex';
+import { anilist, byLang, kindName, langName, mangadex, RATING_NAME, sources, STATUS_NAME, type MangaPrefs } from '../../lib/mangadex';
 import { springs } from '../../lib/springs';
 import { readLocal, writeLocal } from '../../lib/store';
 import { AniTile } from './AniTile';
@@ -345,7 +345,8 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
     if (card.year) meta.push(card.year);
     if (card.status) meta.push(STATUS_NAME[card.status]);
     if (s) {
-      meta.push(KIND_NAME[s.kind]);
+      const named = kindName(s.kind);
+      if (named) meta.push(named);
       if (s.demographic) meta.push(s.demographic[0].toUpperCase() + s.demographic.slice(1));
       meta.push(`From ${langName(s.original)}`);
     }
@@ -359,7 +360,8 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
     if (s) {
       people = s.authors;
       description = s.description;
-      if (s.kind) meta.push(KIND_NAME[s.kind]);
+      const named = kindName(s.kind);
+      if (named) meta.push(named);
     }
     const status = s?.status ?? main.card.status;
     if (status) meta.push(STATUS_NAME[status]);

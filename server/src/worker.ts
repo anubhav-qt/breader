@@ -5,7 +5,9 @@ import { backupIfDue } from './jobs/backup.ts';
 import { pruneReadFeed } from './jobs/chores.ts';
 import { cleanUp } from './jobs/cleanup.ts';
 import { restoreDrill } from './jobs/drill.ts';
-import { updateExtensions } from './jobs/extensions.ts';
+import { extensionsClient } from './extensions/client.ts';
+import { copyStore, keepInstalled, tryNext } from './extensions/keeper.ts';
+import { updateExtensions } from './extensions/update.ts';
 import { startCliproxy } from './jobs/cliproxy.ts';
 import { holdLease } from './jobs/lease.ts';
 import { MARKER_PROCESS } from '@breader/shared/health';
@@ -100,7 +102,7 @@ const every = (ms: number, name: string, fn: () => Promise<unknown>) => {
  */
 const busy = new Set<string>();
 /** The jobs only the lease's holder runs. */
-const ONCE = new Set(['backup', 'restore-drill', 'clean-up', 'storage-check']);
+const ONCE = new Set(['backup', 'restore-drill', 'clean-up', 'storage-check', 'extension-trials']);
 const job = (name: string, fn: (now: boolean) => Promise<object | null>) => async (now = false) => {
   if (busy.has(name)) return;
   if (ONCE.has(name) && !leading) return;
@@ -148,14 +150,38 @@ const drill = job('restore-drill', () => restoreDrill({ mirrorUrl: env.MIRROR_UR
 every(24 * 3_600_000, 'storage check', repair);
 const first = setTimeout(() => void repair(), 10 * 60_000);
 stop.signal.addEventListener('abort', () => clearTimeout(first));
+/** Run now, from the admin page, by job name (filled in below). */
+const runNow: Record<string, ((now?: boolean) => Promise<void>) | null> = {};
 // Suwayomi's extensions once a day too, the first time a quarter of an hour after start.
 let extensions: ((now?: boolean) => Promise<void>) | null = null;
 if (env.SUWAYOMI_URL) {
   const url = env.SUWAYOMI_URL;
-  extensions = job('extensions', () => updateExtensions(url));
+  const home = extensionsClient(url);
+  extensions = job('extensions', async () => {
+    const updates = await updateExtensions(url);
+    const store = await copyStore(primary.db, home);
+    return { ...updates, ...store };
+  });
   every(24 * 3_600_000, 'extension update', extensions);
   const soon = setTimeout(() => void extensions?.(), 15 * 60_000);
   stop.signal.addEventListener('abort', () => clearTimeout(soon));
+  // Readers' own sources (extensions/keeper.ts): every approved one installed ahead, removed once it isn't.
+  const readers = job('reader-extensions', async () => {
+    const changed = await keepInstalled(primary.db, home);
+    if (changed.installed.length === 0 && changed.removed.length === 0) return null;
+    // The first run puts on hundreds: counted, not listed.
+    return { installed: changed.installed.length, removed: changed.removed };
+  });
+  every(60_000, 'reader extensions', readers);
+  runNow['reader-extensions'] = readers;
+}
+// Asked-for sources tried on the small test Suwayomi, and every approved or off one checked once a
+// day: home only, never the fallback. One a minute, a run at a time: about a thousand a day.
+if (env.SUWAYOMI_TRIAL_URL && env.ROLE === 'laptop') {
+  const test = extensionsClient(env.SUWAYOMI_TRIAL_URL);
+  const trials = job('extension-trials', () => tryNext(primary.db, test));
+  every(60_000, 'extension trials', trials);
+  runNow['extension-trials'] = trials;
 }
 // The monitor alerts when this goes quiet: the worker stopped, or the copy fell a minute behind.
 if (env.HEARTBEAT_URL) {
@@ -171,14 +197,12 @@ every(24 * 3_600_000, 'yt-dlp update', ytDlp);
 const later = setTimeout(() => void ytDlp(), 30 * 60_000);
 stop.signal.addEventListener('abort', () => clearTimeout(later));
 // Run now, from the admin page: looked for every few seconds.
-const runNow: Record<string, ((now?: boolean) => Promise<void>) | null> = {
-  'backup': env.BACKUP_RECIPIENT ? backup : null,
-  'restore-drill': drill,
-  'clean-up': cleanUpJob,
-  'storage-check': repair,
-  'extensions': extensions,
-  'yt-dlp': ytDlp,
-};
+runNow['backup'] = env.BACKUP_RECIPIENT ? backup : null;
+runNow['restore-drill'] = drill;
+runNow['clean-up'] = cleanUpJob;
+runNow['storage-check'] = repair;
+runNow['extensions'] = extensions;
+runNow['yt-dlp'] = ytDlp;
 const mine = WORKER_JOBS.filter((n) => runNow[n]).map(runKind);
 every(3_000, 'admin commands', async () => {
   // Taken by the lease's holder alone, so a run asked for isn't taken by a worker that skips it.

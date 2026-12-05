@@ -9,6 +9,7 @@
     "./admin": "./src/admin.ts",
     "./audiobook": "./src/audiobook.ts",
     "./ai": "./src/ai.ts",
+    "./extensions": "./src/extensions.ts",
     "./feedback": "./src/feedback.ts",
     "./genres": "./src/genres.ts",
     "./health": "./src/health.ts",

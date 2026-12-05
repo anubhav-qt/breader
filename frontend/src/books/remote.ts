@@ -214,10 +214,11 @@ function bookOf(rec: BookRecord, remote: NonNullable<MangaBook['remote']>, total
 interface About {
   name: string;
   page: string | null;
-  origin: MangaKind | null;
+  /** null: of no known kind; left out: its page couldn't be reached, so no one knows. */
+  origin?: MangaKind | null;
 }
 
-/** A MangaDex series' page there, and where it's from. Not reached, it's still read, of no known kind. */
+/** A MangaDex series' page there, and where it's from. Not reached, it's still read, from no one knows where. */
 async function aboutMangaDex(series: string): Promise<About> {
   const page = `https://mangadex.org/title/${series}`;
   try {
@@ -225,7 +226,7 @@ async function aboutMangaDex(series: string): Promise<About> {
     const s = await kept<MangaSeries>(`mdseries:${series}`, () => mangadex.series(series, true));
     return { name: 'MangaDex', page, origin: s.kind };
   } catch {
-    return { name: 'MangaDex', page, origin: null };
+    return { name: 'MangaDex', page };
   }
 }
 
@@ -268,7 +269,7 @@ async function aboutSource(id: string): Promise<About> {
     const s = await kept<SourceSeries>(`srcseries:${id}`, () => sources.series(id, true));
     return { name: s.source, page: s.link, origin: s.kind };
   } catch {
-    return { name: 'its source', page: null, origin: null };
+    return { name: 'its source', page: null };
   }
 }
 

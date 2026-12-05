@@ -81,7 +81,8 @@ export interface MangaBook {
   /**
    * Read from a catalogue: its name, the series' id and page there, and its chapters. Opened a few
    * chapters at a time, the chapters just before and after these, to open it again at. `origin`:
-   * where the series is from (manga, manhwa, manhua or comics), or null when its catalogue doesn't say.
+   * where the series is from (manga, manhwa, manhua or comics), null when its catalogue doesn't say,
+   * or left out when its page couldn't be reached as it opened.
    */
   remote?: {
     name: string;

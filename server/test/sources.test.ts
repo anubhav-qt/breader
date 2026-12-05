@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type MangaFound } from '@breader/shared';
 import { describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
+import type { ReaderSources } from '../src/extensions/sources.ts';
 import type { Store } from '../src/lib/cache.ts';
 import { find, namedLike, rank, wantedName, type Found, type Place } from '../src/manga/find.ts';
 import { makeManga, type MangaOptions } from '../src/manga/index.ts';
@@ -127,6 +128,8 @@ function fakeSuwayomi() {
       { id: '55', name: 'Leitura', lang: 'pt-BR', isNsfw: false, supportsLatest: true },
     ],
     series: [] as SwSeries[],
+    /** The extension each source is from, by its id: none said when left out. */
+    pkgs: new Map<string, string>(),
     /** Sources whose searches fail, as Flame Comics' did. */
     broken: new Set<string>(),
     /** Sources whose site says to slow down. */
@@ -150,6 +153,8 @@ function fakeSuwayomi() {
      * its series again (Azure's). Its chapters' numbers follow; addresses never change.
      */
     local: new Map<number, number>(),
+    /** How many times the source list was asked for. */
+    sourceLists: 0,
   };
   const calls: Array<{ op: string; source?: string; type?: string; page?: number }> = [];
   const refuse = (message: string) => ({ data: null, errors: [{ message: `Exception while fetching data (/x) : ${message}\r\n\r\njava.lang.Exception: ${message}\n\tat somewhere` }] });
@@ -166,7 +171,15 @@ function fakeSuwayomi() {
   let restored = 'SUCCESS';
 
   function graphql(query: string, v: Record<string, any>) {
-    if (query.includes('sources {')) return { data: { sources: { nodes: state.sources } } };
+    if (query.includes('sources {')) {
+      state.sourceLists++;
+      const nodes = state.sources.map((src) => {
+        const pkg = state.pkgs.get(src.id);
+        if (pkg === undefined) return { ...src, extension: null };
+        return { ...src, extension: { pkgName: pkg } };
+      });
+      return { data: { sources: { nodes } } };
+    }
     if (query.includes('mangas(condition') && v.id !== undefined) {
       const s = seriesById(v.id);
       if (!s) return { data: { mangas: { nodes: [] } } };
@@ -211,7 +224,8 @@ function fakeSuwayomi() {
       calls.push({ op: 'series' });
       if (!s) return refuse('Collection is empty.');
       const src = sourceById(s.source);
-      const manga = { id: localOf(s), title: s.title, url: urlOf(s), status: s.status ?? 'ONGOING', genre: s.genre ?? [], author: 'Writer, Drawer', artist: 'Drawer', description: 'What it is.\r\n\r\n\r\nMore.', realUrl: 'https://example.com/s', source: { id: src.id, name: src.name, isNsfw: src.isNsfw } };
+      // One given no genres is a manga, as most sites say: one of no known kind never shows in Browse's lists.
+      const manga = { id: localOf(s), title: s.title, url: urlOf(s), status: s.status ?? 'ONGOING', genre: s.genre ?? ['Manga'], author: 'Writer, Drawer', artist: 'Drawer', description: 'What it is.\r\n\r\n\r\nMore.', realUrl: 'https://example.com/s', source: { id: src.id, name: src.name, isNsfw: src.isNsfw } };
       return { data: { fetchManga: { manga } } };
     }
     if (query.includes('fetchChapters')) {
@@ -322,7 +336,8 @@ describe('one search everywhere', () => {
   it('shows the same series once for each place that has it, side by side, the one searched for first', async () => {
     const { b, sw } = await setup(['Omniscient Reader’s Viewpoint', 'Omniscient Reader Fan Club']);
     sw.state.series = [
-      { id: 1, source: '11', title: 'Omniscient Reader’s Viewpoint' },
+      // One whose site doesn't say its kind: a search by name shows it all the same.
+      { id: 1, source: '11', title: 'Omniscient Reader’s Viewpoint', genre: [] },
       { id: 2, source: '22', title: 'Omniscient' },
       { id: 3, source: '22', title: "Omniscient Reader's Viewpoint" },
     ];
@@ -392,13 +407,13 @@ describe('one search everywhere', () => {
     const { b, sw } = await setup();
     sw.state.series = [
       { id: 1, source: '11', title: 'Plain' },
-      { id: 2, source: '11', title: 'Spicy', genre: ['Hentai'] },
+      { id: 2, source: '11', title: 'Spicy', genre: ['Manga', 'Hentai'] },
       { id: 3, source: '11', title: 'Never', genre: ['Loli'] },
-      { id: 4, source: '11', title: 'Fan work', genre: ['Doujinshi'] },
-      { id: 5, source: '11', title: 'Many hands', genre: ['Anthology'] },
+      { id: 4, source: '11', title: 'Fan work', genre: ['Manga', 'Doujinshi'] },
+      { id: 5, source: '11', title: 'Many hands', genre: ['Manga', 'Anthology'] },
       // A site with some series for adults isn't for adults whole.
       { id: 6, source: '44', title: 'Late show' },
-      { id: 7, source: '44', title: 'After hours', genre: ['Romance', 'Smut'] },
+      { id: 7, source: '44', title: 'After hours', genre: ['Manga', 'Romance', 'Smut'] },
       // Fans' own works, some named so but not tagged so; a DJ in capitals is a story about one.
       { id: 8, source: '11', title: 'Plain dj - Fan story' },
       { id: 9, source: '11', title: 'Plain - Sushi (Doujinshi)' },
@@ -445,7 +460,7 @@ describe('one search everywhere', () => {
     expect(shown(tagged.body)).toEqual(['Asura Scans: Plain dj - Fan story']);
   });
 
-  it('shows only the kinds asked, by a series’ genres or first language, one of no known kind only with every kind', async () => {
+  it('shows only the kinds asked, by a series’ genres or first language, and one of no known kind (a comic too) in any search by name, never in a list', async () => {
     // Every title has what's searched for in it: a search by name shows only those.
     const { b, sw, dexCalls } = await setup(['Dex Source Manga', 'Dex Source Manhwa', 'Dex Source Comic'], undefined, { 'Dex Source Manhwa': 'ko', 'Dex Source Comic': 'en' });
     sw.state.series = [
@@ -453,8 +468,10 @@ describe('one search everywhere', () => {
       { id: 2, source: '11', title: 'Source Manhwa', genre: ['Action', 'Manwha'] },
       { id: 3, source: '11', title: 'Source Manhua', genre: ['Manhua'] },
       { id: 4, source: '11', title: 'Source Untyped', genre: ['Action'] },
+      { id: 5, source: '11', title: 'Source Western', genre: ['Comic'] },
     ];
     const kinds = (body: { items: MangaFound[] }) => body.items.map((x) => `${x.card.title}: ${x.card.kind}`).sort();
+    const unknown = ['Dex Source Comic: comics', 'Source Untyped: null', 'Source Western: comics'];
     const all = await b.get('/v1/manga/search?q=source');
     expect(kinds(all.body)).toEqual([
       'Dex Source Comic: comics',
@@ -464,20 +481,26 @@ describe('one search everywhere', () => {
       'Source Manhua: manhua',
       'Source Manhwa: manhwa',
       'Source Untyped: null',
+      'Source Western: comics',
     ]);
+    // The known kinds asked, and every one of no known kind.
     const some = await b.get('/v1/manga/search?q=source&kinds=manhwa,manga');
-    expect(kinds(some.body)).toEqual(['Dex Source Manga: manga', 'Dex Source Manhwa: manhwa', 'Source Manga: manga', 'Source Manhwa: manhwa']);
+    expect(kinds(some.body)).toEqual(['Dex Source Manga: manga', 'Dex Source Manhwa: manhwa', 'Source Manga: manga', 'Source Manhwa: manhwa', ...unknown].sort());
+    // Comics alone, as an old tab may ask: every kind.
     const comics = await b.get('/v1/manga/search?q=source&kinds=comics');
-    expect(kinds(comics.body)).toEqual(['Dex Source Comic: comics']);
-    // MangaDex is asked for those first published in their languages, or for any but the others'.
-    // Its doujinshi asked for apart, by name, aren't these.
+    expect(kinds(comics.body)).toEqual(kinds(all.body));
+    // MangaDex is asked by name for those first published in the kinds' languages and in every
+    // other; for comics alone, as for every kind, the answer kept. Its doujinshi asked for apart aren't these.
     const lists = dexCalls.filter((u) => u.pathname === '/manga' && !u.searchParams.has('includedTags[]'));
-    expect(lists).toHaveLength(3);
+    expect(lists).toHaveLength(2);
     expect(lists[0].searchParams.has('originalLanguage[]')).toBe(false);
     expect(lists[0].searchParams.has('excludedOriginalLanguage[]')).toBe(false);
-    expect(lists[1].searchParams.getAll('originalLanguage[]')).toEqual(['ja', 'ko']);
-    expect(lists[2].searchParams.getAll('excludedOriginalLanguage[]')).toEqual(['ja', 'ko', 'zh', 'zh-hk']);
+    expect(lists[1].searchParams.has('originalLanguage[]')).toBe(false);
+    expect(lists[1].searchParams.getAll('excludedOriginalLanguage[]')).toEqual(['zh', 'zh-hk']);
     expect((await b.get('/v1/manga/search?kinds=books')).status).toBe(400);
+    // Browse's lists: the known kinds alone.
+    const listed = await b.get('/v1/manga/search');
+    expect(kinds(listed.body)).toEqual(['Source Manga: manga', 'Source Manhua: manhua', 'Source Manhwa: manhwa']);
   });
 
   it('looks only in sources of the language asked, and in all of them for any', async () => {
@@ -563,7 +586,7 @@ describe('one search everywhere', () => {
     sw.state.series = [{ id: 1, source: '11', title: 'Kept' }];
     await b.get('/v1/manga/search?lang=en');
     // Kept on for three days, given while fetched again (lib/cache.ts).
-    expect(keys.get('manga:v2:sw-sources:all')).toBe(72 * HOUR);
+    expect(keys.get('manga:v2:sw-source-list:all')).toBe(72 * HOUR);
     expect(keys.get('manga:v2:sw-search:11:POPULAR:1:')).toBe(72 * HOUR);
     // By what a series is, never by the number this Suwayomi has it by: a Suwayomi that starts
     // afresh numbers its series again, and its numbers are its own.
@@ -578,7 +601,7 @@ describe('a series from a source', () => {
   it('opens a Suwayomi series, its chapters and pages, pages for signed-in readers only and kept', async () => {
     const { b, app, sw } = await setup();
     sw.state.series = [
-      { id: 7, source: '11', title: 'Read me', chapters: [1, 2] },
+      { id: 7, source: '11', title: 'Read me', chapters: [1, 2], genre: [] },
       { id: 8, source: '44', title: 'After dark', genre: ['Adult'] },
       { id: 10, source: '44', title: 'Quiet night' },
       { id: 9, source: '11', title: 'Never', genre: ['Shota'] },
@@ -1044,7 +1067,7 @@ describe('browsing the quick sources, searching every one', () => {
     sw.state.sources = sw.state.sources.filter((s) => s.id === '11');
     for (let n = 1; n <= 90; n++) {
       // Every third for adults.
-      const genre = n % 3 === 0 ? ['Adult'] : [];
+      const genre = n % 3 === 0 ? ['Manga', 'Adult'] : ['Manga'];
       sw.state.series.push({ id: n, source: '11', title: `Series ${n}`, genre });
     }
     await manga.warm();
@@ -1167,5 +1190,139 @@ describe('the storage pool before a source', () => {
     expect(sw.calls.filter((c) => c.op === 'picture')).toHaveLength(1);
     expect(asked).toEqual([`${cid(7, 7001)}:0`, `${cid(7, 7001)}:1`]);
     expect(saw).toEqual([`${cid(7, 7001)}:0`, `${cid(7, 7001)}:1`]);
+  });
+});
+
+describe('a reader’s own sources', () => {
+  const ASURA = 'eu.kanade.tachiyomi.extension.en.asurascans';
+  const DEMON = 'eu.kanade.tachiyomi.extension.en.mangademon';
+  const LATE = 'eu.kanade.tachiyomi.extension.en.latenight';
+  const FLAME = 'eu.kanade.tachiyomi.extension.en.flamecomics';
+  /** Asura Scans is the core; Manga Demon and Late Night (18+) are approved for readers; Flame Comics was asked for and failed. */
+  const forReaders: ReaderSources = { readerOnly: new Set([DEMON, LATE, FLAME]), approved: new Set([DEMON, LATE]), adult: new Set([LATE]) };
+
+  async function withOwn(readerSources: () => Promise<ReaderSources> = async () => forReaders) {
+    const made = await setup(['Omniscient Dex'], undefined, {}, undefined, { readerSources });
+    made.sw.state.pkgs = new Map([['11', ASURA], ['22', DEMON], ['33', FLAME], ['44', LATE]]);
+    made.sw.state.series = [
+      { id: 1, source: '11', title: 'Omniscient Reader' },
+      { id: 2, source: '22', title: 'Omniscient Demon' },
+      { id: 3, source: '33', title: 'Omniscient Flame' },
+      { id: 4, source: '44', title: 'Omniscient Night' },
+    ];
+    return made;
+  }
+  const searched = (calls: Array<{ op: string; source?: string }>) => [...new Set(calls.filter((c) => c.op === 'search').map((c) => c.source))].sort();
+
+  it('asks only the core for a reader who added none', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get('/v1/manga/search?q=omniscient&lang=en&adult=1');
+    expect(r.status).toBe(200);
+    expect(shown(r.body).sort()).toEqual(['Asura Scans: Omniscient Reader', 'MangaDex: Omniscient Dex']);
+    expect(searched(sw.calls)).toEqual(['11']);
+  });
+
+  it('asks a reader’s own approved source for them, and never one that isn’t approved', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON},${FLAME}`);
+    expect(shown(r.body).sort()).toEqual(['Asura Scans: Omniscient Reader', 'Manga Demon: Omniscient Demon', 'MangaDex: Omniscient Dex']);
+    expect(searched(sw.calls)).toEqual(['11', '22']);
+
+    // Another reader, after: their search shows nothing of the first one's source, kept or not.
+    const before = sw.calls.length;
+    const other = await b.get('/v1/manga/search?q=omniscient&lang=en');
+    expect(shown(other.body).sort()).toEqual(['Asura Scans: Omniscient Reader', 'MangaDex: Omniscient Dex']);
+    expect(searched(sw.calls.slice(before))).toEqual([]);
+  });
+
+  it('asks an 18+ source of theirs only with 18+ on', async () => {
+    const { b } = await withOwn();
+    const off = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${LATE}`);
+    expect(shown(off.body)).not.toContain('Late Night: Omniscient Night');
+    const on = await b.get(`/v1/manga/search?q=omniscient&lang=en&adult=1&ext=${LATE}`);
+    expect(shown(on.body)).toContain('Late Night: Omniscient Night');
+  });
+
+  it('browses a reader’s own source for them alone too', async () => {
+    const { b } = await withOwn();
+    const mine = await b.get(`/v1/manga/search?lang=en&ext=${DEMON}`);
+    expect(shown(mine.body)).toContain('Manga Demon: Omniscient Demon');
+    const theirs = await b.get('/v1/manga/search?lang=en');
+    expect(shown(theirs.body).filter((t) => t.startsWith('Manga Demon'))).toEqual([]);
+  });
+
+  it('sees a source of theirs put on Suwayomi since its list was kept, fetching it again once a minute at most', async () => {
+    const { b, sw } = await withOwn();
+    const demon = sw.state.sources.find((s) => s.id === '22')!;
+    const night = sw.state.sources.find((s) => s.id === '44')!;
+    sw.state.sources = sw.state.sources.filter((s) => s !== demon && s !== night);
+    await b.get('/v1/manga/search?q=omniscient&lang=en');
+    const lists = sw.state.sourceLists;
+    sw.state.sources.push(demon);
+
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON}`);
+    expect(shown(r.body)).toContain('Manga Demon: Omniscient Demon');
+    expect(sw.state.sourceLists).toBe(lists + 1);
+
+    // Another lacking within the minute: the list kept stands.
+    await b.get(`/v1/manga/search?q=omniscient&lang=en&adult=1&ext=${LATE}`);
+    expect(sw.state.sourceLists).toBe(lists + 1);
+    // None lacking: never fetched again.
+    await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON}`);
+    expect(sw.state.sourceLists).toBe(lists + 1);
+  });
+
+  it('carries on only in the places this reader may ask, whatever next names', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get('/v1/manga/search?q=omniscient&lang=en&next=sw22:1,sw11:1');
+    expect(r.status).toBe(200);
+    expect(searched(sw.calls)).toEqual(['11']);
+  });
+
+  it('refuses a list that isn’t extensions, or too long', async () => {
+    const { b } = await withOwn();
+    expect((await b.get('/v1/manga/search?q=x&ext=not-one')).status).toBe(400);
+    const many = Array.from({ length: 31 }, (_, i) => `eu.kanade.tachiyomi.extension.en.s${i}`).join(',');
+    expect((await b.get(`/v1/manga/search?q=x&ext=${many}`)).status).toBe(400);
+  });
+
+  it('leaves Suwayomi out, and says the search is short, while it can’t tell whose sources are whose', async () => {
+    const { b, sw } = await withOwn(async () => {
+      throw new Error('database away');
+    });
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON}`);
+    expect(r.status).toBe(200);
+    expect(shown(r.body)).toEqual(['MangaDex: Omniscient Dex']);
+    expect(r.body.short).toBe(true);
+    expect(searched(sw.calls)).toEqual([]);
+  });
+
+  it('shelves only the core’s lists ahead of readers', async () => {
+    const { sw, manga } = await withOwn();
+    await manga.warm();
+    expect(searched(sw.calls)).toEqual(['11']);
+  });
+
+  it('keeps a reader’s own sources from pushing out the rest when there are too many places', async () => {
+    // The core named last, and this reader's 30, each a site in two languages: 61 places with MangaDex.
+    const many: ReaderSources = { readerOnly: new Set(), approved: new Set(), adult: new Set() };
+    const { b, sw } = await withOwn(async () => many);
+    sw.state.sources = [{ id: '11', name: 'Zeta Core', lang: 'en', isNsfw: false, supportsLatest: true }];
+    sw.state.pkgs = new Map([['11', ASURA]]);
+    const own: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const pkg = `eu.kanade.tachiyomi.extension.all.own${i}`;
+      for (const [n, lang] of [[100, 'en'], [200, 'fr']] as const) {
+        sw.state.sources.push({ id: String(n + i), name: `Aa Own ${i}`, lang, isNsfw: false, supportsLatest: true });
+        sw.state.pkgs.set(String(n + i), pkg);
+      }
+      many.readerOnly.add(pkg);
+      many.approved.add(pkg);
+      own.push(pkg);
+    }
+    await b.get(`/v1/manga/search?q=omniscient&ext=${own.join(',')}`);
+    // 50 asked at most: the core and MangaDex, and 48 of the reader's own.
+    expect(searched(sw.calls)).toContain('11');
+    expect(searched(sw.calls)).toHaveLength(49);
   });
 });

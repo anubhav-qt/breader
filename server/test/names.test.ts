@@ -87,6 +87,15 @@ describe('the names the server knows', () => {
     expect(look(names, 'solo', { adult: true, adultOnly: true })).toEqual(['Solo Night']);
   });
 
+  it('gives one of no known kind, a comic too, to any look whatever kinds it asks', () => {
+    const names = new Names();
+    names.add(card('Quiet Tale', [], { kind: null }), 1);
+    names.add(card('Quiet Comic', [], { kind: 'comics' }), 2);
+    names.add(card('Quiet Manhua', [], { kind: 'manhua' }), 3);
+    expect(look(names, 'quiet', { kinds: ['manga', 'manhwa'] })).toEqual(['Quiet Tale', 'Quiet Comic']);
+    expect(look(names, 'quiet', { kinds: ['manhua'] })).toEqual(['Quiet Tale', 'Quiet Comic', 'Quiet Manhua']);
+  });
+
   it('gives eight at most, and keeps a series’ highest place', () => {
     const names = new Names();
     for (let i = 0; i < 12; i++) names.add(card(`Blue ${i}`), 100 + i);

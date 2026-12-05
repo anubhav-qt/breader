@@ -1,4 +1,4 @@
-import { MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
+import { knownKind, MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
 import { api, ApiError, mangaUrl, OfflineError } from './api';
 import { cloudChapters, cloudPage, cloudPages } from './cloud';
 import { readLocal, writeLocal } from './store';
@@ -41,6 +41,8 @@ export interface MangaSearch {
   names?: string[];
   /** Where the search carries on, as the last answer said. */
   next?: string;
+  /** The library's own sources to ask too (features/manga/sources.ts); the core alone without. */
+  ext?: string[];
 }
 
 /** The kinds as a search asks for them, or nothing when it's every kind. */
@@ -58,7 +60,7 @@ const query = (q: Record<string, string | number | undefined>) => {
 };
 
 const searchPath = (s: MangaSearch, stream = false) =>
-  `/v1/manga/search${query({ q: s.q?.trim(), lang: s.lang, sort: s.sort, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, doujinshi: s.doujinshi ? 1 : undefined, kinds: kindsOf(s.kinds), names: s.names?.join(','), next: s.next, stream: stream ? 1 : undefined })}`;
+  `/v1/manga/search${query({ q: s.q?.trim(), lang: s.lang, sort: s.sort, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, doujinshi: s.doujinshi ? 1 : undefined, kinds: kindsOf(s.kinds), names: s.names?.join(','), ext: s.ext?.join(','), next: s.next, stream: stream ? 1 : undefined })}`;
 
 /** A streamed search's events, as the server sends them (routes/manga.ts). */
 async function* eventsOf(res: Response): AsyncGenerator<MangaSearchEvent> {
@@ -324,5 +326,11 @@ export const genreOf = (tags: Array<{ name: string }>) =>
 
 export const STATUS_NAME: Record<string, string> = { ongoing: 'Ongoing', completed: 'Completed', hiatus: 'On hiatus', cancelled: 'Cancelled' };
 export const RATING_NAME: Record<string, string> = { safe: 'All ages', suggestive: 'Suggestive', erotica: '18+', pornographic: '18+ explicit' };
-/** One series' kind, under its title. */
-export const KIND_NAME: Record<MangaKind, string> = { manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', comics: 'Comic' };
+const KIND_NAME: Record<MangaKind, string> = { manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', comics: 'Comic' };
+
+/** One series' kind, under its title; none for one of no known kind (a comic counts as one). */
+export function kindName(kind: MangaKind | null | undefined): string | null {
+  const known = knownKind(kind);
+  if (known === null) return null;
+  return KIND_NAME[known];
+}

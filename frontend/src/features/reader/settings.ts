@@ -22,9 +22,14 @@ export type Weight = 'light' | 'regular' | 'bold';
 export type MangaLayout = Layout | 'panels';
 /**
  * Whether a manga can be read a panel at a time: manga from Japan only, as the panel model learned
- * from (ai/panels), never a manhwa, manhua or comic. One whose catalogue doesn't say, or a file, can.
+ * from (ai/panels), never a manhwa, manhua, comic or one of no known kind (origin null). A file, or
+ * a series whose page couldn't be reached as it opened (origin left out), can.
  */
-export const panelled = (book: MangaBook) => (book.remote?.origin ?? 'manga') === 'manga';
+export function panelled(book: MangaBook): boolean {
+  const origin = book.remote?.origin;
+  if (origin === undefined) return true;
+  return origin === 'manga';
+}
 /** A manhwa or manhua is a long strip, so it reads scrolled and has no other layout to pick. */
 export function scrollOnly(book: MangaBook): boolean {
   const origin = book.remote?.origin;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MOST_KEPT, type AniCard, type MangaFound } from '@breader/shared/manga';
-import { anilist, KIND_NAME, STATUS_NAME, type MangaPrefs } from '../../lib/mangadex';
+import { anilist, kindName, STATUS_NAME, type MangaPrefs } from '../../lib/mangadex';
 import { keyOf, shownOf, type AniShown } from './aniShown';
 
 /*
@@ -128,8 +128,9 @@ export function useAniFound<C extends AniCard>(cards: C[], prefs: MangaPrefs, li
 /** What's known of it, under its title: its kind, when it started, whether it's still going. */
 export function aniMeta(card: AniCard): string {
   const parts: string[] = [];
+  const named = kindName(card.kind);
   if (card.format !== 'Manga') parts.push(card.format);
-  else if (card.kind) parts.push(KIND_NAME[card.kind]);
+  else if (named) parts.push(named);
   if (card.year) parts.push(String(card.year));
   if (card.status) parts.push(STATUS_NAME[card.status]);
   return parts.join(' · ');

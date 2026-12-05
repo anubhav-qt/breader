@@ -1,4 +1,4 @@
-import { MANGA_KINDS, type AniCard, type MangaKind } from '@breader/shared';
+import { knownKind, type AniCard, type MangaKind } from '@breader/shared';
 
 /*
  * The names of the series the server knows, looked through as a reader types: a name, or one of its
@@ -248,8 +248,10 @@ function closestOf(q: string, names: Keyed[], slack: number): { d: number; inWor
 function wanted(named: Named<unknown>, ask: NamesAsk): boolean {
   if (ask.adultOnly && !named.adult) return false;
   if (!ask.adult && !ask.adultOnly && named.adult) return false;
-  if (ask.kinds.length >= MANGA_KINDS.length) return true;
-  return named.kind !== null && ask.kinds.includes(named.kind);
+  const kind = knownKind(named.kind);
+  // One of no known kind (a comic too) is any look's: every look is a search by name.
+  if (kind === null) return true;
+  return ask.kinds.includes(kind);
 }
 
 interface Placed {

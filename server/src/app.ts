@@ -12,6 +12,7 @@ import { log } from './log.ts';
 import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { aiRoutes } from './routes/ai.ts';
+import { extensionRoutes } from './routes/extensions.ts';
 import { feedbackRoutes } from './routes/feedback.ts';
 import { fileRoutes } from './routes/files.ts';
 import { healthRoutes } from './routes/health.ts';
@@ -113,6 +114,7 @@ export function makeApp(deps: Deps) {
   app.route('/v1', panelRoutes(deps));
   app.route('/v1', mangaRoutes(deps));
   app.route('/v1', trackerRoutes(deps));
+  app.route('/v1', extensionRoutes(deps));
 
   app.notFound((c) => {
     neverKept(c);

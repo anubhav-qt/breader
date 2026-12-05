@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { namesIn, sameSeries, type MangaCopies, type MangaFound, type MangaGroup } from '@breader/shared/manga';
 import { remoteUrl, sourceUrl } from '../../books/remote';
 import { mangadex, sources, type MangaPrefs } from '../../lib/mangadex';
+import { extFor } from './sources';
 
 /*
  * A series' copies, for its page (MangaPage.tsx): everywhere it's found, by the same name looked
@@ -62,8 +63,9 @@ async function lookFor(title: string, names: string[], prefs: MangaPrefs): Promi
   if (names.length > 0) only = names;
   const out: MangaFound[] = [];
   let next: string | undefined = undefined;
+  const ext = await extFor(prefs.adult);
   for (let lot = 0; lot < 3; lot++) {
-    const r = await mangadex.search({ q: title, lang: prefs.lang || undefined, adult: prefs.adult, doujinshi: true, names: only, next });
+    const r = await mangadex.search({ q: title, lang: prefs.lang || undefined, adult: prefs.adult, doujinshi: true, names: only, next, ext });
     out.push(...r.items);
     if (!r.next) break;
     next = r.next;

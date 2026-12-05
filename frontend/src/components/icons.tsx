@@ -64,3 +64,5 @@ export const IconSettings = (p: P) => (<svg {...base} strokeWidth={1.8} {...p}><
 /** A ticked circle, like the corner a card shows while picking: Select. */
 export const IconSelect = (p: P) => (<svg {...base} strokeWidth={1.8} {...p}><circle cx="12" cy="12" r="8.75" /><path d="m8.4 12.3 2.5 2.5 4.8-5.1" /></svg>);
 export const IconOut = (p: P) => (<svg {...base} strokeWidth={2} {...p}><path d="M9 6H6.5A2.5 2.5 0 0 0 4 8.5v9A2.5 2.5 0 0 0 6.5 20h9a2.5 2.5 0 0 0 2.5-2.5V15" /><path d="M13 4h7v7M20 4l-9 9" /></svg>);
+/** Three sliders: where a list's sources are picked. */
+export const IconSliders = (p: P) => (<svg {...base} strokeWidth={2.1} {...p}><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>);

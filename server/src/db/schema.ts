@@ -1,3 +1,4 @@
+import type { TrialResult } from '@breader/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -834,6 +835,63 @@ export const feedback = pgTable(
     toldDoneAt: at('told_done_at'),
   },
   (t) => [index('feedback_at_idx').on(t.at), index('feedback_library_idx').on(t.libraryId), index('feedback_sender_idx').on(t.sender)],
+);
+
+/**
+ * Every Mihon extension in the store, and where it stands for readers (extensions/, shared
+ * extensions.ts): copied from the store by home's worker, tried on the test Suwayomi, approved
+ * or refused by the owner. Not fed: read and written on the primary.
+ */
+export const extensions = pgTable(
+  'extensions',
+  {
+    pkg: text('pkg').primaryKey(),
+    name: text('name').notNull(),
+    lang: text('lang').notNull(),
+    adult: boolean('adult').notNull().default(false),
+    /** An ExtensionState. */
+    state: text('state').notNull().default('new'),
+    /** The last trial or daily check (TrialResult). */
+    trial: jsonb('trial').$type<TrialResult>(),
+    /** Daily checks failed in a row. */
+    fails: integer('fails').notNull().default(0),
+    /**
+     * On home's Suwayomi by the owner's choice, not for readers: every reader's search asks it.
+     * Set by home's keeper (extensions/keeper.ts).
+     */
+    core: boolean('core').notNull().default(false),
+    /** Installed on home's Suwayomi for readers; null when it isn't, or is core. */
+    installedAt: at('installed_at'),
+    /** When its daily check last ran. */
+    checkedAt: at('checked_at'),
+    /** Still in the store the last time it was copied. */
+    listed: boolean('listed').notNull().default(true),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('extensions_state_idx').on(t.state)],
+);
+
+/** The extensions a library added: its own sources, beside the core. Not fed. */
+export const libraryExtensions = pgTable(
+  'library_extensions',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    pkg: text('pkg').notNull().references(() => extensions.pkg, { onDelete: 'cascade' }),
+    addedAt: at('added_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.pkg] }), index('library_extensions_pkg_idx').on(t.pkg)],
+);
+
+/** A library asking the owner for an extension not approved yet, with its note. Not fed. */
+export const extensionAsks = pgTable(
+  'extension_asks',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    pkg: text('pkg').notNull().references(() => extensions.pkg, { onDelete: 'cascade' }),
+    note: text('note').notNull().default(''),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.pkg] }), index('extension_asks_pkg_idx').on(t.pkg)],
 );
 
 /**

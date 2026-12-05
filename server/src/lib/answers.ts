@@ -26,7 +26,7 @@ export const KINDS: readonly string[] = [
   'manga:v1:tags',
   'manga:v1:copies',
   'manga:v1:al-found',
-  'manga:v2:sw-sources',
+  'manga:v2:sw-source-list',
   'manga:v2:sw-search',
   'manga:v2:sw-series',
   'manga:v2:sw-chapters',

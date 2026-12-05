@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { updateExtensions } from '../src/jobs/extensions.ts';
+import { updateExtensions } from '../src/extensions/update.ts';
 
 /*
  * The daily update of Suwayomi's extensions, against a Suwayomi of our own answering GraphQL as

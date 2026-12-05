@@ -1,5 +1,6 @@
 import {
   ADULT_RATINGS,
+  KNOWN_KINDS,
   MANGA_KINDS,
   MANGA_LAST_OFFSET,
   MANGA_PAGE,
@@ -700,7 +701,11 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       // Nothing left to search for, as "<>" leaves: no title goes by that.
       if (!q) return { found: [], next: null };
     }
-    const ask: Ask = { q, lang: w.lang, field, adult: w.adult, adultOnly: w.adultOnly, doujinshi: w.doujinshi, kinds: w.kinds };
+    // A search by name, or for one series' copies, finds those of no known kind too: a comic, first
+    // published in another language. Browse's lists keep to the known kinds asked (wantedKind).
+    let kinds = w.kinds;
+    if (q || w.names) kinds = MANGA_KINDS.filter((k) => k === 'comics' || w.kinds.includes(k));
+    const ask: Ask = { q, lang: w.lang, field, adult: w.adult, adultOnly: w.adultOnly, doujinshi: w.doujinshi, kinds };
     // Doujinshi are left out of a search by name, but for one whose whole name it is (wantedSide).
     let sides: Promise<Found[]> = Promise.resolve([]);
     if (q && offset === 0 && !w.doujinshi && !w.names) sides = sideWorks({ ...ask, sideOnly: true }, w);
@@ -803,7 +808,8 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
       try {
         for (const field of [ORDER.popular, ORDER.latest]) {
           for (let at = 0; at < WARM; at += MANGA_PAGE) {
-            const found = await list({ lang: 'en', field, adult: false, doujinshi: false, kinds: [...MANGA_KINDS] }, at);
+            // As Browse asks: the known kinds, its lists having none of no known kind (wantedKind).
+            const found = await list({ lang: 'en', field, adult: false, doujinshi: false, kinds: [...KNOWN_KINDS] }, at);
             for (const m of found.data) await readableCard(m, 'en');
           }
         }

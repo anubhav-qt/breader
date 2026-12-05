@@ -16,6 +16,19 @@ export type MangaSort = (typeof MANGA_SORTS)[number];
 export const MANGA_KINDS = ['manga', 'manhwa', 'manhua', 'comics'] as const;
 export type MangaKind = (typeof MANGA_KINDS)[number];
 
+/** The kinds a series is shown as. A comic counts as of no known kind, like one no one named. */
+export const KNOWN_KINDS: readonly MangaKind[] = ['manga', 'manhwa', 'manhua'];
+
+/**
+ * A series' kind as readers are shown it, or null when it has none known: a comic, or one no one
+ * named. Such a series is never in Browse's lists, and a search shows it only for its whole name.
+ */
+export function knownKind(kind: MangaKind | null | undefined): MangaKind | null {
+  if (kind === undefined || kind === null) return null;
+  if (!KNOWN_KINDS.includes(kind)) return null;
+  return kind;
+}
+
 /** Results a search looks at a time in each place, keeping only those that can be read here. */
 export const MANGA_PAGE = 10;
 /** The furthest into MangaDex's results a search can ask, as it stops at 10,000. */

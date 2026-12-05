@@ -11,6 +11,8 @@ import { primeFound, useAniFound } from './aniPick';
 import { endOf, liveWanted, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
+import { ownExt, readSources, useSources } from './sources';
+import { SourcesButton, SourcesWindow } from './SourcesPicker';
 import './manga.css';
 import { Ring } from '../../components/Ring';
 
@@ -41,6 +43,8 @@ interface Props {
   onAsking18: (asking: boolean) => void;
   /** A series picked: everywhere it was found, the first the one it opens at; al: its AniList id, picked from AniList. */
   onPick: (found: MangaFound[], al?: number) => void;
+  /** A library on the server, made quietly if there's none: the Sources window keeps its picks there. */
+  onLibrary: () => Promise<void>;
 }
 
 // No New: a source has no list of series just added, so New was its latest list, the same series Updated shows.
@@ -160,7 +164,7 @@ function messageOf(e: unknown): string {
   return 'Breader couldn’t reach it.';
 }
 
-export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onPick }: Props) {
+export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onPick, onLibrary }: Props) {
   const labels = useLabels();
   const [text, setText] = useState(() => kept?.text ?? '');
   const [q, setQ] = useState(() => kept?.text.trim() ?? '');
@@ -190,11 +194,32 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
   const kinds = shownKinds(prefs.kinds);
 
+  // The library's own sources, asked too. A search waits for the list the first time; while the
+  // Sources window is open it keeps the ones it had, and searches again as it closes.
+  const sources = useSources();
+  const [picking, setPicking] = useState(false);
+  const [heldExt, setHeldExt] = useState<string | null>(null);
+  let ownNow: string[] = [];
+  if (sources.state === 'ready') ownNow = ownExt(sources.list, prefs.adult);
+  const ext = heldExt ?? ownNow.join(',');
+  const sourcesRead = sources.state !== 'loading';
+  const openSources = () => {
+    setHeldExt(ownNow.join(','));
+    setPicking(true);
+  };
+  const closeSources = () => {
+    setPicking(false);
+    setHeldExt(null);
+  };
+  useEffect(() => {
+    if (!hidden) void readSources();
+  }, [hidden]);
+
   // Searching, the best match comes first; otherwise the order picked. AniList's lists aren't searches.
   const aniSort: AniListSort | null = !q && isAni(prefs.sort) ? prefs.sort : null;
   let sort: MangaSort = prefs.sort === 'trending' ? 'popular' : prefs.sort;
   if (q) sort = 'relevance';
-  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
+  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, ext });
   const aniKey = JSON.stringify({ sort: aniSort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniPage = (page: number) => anilist.list({ sort: aniSort ?? 'popular', page, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const shelfKey = shelfKeyOf(q, prefs.lang, prefs.adult, prefs.adultOnly, kinds);
@@ -228,7 +253,11 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
    * A lot of results from every place, from where the search had got to. Only series that can be
    * read here show, and a slow place shows with the next lot, so a lot can be short or even empty.
    */
-  const searchOf = (next: string | null) => ({ q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, next: next ?? undefined });
+  const searchOf = (next: string | null) => {
+    let own: string[] | undefined = undefined;
+    if (ext !== '') own = ext.split(',');
+    return { q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, next: next ?? undefined, ext: own };
+  };
   const fetchLot = async (next: string | null): Promise<Lot> => {
     const r = await mangadex.search(searchOf(next));
     return { items: r.items, next: r.next };
@@ -256,6 +285,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
   useEffect(() => {
     if (aniSort) return;
+    if (!sourcesRead) return;
     // Back from a chapter, with what was showing: it stays.
     if (found === restored.current && found.ask === askKey && !tries) return;
     let live = true;
@@ -289,7 +319,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askKey, tries, aniSort]);
+  }, [askKey, tries, aniSort, sourcesRead]);
 
   // The closest the walk saved for a search, beside the sites'. Not reaching them says so, with Try again.
   const shelfAsk = (skip: number) => saved.page({ q, skip, lang: prefs.lang, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
@@ -724,7 +754,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
       if (aniSort) { if (keptAni) keptAni.top = top; } else if (kept) kept.top = top;
     }}>
       <div className="mdx-bar">
-        <SearchBox text={text} most={SEARCH_MOST} lang={prefs.lang} adult={prefs.adult} adultOnly={prefs.adultOnly} kinds={kinds} onText={setText} onSearch={(next) => setQ(next.trim())} />
+        <SearchBox text={text} most={SEARCH_MOST} lang={prefs.lang} adult={prefs.adult} adultOnly={prefs.adultOnly} kinds={kinds} onText={setText} onSearch={(next) => setQ(next.trim())} end={<SourcesButton count={ownNow.length} onOpen={openSources} />} />
         <div className={`mdx-row${more.l ? ' is-more-l' : ''}${more.r ? ' is-more-r' : ''}`} ref={row}>
           <div className="mdx-sorts" role="radiogroup" aria-label="Order">
             {SORTS.map((s) => (
@@ -767,6 +797,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
       {createPortal(
         <AnimatePresence>
+          {picking && <SourcesWindow key="sources" adult={prefs.adult} onLibrary={onLibrary} onClose={closeSources} />}
           {asking18 && (
             <Modal title="Show 18+ series" onClose={() => onAsking18(false)} width={420}>
               <div className="rm">

@@ -58,6 +58,56 @@
 .mdx-search input { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; background: none; outline: none; font: var(--ui-w) 16px/1 var(--ui); color: var(--ink); }
 .mdx-search input::placeholder { color: var(--ink-2); }
 .mdx-search input::-webkit-search-cancel-button { filter: grayscale(1); }
+.mdx-search:has(.mdx-sources) { padding-right: 6px; }
+/* The Sources button, at the search's end (SourcesPicker.tsx). */
+.mdx-sources {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--tile-border);
+  font: var(--ui-w) 13px/1 var(--ui);
+  color: var(--ink);
+  cursor: pointer;
+  transition: box-shadow 140ms ease;
+}
+.mdx-sources:hover { box-shadow: 0 0 0 1px var(--tile-border-hover); }
+.mdx-sources svg { width: 16px; height: 16px; }
+.mdx-sources-n { color: var(--ink-2); }
+/* On the narrowest phones the word goes, so the search keeps room; screen readers still say it. */
+@media (max-width: 400px) {
+  .mdx-sources-word { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
+/* Its window, in Add to's look (features/add/addTo.css): a sheet from the bottom on a phone. */
+.srcs .at-list { min-height: 0; }
+.srcs-letter { font: var(--ui-w) 14px/1 var(--ui); }
+.srcs-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.srcs-adult { flex: none; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--danger); }
+.srcs-asked .at-name { color: var(--ink-2); }
+.srcs-tag { font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); }
+.srcs-wait { display: grid; place-items: center; padding: 28px 0; }
+.srcs-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.srcs-failed .at-error { margin: 0; }
+.srcs-ask { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.srcs-ask .at-new { margin: 0; padding: 0; border: 0; }
+.srcs-offered { display: grid; gap: 1px; margin-top: 6px; padding: 4px; border-radius: 12px; background: var(--fill); }
+.srcs-offer {
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font: var(--ui-w) 13px/34px var(--ui);
+  color: var(--ink);
+}
+.srcs-offer:hover, .srcs-offer:focus-visible { background: var(--canvas); }
 /* One line at every width, sliding sideways where it doesn't fit; room above and below for focus rings. */
 .mdx-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-block: -4px; padding-block: 4px; }
 .mdx-row::-webkit-scrollbar { display: none; }

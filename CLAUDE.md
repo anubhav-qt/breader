@@ -57,6 +57,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   doujinshi or anthology shows only for its whole name typed over 90% right (`SIDE_CLOSE`,
   `namedWhole`, its "(Doujinshi)" or "dj" left out), saved or live (`wantedSide`, `find.ts`;
   MangaDex asks for them apart, first lot only). A oneshot is never one of a series' copies (`isOneshot`).
+  Comics and series of no known kind are unknown (`knownKind`, `KNOWN_KINDS`, shared): never in Browse's lists, but any
+  search by name shows them (`wantedKind`, `find.ts`; `names.ts`), with no Panels mode and no "Comic" label.
   One site's "X" and "X - subtitle" are two works, whatever else joins them (`listedApart`, shared): the model is
   told so and its groups checked (`withoutApart`), and a kept group joining them splits when a lot shows both
   (`joinedWrongly`, `manga/same.ts`). An AniList series found on no site is trusted so 6 hours (`ANI_NONE_FOR`,
@@ -289,6 +291,24 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   A reader's first key is made quietly (`makeKey`); one tip, once and even with tips off (`keep-books`,
   App.tsx, `always` in `features/guide/hints.ts`), offers Show key and Log in to a logged-out reader with books.
   No toast says what the reader can already see; toasts are for errors, Undo and what's hidden (a copied key).
+- Readers' own manga sources (extensions, branch `feat/extensions`, plan `docs/extensions-plan.md`): a library adds
+  only approved ones (`routes/extensions.ts`, at most 30) or asks for another. Home's worker copies the store daily,
+  keeps every approved one installed ahead (~120 MB for all) and removes one off or refused at once (`keepInstalled`,
+  `extensions/keeper.ts`), so a tick works at once: a reader's own source missing from the kept source list fetches
+  it again, once a minute at most (`sourcesFor`, `manga/suwayomi.ts`). It tries asked-for ones on a
+  small test Suwayomi (`SUWAYOMI_TRIAL_URL`, `trial.ts`: each step under 30 s, a search by a title's first 3 words).
+  Home's worker alone (never Azure) checks every approved and off one daily, one a minute, a reader's ask first:
+  3 failed in a row turn one off for everyone, so the picker never offers it; one pass brings it back. The owner approves after the trial (`/admin/extensions`, `extensions/admin.ts`).
+  The 423 that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,
+  `copyStore`), unless refused or off since. The picker lists them A to Z (`byName`); a series' page reads them first (`extFor`).
+  Azure's API puts only those a library added on its own Suwayomi while awake (`keepWanted`); home's own are marked `core`.
+  A search asks the core and the reader's own approved ones (`ext=` on `/manga/search`, `gateOf`, `extensions/sources.ts`;
+  18+ ones only with 18+ on); any other not core that a reader asked for or that was installed for them is asked for no one else.
+  The walk, prefetch and warm-up ask the core alone. Too many places: a reader's own are cut first (`find.ts`).
+  The picker (`features/manga/SourcesPicker.tsx`, `sources.ts`): Sources in Browse's search box opens every approved one
+  with a tick (18+ ones with 18+ on), Add to's look; a store name typed whole lights Request, and the ask shows as Requested.
+  Browse's search and a series' other copies send the ticked ones; the first search waits for the list, and while the
+  window is open the search keeps the ones it had. Not built yet: the admin page's view. MangaBaka sync: a plan only.
 - Load tests: `infra/load/` (run inside Docker's network): `readers.mjs` for the API,
   `voices.mjs` for the engine. How-to and numbers in `docs/load-tests.md`.
 

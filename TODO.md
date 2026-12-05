@@ -16,6 +16,13 @@
 - [ ] Then count every bucket in the account for the room (the keeper's token sees Breader's two only).
 - [ ] The admin page shows what R2 holds (`manga-keep` detail `cloud`: chapters, bytes, room, writes, capped).
 
+## Give a series of no known kind its kind (after the extensions work)
+- [ ] Some sites never say a series' kind (Toonily, MangaDex through Suwayomi: 0 of 10 checked on
+      2026-12-05), so those never show in Browse's lists. Ways to find it, to pick from with the owner:
+      AniList by title (its country, names the walk saved), a copy in the same search group that has one,
+      MangaDex by title (its first language), the alt names' script (Hangul, Chinese, kana),
+      site tags like Webtoon or Long Strip, tall strip pages, or the model.
+
 ## Demo
 - [ ] Check how all the demos look for new users.
 - [ ] Add demos for every single thing in the guide.
