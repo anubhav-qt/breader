@@ -1,6 +1,7 @@
 import { HOME, servers, type ApiBase } from '../lib/api';
 import { tryOrder } from '../lib/servers';
 import type { FeedbackItem } from '@breader/shared/feedback';
+import type { ExtensionsAdminAnswer } from '@breader/shared/extensions';
 import { STEPS, UPLOAD_STEPS, type Admin, type Marker, type Snapshot, type Working } from './types';
 
 /*
@@ -292,6 +293,14 @@ export function liveAdmin(token: string): Admin {
     },
     async feedbackWorking(id, working) {
       await send('POST', `/admin/feedback/${id}/working`, { working });
+    },
+    async sources(all) {
+      let path = '/admin/extensions';
+      if (all) path += '?all=1';
+      return (await send<ExtensionsAdminAnswer>('GET', path)).rows;
+    },
+    async sourcesAct(pkgs, act) {
+      return (await send<{ changed: number }>('POST', '/admin/extensions', { pkgs, act })).changed;
     },
   };
 }

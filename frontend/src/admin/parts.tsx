@@ -1,12 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { colorKeyFor } from '../data/colors';
-import { toneOf } from './format';
 import type { PartState } from './types';
 import type { Elements } from '../lib/elements';
 
 /* The pieces the admin page is built from, in Breader's own look. */
-
-const inkOf = (title: string) => `var(--bc-${colorKeyFor(title)}-ink)`;
 
 /** The small grey uppercase label over a section, as in the voice sheet. */
 export function Label({ children, side }: { children: ReactNode; side?: Elements }) {
@@ -42,16 +38,6 @@ export function PartDots({ parts, tone }: { parts: PartState[]; tone: string }) 
   return (
     <span className="adm-parts" style={{ '--adm-dot': tone } as CSSProperties} aria-label={`${parts.filter((p) => p !== 'wait' && p !== 'now').length} of ${parts.length} parts done`}>
       {parts.map((p, i) => <i key={i} className={`is-${p}`} title={`Part ${i + 1}`} />)}
-    </span>
-  );
-}
-
-/** A book as a small cover: its first letter in Doto, on its colour. */
-export function Monogram({ title, size = 'm' }: { title: string; size?: 's' | 'm' }) {
-  const letter = title.replace(/^[^\p{L}\p{N}]+/u, '').charAt(0).toUpperCase();
-  return (
-    <span className={`adm-mono is-${size}`} style={{ background: toneOf(title), color: inkOf(title) }} aria-hidden="true">
-      {letter}
     </span>
   );
 }

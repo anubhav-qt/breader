@@ -5,7 +5,7 @@ import type { CallNow, MarkerHealth, MarkerProcess, MarkerStop } from '@breader/
 import { ago, modelName, span, toneOf, until } from './format';
 import { callAge, callLine, callsOut } from './health';
 import { ModelsDialog, StagesDialog } from './Models';
-import { Dots, Label, Monogram, PartDots, Percent, Seg, Stepper, Switch } from './parts';
+import { Dots, Label, PartDots, Percent, Seg, Stepper, Switch } from './parts';
 import { pickable, statsLine, statsOf } from './stats';
 import { STEPS, stepsFor, TASK_NAMES, type Admin, type Marker, type MarkerSettings, type Models, type ReaderLine, type Task, type Waiting, type Working } from './types';
 
@@ -61,7 +61,6 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
     <section className="adm-card adm-marker" aria-labelledby="adm-marker-h">
       <div className="adm-card-h">
         <div className="adm-card-t">
-          <Label>AI marker</Label>
           <h2 id="adm-marker-h" className="adm-big">{`${m.finished} of ${m.books} books done`}</h2>
           <p className="adm-sub">{`${m.working.length} working · ${m.queue.length} waiting`}</p>
         </div>
@@ -180,7 +179,6 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: {
   return (
     <article className={`adm-work${open ? ' is-open' : ''}${paused ? ' is-paused' : ''}`}>
       <button type="button" className="adm-work-h" aria-expanded={open} onClick={onOpen}>
-        <Monogram title={w.title} />
         <span className="adm-work-t">
           <b>{w.title}</b>
           <span>{`${TASK_NAMES[w.task]} · ${where}`}</span>
@@ -347,7 +345,6 @@ function QueueRow({ q, first, off, own, onStages, admin }: { q: Waiting; first: 
   else if (q.waitsFor) why = `Waits for ${q.waitsFor}`;
   return (
     <li className={`adm-q${q.held ? ' is-held' : ''}`}>
-      <Monogram title={q.title} size="s" />
       <div className="adm-q-t">
         <b>{q.title}</b>
         <span className="adm-chips">

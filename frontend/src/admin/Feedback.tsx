@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FEEDBACK_REPLY_CHARS, type FeedbackItem } from '@breader/shared/feedback';
 import { ago } from './format';
-import { Label, Seg } from './parts';
+import { Seg } from './parts';
 import type { Admin } from './types';
 
 /** How often the list is asked for again while the page is open. */
@@ -74,10 +74,12 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
 
   return (
     <section className="adm-card adm-fb" aria-labelledby="adm-fb-h" id="feedback">
-      <Label side={<button type="button" className="btn btn-quiet adm-small" onClick={() => void load()}>Refresh</button>}>Feedback</Label>
       <div className="adm-card-h">
         <h2 id="adm-fb-h" className="adm-mid">{items ? `${open} open` : '…'}</h2>
-        <Seg value={show} onChange={setShow} label="Show" options={[{ v: 'open', label: 'Open' }, { v: 'all', label: 'All' }]} />
+        <div className="adm-card-acts">
+          <Seg value={show} onChange={setShow} label="Show" options={[{ v: 'open', label: 'Open' }, { v: 'all', label: 'All' }]} />
+          <button type="button" className="btn btn-quiet adm-small" onClick={() => void load()}>Refresh</button>
+        </div>
       </div>
       {said && <p className="adm-bad" role="alert">{said}</p>}
       {items && !shown.length && <p className="adm-none">{show === 'open' ? 'Nothing open.' : 'Nothing yet.'}</p>}

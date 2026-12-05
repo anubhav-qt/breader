@@ -1,5 +1,6 @@
 import type { AiAccount } from '@breader/shared/accounts';
 import type { FeedbackItem } from '@breader/shared/feedback';
+import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type TrialResult } from '@breader/shared/extensions';
 import { modelName } from './format';
 import type { Infra } from '@breader/shared/infra';
 import type { CallNow, MarkerHealth, MarkerStop, Trouble } from '@breader/shared/health';
@@ -362,6 +363,7 @@ function accountsFor(scene: Scene): AiAccount[] {
 
 export function demoAdmin(scene: Scene): Admin {
   const now = Date.now();
+  const sources = demoSources(scene);
   const feedback: FeedbackItem[] = scene === 'quiet' ? [] : [
     { id: 3, at: now - 4 * 60_000, kind: 'feature', body: 'Could manga remember the zoom per series?', library: 'b7f2c9d1-1111-4a2b-9c3d-000000000001', release: '3e48c27abc', working: true, done: false, reply: null, toldWorking: false, toldDone: false },
     { id: 2, at: now - 3 * 3_600_000, kind: 'feedback', body: 'The voices are lovely. The pause button is a bit small on my phone.', library: null, release: '3e48c27abc', working: false, done: false, reply: null, toldWorking: false, toldDone: false },
@@ -728,5 +730,81 @@ export function demoAdmin(scene: Scene): Admin {
       if (!f) throw new Error('No such feedback.');
       f.working = working;
     },
+    async sources(all) {
+      await sleep(250);
+      const shown = sources.filter((r) => all || r.state !== 'new' || r.asks.length > 0);
+      return shown.map((r) => ({ ...r }));
+    },
+    async sourcesAct(pkgs, act) {
+      await sleep(250);
+      let changed = 0;
+      for (const r of sources) {
+        if (!pkgs.includes(r.pkg)) continue;
+        if (act === 'trial') {
+          if (!TRIABLE.includes(r.state)) continue;
+          r.state = 'queued';
+          // The trial runs a little later, as on the test Suwayomi.
+          window.setTimeout(() => {
+            r.trial = trialOf(r.name.length % 3 !== 0, Date.now());
+            r.state = r.trial.ok ? 'passed' : 'failed';
+          }, 4000);
+        }
+        if (act === 'approve') {
+          r.state = 'approved';
+          r.fails = 0;
+        }
+        if (act === 'refuse') r.state = 'refused';
+        changed += 1;
+      }
+      return changed;
+    },
   };
+}
+
+const sleep = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
+
+/** What the server tries again (server/src/extensions/admin.ts, TRIABLE). */
+const TRIABLE: ExtensionState[] = ['new', 'passed', 'failed', 'refused', 'off'];
+
+/** A pretend trial: every step, or up to the one that failed. */
+function trialOf(ok: boolean, at: number): TrialResult {
+  const steps = [];
+  for (const [i, step] of TRIAL_STEPS.entries()) {
+    if (!ok && i === 3) {
+      steps.push({ step, ms: 30_000, ok: false, said: 'Took over 30 s' });
+      break;
+    }
+    steps.push({ step, ms: 600 + ((i * 731) % 2400), ok: true });
+  }
+  return { at: new Date(at).toISOString(), ok, steps };
+}
+
+/** The store as the admin page sees it: a few asked for and tried, the rest never touched. */
+function demoSources(scene: Scene): ExtensionAdminRow[] {
+  const now = Date.now();
+  const row = (pkg: string, name: string, lang: string, state: ExtensionState, more: Partial<ExtensionAdminRow> = {}): ExtensionAdminRow => ({
+    pkg: `eu.kanade.tachiyomi.extension.${lang.replace('-', '').toLowerCase()}.${pkg}`,
+    name, lang, adult: false, state, trial: null, fails: 0, libraries: 0, installed: false, asks: [], ...more,
+  });
+  const asked = (note: string, hoursAgo: number) => ({ note, at: new Date(now - hoursAgo * 3_600_000).toISOString() });
+  const rows: ExtensionAdminRow[] = [
+    row('mangapill', 'MangaPill', 'en', 'approved', { trial: trialOf(true, now - 9 * 86_400_000), libraries: 4, installed: true }),
+    row('hitomi', 'Hitomi', 'all', 'approved', { adult: true, trial: trialOf(true, now - 9 * 86_400_000), libraries: 1, installed: true }),
+    row('tcbscans', 'TCB Scans', 'en', 'off', { trial: trialOf(true, now - 20 * 86_400_000), fails: 3, libraries: 2, installed: true }),
+    row('leviatanscans', 'Leviatan Scans', 'es', 'refused', { trial: trialOf(false, now - 6 * 86_400_000) }),
+  ];
+  if (scene !== 'quiet') {
+    rows.push(
+      row('webtoons', 'Webtoons.com', 'en', 'passed', { trial: trialOf(true, now - 2 * 3_600_000), asks: [asked('Most of what I read is on Webtoons.', 3)] }),
+      row('comicskingdom', 'ComicsKingdom', 'en', 'failed', { trial: trialOf(false, now - 20 * 3_600_000), asks: [asked('For the old newspaper strips.', 26), asked('', 5)] }),
+      row('mangakatana', 'MangaKatana', 'en', 'new', { asks: [asked('Has the raws of my series a week early.', 1)] }),
+    );
+  }
+  const store = ['Asura Scans', 'Bato.to', 'Comick', 'Flame Comics', 'Kagane', 'Manga Plus', 'MangaBuddy', 'MangaDex', 'Mangakakalot', 'MangaPark', 'Manhwa18', 'Reaper Scans', 'Tapas', 'Toonily', 'Weeb Central'];
+  for (const name of store) {
+    const pkg = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    rows.push(row(pkg, name, 'en', 'new', { adult: name === 'Manhwa18' }));
+  }
+  rows.sort((a, b) => a.name.localeCompare(b.name));
+  return rows;
 }

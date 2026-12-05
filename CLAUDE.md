@@ -89,7 +89,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Every voice choice is kept per language (`voice/prefs.ts`). Models come from R2 `breader-models`
   (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
-  The admin page's Infra tab shows the voice's speed there.
+  The admin page's Infra part shows the voice's speed there.
 - Keyboard shortcuts: Settings, Keyboard shortcuts (`features/keys/Shortcuts.tsx`, mouse devices only). Every
   key, grouped where it works; a reader changes any or adds more (`features/keys/bindings.ts`, `breader.keys.v1`,
   only the changed ones, kept through Log out). Logged in, they're the account's (`account_keys`, `routes/keys.ts`,
@@ -103,11 +103,15 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   no script, hidden where scripts run so readers never see them flash (kept equal to `features/guide/cards.ts` by `src/findable.test.ts`), plus the
   description, canonical and link-preview tags (the wide `public/og.png`, 1200x630). `public/404.html`, `robots.txt`, `sitemap.xml`:
   `infra/README.md`, Cloudflare Pages.
-- The admin page's Infra tab (`frontend/src/admin/Infra.tsx`, `infraView.ts`) maps every server,
+- The admin page (`frontend/src/admin/`, `Admin.tsx`; `/admin.html?demo` on a pretend server): Breader's black only,
+  one top bar picking a part (Marker, Health, Accounts, Feedback, Infra, Sources; `?part=`), the part alone in one big
+  rounded panel, and beside it a side panel of what needs the owner (`Needs`), worst first. It starts open from 1100px;
+  narrower it lies over the part, and Esc closes it.
+- The admin page's Infra part (`frontend/src/admin/Infra.tsx`, `infraView.ts`) maps every server,
   copy and store. Each API server says how it is every 30 s (GCP 2 min, `SEEN_EVERY_S`) in `server_seen` (`server/src/lib/seen.ts`);
   any server reads it back with `feed_copies` and the pool's tables (`server/src/lib/infra.ts`), so
   Azure is never woken to ask. The AWS watcher sends its misses in `x-breader-watch` on each ask.
-  Each red sign at the top of the admin page has a close button; it stays closed until a reload.
+  Each sign in the side panel has a close button; it stays closed until a reload.
 - Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
   `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`). Working and
   Done (with the admin's one line) tell the library that sent it, or the browser with no library by
@@ -317,7 +321,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   The picker (`features/manga/SourcesPicker.tsx`, `sources.ts`): Sources in Browse's search box opens every approved one
   with a tick (18+ ones with 18+ on), Add to's look; a store name typed whole lights Request, and the ask shows as Requested.
   Browse's search and a series' other copies send the ticked ones; the first search waits for the list, and while the
-  window is open the search keeps the ones it had. Not built yet: the admin page's view. MangaBaka sync: a plan only.
+  window is open the search keeps the ones it had. The admin page's Sources part (`admin/Sources.tsx`, `sourcesView.ts`):
+  To pick, Approved, Off, Refused or the whole store, each source's trial step by step, and Try, Approve or Refuse
+  for those ticked. MangaBaka sync: a plan only.
 - Load tests: `infra/load/` (run inside Docker's network): `readers.mjs` for the API,
   `voices.mjs` for the engine. How-to and numbers in `docs/load-tests.md`.
 

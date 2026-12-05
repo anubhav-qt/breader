@@ -3,6 +3,7 @@ import type { FeedbackItem } from '@breader/shared/feedback';
 import type { Stage, StagePick } from '@breader/shared/admin';
 import type { Infra } from '@breader/shared/infra';
 import type { MarkerHealth } from '@breader/shared/health';
+import type { ExtensionAdminRow } from '@breader/shared/extensions';
 
 export type { Stage, StagePick };
 
@@ -289,4 +290,10 @@ export interface Admin {
   /** Done, and the line the reader is told it became (when they sent it from a library). */
   feedbackDone: (id: number, done: boolean, reply?: string) => Promise<void>;
   feedbackWorking: (id: number, working: boolean) => Promise<void>;
+  /** Readers' own sources: those asked for, tried or picked, or (all) the whole store. */
+  sources: (all: boolean) => Promise<ExtensionAdminRow[]>;
+  /** Some tried, approved or refused at once; how many changed. */
+  sourcesAct: (pkgs: string[], act: SourceAct) => Promise<number>;
 }
+
+export type SourceAct = 'trial' | 'approve' | 'refuse';

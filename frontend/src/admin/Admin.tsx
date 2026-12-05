@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Logo } from '../components/Logo';
-import { IconClose } from '../components/icons';
+import { IconClose, IconSidebar } from '../components/icons';
 import { springs } from '../lib/springs';
 import { demoAdmin, type Scene } from './demo';
 import { liveAdmin, savedToken, saveToken } from './live';
@@ -12,6 +12,7 @@ import { Label, Percent, Seg } from './parts';
 import { Accounts, Music, Workers } from './Side';
 import { FeedbackCard } from './Feedback';
 import { InfraPane } from './Infra';
+import { SourcesCard } from './Sources';
 import { infraNeeds } from './infraView';
 import { TASK_NAMES, type Admin, type Link, type Snapshot } from './types';
 import '../components/header.css';
@@ -20,16 +21,14 @@ import './admin.css';
 import type { Elements } from '../lib/elements';
 
 /*
- * The admin page, in Breader's own look, on one screen: what needs doing across the top, each with
- * the button that does it; under it four panes side by side, each scrolling by itself: the AI
- * marker; health (the numbers, their details a tap away, and the workers); the accounts and the
- * music upload; and readers' feedback. A narrow screen shows one pane at a time, picked above.
+ * The admin page, in Breader's own pieces and black, laid out as one big panel under a top bar: the
+ * top bar picks the part (the AI marker; health; the accounts and the music upload; readers'
+ * feedback; the infra map; readers' own sources), a side panel on the left lists what needs you,
+ * each with the button that sees to it, and closes. Only the part scrolls, never the page.
  * Everything arrives as it happens, pushed by the server (live.ts), behind the admin token.
  *
- * With ?demo it runs on demoAdmin (demo.ts) instead, with a preview bar to switch scenes and themes.
+ * With ?demo it runs on demoAdmin (demo.ts) instead, with a preview bar to switch scenes.
  */
-
-type Theme = 'auto' | 'light' | 'dark';
 const SCENES: Array<{ v: Scene; label: string }> = [
   { v: 'well', label: 'All well' },
   { v: 'trouble', label: 'Trouble' },
@@ -51,6 +50,9 @@ function writeParam(name: string, value: string, fallback: string) {
 }
 
 const DEMO = new URLSearchParams(location.search).has('demo');
+
+// The admin page is black, whatever the reader's theme.
+document.documentElement.dataset.theme = 'dark';
 
 export function AdminPage() {
   if (DEMO) return <DemoPage />;
@@ -90,7 +92,7 @@ function Gate({ said, onToken }: { said: string | null; onToken: (token: string)
   return (
     <div className="adm">
       <Header link={null} />
-      <main className="adm-main">
+      <main className="adm-shell">
         <form className="adm-gate" onSubmit={submit}>
           <div className="adm-paste">
             <input type="password" autoComplete="current-password" placeholder="Admin token" aria-label="Admin token" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
@@ -103,19 +105,14 @@ function Gate({ said, onToken }: { said: string | null; onToken: (token: string)
   );
 }
 
-type View = 'work' | 'infra';
-const VIEWS: Array<{ v: View; label: string }> = [
-  { v: 'work', label: 'Work' },
-  { v: 'infra', label: 'Infra' },
-];
-
-function Header({ link, view }: { link: Link | null; view?: { value: View; onChange: (v: View) => void } }) {
+function Header({ link, part }: { link: Link | null; part?: { value: Pane; onChange: (v: Pane) => void } }) {
   return (
     <header className="hdr adm-hdr">
       <div className="hdr-start">
         <Logo />
         <span className="adm-title">Admin</span>
-        {view && <Seg value={view.value} onChange={view.onChange} label="Show" options={VIEWS} />}
+        {part && <span className="adm-sep" aria-hidden="true" />}
+        {part && <Seg value={part.value} onChange={part.onChange} label="Part" options={PANES} />}
       </div>
       {link && (
         <div className="hdr-actions">
@@ -144,10 +141,20 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
     return () => window.clearTimeout(t);
   }, [error]);
   useClock();
-  const [pane, setPane] = useState<Pane>('marker');
-  const [view, setView] = useState<View>(() => readParam('view', ['work', 'infra'] as const, 'work'));
-  useEffect(() => writeParam('view', view, 'work'), [view]);
-  // To a card in another pane: that pane first (on a narrow screen it's the only one shown), then the card.
+  const [pane, setPane] = useState<Pane>(() => readParam('part', PANE_KEYS, 'marker'));
+  useEffect(() => writeParam('part', pane, 'marker'), [pane]);
+  const [side, setSide] = useState(sideAtFirst);
+  // Once the reader opens or closes the side panel, focus goes with it.
+  const [toggled, setToggled] = useState(false);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const toggleSide = (open: boolean) => {
+    setToggled(true);
+    setSide(open);
+  };
+  useEffect(() => {
+    if (toggled && !side) openButton.current?.focus();
+  }, [side, toggled]);
+  // To a card in another part: that part first, then the card.
   const go = (to: Pane, id: string) => {
     setPane(to);
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -155,35 +162,19 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
 
   return (
     <div className="adm">
-      <Header link={link} view={{ value: view, onChange: setView }} />
+      <Header link={link} part={{ value: pane, onChange: setPane }} />
       {error && <p className="adm-bad adm-err" role="alert">{error.text}</p>}
       {snap && (
-        <main className="adm-main">
-          <Needs snap={snap} admin={admin} go={go} />
-          {view === 'infra' && (snap.infra ? <InfraPane infra={snap.infra} status={snap.status} /> : <p className="adm-none">This server doesn’t report the infra yet.</p>)}
-          {view === 'work' && <>
-          {/* A narrow screen shows one pane at a time; a wide one shows them all side by side. */}
-          <div className="adm-tabs">
-            <Seg value={pane} onChange={setPane} label="Show" options={PANES} />
+        <main className="adm-shell">
+          {side && <Needs snap={snap} admin={admin} go={go} focusFirst={toggled} onClose={() => toggleSide(false)} />}
+          <div className="adm-body" data-part={pane}>
+            {!side && (
+              <button ref={openButton} type="button" className="btn btn-ghost adm-side-btn adm-side-open" aria-label="Open what needs you" onClick={() => toggleSide(true)}>
+                <IconSidebar width={18} height={18} />
+              </button>
+            )}
+            <Part pane={pane} snap={snap} admin={admin} />
           </div>
-          {/* One screen: the page never scrolls, each pane scrolls by itself. */}
-          <div className="adm-board" data-pane={pane}>
-            <div className="adm-col is-wide" data-for="marker">
-              {snap.marker ? <MarkerCard m={snap.marker} health={snap.health} admin={admin} /> : <p className="adm-none">The AI marker isn’t running here.</p>}
-            </div>
-            <div className="adm-col" data-for="health">
-              <Glance snap={snap} />
-              <Workers jobs={snap.status.jobs} admin={admin} />
-            </div>
-            <div className="adm-col" data-for="accounts">
-              {snap.accounts && <Accounts list={snap.accounts} admin={admin} />}
-              <Music admin={admin} />
-            </div>
-            <div className="adm-col is-fb" data-for="feedback">
-              <FeedbackCard admin={admin} />
-            </div>
-          </div>
-          </>}
         </main>
       )}
       {children}
@@ -191,29 +182,65 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
   );
 }
 
-type Pane = 'marker' | 'health' | 'accounts' | 'feedback';
+/** The part picked in the top bar, alone in the panel. */
+function Part({ pane, snap, admin }: { pane: Pane; snap: Snapshot; admin: Admin }) {
+  if (pane === 'marker') {
+    if (!snap.marker) return <p className="adm-none">The AI marker isn’t running here.</p>;
+    return <MarkerCard m={snap.marker} health={snap.health} admin={admin} />;
+  }
+  if (pane === 'health') {
+    return (
+      <div className="adm-two">
+        <Glance snap={snap} />
+        <Workers jobs={snap.status.jobs} admin={admin} />
+      </div>
+    );
+  }
+  if (pane === 'accounts') {
+    return (
+      <div className="adm-two">
+        {snap.accounts && <Accounts list={snap.accounts} admin={admin} />}
+        <Music admin={admin} />
+      </div>
+    );
+  }
+  if (pane === 'feedback') return <FeedbackCard admin={admin} />;
+  if (pane === 'infra') {
+    if (!snap.infra) return <p className="adm-none">This server doesn’t report the infra yet.</p>;
+    return <InfraPane infra={snap.infra} status={snap.status} />;
+  }
+  return <SourcesCard admin={admin} />;
+}
+
+type Pane = 'marker' | 'health' | 'accounts' | 'feedback' | 'infra' | 'sources';
 const PANES: Array<{ v: Pane; label: string }> = [
   { v: 'marker', label: 'Marker' },
   { v: 'health', label: 'Health' },
   { v: 'accounts', label: 'Accounts' },
   { v: 'feedback', label: 'Feedback' },
+  { v: 'infra', label: 'Infra' },
+  { v: 'sources', label: 'Sources' },
 ];
+const PANE_KEYS = PANES.map((p) => p.v);
+
+/** The side panel starts open where there's room for it beside the part. */
+function sideAtFirst(): boolean {
+  return window.matchMedia('(min-width: 1100px)').matches;
+}
+
+/** Where there's no room beside the part, the side panel lies over it, and Esc closes it. */
+function sideCovers(): boolean {
+  return window.matchMedia('(max-width: 1099px)').matches;
+}
 
 /** The design's demo, on a pretend server. */
 function DemoPage() {
   const [scene, setScene] = useState<Scene>(() => readParam('scene', ['well', 'trouble', 'quiet'] as const, 'well'));
-  const [theme, setTheme] = useState<Theme>(() => readParam('theme', ['auto', 'light', 'dark'] as const, 'auto'));
   const [round, setRound] = useState(0);
   // A new demo for each scene, and for each reset.
   const admin = useMemo(() => demoAdmin(scene), [scene, round]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => writeParam('scene', scene, 'well'), [scene]);
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'auto') delete root.dataset.theme;
-    else root.dataset.theme = theme;
-    writeParam('theme', theme, 'auto');
-  }, [theme]);
 
   return (
     <Board admin={admin}>
@@ -221,10 +248,6 @@ function DemoPage() {
         <span className="pv-tag">preview</span>
         {SCENES.map((s) => (
           <button key={s.v} type="button" aria-pressed={scene === s.v} onClick={() => setScene(s.v)}>{s.label}</button>
-        ))}
-        <span className="pv-sep" />
-        {(['auto', 'light', 'dark'] as const).map((t) => (
-          <button key={t} type="button" aria-pressed={theme === t} onClick={() => setTheme(t)}>{t}</button>
         ))}
         <span className="pv-sep" />
         <button type="button" onClick={() => setRound(round + 1)}>reset</button>
@@ -280,15 +303,35 @@ const JOB_NAMES: Record<string, string> = {
   'extensions': 'Manga extensions', 'reader-extensions': 'Readers’ sources', 'extension-trials': 'Source trials', 'manga-prefetch': 'Manga prefetch', 'manga-update': 'Manga updates', 'manga-walk': 'Manga walk', 'manga-keep': 'Manga on the SSD', 'manga-adult': 'Manga 18+ marks', 'trackers': 'Lists sync', 'ai-fill': 'AI fills blanks', 'ai-covers': 'AI checks covers', 'ai-langs': 'AI tells languages', 'ai-adult': 'AI marks 18+ books', 'yt-dlp': 'yt-dlp update',
 };
 
-/** What needs doing, at the top of the page; nothing at all when nothing does. */
-function Needs({ snap, admin, go }: { snap: Snapshot; admin: Admin; go: Go }) {
+/** What needs doing, down the side panel, worst first; it closes to give the part the room. */
+function Needs({ snap, admin, go, focusFirst, onClose }: { snap: Snapshot; admin: Admin; go: Go; focusFirst: boolean; onClose: () => void }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusFirst) closeButton.current?.focus();
+  }, [focusFirst]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (!sideCovers()) return;
+      // A dialog open over the page takes its own Esc.
+      if (document.querySelector('dialog[open], [role="dialog"]')) return;
+      onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   // Closed signs stay closed until the page is loaded again.
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const close = (key: string) => setClosed((now) => new Set(now).add(key));
   const needs = needsOf(snap, admin, go).filter((n) => !closed.has(n.key));
-  if (!needs.length) return null;
   return (
-    <section className="adm-needs" aria-label="Needs you">
+    <aside className="adm-side" aria-label="Needs you">
+      <div className="adm-side-h">
+        <Label side={<span className="adm-count">{String(needs.length)}</span>}>Needs you</Label>
+        <button ref={closeButton} type="button" className="btn btn-ghost adm-side-btn" aria-label="Close what needs you" onClick={onClose}>
+          <IconSidebar width={18} height={18} />
+        </button>
+      </div>
       <ul className="adm-need-list">
         <AnimatePresence initial={false}>
           {needs.map((n) => (
@@ -303,7 +346,7 @@ function Needs({ snap, admin, go }: { snap: Snapshot; admin: Admin; go: Go }) {
           ))}
         </AnimatePresence>
       </ul>
-    </section>
+    </aside>
   );
 }
 

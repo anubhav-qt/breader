@@ -1,13 +1,10 @@
 /* The admin page (src/admin): the library's look. Black and white, Doto for what's said about
    things, Dongle for their names, colour only from the books, and red only for what needs you. */
 
-/* One screen: the header, what needs you, then the panes side by side. The page never scrolls; each
-   pane does, by itself. The header's ends line up with the board's. */
+/* One screen: the top bar, then one big black panel holding the side panel and the part. The page
+   never scrolls; the part does, and the side panel, each by itself. */
 .adm {
-  --adm-wide: 720px;
   --adm-gap: 20px;
-  --adm-pad: 36px;
-  --adm-board: 1840px;
   height: 100%;
   height: 100dvh;
   display: flex;
@@ -19,11 +16,14 @@
 .adm-hdr {
   flex: none;
   z-index: 20;
-  padding-left: max(var(--adm-pad), calc((100% - var(--adm-board)) / 2));
-  padding-right: max(var(--adm-pad), calc((100% - var(--adm-board)) / 2));
+  padding: 0 32px;
   background: var(--canvas);
 }
-.adm-title { font: var(--ui-w) 13px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.08em; }
+.adm-hdr { grid-template-columns: minmax(0, 1fr) auto; }
+.adm-hdr .hdr-start { justify-self: stretch; min-width: 0; }
+.adm-hdr .adm-seg { min-width: 0; }
+.adm-title { flex: none; font: var(--ui-w) 13px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.08em; }
+.adm-sep { flex: none; width: 1px; height: 24px; background: var(--line); }
 /* Connected to the server's stream: a square that beats. */
 .adm-live { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 10px; background: var(--fill); font: var(--ui-w) 12px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
 .adm-live i { width: 7px; height: 7px; background: var(--ink-2); }
@@ -31,9 +31,31 @@
 .adm-live.is-on i { background: var(--ink); animation: adm-beat 1.6s steps(2, jump-none) infinite; }
 @keyframes adm-beat { 50% { opacity: 0.25; } }
 
-.adm-main { flex: 1; min-height: 0; width: min(var(--adm-board), calc(100% - 2 * var(--adm-pad))); margin: 0 auto; padding: 4px 0 24px; display: flex; flex-direction: column; gap: 16px; }
-/* The demo's preview bar sits over the bottom left; the panes stop above it. */
-.adm:has(.pv) .adm-main { padding-bottom: 76px; }
+.adm-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 4px 16px 16px;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  corner-shape: squircle;
+  background: var(--canvas);
+  overflow: hidden;
+}
+/* The demo's preview bar sits under the panel. */
+.adm:has(.pv) .adm-shell { margin-bottom: 76px; }
+
+/* The side panel: what needs you, and the button that closes it at the end of its top row. */
+.adm-side { flex: none; width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 20px 14px 20px 20px; border-right: 1px solid var(--line); background: var(--canvas); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.adm-side-h { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.adm-side-h .adm-label { flex: 1; }
+.btn.adm-side-btn { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 10px; }
+
+/* The part picked in the top bar. */
+.adm-body { container: adm-body / inline-size; flex: 1; min-width: 0; box-sizing: border-box; display: grid; align-content: start; gap: var(--adm-gap); padding: 24px 28px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.adm-side-open { justify-self: start; margin: -8px 0 -8px -10px; }
+.adm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--adm-gap); align-items: start; }
 .adm-fold { overflow: hidden; }
 
 /* Words */
@@ -50,24 +72,19 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .btn.adm-small.is-on { background: var(--ink); color: var(--canvas); }
 .adm-wide { width: 100%; }
 
-/* What needs you: a red square, what's wrong, and the button that sees to it. */
-.adm-needs { flex: none; max-height: 26vh; overflow-y: auto; overscroll-behavior: contain; }
-.adm-need-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 8px; }
-.adm-need-list li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px 8px 16px; border-radius: 14px; background: var(--danger-soft); }
-.adm-need-list li > i { flex: none; width: 8px; height: 8px; background: var(--danger); }
-.adm-need-list li > span { flex: 1; min-width: 0; font: var(--ui-w) 13px/1.45 var(--ui); overflow-wrap: anywhere; }
-.adm-need-list .btn { flex: none; background: var(--canvas); }
-.adm-need-list .btn.adm-need-x { width: 32px; padding: 0; background: none; }
+/* What needs you: a red square, what's wrong, and the button that sees to it under it. */
+.adm-need-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adm-need-list li { display: grid; grid-template-columns: 8px minmax(0, 1fr) 32px; align-items: start; gap: 8px 10px; padding: 12px 6px 12px 14px; border-radius: 14px; background: var(--danger-soft); }
+.adm-need-list li > i { width: 8px; height: 8px; margin-top: 6px; background: var(--danger); }
+.adm-need-list li > span { min-width: 0; font: var(--ui-w) 13px/1.45 var(--ui); overflow-wrap: anywhere; }
+.adm-need-list .btn { grid-column: 2; grid-row: 2; justify-self: start; background: var(--canvas); }
+.adm-need-list .btn.adm-need-x { grid-column: 3; grid-row: 1; width: 32px; margin-top: -6px; padding: 0; background: none; }
 
 /* Dots, as in a book's progress. */
 .adm-dots { display: flex; flex-wrap: wrap; gap: 3px; }
 .adm-dots i { width: 7px; height: 7px; border-radius: 1px; background: var(--line); }
 .adm-dots i.is-on { background: var(--adm-dot, var(--ink)); }
 .adm-dots.is-bad i.is-on { background: var(--danger); }
-
-/* A book as a small cover. */
-.adm-mono { flex: none; display: grid; place-items: center; width: 44px; height: 58px; border-radius: 9px; font: var(--ui-w-strong) 24px/1 var(--ui); }
-.adm-mono.is-s { width: 30px; height: 40px; border-radius: 7px; font-size: 16px; }
 
 /* At a glance */
 .adm-glance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -85,19 +102,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-details dt { font: var(--ui-w) 10.5px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-2); }
 .adm-details dd { margin: 0; font: var(--ui-w) 13px/1.4 var(--ui); overflow-wrap: anywhere; }
 
-/* The panes: the marker wide, then health, accounts and feedback. Each fills the height left and
-   scrolls inside; feedback's list scrolls by itself under its heading. */
-.adm-tabs { display: none; flex: none; }
-.adm-board {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.75fr) repeat(3, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: var(--adm-gap);
-}
-.adm-col { display: grid; gap: var(--adm-gap); align-content: start; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 22px; }
-.adm-col.is-fb { display: flex; flex-direction: column; overflow: hidden; }
+/* Feedback's list grows with the part. */
 .adm-card.adm-fb { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .adm-card { display: grid; gap: 12px; min-width: 0; padding: 22px; border-radius: 22px; border: 1px solid var(--tile-border); background: var(--paper); }
 .adm-card > .adm-label { margin-top: 8px; }
@@ -111,12 +116,12 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-books { display: grid; gap: 8px; }
 .adm-work { border-radius: 16px; background: var(--fill); transition: opacity 200ms ease; }
 .adm-work.is-paused { opacity: 0.6; }
-.adm-work-h { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 16px 12px 12px; text-align: left; border-radius: 16px; }
+.adm-work-h { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 16px; text-align: left; border-radius: 16px; }
 .adm-work-t { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .adm-work-t b { margin: -3px 0 -4px; font: 700 26px/1.15 var(--read); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-work-t > span:not(.adm-dots) { font: var(--ui-w) 11.5px/1.35 var(--ui); color: var(--ink-2); }
 .adm-pct { flex: none; font: var(--ui-w-strong) 15px/1 var(--ui); }
-.adm-work-b { display: grid; gap: 18px; padding: 2px 18px 18px 70px; }
+.adm-work-b { display: grid; gap: 18px; padding: 2px 18px 18px 16px; }
 
 /* What the marker was doing when it last stopped: each book as a quiet block, its calls and log. */
 .adm-stop { display: grid; gap: 10px; }
@@ -163,7 +168,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 /* The queue */
 .adm-queue { list-style: none; margin: 0; padding: 0; }
 .adm-q { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); transition: opacity 200ms ease; }
-.adm-q.is-held .adm-mono, .adm-q.is-held .adm-q-t b { opacity: 0.45; }
+.adm-q.is-held .adm-q-t b { opacity: 0.45; }
 .adm-q-t { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 6px; }
 .adm-q-t b { font: 700 23px/0.9 var(--read); }
 .adm-q-acts { flex: none; display: flex; align-items: center; gap: 6px; }
@@ -218,7 +223,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 /* The admin token, before anything else; and what a button's request ran into. */
 .adm-gate { width: min(360px, 100%); margin: 16vh auto 0; display: grid; gap: 10px; }
 .adm-gate .adm-paste input { height: 38px; font-size: 14px; }
-.adm-err { flex: none; width: min(var(--adm-board), calc(100% - 2 * var(--adm-pad))); margin: 0 auto 12px; }
+.adm-err { flex: none; margin: 0 32px 10px; }
 
 /* Workers: a square each, filled while fine, red when failing, beating while it runs, hollow when off. */
 .adm-jobs { list-style: none; margin: 0; padding: 0; }
@@ -237,48 +242,31 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-drop { display: grid; justify-items: start; gap: 10px; padding: 20px; border-radius: 16px; border: 1.5px dashed var(--dash); transition: border-color 140ms ease, background-color 140ms ease; }
 .adm-drop.is-over { border-color: var(--ink); background: var(--accent-soft); }
 
-/* Less room: three columns, accounts over feedback in the last. */
-@media (max-width: 1799px) {
-  .adm-board { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-  .adm-col[data-for="marker"], .adm-col[data-for="health"] { grid-row: 1 / -1; }
-  .adm-col[data-for="accounts"] { grid-column: 3; grid-row: 1; }
-  .adm-col[data-for="feedback"] { grid-column: 3; grid-row: 2; }
-}
-/* A narrow screen: one pane at a time, picked from the tabs, the whole height left. */
+/* Less room: one column, and the side panel over the part while open. */
 @media (max-width: 1099px) {
-  .adm-tabs { display: block; }
-  .adm-tabs .adm-seg { display: flex; width: 100%; }
-  .adm-tabs .adm-seg button { flex: 1; }
-  .adm-board { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .adm-board .adm-col { grid-column: 1; grid-row: 1; }
-  .adm-board[data-pane="marker"] > :not([data-for="marker"]),
-  .adm-board[data-pane="health"] > :not([data-for="health"]),
-  .adm-board[data-pane="accounts"] > :not([data-for="accounts"]),
-  .adm-board[data-pane="feedback"] > :not([data-for="feedback"]) { display: none; }
+  .adm-two { grid-template-columns: minmax(0, 1fr); }
+  .adm-side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: min(300px, 100%); }
   .adm-glance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-  .adm { --adm-pad: 16px; }
-  .adm-main { padding: 0 0 16px; gap: 12px; }
-  .adm:has(.pv) .adm-main { padding-bottom: 100px; }
-  .adm-needs { max-height: 22vh; }
+  .adm-hdr { padding: 0 16px; column-gap: 12px; }
+  .adm-title, .adm-sep { display: none; }
+  .adm-shell { margin: 0 8px 8px; border-radius: 28px; }
+  .adm:has(.pv) .adm-shell { margin-bottom: 100px; }
+  .adm-body { padding: 16px; }
+  .adm-err { margin: 0 16px 10px; }
   .adm-glance { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .adm-hdr { padding-bottom: 12px; }
   .adm-big { font-size: 38px; }
   .adm-glance { gap: 8px; }
   .adm-tile b { font-size: 30px; }
   .adm-card { padding: 16px; border-radius: 18px; }
   .adm-card-h { flex-direction: column; }
-  .adm-need-list li { flex-wrap: wrap; padding: 12px 12px 12px 14px; }
-  .adm-need-list li > span { flex-basis: calc(100% - 20px); }
-  .adm-need-list .btn { margin-left: 20px; }
-  .adm-need-list .btn.adm-need-x { margin-left: auto; }
   .adm-work-t b { font-size: 22px; }
   .adm-work-b { padding: 2px 14px 16px; }
   .adm-log li { grid-template-columns: 70px minmax(0, 1fr); }
   .adm-log li.adm-call { grid-template-columns: 70px minmax(0, 1fr) auto; }
   .adm-q { flex-wrap: wrap; }
-  .adm-q-acts { width: 100%; padding-left: 42px; flex-wrap: wrap; }
+  .adm-q-acts { width: 100%; flex-wrap: wrap; }
   .adm-firsts li { flex-direction: column; align-items: stretch; gap: 8px; }
   .adm-pick { flex: none; width: 100%; }
   .adm-job { grid-template-columns: 10px minmax(0, 1fr); }
@@ -414,20 +402,20 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 }
 .adm-flow-label.is-live { color: var(--ink); }
 
-@media (max-width: 1299px) {
+@container adm-body (max-width: 1399px) {
   .adm-infra.has-card { grid-template-columns: minmax(0, 1fr); }
   .adm-node-card { position: static; }
   .adm-map { column-gap: 52px; }
   .adm-node-h b { font-size: 24px; }
 }
-@media (max-width: 1099px) {
+@container adm-body (max-width: 1000px) {
   .adm-map-card { padding: 18px 18px 26px; }
   .adm-map, .adm-infra.has-card .adm-map { column-gap: 40px; }
   .adm-node { min-height: 0; padding: 12px; }
   .adm-node-h b { font-size: 21px; }
 }
 /* A phone: the boxes as a list under their column's name, no lines. */
-@media (max-width: 720px) {
+@container adm-body (max-width: 660px) {
   .adm-map { --adm-map-lines: none; grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   .adm-map-col, .adm-node { grid-column: 1 !important; grid-row: auto !important; }
   .adm-map-col { margin: 14px 0 2px; }
@@ -437,4 +425,57 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 }
 @media (prefers-reduced-motion: reduce) {
   .adm-line.is-live, .is-busy > .adm-node-h .adm-state { animation: none; }
+}
+
+/* Sources (Sources.tsx): readers' own sources, a ticked list, its trial a square a step. */
+.adm-src-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.adm-src-h .adm-seg { min-width: 0; }
+.adm-src { grid-template-columns: minmax(0, 1fr); }
+.adm-src-seg { display: inline-flex; align-items: center; gap: 6px; }
+.adm-src-seg .adm-count { color: var(--ink-2); }
+.adm-seg button[aria-checked="true"] .adm-src-seg .adm-count { color: var(--ink); }
+.adm-src-find { flex: 0 1 260px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--tile-border); background: var(--canvas); color: var(--ink); font: var(--ui-w) 12px/1 var(--ui); }
+.adm-src-wait { margin: 0; padding: 24px 0; display: grid; place-items: center; }
+.adm-src-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--fill); }
+.adm-src-bulk > span { flex: 1; min-width: 0; font: var(--ui-w) 12px/1 var(--ui); }
+.adm-src-bulk .btn-quiet { background: var(--canvas); }
+.adm-src-list { display: grid; }
+.adm-src-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.adm-src-row.is-head { align-items: center; padding: 4px 0 10px; border-top: 0; }
+.adm-src-row > .adm-tick { margin-top: 2px; }
+.adm-tick { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--tile-border-hover); color: var(--canvas); transition: background-color 140ms ease; }
+.adm-tick svg { width: 15px; height: 15px; }
+.adm-tick[aria-checked="true"], .adm-tick[aria-checked="mixed"] { background: var(--ink); box-shadow: none; }
+.adm-src-open { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px; align-items: center; gap: 16px; width: 100%; padding: 0; text-align: left; color: var(--ink); }
+.adm-src-t { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.adm-src-t b { max-width: 100%; font: 700 23px/0.9 var(--read); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-src-t .adm-dim:empty { display: none; }
+.adm-src-state { font: var(--ui-w) 12px/1 var(--ui); text-align: right; }
+.adm-src-row.is-failed .adm-src-state, .adm-src-row.is-off .adm-src-state { color: var(--danger); }
+.adm-src-row.is-new .adm-src-state, .adm-src-row.is-refused .adm-src-state { color: var(--ink-2); }
+.adm-src-row.is-queued .adm-src-state { animation: adm-beat 1.6s steps(2, jump-none) infinite; }
+.adm-trial { display: flex; gap: 3px; }
+.adm-trial i { width: 9px; height: 9px; border-radius: 2px; background: var(--line); }
+.adm-trial i.is-ok { background: var(--ink); }
+.adm-trial i.is-bad { background: var(--danger); }
+.adm-src-more { grid-column: 2; }
+.adm-src-b { display: grid; gap: 14px; padding: 14px 0 4px; }
+.adm-src-trial { display: grid; gap: 10px; max-width: 420px; }
+.adm-src-trial dl { margin: 0; display: grid; }
+.adm-src-trial dl > div { display: grid; grid-template-columns: 90px 60px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font: var(--ui-w) 12px/1.4 var(--ui); }
+.adm-src-trial dt { color: var(--ink-2); }
+.adm-src-trial dd { margin: 0; }
+.adm-src-trial .is-bad dd { color: var(--danger); }
+.adm-src-asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adm-src-asks li { display: grid; gap: 4px; padding: 10px 14px; border-radius: 14px; background: var(--fill); }
+.adm-src-asks p { margin: 0; font: 400 19px/1.15 var(--read); overflow-wrap: anywhere; }
+.adm-src-pkg { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .adm-src-find { flex: 1 1 100%; }
+  .adm-src-open { grid-template-columns: minmax(0, 1fr) auto; }
+  .adm-src-state { grid-column: 2; grid-row: 1; }
+  .adm-trial { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-src-row.is-queued .adm-src-state { animation: none; }
 }
