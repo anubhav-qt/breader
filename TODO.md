@@ -1,5 +1,24 @@
 # Breader: to do later
 
+## The one ThinkPad visit, after the extensions ship (prepared 2026-12-06)
+From then on its updater moves its checkout with each release (`follow`, `infra/update.sh`).
+In the checkout the updater runs (`systemctl --user cat breader-update.service | grep ExecStart` shows where):
+- [ ] `git status -sb` says `## dev...origin/dev` and lists no files. On another branch: `git switch dev`.
+      Files listed: look at them (`git diff`) before going on, since nothing moves a checkout with edits.
+- [ ] `git pull --ff-only` brings the new `compose.yml` and `update.sh`.
+- [ ] `grep -c '^MANGA_ARCHIVE_MB=' infra/.env` says 0, so the new 100 GB applies
+      (1: delete that line). No `.env` line is new.
+- [ ] `docker compose -f infra/compose.yml up -d` starts `suwayomi-trial`, and restarts Suwayomi with its cap
+      and the worker with the trial's address.
+How to see it worked:
+- [ ] `docker compose -f infra/compose.yml ps` shows `suwayomi` and `suwayomi-trial` Up.
+- [ ] `docker stats --no-stream breader-suwayomi-1 breader-suwayomi-trial-1` shows limits of 2GiB and 700MiB.
+- [ ] The admin page's Sources part: approved ones say "Tried" a few minutes ago, one more each minute.
+- [ ] `sh infra/update.sh` prints no "not following" line (run by hand, it prints here, not to `update.log`).
+- [ ] `free -m`: the total and free memory, for the line on the engine below and Suwayomi's 2 GB.
+- [ ] GCP's checkout (`~/breader`) still has the old `update.sh`, which never moves it: `git -C ~/breader pull --ff-only`
+      there once, with WARP connected (`warp-cli --accept-tos connect`, then `disconnect`), so it follows too.
+
 ## The Azure standby (az1) is behind prod (since 2026-11-26)
 - [ ] `az login` fails with AADSTS530035 (Microsoft security defaults): finish the sign-in, then run
       `sh infra/azure/deploy.sh sg southeastasia` and check `az1.breader.site/health` says prod's release.

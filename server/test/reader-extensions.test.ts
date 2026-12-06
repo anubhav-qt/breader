@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { FAILS_OFF, MOST_EXTENSIONS, type ExtensionAdminRow, type ExtensionsAnswer } from '@breader/shared';
 import { extensions, libraryExtensions } from '../src/db/schema.ts';
-import type { ExtensionsClient, StoreExtension } from '../src/extensions/client.ts';
+import { extensionsClient, type ExtensionsClient, type StoreExtension } from '../src/extensions/client.ts';
 import { copyStore, keepInstalled, keepWanted, queueTrials, tryNext } from '../src/extensions/keeper.ts';
 import { WORKED_2026_12_05 } from '../src/extensions/worked.ts';
 import { readerSources, readersOwn } from '../src/extensions/sources.ts';
@@ -28,9 +28,14 @@ interface Behaviour {
 function fakeSuwayomi(store: StoreExtension[] = [], behaviours: Record<string, Behaviour> = {}) {
   const installed = new Set(store.filter((x) => x.isInstalled).map((x) => x.pkgName));
   const calls: string[] = [];
+  /** Down or still starting: it doesn't answer. */
+  const state = { down: false };
   let current = '';
   const fails = (step: Behaviour['failAt']) => behaviours[current]?.failAt === step;
   const client: ExtensionsClient = {
+    async answers() {
+      return !state.down;
+    },
     async list() {
       return store.map((x) => ({ ...x, isInstalled: installed.has(x.pkgName) }));
     },
@@ -74,7 +79,7 @@ function fakeSuwayomi(store: StoreExtension[] = [], behaviours: Record<string, B
       return 1000;
     },
   };
-  return { client, installed, calls };
+  return { client, installed, calls, state };
 }
 
 const storeEntry = (name: string, over: Partial<StoreExtension> = {}): StoreExtension => ({
@@ -100,6 +105,81 @@ const rowOf = async (name: string) => (await db.select().from(extensions).where(
 beforeEach(async () => {
   // Only this file touches these tables, and files run one at a time.
   await db.delete(extensions);
+});
+
+describe('asking whether a Suwayomi is there', () => {
+  const askedWith = (reply: () => Promise<Response>) => extensionsClient('http://suwayomi-trial:4567', vi.fn(reply) as unknown as typeof fetch);
+
+  it('says yes once it tells its name', async () => {
+    const client = askedWith(async () => Response.json({ data: { aboutServer: { name: 'Suwayomi-Server' } } }));
+    expect(await client.answers()).toBe(true);
+  });
+
+  it('says no while it is down, starting or not itself', async () => {
+    const down = askedWith(async () => {
+      throw new TypeError('fetch failed');
+    });
+    expect(await down.answers()).toBe(false);
+    expect(await askedWith(async () => new Response('Bad Gateway', { status: 502 })).answers()).toBe(false);
+    expect(await askedWith(async () => Response.json({ errors: [{ message: 'not ready' }] })).answers()).toBe(false);
+    expect(await askedWith(async () => Response.json({ data: null })).answers()).toBe(false);
+  });
+});
+
+describe('installing on a Suwayomi', () => {
+  const PKG = 'eu.kanade.tachiyomi.extension.en.good';
+
+  /** A Suwayomi that knows PKG once it has fetched the store's list (or from the start), and notes each call. */
+  function suwayomiThat({ knows = false, storeHas = true, broken = false } = {}) {
+    const calls: string[] = [];
+    let known = knows;
+    const reply = async (_url: string, init: RequestInit) => {
+      const { query } = JSON.parse(String(init.body)) as { query: string };
+      if (query.includes('fetchExtensions')) {
+        calls.push('list');
+        if (storeHas) known = true;
+        return Response.json({ data: { fetchExtensions: { extensions: [] } } });
+      }
+      calls.push('change');
+      if (broken) return Response.json({ errors: [{ message: 'out of memory' }] });
+      let extension = null;
+      if (known) extension = { name: 'Good', versionName: '1.4.2' };
+      return Response.json({ data: { updateExtension: { extension } } });
+    };
+    const client = extensionsClient('http://suwayomi-trial:4567', vi.fn(reply) as unknown as typeof fetch);
+    return { client, calls };
+  }
+
+  it('fetches the store’s list first when it is new to the store, then installs', async () => {
+    const sw = suwayomiThat();
+    await sw.client.install(PKG);
+    expect(sw.calls).toEqual(['change', 'list', 'change']);
+  });
+
+  it('installs at once when it knows the extension', async () => {
+    const sw = suwayomiThat({ knows: true });
+    await sw.client.install(PKG);
+    expect(sw.calls).toEqual(['change']);
+  });
+
+  it('says so when the store has no such extension', async () => {
+    const sw = suwayomiThat({ storeHas: false });
+    await expect(sw.client.install(PKG)).rejects.toThrow(`Suwayomi has no ${PKG} in its store list.`);
+    expect(sw.calls).toEqual(['change', 'list', 'change']);
+  });
+
+  it('fails at once on any other error, without fetching the list', async () => {
+    const sw = suwayomiThat({ broken: true });
+    await expect(sw.client.install(PKG)).rejects.toThrow('Suwayomi said: out of memory');
+    expect(sw.calls).toEqual(['change']);
+  });
+
+  it('never fetches the list to update or remove one it doesn’t know', async () => {
+    const sw = suwayomiThat();
+    await expect(sw.client.update(PKG)).rejects.toThrow('in its store list');
+    await expect(sw.client.uninstall(PKG)).rejects.toThrow('in its store list');
+    expect(sw.calls).toEqual(['change', 'change']);
+  });
 });
 
 describe('a trial', () => {
@@ -243,6 +323,20 @@ describe('the keeper', () => {
     expect(await rowOf('broken')).toMatchObject({ state: 'failed' });
     expect((await rowOf('broken')).trial?.steps.at(-1)?.step).toBe('pages');
     expect(await tryNext(db, sw.client, new Date(), 1_000)).toBeNull();
+  });
+
+  it('tries nothing while the test Suwayomi is down or starting, so no source fails for it', async () => {
+    await known('asked', 'queued');
+    await known('daily', 'approved', { installedAt: new Date() });
+    const sw = fakeSuwayomi();
+    sw.state.down = true;
+    const day = new Date('2026-12-01T00:00:00Z');
+    expect(await tryNext(db, sw.client, day, 1_000)).toBeNull();
+    expect(sw.calls).toEqual([]);
+    expect(await rowOf('asked')).toMatchObject({ state: 'queued', trial: null });
+    expect(await rowOf('daily')).toMatchObject({ state: 'approved', fails: 0, checkedAt: null });
+    sw.state.down = false;
+    expect(await tryNext(db, sw.client, day, 1_000)).toMatchObject({ pkg: pkgOf('asked'), kind: 'trial', ok: true });
   });
 
   it('turns one off for everyone after failing its daily check 3 times in a row', async () => {

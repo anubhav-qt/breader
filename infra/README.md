@@ -258,6 +258,17 @@ from:
 The worker updates the installed extensions once a day, as a site that moves to a new address is
 mostly mended by its extension's next version (**Manga extensions** on the status page).
 
+Suwayomi's Java heap is held to 1 GB and the whole container to 2 GB, swap included (`compose.yml`);
+past that only it restarts. With every approved source installed and no cap it peaked at 1.0 GB on
+the Mac (2026-12-06).
+
+**The test Suwayomi.** `suwayomi-trial` tries each source a reader asks for, and checks every approved
+or off one once a day, one a minute (`server/src/extensions/`, `SUWAYOMI_TRIAL_URL` on the worker).
+It's small on purpose (700 MB, a 384 MB heap), so a source that needs too much memory fails its
+trial. It has its own volume and no published port: only the stack reaches it. While it doesn't
+answer (starting, or restarting after a source filled it), no source is tried, so none fails for it.
+It needs no setting up: new or wiped, it fetches the store's list at its first install.
+
 A series from a source is known by the source and its address on the site
 (`sw:<source>:<address>`, the address in base64url), the same on every Suwayomi, so the laptop's
 and the one on AWS read the same libraries. One a Suwayomi hasn't seen yet is taken in by its
@@ -376,9 +387,12 @@ Then, on either:
    Cloudflare gets a 502 and the app asks Render.
 5. `curl https://api.breader.example/ready` shows `"role":"laptop"` and the copy's lag.
 
-The update check pulls images, not this repository: after a change to `infra/compose.yml` or
-`infra/update.sh`, run `git pull` in the laptop's checkout, then `docker compose -f
-infra/compose.yml up -d`.
+The update check also moves this checkout to the commit each image was built from (`follow` in
+`update.sh`), then runs `up -d`, so a change to `compose.yml` or `update.sh` arrives with its
+release. It only fast-forwards the branch checked out here (`dev`, as `ship.sh` ships from it), and
+only to a commit on that branch's remote. Local edits, local commits or a branch without the release
+stop it; it says why once in `update.log` and tries again each check. `sh infra/update.test.sh`
+tests it (`SHELLS="sh dash bash"` for each shell).
 
 ### 8. Render
 
@@ -496,7 +510,7 @@ ThinkPad's worker is quiet (90 s unheard and its lease lapsed), and hands back w
 It runs only with `COMPOSE_PROFILES=standby` in `.env`, while `COPY_URLS` lists a copy.
 
 Every byte it sends counts, so it sends little when idle (about 86 MB a day before 2026-11-26):
-WARP is connected only while `update.sh` pulls a new image (`WARP_WHILE_PULLING`), and it pulls
+WARP is connected only while `update.sh` pulls a new image and moves the checkout to it (`WARP_WHILE_PULLING`), and it pulls
 only when `LATEST_FROM` (home's `/health`, over IPv6) names another release. The tunnel keeps one
 connection, HTTP/2 to Cloudflare's IPv6 edge (setup.sh's `quiet.conf`), as QUIC pings 4 every
 second. The API says how it is every 2 minutes (`SEEN_EVERY_S`), not every 30 s.

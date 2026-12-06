@@ -8,7 +8,7 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
   Suwayomi has no per-user extensions. Ours put in MangaFire, Weeb Central and Asura Scans
   (`infra/aws/extensions.sh`, the ThinkPad's worker the same).
 - An extension is Java code running inside Suwayomi's own process, with no fence around it.
-  Suwayomi has no memory or CPU cap in `infra/compose.yml`.
+  Suwayomi had no memory or CPU cap in `infra/compose.yml` (2 GB and a 1 GB heap since 2026-12-06).
 - Measured on the dev stack: bare Suwayomi ~870 MB. The 3 extensions are 120 to 235 KB each and
   added almost no memory. CPU peaked at 40% of one core for seconds while installing, 23% loading
   pages. Weeb Central took 17 to 24 s a step, waiting on its site. One series each; no heavy
@@ -41,7 +41,13 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
 - Home's worker alone checks every approved and off source once a day on the test Suwayomi (`tryNext`,
   `extensions/keeper.ts`), a reader's ask first. 3 failed checks in a row turn one off for everyone and out
   of the picker; one check passed brings it back. Azure checks nothing.
-- A memory cap for Suwayomi in compose, so a bad extension can't starve the API or the engine.
+- A memory cap for Suwayomi in compose, so a bad extension can't starve the API or the engine:
+  2 GB, its Java heap 1 GB (`JAVA_TOOL_OPTIONS`, as the image's README says). All 423 approved installed and
+  no cap peaked at 1.0 GB on the Mac (2026-12-06). The ThinkPad has 22 GB (owner); its use there isn't measured yet.
+- The test Suwayomi is `suwayomi-trial` in compose: its own volume, no published port, 700 MB and a
+  384 MB heap (what ran the 672 trials of 2026-12-05). While it doesn't answer, no source is tried
+  (`answers`, `tryNext`), so none fails for it. New or wiped, it fetches the store's list at its first
+  install (`install`, `client.ts`): without that, every trial failed at install.
 
 ## Decisions for the owner, one at a time
 
@@ -55,14 +61,17 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
 3. Decided 2026-12-05: Azure too. Its Suwayomi starts each wake with the core alone, so its API puts in
    every approved source a library added, every minute while awake (`keepWanted`), and removes none.
    Home marks its own extensions `core`; any other approved or installed one is asked only for its readers.
-4. Suwayomi's memory cap, and what happens when an extension keeps failing (taken off for all).
+4. Decided 2026-12-06: Suwayomi 2 GB with a 1 GB heap, the test one 700 MB with 384 MB. An extension that
+   keeps failing is taken off for all (3 daily checks in a row).
 
 ## Order of the rest (owner, 2026-12-05)
 
 1. Done 2026-12-05 (server): search asks each reader's own sources only (`extensions/sources.ts`, `ext=`). The app sends them with the picker.
 2. Done 2026-12-05: the B picker in Browse (`features/manga/SourcesPicker.tsx`, `sources.ts`).
 3. The admin page redesigned whole, the sources view in it: the owner says what they want first.
-4. Suwayomi's memory cap, the test Suwayomi on, the walk's archive from 50 GB to 100 GB.
+4. Done 2026-12-06, not shipped: Suwayomi's memory cap, the test Suwayomi on (`suwayomi-trial`), the walk's
+   archive from 50 GB to 100 GB (`mangaArchiveMb`), and the ThinkPad's updater bringing in `compose.yml`
+   changes by itself (`follow`, `infra/update.sh`), so the visit after this ship is the last.
 5. A full test, then ship.
 
 MangaBaka sync is separate: it has OAuth and a library API (mangabaka.org/developers); its write

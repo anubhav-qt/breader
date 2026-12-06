@@ -217,10 +217,16 @@ async function recordCheck(db: Db, pkg: string, trial: TrialResult, now: Date) {
 }
 
 /**
- * Runs one queued trial, or else one due daily check. Says which ran, or null when none was waiting.
- * A reader's ask goes first: asks are few, and daily checks may be hundreds.
+ * Runs one queued trial, or else one due daily check. Says which ran, or null when none was waiting
+ * or the test Suwayomi didn't answer. A reader's ask goes first: asks are few, and daily checks may be hundreds.
  */
 export async function tryNext(db: Db, test: ExtensionsClient, now = new Date(), stepMs?: number): Promise<{ pkg: string; kind: 'check' | 'trial'; ok: boolean } | null> {
+  // A test Suwayomi that's down or still starting would fail whatever it tried: nothing is tried
+  // until it answers, so no source fails for its sake.
+  if (!(await test.answers())) {
+    log.warn('the test Suwayomi isn’t answering, so no source is tried this minute');
+    return null;
+  }
   const queued = await nextQueued(db);
   if (queued) {
     const trial = await runTrial(test, queued, stepMs);

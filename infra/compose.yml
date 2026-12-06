@@ -13,6 +13,17 @@ x-server: &server
 
 x-mirror-url: &mirror-url "postgres://breader:${MIRROR_PASSWORD:?set MIRROR_PASSWORD in infra/.env}@mirror:5432/breader"
 
+# Suwayomi, the same image and version for the sources (suwayomi) and for trying them (suwayomi-trial).
+x-suwayomi: &suwayomi
+  image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366
+  restart: unless-stopped
+
+x-suwayomi-env: &suwayomi-env
+  EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json"]'
+  WEB_UI_CHANNEL: bundled
+  WEB_UI_UPDATE_INTERVAL: "0"
+  KCEF_ENABLED: "false"
+
 services:
   # The laptop's copy of Supabase: answers reads, and is what the nightly backup dumps.
   mirror:
@@ -34,17 +45,31 @@ services:
 
   # Manga sources the API asks for every reader: a Suwayomi server running Mihon's extensions. Its web
   # page answers on this machine only, for installing them (README.md › Manga), at
-  # http://localhost:4567.
+  # http://localhost:4567. Java's heap is held to 1 GB (JAVA_TOOL_OPTIONS, as the image's README
+  # says) and the whole container to 2 GB: with all 423 approved sources in and no cap, it peaked
+  # at 1.0 GB on the Mac (2026-12-06).
   suwayomi:
-    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366
+    <<: *suwayomi
     environment:
-      EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json"]'
-      WEB_UI_CHANNEL: bundled
-      WEB_UI_UPDATE_INTERVAL: "0"
-      KCEF_ENABLED: "false"
+      <<: *suwayomi-env
+      JAVA_TOOL_OPTIONS: "-Xmx1g"
+    mem_limit: 2g
+    memswap_limit: 2g
     ports: ["127.0.0.1:4567:4567"]
     volumes: ["suwayomi:/home/suwayomi/.local/share/Tachidesk"]
-    restart: unless-stopped
+
+  # The test Suwayomi (server/src/extensions/trial.ts): a source a reader asks for is tried here
+  # first, and every approved or off one once a day. Small on purpose, so a source needing too much
+  # memory fails its trial: 700 MB and a 384 MB heap ran 672 trials (2026-12-05). The worker alone
+  # asks it, and no port is published, so nothing outside Docker's network reaches it.
+  suwayomi-trial:
+    <<: *suwayomi
+    environment:
+      <<: *suwayomi-env
+      JAVA_TOOL_OPTIONS: "-Xmx384m"
+    mem_limit: 700m
+    memswap_limit: 700m
+    volumes: ["suwayomi-trial:/home/suwayomi/.local/share/Tachidesk"]
 
   # Brings Supabase and the copy to the image's schema before the new version starts, then exits.
   migrate:
@@ -100,6 +125,8 @@ services:
       TZ: Asia/Kolkata
       # Suwayomi's extensions are updated once a day.
       SUWAYOMI_URL: "http://suwayomi:4567"
+      # Readers' asked-for sources are tried here, and every approved one checked daily.
+      SUWAYOMI_TRIAL_URL: "http://suwayomi-trial:4567"
     # The AI marker runs inside it too (server/src/jobs/marker.ts), keeping its work in files/ai.
     volumes: ["files:/data/files", "backups:/data/backups"]
 
@@ -123,3 +150,4 @@ volumes:
   manga: {}
   redis: {}
   suwayomi: {}
+  suwayomi-trial: {}

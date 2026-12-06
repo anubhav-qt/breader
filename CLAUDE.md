@@ -14,7 +14,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 
 ## How it runs today
 
-- The ThinkPad runs everything behind a Cloudflare Tunnel (`api.breader.site`).
+- The ThinkPad runs everything behind a Cloudflare Tunnel (`api.breader.site`). Its updater (`infra/update.sh`,
+  every 5 minutes; GCP's too) pulls each new image and fast-forwards its checkout to the image's commit (`follow`),
+  so `compose.yml` changes arrive by themselves; `infra/update.test.sh` tests it.
 - The fallback is Azure (`az1.breader.site`, `infra/azure/`) with its own Suwayomi, asleep until the
   AWS machine (`infra/aws/watch.sh`, every minute) sees the ThinkPad miss 10 minutes, then kept
   awake until it answers. The app lists it in `VITE_API_STANDBY` and asks it only while home is away.
@@ -43,7 +45,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `docs/adr/0003-pages-in-r2.md`). The app reads pages there first (`frontend/src/lib/cloud.ts`),
   and a MangaFire series' list too while home is away. Free only: under 9 GB, 900,000 writes a month.
 - The manga walk (`server/src/manga/walk.ts`, ThinkPad only, `MANGA_WALK`): whenever readers are quiet,
-  it saves more series deeper in Browse's lists, never starting over (its place in `MANGA_ARCHIVE_DIR/walk`).
+  it saves more series deeper in Browse's lists, never starting over (its place in `MANGA_ARCHIVE_DIR/walk`;
+  the archive up to 100 GB there, `mangaArchiveMb`).
   A day: 1,500 Popular, 1,500 Top rated, 1,000 Updated, 1,000 Trending, then 18+ the same. Each as its
   sheet asks (`sheet`, `prefetch.ts`), AniList's page too; no pictures until read. After the 04:00
   prefetch the update pass (`manga-update`) fetches again what the sites updated. A Memo answer gone
@@ -309,7 +312,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   keeps every approved one installed ahead (~120 MB for all) and removes one off or refused at once (`keepInstalled`,
   `extensions/keeper.ts`), so a tick works at once: a reader's own source missing from the kept source list fetches
   it again, once a minute at most (`sourcesFor`, `manga/suwayomi.ts`). It tries asked-for ones on a
-  small test Suwayomi (`SUWAYOMI_TRIAL_URL`, `trial.ts`: each step under 30 s, a search by a title's first 3 words).
+  small test Suwayomi (`suwayomi-trial` in `infra/compose.yml`, 700 MB, no port; `SUWAYOMI_TRIAL_URL`, `trial.ts`: each
+  step under 30 s, a search by a title's first 3 words), none while it doesn't answer (`answers`, `tryNext`); a new one fetches the store's list at its
+  first install (`install`, `extensions/client.ts`). Home's Suwayomi is held to 2 GB, its Java heap 1 GB.
   Home's worker alone (never Azure) checks every approved and off one daily, one a minute, a reader's ask first:
   3 failed in a row turn one off for everyone, so the picker never offers it; one pass brings it back. The owner approves after the trial (`/admin/extensions`, `extensions/admin.ts`).
   The 423 that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,

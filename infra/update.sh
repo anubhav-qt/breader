@@ -7,7 +7,8 @@
 # It pulls the image and restarts the stack only when the running API is on an older one, so a
 # stack you stopped yourself stays stopped. Migrations run first (the migrate service); if they
 # fail, the next check tries again. While the API is meant to run, it also starts whatever in the
-# stack isn't running.
+# stack isn't running, and this checkout follows the image (follow, below), so a change to
+# compose.yml or to this script arrives with the release it came in.
 set -eu
 cd "$(dirname "$0")"
 DIR=$(pwd)
@@ -133,8 +134,62 @@ if pulling; then
   want=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 fi
 
+# Says why, once: not again while it's still the log's last line, unless run by hand.
+once() {
+  if [ ! -t 1 ] && tail -n 1 update.log 2> /dev/null | grep -qF "$1"; then return 0; fi
+  echo "$(date '+%F %T') $1"
+}
+
+# The commit an image was built from (ship.sh's RELEASE), or "dev" for one built by hand.
+built_from() { docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$1" | sed -n 's/^RELEASE=//p'; }
+
+# This checkout follows the image the API runs: it moves to the commit the image was built from,
+# by a fast-forward of the branch checked out here, and only to a commit on that branch's remote.
+# Local edits, local commits or another line of history stop it, so nothing here is ever lost:
+# it says why once, and the next check tries again. Git asks nothing (no password prompt).
+moved=no
+follow() {
+  target=$1
+  if ! git rev-parse --is-inside-work-tree > /dev/null 2>&1; then return 0; fi
+  if ! echo "$target" | grep -Eqx '[0-9a-f]{40}'; then return 0; fi
+  # Here already, or further on.
+  if git merge-base --is-ancestor "$target" HEAD 2> /dev/null; then return 0; fi
+  if ! git diff --quiet HEAD; then
+    once "not following $target: this checkout has local edits"
+    return 0
+  fi
+  if ! upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2> /dev/null); then
+    once "not following $target: the branch here follows no remote branch"
+    return 0
+  fi
+  if ! said=$(GIT_TERMINAL_PROMPT=0 git fetch --quiet 2>&1); then
+    once "not following $target: git fetch failed: $(echo "$said" | head -n 1)"
+    return 0
+  fi
+  if ! git merge-base --is-ancestor "$target" "$upstream" 2> /dev/null; then
+    once "not following $target: it isn't on $upstream"
+    return 0
+  fi
+  if ! said=$(git merge --ff-only --quiet "$target" 2>&1); then
+    once "not following $target: $(echo "$said" | head -n 1)"
+    return 0
+  fi
+  echo "$(date '+%F %T') checkout moved to $target"
+  moved=yes
+}
+
+restart=no
 if [ -n "$api" ] && [ "$want" != "$have" ]; then
   echo "$(date '+%F %T') updating to $want"
+  restart=yes
+fi
+# Only while the API is meant to run: a stack you stopped is left as it is, checkout and all.
+if [ -n "$api" ]; then
+  follow "$(built_from "$want")"
+fi
+# compose.yml or what it reads may have changed: up -d recreates only the services that did.
+if [ "$moved" = yes ]; then restart=yes; fi
+if [ "$restart" = yes ]; then
   compose pull --quiet
   compose up -d --remove-orphans
   docker image prune -f >/dev/null

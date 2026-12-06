@@ -341,12 +341,6 @@ export function makeManga(opts: MangaOptions): Manga {
     await sw.warm(gate);
   }
 
-
-  /**
-   * Site series that never name their kind, given the kind their series is known by: another copy's
-   * in the lot first, then the walk's shelf (a copy it saved, or its whole name), then AniList's
-   * lists seen. One still unknown stays so; one now known of a kind not asked for goes (wantedKind).
-   */
   /**
    * Each site series of no known kind given the kind its series is known by: another copy's in the
    * lot, the walk's shelf's, or AniList's lists'. One still of none takes the guess its pages gave,

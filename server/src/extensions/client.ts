@@ -29,6 +29,8 @@ export interface Listed {
 }
 
 export interface ExtensionsClient {
+  /** Whether it answers at all, asked quickly: false while it's down or still starting. */
+  answers(): Promise<boolean>;
   /** The store's list, fetched again from the store. */
   list(): Promise<StoreExtension[]>;
   install(pkg: string): Promise<void>;
@@ -46,6 +48,7 @@ export interface ExtensionsClient {
   picture(path: string): Promise<number>;
 }
 
+const ABOUT = 'query { aboutServer { name } }';
 const LIST = 'mutation { fetchExtensions(input: {}) { extensions { pkgName name lang isNsfw isInstalled hasUpdate } } }';
 const CHANGE = 'mutation($id: String!, $patch: UpdateExtensionPatchInput!) { updateExtension(input: { id: $id, patch: $patch }) { extension { name versionName } } }';
 const SOURCES = 'query { sources { nodes { id name lang extension { pkgName } } } }';
@@ -53,8 +56,14 @@ const LISTED = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(inpu
 const CHAPTERS = 'mutation($id: Int!) { fetchChapters(input: { mangaId: $id }) { chapters { id } } }';
 const PAGES = 'mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }';
 
+/** How long Suwayomi has to say it's there. */
+const ANSWERS_MS = 10_000;
+
 /** A path Suwayomi gives a page at. */
 const PAGE_PATH = /^\/api\/v1\/manga\/\d+\/chapter\/\d+\/page\/\d+$/;
+
+/** Says a Suwayomi has no such extension in its store list: not loaded yet, or the store dropped it. */
+class NotInList extends Error {}
 
 /** What Suwayomi said went wrong, its first line only. */
 function firstLine(message: unknown): string {
@@ -68,12 +77,12 @@ function firstLine(message: unknown): string {
 export function extensionsClient(url: string, fetchFn: typeof fetch = fetch, timeout = 120_000): ExtensionsClient {
   const { base, login } = suwayomiAddress(url);
 
-  async function ask<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  async function ask<T>(query: string, variables: Record<string, unknown> = {}, ms = timeout): Promise<T> {
     const res = await fetchFn(`${base}/api/graphql`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', ...login },
       body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(timeout),
+      signal: AbortSignal.timeout(ms),
     });
     const body = (await res.json()) as { data?: T | null; errors?: Array<{ message?: string }> };
     const error = body.errors?.[0];
@@ -83,19 +92,39 @@ export function extensionsClient(url: string, fetchFn: typeof fetch = fetch, tim
   }
 
   async function change(pkg: string, patch: Record<string, boolean>): Promise<string> {
-    const r = await ask<{ updateExtension: { extension: { name: string; versionName: string } } }>(CHANGE, { id: pkg, patch });
-    const x = r.updateExtension.extension;
+    const r = await ask<{ updateExtension: { extension: { name: string; versionName: string } | null } | null }>(CHANGE, { id: pkg, patch });
+    const x = r.updateExtension?.extension;
+    if (!x) throw new NotInList(`Suwayomi has no ${pkg} in its store list.`);
     return `${x.name} ${x.versionName}`;
   }
 
+  async function list(): Promise<StoreExtension[]> {
+    const r = await ask<{ fetchExtensions: { extensions: StoreExtension[] } }>(LIST);
+    return r.fetchExtensions.extensions;
+  }
+
   return {
-    async list() {
-      const r = await ask<{ fetchExtensions: { extensions: StoreExtension[] } }>(LIST);
-      return r.fetchExtensions.extensions;
+    async answers() {
+      try {
+        await ask<{ aboutServer: { name: string } }>(ABOUT, {}, ANSWERS_MS);
+        return true;
+      } catch {
+        return false;
+      }
     },
 
+    list,
+
     async install(pkg) {
-      await change(pkg, { install: true });
+      try {
+        await change(pkg, { install: true });
+      } catch (err) {
+        if (!(err instanceof NotInList)) throw err;
+        // A Suwayomi new to the store (the test one, at its first trial) knows none of its
+        // extensions until it has fetched the store's list once.
+        await list();
+        await change(pkg, { install: true });
+      }
     },
 
     update: (pkg) => change(pkg, { update: true }),

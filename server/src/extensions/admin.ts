@@ -77,7 +77,7 @@ export async function actOn(db: Db, pkgs: string[], act: 'trial' | 'approve' | '
     return changed.length;
   }
   // A refused one stays in the libraries that had it, but no search asks it, and the keeper
-  // removes it from home's Suwayomi once its 30 days are up.
+  // removes it from home's Suwayomi within a minute (keepInstalled, keeper.ts).
   const changed = await db.update(extensions).set({ state: 'refused' }).where(inArray(extensions.pkg, pkgs)).returning({ pkg: extensions.pkg });
   return changed.length;
 }
