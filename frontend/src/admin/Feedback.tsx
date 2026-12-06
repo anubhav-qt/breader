@@ -73,7 +73,7 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
   const shown = items?.filter((f) => show === 'all' || !f.done) ?? [];
 
   return (
-    <section className="adm-card adm-fb" aria-labelledby="adm-fb-h" id="feedback">
+    <section className="adm-card adm-fb adm-fill" aria-labelledby="adm-fb-h" id="feedback">
       <div className="adm-card-h">
         <h2 id="adm-fb-h" className="adm-mid">{items ? `${open} open` : '…'}</h2>
         <div className="adm-card-acts">
@@ -83,7 +83,7 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
       </div>
       {said && <p className="adm-bad" role="alert">{said}</p>}
       {items && !shown.length && <p className="adm-none">{show === 'open' ? 'Nothing open.' : 'Nothing yet.'}</p>}
-      <ul className="adm-fb-list">
+      <ul className="adm-fb-list adm-scroll">
         {shown.map((f) => (
           <Row key={f.id} f={f} busy={busy.has(f.id)} onWorking={() => void working(f)} onDone={(reply) => done(f, reply)} />
         ))}

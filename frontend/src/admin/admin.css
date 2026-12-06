@@ -55,6 +55,29 @@
 /* The part picked in the top bar. */
 .adm-body { container: adm-body / inline-size; flex: 1; min-width: 0; box-sizing: border-box; display: grid; align-content: start; gap: var(--adm-gap); padding: 24px 28px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .adm-side-open { justify-self: start; margin: -8px 0 -8px -10px; }
+
+/* A part with a long list fills the panel and no more: its top stays put, only its list scrolls
+   (.adm-scroll in an .adm-fill card). Health and Accounts do it while their cards sit side by side. */
+.adm-body:is([data-part="marker"], [data-part="feedback"], [data-part="sources"], [data-part="infra"]) { display: flex; flex-direction: column; overflow: hidden; }
+.adm-body:is([data-part="marker"], [data-part="feedback"], [data-part="sources"], [data-part="infra"]) > * { flex: none; }
+.adm-body:is([data-part="marker"], [data-part="sources"]) > .adm-fill { flex: 0 1 auto; min-height: 0; }
+.adm-body[data-part="feedback"] > .adm-fill, .adm-body[data-part="infra"] > .adm-infra { flex: 1; min-height: 0; }
+.adm-body > .adm-side-open { align-self: flex-start; }
+.adm-card.adm-fill { display: flex; flex-direction: column; }
+.adm-fill > * { flex: none; }
+.adm-fill > .adm-scroll { flex: 0 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* Its scrollbar runs in the card's edge, clear of the buttons at the end of each row. */
+.adm-fill > .adm-scroll { margin-right: -12px; padding-right: 12px; }
+.adm-marker-b { display: grid; align-content: start; gap: 12px; }
+.adm-marker-b > .adm-label { margin-top: 8px; }
+.adm-marker-b > .adm-label:first-child { margin-top: 0; }
+@media (min-width: 1100px) {
+  .adm-body:is([data-part="health"], [data-part="accounts"]) { display: flex; flex-direction: column; overflow: hidden; }
+  .adm-body:is([data-part="health"], [data-part="accounts"]) > * { flex: none; }
+  .adm-body:is([data-part="health"], [data-part="accounts"]) > .adm-two { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .adm-two > * { max-height: 100%; }
+  .adm-two > .adm-glance-w { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
 .adm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--adm-gap); align-items: start; }
 .adm-fold { overflow: hidden; }
 
@@ -102,8 +125,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-details dt { font: var(--ui-w) 10.5px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-2); }
 .adm-details dd { margin: 0; font: var(--ui-w) 13px/1.4 var(--ui); overflow-wrap: anywhere; }
 
-/* Feedback's list grows with the part. */
-.adm-card.adm-fb { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .adm-card { display: grid; gap: 12px; min-width: 0; padding: 22px; border-radius: 22px; border: 1px solid var(--tile-border); background: var(--paper); }
 .adm-card > .adm-label { margin-top: 8px; }
 .adm-card > .adm-label:first-child { margin-top: 0; }
@@ -309,7 +330,7 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 }
 
 /* Feedback (Feedback.tsx): what readers asked for or told us, the newest first. */
-.adm-fb-list { flex: 1; min-height: 0; display: grid; align-content: start; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.adm-fb-list { display: grid; align-content: start; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .adm-fb-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; padding: 12px 14px; border-radius: 14px; background: var(--fill); }
 .adm-fb-item.is-done { opacity: 0.55; }
 .adm-fb-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; font: var(--ui-w) 11px/1.4 var(--ui); color: var(--ink-2); }
@@ -428,7 +449,9 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 }
 
 /* Sources (Sources.tsx): readers' own sources, a ticked list, its trial a square a step. */
-.adm-src-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.adm-src-h { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.adm-src-h .adm-src-find { margin-left: auto; }
+.adm-tick:disabled { opacity: 0.3; }
 .adm-src-h .adm-seg { min-width: 0; }
 .adm-src { grid-template-columns: minmax(0, 1fr); }
 .adm-src-seg { display: inline-flex; align-items: center; gap: 6px; }
@@ -441,7 +464,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-src-bulk .btn-quiet { background: var(--canvas); }
 .adm-src-list { display: grid; }
 .adm-src-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-.adm-src-row.is-head { align-items: center; padding: 4px 0 10px; border-top: 0; }
 .adm-src-row > .adm-tick { margin-top: 2px; }
 .adm-tick { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--tile-border-hover); color: var(--canvas); transition: background-color 140ms ease; }
 .adm-tick svg { width: 15px; height: 15px; }
@@ -471,7 +493,9 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-src-asks p { margin: 0; font: 400 19px/1.15 var(--read); overflow-wrap: anywhere; }
 .adm-src-pkg { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .adm-src-find { flex: 1 1 100%; }
+  /* The tabs take the top row; the tick for all and the search share the next. */
+  .adm-src-h .adm-seg { order: -1; flex: 1 1 100%; }
+  .adm-src-find { flex: 1 1 0; }
   .adm-src-open { grid-template-columns: minmax(0, 1fr) auto; }
   .adm-src-state { grid-column: 2; grid-row: 1; }
   .adm-trial { grid-column: 1 / -1; grid-row: 2; }

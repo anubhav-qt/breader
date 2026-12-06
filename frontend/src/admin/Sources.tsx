@@ -173,8 +173,9 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
   if (show === 'trackers') waiting = !askRows;
 
   return (
-    <section className="adm-card adm-src" aria-label="Sources">
+    <section className="adm-card adm-src adm-fill" aria-label="Sources">
       <div className="adm-src-h">
+        <Tick state={tickedOf(shownKeys, ticked)} label="Tick every one shown" disabled={shownKeys.length === 0} onClick={tickAll} />
         <Seg value={show} onChange={pick} label="Show" options={SHOWS.map((s) => ({ v: s.v, label: <SegLabel text={s.label} count={countFor(s.v)} /> }))} />
         <input
           className="adm-src-find"
@@ -203,10 +204,7 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
       </AnimatePresence>
       {waiting && !error && <p className="adm-src-wait" aria-label="Loading"><Ring size={20} /></p>}
       {shownKeys.length > 0 && (
-        <div className="adm-src-list" role="list">
-          <div className="adm-src-row is-head">
-            <Tick state={tickedOf(shownKeys, ticked)} label="Tick every one shown" onClick={tickAll} />
-          </div>
+        <div className="adm-src-list adm-scroll" role="list">
           {(rows ?? []).map((r) => (
             <SourceRow key={r.pkg} r={r} ticked={ticked.has(r.pkg)} open={open === r.pkg} onTick={() => tick(r.pkg)} onOpen={() => setOpen(open === r.pkg ? null : r.pkg)} />
           ))}
@@ -244,9 +242,9 @@ function SegLabel({ text, count }: { text: string; count: number | null }) {
 }
 
 /** Add to's tick box (features/add/addTo.css), on its own. */
-function Tick({ state, label, onClick }: { state: TickState; label: string; onClick: () => void }) {
+function Tick({ state, label, disabled, onClick }: { state: TickState; label: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" role="checkbox" aria-checked={state} aria-label={label} className="adm-tick" onClick={onClick}>
+    <button type="button" role="checkbox" aria-checked={state} aria-label={label} className="adm-tick" disabled={disabled} onClick={onClick}>
       {state === 'true' && <IconCheck />}
       {state === 'mixed' && <IconDash />}
     </button>

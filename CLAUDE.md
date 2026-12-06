@@ -108,7 +108,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `infra/README.md`, Cloudflare Pages.
 - The admin page (`frontend/src/admin/`, `Admin.tsx`; `/admin.html?demo` on a pretend server): Breader's black only,
   one top bar picking a part (Marker, Health, Accounts, Feedback, Infra, Sources; `?part=`), the part alone in one big
-  rounded panel, and beside it a side panel of what needs the owner (`Needs`), worst first. It starts open from 1100px;
+  rounded panel, and beside it a side panel of what needs the owner (`Needs`), worst first. A part's top stays put and only
+  its list scrolls (`.adm-fill`, `.adm-scroll` in `admin.css`; Health and Accounts only side by side). It starts open from 1100px;
   narrower it lies over the part, and Esc closes it.
 - The admin page's Infra part (`frontend/src/admin/Infra.tsx`, `infraView.ts`) maps every server,
   copy and store. Each API server says how it is every 30 s (GCP 2 min, `SEEN_EVERY_S`) in `server_seen` (`server/src/lib/seen.ts`);

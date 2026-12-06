@@ -14,9 +14,9 @@ export function Accounts({ list, admin }: { list: AiAccount[]; admin: Admin }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   return (
-    <section className="adm-card adm-accounts" aria-labelledby="adm-acc-h">
+    <section className="adm-card adm-accounts adm-fill" aria-labelledby="adm-acc-h">
       <h2 id="adm-acc-h" className="adm-mid">{`${list.length} connected`}</h2>
-      <div className="adm-accs">
+      <div className="adm-accs adm-scroll">
         {list.map((a, i) => {
           const firstOfKind = list.findIndex((x) => x.kind === a.kind) === i;
           return (
@@ -148,10 +148,10 @@ export function Workers({ jobs, admin }: { jobs: Job[]; admin: Admin }) {
   if (bad === 1) title = '1 failing';
   if (bad > 1) title = `${bad} failing`;
   return (
-    <section className="adm-card adm-workers" aria-labelledby="adm-jobs-h">
+    <section className="adm-card adm-workers adm-fill" aria-labelledby="adm-jobs-h">
       <Label>Workers</Label>
       <h2 id="adm-jobs-h" className={`adm-mid${bad ? ' adm-bad' : ''}`}>{title}</h2>
-      <ul className="adm-jobs">
+      <ul className="adm-jobs adm-scroll">
         {shown.map((j) => {
           const about = JOBS[j.name] ?? { name: j.name, about: '' };
           let state = 'ok';

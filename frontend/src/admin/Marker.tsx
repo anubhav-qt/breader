@@ -41,12 +41,19 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
   const [setting, setSetting] = useState(false);
   const [filter, setFilter] = useState<'all' | Task>('all');
   const [dialog, setDialog] = useState<Dialog>(null);
+  const body = useRef<HTMLDivElement>(null);
   const paused = m.settings.paused;
   const stagesOf = (id: string, title: string) => () => setDialog({ kind: 'stages', book: { id, title } });
   const now = Date.now();
   const calls = callsOut(health, now);
   let stop: MarkerStop | null = null;
   if (health?.stop && now - Date.parse(health.stop.at) < STOP_SHOWN_MS) stop = health.stop;
+
+  // Settings open at the top of the list, so they're seen wherever it was scrolled to.
+  const flipSettings = () => {
+    if (!setting) body.current?.scrollTo({ top: 0 });
+    setSetting(!setting);
+  };
 
   // One dot a book, while there's room for them; past that, a meter out of a hundred.
   let library = <Dots on={m.finished} of={m.books} label="Books done" />;
@@ -58,7 +65,7 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
   if (filter !== 'all') shown = m.queue.filter((q) => q.task === filter);
 
   return (
-    <section className="adm-card adm-marker" aria-labelledby="adm-marker-h">
+    <section className="adm-card adm-marker adm-fill" aria-labelledby="adm-marker-h">
       <div className="adm-card-h">
         <div className="adm-card-t">
           <h2 id="adm-marker-h" className="adm-big">{`${m.finished} of ${m.books} books done`}</h2>
@@ -72,68 +79,69 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
           <button type="button" className="btn btn-quiet adm-small" aria-haspopup="dialog" onClick={() => setDialog({ kind: 'stages' })}>
             Stages
           </button>
-          <button type="button" className={`btn btn-quiet adm-small${setting ? ' is-on' : ''}`} aria-expanded={setting} onClick={() => setSetting(!setting)}>
+          <button type="button" className={`btn btn-quiet adm-small${setting ? ' is-on' : ''}`} aria-expanded={setting} onClick={flipSettings}>
             Settings
           </button>
         </div>
       </div>
       {library}
+      <div ref={body} className="adm-scroll adm-marker-b">
+        <AnimatePresence initial={false}>
+          {setting && (
+            <motion.div key="settings" className="adm-fold" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springs.snappy}>
+              <Settings s={m.settings} models={m.models ?? null} onChange={admin.settings} onModels={() => setDialog({ kind: 'models' })} />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-      <AnimatePresence initial={false}>
-        {setting && (
-          <motion.div key="settings" className="adm-fold" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springs.snappy}>
-            <Settings s={m.settings} models={m.models ?? null} onChange={admin.settings} onModels={() => setDialog({ kind: 'models' })} />
-          </motion.div>
+        <Label side={<span className="adm-count">{m.working.length}</span>}>Working on</Label>
+        {!m.working.length && <p className="adm-none">Nothing.</p>}
+        <div className="adm-books">
+          {m.working.map((w) => (
+            <WorkingBook
+              key={keyOf(w)}
+              w={w}
+              paused={paused || !m.settings.tasks[w.task]}
+              open={open === keyOf(w)}
+              onOpen={() => setOpen(open === keyOf(w) ? null : keyOf(w))}
+              onStages={stagesOf(w.id, w.title)}
+              own={!!m.stagesFor?.[w.id]}
+              calls={calls.filter((c) => c.id === w.id)}
+              admin={admin}
+            />
+          ))}
+        </div>
+
+        {stop && <LastStop stop={stop} process={health?.process ?? null} />}
+
+        {m.readers && m.readers.length > 0 && <FirstBooks readers={m.readers} admin={admin} />}
+
+        <Label side={<span className="adm-count">{m.queue.length}</span>}>Waiting</Label>
+        {m.queue.length > 0 && (
+          <p className="adm-dim">
+            A series goes in order, each volume through its notes before the next starts. A volume picked to go first goes before the rest of its series. A volume that fails keeps its place and holds the rest back: Keep back lets the next one go.
+          </p>
         )}
-      </AnimatePresence>
-
-      <Label side={<span className="adm-count">{m.working.length}</span>}>Working on</Label>
-      {!m.working.length && <p className="adm-none">Nothing.</p>}
-      <div className="adm-books">
-        {m.working.map((w) => (
-          <WorkingBook
-            key={keyOf(w)}
-            w={w}
-            paused={paused || !m.settings.tasks[w.task]}
-            open={open === keyOf(w)}
-            onOpen={() => setOpen(open === keyOf(w) ? null : keyOf(w))}
-            onStages={stagesOf(w.id, w.title)}
-            own={!!m.stagesFor?.[w.id]}
-            calls={calls.filter((c) => c.id === w.id)}
-            admin={admin}
+        {m.queue.length > 0 && (
+          <Seg
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { v: 'all', label: `All ${counts.all}` },
+              { v: 'marks', label: `Marks ${counts.marks}` },
+              { v: 'music', label: `Music ${counts.music}` },
+              { v: 'notes', label: `Notes ${counts.notes}` },
+            ]}
           />
-        ))}
+        )}
+        {!shown.length && <p className="adm-none">Nothing.</p>}
+        <ol className="adm-queue">
+          {shown.map((q) => (
+            <QueueRow key={keyOf(q)} q={q} first={m.queue.find((x) => x.task === q.task) === q} off={!m.settings.tasks[q.task]} own={!!m.stagesFor?.[q.id]} onStages={stagesOf(q.id, q.title)} admin={admin} />
+          ))}
+        </ol>
       </div>
-
-      {stop && <LastStop stop={stop} process={health?.process ?? null} />}
-
-      {m.readers && m.readers.length > 0 && <FirstBooks readers={m.readers} admin={admin} />}
-
-      <Label side={<span className="adm-count">{m.queue.length}</span>}>Waiting</Label>
-      {m.queue.length > 0 && (
-        <p className="adm-dim">
-          A series goes in order, each volume through its notes before the next starts. A volume picked to go first goes before the rest of its series. A volume that fails keeps its place and holds the rest back: Keep back lets the next one go.
-        </p>
-      )}
-      {m.queue.length > 0 && (
-        <Seg
-          label="Show"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { v: 'all', label: `All ${counts.all}` },
-            { v: 'marks', label: `Marks ${counts.marks}` },
-            { v: 'music', label: `Music ${counts.music}` },
-            { v: 'notes', label: `Notes ${counts.notes}` },
-          ]}
-        />
-      )}
-      {!shown.length && <p className="adm-none">Nothing.</p>}
-      <ol className="adm-queue">
-        {shown.map((q) => (
-          <QueueRow key={keyOf(q)} q={q} first={m.queue.find((x) => x.task === q.task) === q} off={!m.settings.tasks[q.task]} own={!!m.stagesFor?.[q.id]} onStages={stagesOf(q.id, q.title)} admin={admin} />
-        ))}
-      </ol>
       <AnimatePresence>
         {dialog?.kind === 'models' && <ModelsDialog key="models" m={m} admin={admin} onClose={() => setDialog(null)} />}
         {dialog?.kind === 'stages' && <StagesDialog key={dialog.book?.id ?? 'all'} m={m} admin={admin} book={dialog.book} onClose={() => setDialog(null)} />}
