@@ -82,7 +82,10 @@
   left: 50%;
   translate: -50% 0;
   z-index: 9;
-  width: min(calc(var(--pw) + 48px), calc(100% - 32px));
+  /* As wide as the page and a margin, never past the screen; a page running to the screen's edges
+     (a manga at this size) takes the lines with it, their words kept 16px in. */
+  width: min(calc(var(--pw) + 48px), 100%);
+  padding-inline: clamp(0px, calc((var(--pw) + 80px - 100%) / 2), 16px);
   height: 76px;
   display: grid;
   align-items: center;
