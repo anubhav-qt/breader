@@ -625,6 +625,8 @@ export interface ListEntry {
 
 export interface TrackerList {
   entries: ListEntry[];
+  /** MangaBaka's list, asked a page at a time: the next page, null after the last. */
+  next?: number | null;
 }
 
 /** MyAnimeList ids AniList is asked about at once (a page of its), for their cards. */

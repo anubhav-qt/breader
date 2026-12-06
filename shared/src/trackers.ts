@@ -85,6 +85,8 @@ export const TrackerSeries = z.object({
   bookId: z.string().min(1).max(100),
   anilist: z.number().int().positive().max(INT_MAX).nullable(),
   mal: z.number().int().positive().max(INT_MAX).nullable(),
+  /** Its MangaBaka id, when the list was MangaBaka's; left out by older apps, and elsewhere the sync looks it up. */
+  mangabaka: z.number().int().positive().max(INT_MAX).nullable().optional(),
   /** Found by the list's own link; false: by its name alone, and waits for the reader's check. */
   sure: z.boolean(),
   /** Its title on the list, to check it by. */
@@ -168,3 +170,19 @@ export interface TrackerAsksAnswer {
 
 /** The owner marks some done: each is cleared for every library that asked. */
 export const TrackerAsksDone = z.object({ keys: z.array(z.string().min(1).max(MOST_TRACKER_NAME)).min(1).max(500) });
+
+/** The last page of a MangaBaka list asked for: the most MangaBaka gives. */
+export const BAKA_LAST_PAGE = 10_000;
+
+/**
+ * Import list's MangaBaka list, a page at a time (from 1); with no page, the whole list at once, as
+ * apps before 2026-12-06 ask.
+ */
+export const BakaListQuery = z.object({
+  page: z
+    .string()
+    .regex(/^[1-9][0-9]*$/)
+    .transform(Number)
+    .pipe(z.number().max(BAKA_LAST_PAGE))
+    .optional(),
+});

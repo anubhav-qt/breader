@@ -1,6 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import {
+  BakaListQuery,
   SYNC_TRACKERS,
   SyncTrackerName,
   TrackerAsk,
@@ -25,7 +26,7 @@ import { log } from '../log.ts';
 import { bakaEntries } from '../trackers/bakaList.ts';
 import { accessFor, breakLink, dropLink, keepLink, workingLink } from '../trackers/links.ts';
 import { checkSeries, saveSeries } from '../trackers/series.ts';
-import { SiteAway, TokenGone, type BakaListed, type Site, type Tokens } from '../trackers/sites.ts';
+import { SiteAway, TokenGone, type BakaListed, type BakaPage, type MangaBakaSite, type Site, type Tokens } from '../trackers/sites.ts';
 
 /*
  * AniList, MyAnimeList and MangaBaka connected to the reader's library (Settings, Connect Trackers):
@@ -53,6 +54,19 @@ export function returnsHome(redirect: string, tracker: SyncTracker, origins: str
   if (url.username !== '' || url.password !== '') return false;
   if (url.pathname !== trackerReturnPath(tracker)) return false;
   return origins.includes(url.origin);
+}
+
+/** An older app's whole MangaBaka list, page after page, until it ends or the app stops waiting. */
+async function wholeList(site: MangaBakaSite, access: string, signal: AbortSignal): Promise<BakaPage> {
+  const listed: BakaListed[] = [];
+  let next: number | null = 1;
+  while (next !== null) {
+    if (signal.aborted) throw new SiteAway('mangabaka', 'the app stopped waiting');
+    const got = await site.listPage(access, next);
+    listed.push(...got.listed);
+    next = got.next;
+  }
+  return { listed, next: null };
 }
 
 export function trackerRoutes(deps: Deps) {
@@ -117,18 +131,21 @@ export function trackerRoutes(deps: Deps) {
     return c.json({ ok: true });
   });
 
-  // MangaBaka has no list by user name: Import list reads the list of the MangaBaka account linked here.
+  // MangaBaka has no list by user name: Import list reads the list of the MangaBaka account linked
+  // here, a page at a time, and adds each page's series while it asks for the next.
   r.get('/trackers/mangabaka/list', async (c) => {
     const site = sites.mangabaka;
     if (!site) throw notHere();
     const manga = deps.manga;
     if (!manga) throw new ApiError(503, 'manga_off', 'Manga isn’t on, on this server.');
+    const { page } = parse(BakaListQuery, c.req.query());
     const link = await workingLink(deps.pool, c.var.library.id, 'mangabaka');
     if (link === null) throw notLinked();
-    let listed: BakaListed[];
+    let got: BakaPage;
     try {
       const access = await accessFor(deps.pool, env.KEY_PEPPER, link, site, Date.now());
-      listed = await site.list(access);
+      if (page === undefined) got = await wholeList(site, access, c.req.raw.signal);
+      else got = await site.listPage(access, page);
     } catch (err) {
       if (err instanceof TokenGone) {
         await breakLink(deps.pool, link);
@@ -138,8 +155,8 @@ export function trackerRoutes(deps: Deps) {
       throw err;
     }
     c.header('Cache-Control', 'private, no-store');
-    const entries = await bakaEntries(listed, manga.anilist);
-    return c.json<TrackerList>({ entries });
+    const entries = await bakaEntries(got.listed, manga.anilist);
+    return c.json<TrackerList>({ entries, next: got.next });
   });
 
   // Another tracker, by any name: it shows on the admin page's Sources part. Asked again, it stays as first typed.

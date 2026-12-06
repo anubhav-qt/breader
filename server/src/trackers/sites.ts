@@ -1,5 +1,5 @@
 import type { ListStatus, SyncTracker } from '@breader/shared';
-import { ANILIST_STATUS, MANGABAKA_STATUS, MAL_STATUS } from '@breader/shared';
+import { ANILIST_STATUS, BAKA_LAST_PAGE, MANGABAKA_STATUS, MAL_STATUS } from '@breader/shared';
 import { log } from '../log.ts';
 import { USER_AGENT } from '../manga/mangadex.ts';
 import { Pace } from '../manga/pace.ts';
@@ -52,6 +52,13 @@ export class SiteAway extends Error {
 export class NoSuchSeries extends Error {
   constructor(tracker: SyncTracker, id: number) {
     super(`${tracker} has no series ${id}`);
+  }
+}
+
+/** The site won't let this login read or write that one series (MangaBaka's 403 on it); the login itself still works. */
+export class SeriesRefused extends Error {
+  constructor(tracker: SyncTracker, id: number) {
+    super(`${tracker} refused series ${id}`);
   }
 }
 
@@ -347,14 +354,18 @@ export interface BakaListed {
 export interface MangaBakaSite extends Site {
   /** Its series id by AniList's id, else MyAnimeList's; null when it knows neither. */
   idOf(anilist: number | null, mal: number | null): Promise<number | null>;
-  /** Every series on the user's list, novels left out. */
-  list(access: string): Promise<BakaListed[]>;
+  /** A page of the user's list (from 1), novels left out, and the next page's number; null after the last. */
+  listPage(access: string, page: number): Promise<BakaPage>;
+}
+
+/** A page of a MangaBaka list. */
+export interface BakaPage {
+  listed: BakaListed[];
+  next: number | null;
 }
 
 /** Series asked for at once: the most MangaBaka gives a page. */
 const BAKA_PAGE = 100;
-/** The last page MangaBaka gives: a list goes no further. */
-const BAKA_LAST_PAGE = 10_000;
 
 type RawBakaTitle = { title?: unknown; is_primary?: unknown };
 type RawBakaSeries = {
@@ -458,6 +469,9 @@ function activeId(body: unknown): number | null {
   return null;
 }
 
+/** What a MangaBaka call gives for a 404, told apart from an answer with no body. */
+const MISSING = Symbol('missing');
+
 export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
   const fetchFn = opts.fetch ?? fetch;
   // MangaBaka allows 180 calls a minute from one address, every reader's together: a third of it.
@@ -483,10 +497,11 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
   }
 
   /**
-   * A call to the API, as the user or with no login when access is null. Null when it answered
-   * 404: the caller says what that means.
+   * A call to the API, as the user or with no login when access is null. MISSING when it answered
+   * 404: the caller says what that means. Any other 2xx is its body, null when it has none (a 204).
+   * refused: what its 403 means, MangaBaka's "authenticated, but not allowed to do this".
    */
-  async function call(access: string | null, path: string, init: RequestInit = {}): Promise<unknown> {
+  async function call(access: string | null, path: string, refused: () => Error, init: RequestInit = {}): Promise<unknown> {
     await paced('mangabaka', pace);
     const headers: Record<string, string> = { accept: 'application/json', 'user-agent': USER_AGENT };
     if (access !== null) headers.authorization = `Bearer ${access}`;
@@ -495,9 +510,8 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
       headers: { ...(init.headers ?? {}), ...headers },
     });
     if (res.status === 401) throw new TokenGone('mangabaka');
-    // A login without the list's scopes can't be used to sync.
-    if (res.status === 403 && access !== null) throw new TokenGone('mangabaka');
-    if (res.status === 404) return null;
+    if (res.status === 403) throw refused();
+    if (res.status === 404) return MISSING;
     if (res.status === 429) {
       let until = 10_000;
       const wait = Number(res.headers.get('retry-after')) * 1000;
@@ -509,10 +523,16 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
     return res.json().catch(() => null);
   }
 
+  /** A 403 on the profile or the list: the login can't be used (a login without the list's scopes). */
+  const lostLogin = () => new TokenGone('mangabaka');
+  /** A 403 on one series: that series alone, the login still works. */
+  const seriesRefused = (id: number) => () => new SeriesRefused('mangabaka', id);
+
   /** One lookup by another site's id; null when MangaBaka doesn't know it. */
   async function lookUp(site: 'anilist' | 'my-anime-list', id: number): Promise<number | null> {
-    const body = await call(null, `/v1/source/${site}/${id}`);
-    if (body === null) return null;
+    const refused = () => new SiteAway('mangabaka', 'lookup answered 403');
+    const body = await call(null, `/v1/source/${site}/${id}`, refused);
+    if (body === MISSING) return null;
     return activeId(body);
   }
 
@@ -538,7 +558,7 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
     // An account in MangaBaka's Anonymous mode has no user name or nickname, only its id.
     async viewer(access) {
       type Profile = { id?: string | null; preferred_username?: string | null; nickname?: string | null };
-      const profile = ((await call(access, '/v1/my/profile')) as { data?: Profile } | null)?.data;
+      const profile = ((await call(access, '/v1/my/profile', lostLogin)) as { data?: Profile } | null)?.data;
       if (profile?.preferred_username) return profile.preferred_username;
       if (profile?.nickname) return profile.nickname;
       if (!profile?.id) throw new SiteAway('mangabaka', 'no profile');
@@ -546,11 +566,13 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
     },
 
     async spot(access, id) {
-      const series = (await call(null, `/v1/series/${id}`)) as { data?: { total_chapters?: unknown } } | null;
-      if (series === null) throw new NoSuchSeries('mangabaka', id);
-      const of = bakaChapters(series.data?.total_chapters);
+      const series = await call(null, `/v1/series/${id}`, seriesRefused(id));
+      if (series === MISSING) throw new NoSuchSeries('mangabaka', id);
+      const of = bakaChapters((series as { data?: { total_chapters?: unknown } } | null)?.data?.total_chapters);
       type Raw = { data?: { state?: string; progress_chapter?: number | null } };
-      const raw = (await call(access, `/v1/my/library/${id}`)) as Raw | null;
+      const entry = await call(access, `/v1/my/library/${id}`, seriesRefused(id));
+      if (entry === MISSING) return { entry: null, of };
+      const raw = entry as Raw | null;
       if (!raw?.data?.state) return { entry: null, of };
       const rereading = raw.data.state === 'rereading';
       const progress = Math.max(0, raw.data.progress_chapter ?? 0);
@@ -565,24 +587,21 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ state, progress_chapter: progress }),
       };
-      // Not on the list yet: made, with the same.
-      const changed = await call(access, `/v1/my/library/${id}`, init);
-      if (changed !== null) return;
-      const made = await call(access, `/v1/my/library/${id}`, { ...init, method: 'POST' });
-      if (made === null) throw new NoSuchSeries('mangabaka', id);
+      // Not on the list yet (404): made, with the same.
+      const changed = await call(access, `/v1/my/library/${id}`, seriesRefused(id), init);
+      if (changed !== MISSING) return;
+      const made = await call(access, `/v1/my/library/${id}`, seriesRefused(id), { ...init, method: 'POST' });
+      if (made === MISSING) throw new NoSuchSeries('mangabaka', id);
     },
 
-    // v2's list: v1's gives no series with each entry.
-    async list(access) {
-      const listed: BakaListed[] = [];
-      let more = true;
-      for (let page = 1; more && page <= BAKA_LAST_PAGE; page += 1) {
-        const body = await call(access, `/v2/my/library?limit=${BAKA_PAGE}&page=${page}`);
-        const got = bakaPageOf(body);
-        listed.push(...got.listed);
-        more = got.more;
-      }
-      return listed;
+    // v2's list: v1's gives no series with each entry. Oldest added first, so a series added while
+    // the list is read a page at a time goes on the last page and never moves the others.
+    async listPage(access, page) {
+      const body = await call(access, `/v2/my/library?limit=${BAKA_PAGE}&page=${page}&sort_by=created_at_asc`, lostLogin);
+      const got = bakaPageOf(body);
+      let next: number | null = null;
+      if (got.more && page < BAKA_LAST_PAGE) next = page + 1;
+      return { listed: got.listed, next };
     },
 
     async idOf(anilist, mal) {

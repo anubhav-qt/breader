@@ -32,7 +32,7 @@ import { normColor } from './data/colors';
 import { canRemove, canShare, mixedCovers, mixedRecords, placeholderRecords, PREVIEW_MODES, sampleRecords, seriesRecords, type PreviewMode } from './data/library';
 import { useMangaPreview } from './data/mangaPreview';
 import type { AccountResponse, FeedLibrary, NewMutation } from '@breader/shared/protocol';
-import { ADULT_RATINGS, namesOf, type ListEntry, type MangaFound } from '@breader/shared/manga';
+import { ADULT_RATINGS, namesOf, type MangaFound } from '@breader/shared/manga';
 import type { SyncTracker } from '@breader/shared/trackers';
 import { useLabels } from './data/labels';
 import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
@@ -55,7 +55,7 @@ import { CheckList } from './features/lists/CheckList';
 import { ConnectSync } from './features/lists/ConnectSync';
 import { ImportList } from './features/lists/ImportList';
 import { importing, useNothingToCheck } from './features/lists/importState';
-import type { ListIds } from './features/lists/bringIn';
+import type { ListIds, ListLots } from './features/lists/bringIn';
 import { furtherOf } from './features/lists/place';
 import { aboutOf, copiesOf, readUrlOf } from './features/lists/series';
 import { backTo, unsureSeries } from './features/lists/trackers';
@@ -1001,11 +1001,11 @@ export default function App() {
     }
     setImportOpen(true);
   }, [say]);
-  const importRead = useCallback((tracker: SyncTracker, entries: ListEntry[]) => {
+  const importRead = useCallback((tracker: SyncTracker, lots: ListLots) => {
     setImportOpen(false);
     setCategory('manga');
     setTab('mine');
-    void runImport(tracker, entries);
+    void runImport(tracker, lots);
   }, [runImport]);
 
   /** Read from a series' sheet: into My manga if it isn't, then open, at the chapter picked if one was. */

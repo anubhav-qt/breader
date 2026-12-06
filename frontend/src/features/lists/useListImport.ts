@@ -1,11 +1,10 @@
 import { useCallback, useRef } from 'react';
-import type { ListEntry } from '@breader/shared/manga';
 import type { SyncTracker } from '@breader/shared/trackers';
 import type { BookEdit, BookRecord, ReadState } from '../../books/types';
 import type { ToastMessage } from '../../components/Toast';
 import { anilist } from '../../lib/mangadex';
 import type { About } from '../manga/MangaPage';
-import { importList, type ImportHands, type ListIds } from './bringIn';
+import { importList, type ImportHands, type ListIds, type ListLots } from './bringIn';
 import { importing } from './importState';
 import { aboutOf, copiesOf, readUrlOf } from './series';
 import { endRoom, endWords } from './words';
@@ -27,12 +26,12 @@ interface Options {
   onCheck: () => void;
 }
 
-/** Brings a list read in Import list into My manga, the shelf filling as it goes (importState.ts). */
+/** Brings a list read in Import list into My manga, lot by lot as it comes, the shelf filling as it goes (importState.ts). */
 export function useListImport(o: Options) {
   const live = useRef(o);
   live.current = o;
 
-  return useCallback(async (tracker: SyncTracker, entries: ListEntry[]) => {
+  return useCallback(async (tracker: SyncTracker, lots: ListLots) => {
     try {
       await live.current.ready();
     } catch (e) {
@@ -63,7 +62,7 @@ export function useListImport(o: Options) {
       now: () => Date.now(),
     };
     try {
-      const result = await importList(tracker, entries, hands, {
+      const result = await importList(tracker, lots, hands, {
         onTotal: importing.total,
         onDone: importing.done,
         onAdded: importing.added,

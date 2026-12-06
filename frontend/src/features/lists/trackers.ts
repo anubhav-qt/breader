@@ -9,11 +9,13 @@ import {
   type TrackersAnswer,
   type TrackerUnsure,
 } from '@breader/shared/trackers';
-import type { ListEntry, TrackerList } from '@breader/shared/manga';
+import type { TrackerList } from '@breader/shared/manga';
 import { api } from '../../lib/api';
 import { signedIn } from '../../data/sync';
 import { readSetting, writeSetting } from '../reader/settings';
+import type { ListLots } from './bringIn';
 import { ASKED, BACK, type Back } from './loginKeys';
+import { listInPages } from './pages';
 
 /*
  * AniList, MyAnimeList and MangaBaka connected in Settings, Connect Trackers (ConnectSync.tsx): the
@@ -64,12 +66,16 @@ export const syncNow = () => signedIn(() => api.post<{ ok: true }>('/v1/trackers
 /** Those an import found by name alone, still waiting for a check. */
 export const unsureSeries = () => signedIn(() => api.get<TrackerUnsure>('/v1/trackers/unsure'));
 
+/** A page (from 1) of the MangaBaka account's list linked here, and the next page's number. */
+const readBakaPage = (page: number): Promise<TrackerList> =>
+  signedIn(() => api.manga.get<TrackerList>(`/v1/trackers/mangabaka/list?page=${page}`, 60_000));
+
 /**
  * The list of the MangaBaka account linked here, for Import list: MangaBaka has no list by user name.
- * Asked of a server with manga, as AniList's and MyAnimeList's lists are.
+ * Asked of a server with manga, as AniList's and MyAnimeList's lists are, a page at a time, so its
+ * first series come in while the rest are read. Null when it has no manga.
  */
-export const readBakaList = (): Promise<ListEntry[]> =>
-  signedIn(() => api.manga.get<TrackerList>('/v1/trackers/mangabaka/list', 60_000)).then((r) => r.entries);
+export const readBakaList = (): Promise<ListLots | null> => listInPages(readBakaPage);
 
 /** Asks the owner for another tracker, by any name. */
 export const askTracker = (name: string) => signedIn(() => api.post<{ ok: true }>('/v1/trackers/ask', { name }));

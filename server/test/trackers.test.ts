@@ -5,10 +5,10 @@ import { makeApp } from '../src/app.ts';
 import { returnsHome } from '../src/routes/trackers.ts';
 import { idIn, idsOf, sameName, type IdHands } from '../src/trackers/ids.ts';
 import { bakaEntries } from '../src/trackers/bakaList.ts';
-import { keepLink } from '../src/trackers/links.ts';
+import { accessFor, keepLink, workingLink } from '../src/trackers/links.ts';
 import { chaptersRead, statusOf, writeFor } from '../src/trackers/plan.ts';
 import { renewDue, runTrackers } from '../src/trackers/run.ts';
-import { bakaChapters, makeAniListSite, makeMalSite, makeMangaBakaSite, NoSuchSeries, SiteAway, TokenGone, type BakaListed, type Entry, type MangaBakaSite, type Site, type Tokens } from '../src/trackers/sites.ts';
+import { bakaChapters, makeAniListSite, makeMalSite, makeMangaBakaSite, NoSuchSeries, SeriesRefused, SiteAway, TokenGone, type BakaListed, type Entry, type MangaBakaSite, type Site, type Tokens } from '../src/trackers/sites.ts';
 import { book, browser, deps, env, primary, push } from './helpers.ts';
 
 /*
@@ -322,7 +322,7 @@ describe('MangaBaka as a login sees it', () => {
     await expect(site.renew('r1')).rejects.toBeInstanceOf(TokenGone);
   });
 
-  it('reads the whole list from v2 a page at a time, novels and deleted series left out', async () => {
+  it('reads the list from v2 a page at a time, novels and deleted series left out', async () => {
     const item = (id: number, over: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) => ({
       entry: { state: 'reading', progress_chapter: 3, updated_at: '2026-11-01T10:00:00.000Z', ...entry },
       series: {
@@ -350,31 +350,38 @@ describe('MangaBaka as a login sees it', () => {
     };
     const f = fakeFetch((call) => answer(pages[new URL(call.url).searchParams.get('page') ?? '']));
     const site = baka(f);
-    const listed = await site.list('a1');
+    const first = await site.listPage('a1', 1);
+    const second = await site.listPage('a1', 2);
+    // Oldest added first: a series added while the list is read goes on the last page, never moving the others.
     expect(f.calls.map((c) => c.url)).toEqual([
-      'https://api.mangabaka.org/v2/my/library?limit=100&page=1',
-      'https://api.mangabaka.org/v2/my/library?limit=100&page=2',
+      'https://api.mangabaka.org/v2/my/library?limit=100&page=1&sort_by=created_at_asc',
+      'https://api.mangabaka.org/v2/my/library?limit=100&page=2&sort_by=created_at_asc',
     ]);
     expect((f.calls[0].init.headers as Record<string, string>).authorization).toBe('Bearer a1');
     const at = Date.parse('2026-11-01T10:00:00.000Z');
-    expect(listed).toEqual([
-      { id: 1, title: 'Name 1', status: 'reading', chapters: 3, of: 40, at, anilist: 1001, mal: 2001 },
-      { id: 33, title: 'Name 3', status: 'planning', chapters: 7, of: 40, at, anilist: 1003, mal: 2003 },
-      { id: 5, title: 'Only', status: 'reading', chapters: 0, of: null, at: null, anilist: null, mal: null },
-      { id: 7, title: 'Name 7', status: 'planning', chapters: 3, of: 40, at, anilist: 1007, mal: 2007 },
-    ]);
+    expect(first).toEqual({
+      next: 2,
+      listed: [
+        { id: 1, title: 'Name 1', status: 'reading', chapters: 3, of: 40, at, anilist: 1001, mal: 2001 },
+        { id: 33, title: 'Name 3', status: 'planning', chapters: 7, of: 40, at, anilist: 1003, mal: 2003 },
+        { id: 5, title: 'Only', status: 'reading', chapters: 0, of: null, at: null, anilist: null, mal: null },
+      ],
+    });
+    expect(second).toEqual({ next: null, listed: [{ id: 7, title: 'Name 7', status: 'planning', chapters: 3, of: 40, at, anilist: 1007, mal: 2007 }] });
   });
 
   it('stops at an empty page, and a list it can’t read is a bad login or MangaBaka away', async () => {
     let status = 200;
-    const f = fakeFetch(() => answer({ status: 200, pagination: { next: 'https://api.mangabaka.org/next' }, data: [] }, status));
+    const f = fakeFetch(() => answer({ status, pagination: { next: 'https://api.mangabaka.org/next' }, data: [] }, status));
     const site = baka(f);
-    expect(await site.list('a1')).toEqual([]);
+    expect(await site.listPage('a1', 1)).toEqual({ listed: [], next: null });
     expect(f.calls).toHaveLength(1);
     status = 401;
-    await expect(site.list('a1')).rejects.toBeInstanceOf(TokenGone);
+    await expect(site.listPage('a1', 1)).rejects.toBeInstanceOf(TokenGone);
+    status = 403;
+    await expect(site.listPage('a1', 1)).rejects.toBeInstanceOf(TokenGone);
     status = 500;
-    await expect(site.list('a1')).rejects.toBeInstanceOf(SiteAway);
+    await expect(site.listPage('a1', 1)).rejects.toBeInstanceOf(SiteAway);
   });
 
   it('names the user by their user name, else their nickname, else Anonymous', async () => {
@@ -451,13 +458,38 @@ describe('MangaBaka as a login sees it', () => {
     await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(NoSuchSeries);
   });
 
-  it('tells a taken-back login, one without the list’s scopes, and a busy site apart', async () => {
+  it('counts any 2xx as on the list, an empty answer too, and adds it only after a 404', async () => {
+    let reply = () => new Response(null, { status: 204 });
+    const f = fakeFetch(() => reply());
+    const site = baka(f);
+    await site.save('a1', 9, 1, 'reading', false);
+    expect(f.calls.map((c) => c.init.method)).toEqual(['PATCH']);
+    reply = () => answer({ status: 200, data: true });
+    await site.save('a1', 9, 1, 'reading', false);
+    expect(f.calls.map((c) => c.init.method)).toEqual(['PATCH', 'PATCH']);
+  });
+
+  it('takes a 403 on one series as that series refused, never the login lost', async () => {
+    const f = fakeFetch((call) => {
+      if (call.url.endsWith('/v1/series/9')) return answer({ status: 200, data: { total_chapters: '5' } });
+      return answer({ status: 403, message: 'Forbidden', code: 'series_unavailable' }, 403);
+    });
+    const site = baka(f);
+    await expect(site.spot('a1', 9)).rejects.toBeInstanceOf(SeriesRefused);
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SeriesRefused);
+    // Its profile or list refused: the login can't be used.
+    await expect(site.viewer('a1')).rejects.toBeInstanceOf(TokenGone);
+    const refusedSeries = baka(fakeFetch(() => answer({ status: 403, message: 'Forbidden' }, 403)));
+    await expect(refusedSeries.spot('a1', 9)).rejects.toBeInstanceOf(SeriesRefused);
+  });
+
+  it('tells a taken-back login, a refused series and a busy site apart', async () => {
     let status = 401;
     let headers: Record<string, string> = {};
     const site = baka(fakeFetch(() => answer({ status, message: 'x' }, status, headers)));
     await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(TokenGone);
     status = 403;
-    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(TokenGone);
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SeriesRefused);
     status = 500;
     await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
     status = 429;
@@ -567,7 +599,8 @@ function fakeBaka() {
   const looked: Array<[number | null, number | null]> = [];
   const revoked: string[] = [];
   const refuse = { revoke: false, look: false };
-  const shelf = { listed: [] as BakaListed[], read: [] as string[], fail: null as Error | null };
+  // per: series a page of the list holds; read: each page asked, by the token it was asked with.
+  const shelf = { listed: [] as BakaListed[], per: 100, read: [] as Array<[string, number]>, fail: null as Error | null };
   type Extra = { ids: typeof ids; looked: typeof looked; revoked: typeof revoked; refuse: typeof refuse; shelf: typeof shelf };
   const baka: typeof site & MangaBakaSite & Extra = Object.assign(site, {
     ids,
@@ -575,10 +608,13 @@ function fakeBaka() {
     revoked,
     refuse,
     shelf,
-    async list(access: string) {
-      shelf.read.push(access);
+    async listPage(access: string, page: number) {
+      shelf.read.push([access, page]);
       if (shelf.fail) throw shelf.fail;
-      return shelf.listed;
+      const listed = shelf.listed.slice((page - 1) * shelf.per, page * shelf.per);
+      let next: number | null = null;
+      if (page * shelf.per < shelf.listed.length) next = page + 1;
+      return { listed, next };
     },
     async revoke(refresh: string) {
       revoked.push(refresh);
@@ -752,10 +788,12 @@ describe('a MangaBaka list for Import list', () => {
     expect(none.asked).toEqual({ ids: [], mal: [] });
   });
 
+  const bakaApp = (mangabaka: ReturnType<typeof fakeBaka>, manga: unknown = { anilist: fakeCards([11], {}) }) =>
+    makeApp({ ...deps, manga: manga as never, trackerSites: { mangabaka } });
+
   async function bakaReader(manga: unknown = { anilist: fakeCards([11], {}) }) {
     const mangabaka = fakeBaka();
-    const app = makeApp({ ...deps, manga: manga as never, trackerSites: { mangabaka } });
-    const b = browser(undefined, app);
+    const b = browser(undefined, bakaApp(mangabaka, manga));
     const libraryId = randomUUID();
     const { newLibraryKey } = await import('@breader/shared');
     await b.post('/v1/libraries', { libraryId, key: newLibraryKey() });
@@ -770,7 +808,46 @@ describe('a MangaBaka list for Import list', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('private, no-store');
     expect(r.body.entries.map((e: { id: number; card: AniCard | null }) => [e.id, e.card?.id ?? null])).toEqual([[1, 11], [2, null]]);
-    expect(mangabaka.shelf.read).toEqual(['access-one']);
+    expect(mangabaka.shelf.read).toEqual([['access-one', 1]]);
+  });
+
+  it('gives the list a page at a time, with the next page’s number', async () => {
+    const { b, mangabaka } = await bakaReader();
+    mangabaka.shelf.listed = [listed(1, 11, null), listed(2, null, null), listed(3, null, null)];
+    mangabaka.shelf.per = 2;
+    await connect(b, 'mangabaka', 'one');
+    const first = await b.get('/v1/trackers/mangabaka/list?page=1');
+    expect(first.status).toBe(200);
+    expect(first.body.entries.map((e: { id: number }) => e.id)).toEqual([1, 2]);
+    expect(first.body.next).toBe(2);
+    const last = await b.get('/v1/trackers/mangabaka/list?page=2');
+    expect(last.body.entries.map((e: { id: number }) => e.id)).toEqual([3]);
+    expect(last.body.next).toBeNull();
+    expect(mangabaka.shelf.read).toEqual([['access-one', 1], ['access-one', 2]]);
+    for (const page of ['0', '-1', '1.5', 'x', '10001', '']) {
+      expect((await b.get(`/v1/trackers/mangabaka/list?page=${page}`)).status).toBe(400);
+    }
+  });
+
+  it('reads an older app the whole list, and stops once it stops waiting', async () => {
+    const { b, mangabaka } = await bakaReader();
+    mangabaka.shelf.listed = Array.from({ length: 5 }, (_, i) => listed(i + 1, null, null));
+    mangabaka.shelf.per = 1;
+    await connect(b, 'mangabaka', 'one');
+    const whole = await b.get('/v1/trackers/mangabaka/list');
+    expect(whole.body.entries.map((e: { id: number }) => e.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(whole.body.next).toBeNull();
+    // Gone after its second page: no more are read for it.
+    mangabaka.shelf.read.length = 0;
+    const leaving = new AbortController();
+    const listPage = mangabaka.listPage;
+    mangabaka.listPage = async (access, page) => {
+      if (page === 2) leaving.abort();
+      return listPage(access, page);
+    };
+    const left = await bakaApp(mangabaka).request('/v1/trackers/mangabaka/list', { headers: { cookie: b.cookie, origin: env.ALLOWED_ORIGINS[0] }, signal: leaving.signal });
+    expect(left.status).toBe(503);
+    expect(mangabaka.shelf.read.map(([, page]) => page)).toEqual([1, 2]);
   });
 
   it('needs a library and a working MangaBaka link', async () => {
@@ -1355,6 +1432,140 @@ describe('MangaBaka in the sync', () => {
     for (let i = 0; i < 5; i += 1) await run(r);
     const { rows } = await primary.pool.query('SELECT mangabaka_id FROM tracker_series WHERE library_id = $1 AND book_id = $2', [r.libraryId, r.s.id]);
     expect(rows[0].mangabaka_id).toBe(r.anilistId + 6);
+  });
+});
+
+describe('a MangaBaka login renewed', () => {
+  /** MangaBaka of our own whose refresh tokens each work once, as MangaBaka's do, renewing slowly enough for two to meet. */
+  function onceOnly() {
+    const used = new Set<string>();
+    let renewals = 0;
+    const site: Site = {
+      ...fakeSite('mangabaka'),
+      async renew(refresh) {
+        await new Promise((done) => setTimeout(done, 30));
+        if (used.has(refresh)) throw new TokenGone('mangabaka');
+        used.add(refresh);
+        renewals += 1;
+        return { access: `access-new${renewals}`, refresh: `refresh-new${renewals}`, expiresAt: new Date(Date.now() + 3_600_000) };
+      },
+    };
+    return { site, renewals: () => renewals };
+  }
+
+  /** A reader whose MangaBaka login has run out, and two readings of it, as the list and the sync each take one. */
+  async function runOut() {
+    const r = await reader();
+    await keepLink(primary.pool, env.KEY_PEPPER, r.libraryId, 'mangabaka', 'someone', { access: 'access-old', refresh: 'refresh-old', expiresAt: new Date(Date.now() - 60_000) });
+    const one = await workingLink(primary.pool, r.libraryId, 'mangabaka');
+    const two = await workingLink(primary.pool, r.libraryId, 'mangabaka');
+    return { ...r, one: one!, two: two! };
+  }
+
+  it('renews once when two ask at once, and both get the new token', async () => {
+    const r = await runOut();
+    const baka = onceOnly();
+    const got = await Promise.all([
+      accessFor(primary.pool, env.KEY_PEPPER, r.one, baka.site, Date.now()),
+      accessFor(primary.pool, env.KEY_PEPPER, r.two, baka.site, Date.now()),
+    ]);
+    expect(got).toEqual(['access-new1', 'access-new1']);
+    expect(baka.renewals()).toBe(1);
+    const { rows } = await primary.pool.query('SELECT broken_at FROM tracker_links WHERE library_id = $1', [r.libraryId]);
+    expect(rows[0].broken_at).toBeNull();
+    // Each reading of the link now holds the new tokens: the next renewal uses the new refresh token.
+    expect(r.one.refreshSealed).toBe(r.two.refreshSealed);
+  });
+
+  it('renews with the newest refresh token, though the link was read before another renewed it', async () => {
+    const r = await runOut();
+    const baka = onceOnly();
+    await accessFor(primary.pool, env.KEY_PEPPER, r.one, baka.site, Date.now());
+    // Run out again; the second reading still holds the old, used refresh token.
+    await primary.pool.query('UPDATE tracker_links SET expires_at = now() - interval \'1 minute\' WHERE library_id = $1', [r.libraryId]);
+    expect(await accessFor(primary.pool, env.KEY_PEPPER, r.two, baka.site, Date.now())).toBe('access-new2');
+    expect(baka.renewals()).toBe(2);
+  });
+
+  it('says a login disconnected or broken meanwhile is gone, and renews nothing', async () => {
+    const r = await runOut();
+    const baka = onceOnly();
+    await primary.pool.query('UPDATE tracker_links SET broken_at = now() WHERE library_id = $1', [r.libraryId]);
+    await expect(accessFor(primary.pool, env.KEY_PEPPER, r.one, baka.site, Date.now())).rejects.toBeInstanceOf(TokenGone);
+    await primary.pool.query('DELETE FROM tracker_links WHERE library_id = $1', [r.libraryId]);
+    await expect(accessFor(primary.pool, env.KEY_PEPPER, r.two, baka.site, Date.now())).rejects.toBeInstanceOf(TokenGone);
+    expect(baka.renewals()).toBe(0);
+  });
+});
+
+describe('a series’ MangaBaka id kept', () => {
+  const idOf = async (libraryId: string, bookId: string) => {
+    const { rows } = await primary.pool.query('SELECT mangabaka_id, mangabaka_at FROM tracker_series WHERE library_id = $1 AND book_id = $2', [libraryId, bookId]);
+    return rows[0] as { mangabaka_id: number | null; mangabaka_at: Date | null };
+  };
+
+  it('stays when an import names the series again by the same ids', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    await connect(r.b, 'mangabaka', randomUUID());
+    r.mangabaka.ids.set(`a${r.anilistId}`, r.anilistId + 5);
+    for (let i = 0; i < 5; i += 1) await run(r);
+    expect((await idOf(r.libraryId, r.s.id)).mangabaka_id).toBe(r.anilistId + 5);
+    const asked = r.mangabaka.looked.length;
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId, mal: r.anilistId + 1, sure: true, listed: r.s.title }] });
+    const kept = await idOf(r.libraryId, r.s.id);
+    expect(kept.mangabaka_id).toBe(r.anilistId + 5);
+    expect(kept.mangabaka_at).not.toBeNull();
+    for (let i = 0; i < 5; i += 1) await run(r);
+    expect(r.mangabaka.looked.length).toBe(asked);
+  });
+
+  it('comes with a MangaBaka import, and is sent to without asking MangaBaka for it', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const bakaCode = randomUUID();
+    await connect(r.b, 'mangabaka', bakaCode);
+    const bakaId = r.anilistId + 7;
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId, mal: null, mangabaka: bakaId, sure: true, listed: r.s.title }] });
+    const kept = await idOf(r.libraryId, r.s.id);
+    expect(kept.mangabaka_id).toBe(bakaId);
+    expect(kept.mangabaka_at).not.toBeNull();
+    for (let i = 0; i < 5; i += 1) await run(r);
+    expect(r.mangabaka.looked.filter(([a]) => a === r.anilistId)).toEqual([]);
+    expect(r.mangabaka.saved.filter((x) => x.access === `access-${bakaCode}`).map((x) => x.id)).toEqual([bakaId]);
+    // Another import naming it by new ids, with no MangaBaka id: forgotten, to be found again.
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId + 1, mal: null, sure: true, listed: r.s.title }] });
+    expect(await idOf(r.libraryId, r.s.id)).toEqual({ mangabaka_id: null, mangabaka_at: null });
+  });
+
+  it('comes in the sync’s push too, and an odd one is refused', async () => {
+    const r = await reader();
+    const s = series();
+    const put = (mangabaka: unknown) => push(r.libraryId, { type: 'book.put', book: s }, { type: 'tracker.put', series: [{ bookId: s.id, anilist: 3, mal: null, mangabaka, sure: true, listed: 'X' }] });
+    expect((await r.b.post('/v1/sync/push', put(41))).body.rejected).toEqual([]);
+    expect((await idOf(r.libraryId, s.id)).mangabaka_id).toBe(41);
+    for (const odd of [0, -1, 1.5, '41', 2 ** 31]) {
+      const refused = await r.b.post('/v1/sync/push', put(odd));
+      expect(refused.body.rejected.map((x: { code: string }) => x.code)).toEqual(['bad_change']);
+    }
+    expect((await idOf(r.libraryId, s.id)).mangabaka_id).toBe(41);
+  });
+});
+
+describe('a series MangaBaka refuses', () => {
+  it('is not asked about again until the reader reads on, and the login stays', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const bakaCode = randomUUID();
+    await connect(r.b, 'mangabaka', bakaCode);
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId, mal: null, mangabaka: r.anilistId + 9, sure: true, listed: r.s.title }] });
+    r.mangabaka.fail.spot = new SeriesRefused('mangabaka', r.anilistId + 9);
+    await run(r);
+    const spotted = () => r.mangabaka.spots.filter((x) => x.access === `access-${bakaCode}`).length;
+    expect(spotted()).toBe(1);
+    await run(r);
+    expect(spotted()).toBe(1);
+    const links = (await r.b.get('/v1/trackers')).body.links as Array<{ tracker: string; broken: boolean }>;
+    expect(links.find((l) => l.tracker === 'mangabaka')?.broken).toBe(false);
+    // AniList still got it.
+    expect(r.anilist.saved.filter((x) => x.access === r.access).length).toBe(1);
   });
 });
 

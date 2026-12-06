@@ -23,6 +23,12 @@ export interface Link {
 /** Renewed this long before it runs out. */
 const EARLY_MS = 5 * 60_000;
 
+/** Whether a token that runs out then is due to be renewed by now; one with no end never is. */
+function runsOut(expiresAt: Date | null, now: number): boolean {
+  if (expiresAt === null) return false;
+  return expiresAt.getTime() - EARLY_MS <= now;
+}
+
 /** Keeps a login's tokens for a library: a new connection, or the same site connected again. */
 export async function keepLink(pool: pg.Pool, pepper: string, libraryId: string, tracker: SyncTracker, user: string, tokens: Tokens): Promise<void> {
   let refresh: string | null = null;
@@ -87,21 +93,61 @@ export async function breakLink(pool: pg.Pool, link: Pick<Link, 'libraryId' | 't
 export async function accessFor(pool: pg.Pool, pepper: string, link: Link, site: Site, now: number): Promise<string> {
   const access = unseal(link.accessSealed, pepper);
   if (access === null) throw new TokenGone(link.tracker);
-  const due = link.expiresAt !== null && link.expiresAt.getTime() - EARLY_MS <= now;
-  if (!due) return access;
+  if (!runsOut(link.expiresAt, now)) return access;
   return renewLink(pool, pepper, link, site);
 }
 
-/** New tokens for the link now, however long its own has left. Throws TokenGone as accessFor does. */
+/**
+ * New tokens for the link now, however long its own has left. Throws TokenGone as accessFor does, and
+ * when the link was broken or disconnected meanwhile.
+ *
+ * MangaBaka's refresh token works once, so a renewal holds the link's row (FOR UPDATE) until its new
+ * tokens are kept: a second renewal at once (Import list's read and the sync) waits, then finds the
+ * row renewed and takes its tokens rather than spend the used refresh token.
+ */
 export async function renewLink(pool: pg.Pool, pepper: string, link: Link, site: Site): Promise<string> {
-  const refresh = unseal(link.refreshSealed, pepper);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const access = await renewHeld(client, pepper, link, site);
+    await client.query('COMMIT');
+    return access;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** renewLink's work, inside its transaction. */
+async function renewHeld(client: pg.PoolClient, pepper: string, link: Link, site: Site): Promise<string> {
+  type Row = { access_sealed: string; refresh_sealed: string | null; expires_at: Date | null };
+  const { rows } = await client.query<Row>(
+    `SELECT access_sealed, refresh_sealed, expires_at FROM tracker_links
+      WHERE library_id = $1 AND tracker = $2 AND broken_at IS NULL FOR UPDATE`,
+    [link.libraryId, link.tracker],
+  );
+  if (rows.length === 0) throw new TokenGone(link.tracker);
+  const row = rows[0];
+  const renewedSince = row.refresh_sealed !== link.refreshSealed;
+  if (renewedSince && !runsOut(row.expires_at, Date.now())) {
+    // Renewed by another since this link was read: its tokens are the new ones.
+    const renewed = unseal(row.access_sealed, pepper);
+    if (renewed === null) throw new TokenGone(link.tracker);
+    link.accessSealed = row.access_sealed;
+    link.refreshSealed = row.refresh_sealed;
+    link.expiresAt = row.expires_at;
+    return renewed;
+  }
+  const refresh = unseal(row.refresh_sealed, pepper);
   if (refresh === null) throw new TokenGone(link.tracker);
   const tokens = await site.renew(refresh);
   if (tokens === null) throw new TokenGone(link.tracker);
   const accessSealed = seal(tokens.access, pepper);
-  let refreshSealed = link.refreshSealed;
+  let refreshSealed = row.refresh_sealed;
   if (tokens.refresh !== null) refreshSealed = seal(tokens.refresh, pepper);
-  await pool.query(
+  await client.query(
     'UPDATE tracker_links SET access_sealed = $3, refresh_sealed = $4, expires_at = $5 WHERE library_id = $1 AND tracker = $2',
     [link.libraryId, link.tracker, accessSealed, refreshSealed, tokens.expiresAt],
   );

@@ -280,15 +280,21 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   MangaDex links the tracker page, else dashed; dated by the list (`at`), opened at the chapter after the
   last read (`place.ts`, `opensAtMark` in `books/mark.ts`).
   MangaBaka has no list by user name: Import list's MangaBaka reads the list of the account linked to the library
-  (`GET /v1/trackers/mangabaka/list`, MangaBaka's v2 list, `list` in `trackers/sites.ts`), each series carded by its
-  AniList id, else its MAL id (`trackers/bakaList.ts`, AniList `byIds`), sure only by its AniList card. Not linked, the
+  (`GET /v1/trackers/mangabaka/list?page=N`, MangaBaka's v2 list a page of 100 at a time with the `next` page, `listPage`
+  in `trackers/sites.ts`; an older app without `page` gets the whole list till its request ends, `wholeList`). The app
+  brings it in lot by lot as pages come (`listInPages`, `lists/pages.ts`), however long. Each series carded by its
+  AniList id, else its MAL id (`trackers/bakaList.ts`, AniList `byIds`), sure only by its AniList card, and keeps
+  its MangaBaka id. Not linked, the
   dialog's Link starts MangaBaka's login there and comes back to it (`startLogin`'s `from`, `backTo`, `trackers.ts`).
   The app keys reach production sealed in the image (`server/trackers-keys.enc`, `trackers/sealedKeys.ts`, `npm run seal-trackers -w server`).
   Connect Trackers (Settings, `ConnectSync.tsx`): AniList, MAL and MangaBaka, each site's own OAuth login in the
   same tab, back at `/anilist`, `/mal` or `/mangabaka` (`anilist.html`, `mal.html`, `mangabaka.html`, `loginBack.ts`), the
   server swaps the code (`routes/trackers.ts`) and keeps the tokens sealed in `tracker_links` (`trackers/links.ts`),
   per library. Disconnect forgets them, and ends a MangaBaka login on MangaBaka too (`revoke`, `trackers/sites.ts`).
-  A series' MangaBaka id is found by its AniList or MAL id, again each week while none (`bakaToFind`, `run.ts`).
+  A series' MangaBaka id is found by its AniList or MAL id, again each week while none (`bakaToFind`, `run.ts`); a save
+  keeps it unless the AniList or MAL id changed (`saveSeries`, `trackers/series.ts`). MangaBaka's refresh token works
+  once: a renewal holds the link's row (`renewHeld`, `links.ts`) and takes another's fresh renewal if there is one.
+  A 403 on one series (`SeriesRefused`) is kept as sent, like a missing one; only the profile and list break a login.
   A tracker not offered is asked for by name under the sites (`components/Request.tsx`, `POST /v1/trackers/ask`,
   `tracker_asks`, `trackers/asks.ts`) and shows as Requested; the admin page's Sources part lists them under Trackers
   (libraries, first and last asked), Done clears those ticked, and the side panel counts them (`trackerAsks`). Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings (Sync on turns Auto Sync on, `withSwitch`):

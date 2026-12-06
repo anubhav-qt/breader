@@ -11,19 +11,33 @@ import { trackerSeries } from '../db/schema.ts';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-/** Keeps an import's series and their ids; one already kept takes the new ids and is looked at afresh. */
+/**
+ * Keeps an import's series and their ids. One already kept takes the new ids; its MangaBaka id stays
+ * while its AniList and MyAnimeList ids do, and goes with them, for the sync to look up by the new
+ * ones. A MangaBaka import names its MangaBaka id itself, and that one is kept as found.
+ */
 export async function saveSeries(tx: Db | Tx, libraryId: string, series: TrackerSeries[]): Promise<void> {
   // A series named twice in one lot is kept once, as last named: Postgres refuses it twice.
   const byBook = new Map<string, TrackerSeries>();
   for (const s of series) byBook.set(s.bookId, s);
-  const rows = [...byBook.values()].map((s) => ({
-    libraryId,
-    bookId: s.bookId,
-    anilistId: s.anilist,
-    malId: s.mal,
-    sure: s.sure,
-    listed: s.listed,
-  }));
+  const rows = [...byBook.values()].map((s) => {
+    const mangabakaId = s.mangabaka ?? null;
+    let mangabakaAt: Date | null = null;
+    if (mangabakaId !== null) mangabakaAt = new Date();
+    return {
+      libraryId,
+      bookId: s.bookId,
+      anilistId: s.anilist,
+      malId: s.mal,
+      mangabakaId,
+      mangabakaAt,
+      sure: s.sure,
+      listed: s.listed,
+    };
+  });
+  // In ON CONFLICT's SET, tracker_series is the row kept before, excluded the one sent.
+  const sameIds = sql`tracker_series.anilist_id IS NOT DISTINCT FROM excluded.anilist_id
+    AND tracker_series.mal_id IS NOT DISTINCT FROM excluded.mal_id`;
   await tx
     .insert(trackerSeries)
     .values(rows)
@@ -35,9 +49,14 @@ export async function saveSeries(tx: Db | Tx, libraryId: string, series: Tracker
         sure: sql`excluded.sure`,
         listed: sql`excluded.listed`,
         foundAt: null,
-        // New ids: MangaBaka is asked again by them.
-        mangabakaId: null,
-        mangabakaAt: null,
+        mangabakaId: sql`CASE
+          WHEN excluded.mangabaka_id IS NOT NULL THEN excluded.mangabaka_id
+          WHEN ${sameIds} THEN tracker_series.mangabaka_id
+          ELSE NULL END`,
+        mangabakaAt: sql`CASE
+          WHEN excluded.mangabaka_id IS NOT NULL THEN excluded.mangabaka_at
+          WHEN ${sameIds} THEN tracker_series.mangabaka_at
+          ELSE NULL END`,
       },
     });
 }

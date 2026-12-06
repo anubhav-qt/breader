@@ -54,11 +54,13 @@ export interface ImportSteps {
   onAdded(id: string, unsureOf: string | null): void;
 }
 
-/** A series' ids on AniList and MyAnimeList, as the list named them, and its title there. */
+/** A series' ids on AniList, MyAnimeList and MangaBaka, as the list named them, and its title there. */
 export interface ListIds {
   anilist: number;
   /** Known when the list is MyAnimeList's; else the server looks it up. */
   mal: number | null;
+  /** Known when the list is MangaBaka's; else the server looks it up. */
+  mangabaka: number | null;
   listed: string;
   /** Found by the list's own link; false: by its name alone, to check. */
   sure: boolean;
@@ -126,20 +128,24 @@ function listedAt(entry: ListEntry, now: number): number | null {
   return null;
 }
 
-export async function importList(tracker: SyncTracker, entries: ListEntry[], hands: ImportHands, steps: ImportSteps): Promise<ImportResult> {
-  const result: ImportResult = { added: 0, had: 0, unsure: 0, missing: [] };
-  steps.onTotal(entries.length);
-  const all = await withCards(tracker, entries, hands);
-  const carded: Carded[] = [];
-  for (const entry of all) {
-    if (entry.card) carded.push({ entry, card: entry.card });
-    else result.missing.push(entry.title);
-  }
-  let done = result.missing.length;
-  steps.onDone(done);
-  const kept = await keptFor(carded, hands);
+/** A list in lots, each brought in as it comes: MangaBaka's a page at a time, AniList's and MyAnimeList's whole. */
+export type ListLots = AsyncIterable<ListEntry[]>;
 
-  // Series appear one after another, at least APART_MS between two.
+/** A list read whole, as one lot. */
+export async function* lotOf(entries: ListEntry[]): AsyncGenerator<ListEntry[]> {
+  yield entries;
+}
+
+/**
+ * Brings each lot in as it comes, the next read meanwhile; the total grows with each. A lot that
+ * can't be read stops the import there: those brought in already stay.
+ */
+export async function importList(tracker: SyncTracker, lots: ListLots, hands: ImportHands, steps: ImportSteps): Promise<ImportResult> {
+  const result: ImportResult = { added: 0, had: 0, unsure: 0, missing: [] };
+  let total = 0;
+  let done = 0;
+
+  // Series appear one after another, at least APART_MS between two, across lots too.
   let lastAdded: number | null = null;
   const addPaced = async (about: About, url: string, listed: number | null, on: ListIds) => {
     // Its turn is taken before waiting, so series looked for at once still come apart.
@@ -153,7 +159,7 @@ export async function importList(tracker: SyncTracker, entries: ListEntry[], han
 
   /** Those in My manga by now: one whose list place then fails is still not missing. */
   const inLibrary = new Set<Carded>();
-  const bring = async (one: Carded) => {
+  const bring = async (one: Carded, kept: Map<number, MangaFound[]>) => {
     const { entry, card } = one;
     const found = kept.get(card.id) ?? (await hands.found(card.id, card.adult));
     if (found.length === 0) {
@@ -173,7 +179,10 @@ export async function importList(tracker: SyncTracker, entries: ListEntry[], han
     const sure = linksTo(await linksOf(found, about, card.adult, hands), tracker, entry.id, card.id);
     let mal: number | null = null;
     if (tracker === 'mal') mal = entry.id;
-    const on: ListIds = { anilist: card.id, mal, listed: entry.title, sure };
+    // A MangaBaka list names the series by its MangaBaka id: the sync needn't look it up.
+    let mangabaka: number | null = null;
+    if (tracker === 'mangabaka') mangabaka = entry.id;
+    const on: ListIds = { anilist: card.id, mal, mangabaka, listed: entry.title, sure };
     const id = await addPaced(about, hands.urlOf(first, hands.lang), listedAt(entry, hands.now()), on);
     inLibrary.add(one);
     result.added += 1;
@@ -191,25 +200,54 @@ export async function importList(tracker: SyncTracker, entries: ListEntry[], han
     }
   };
 
-  let next = 0;
-  let stop: unknown = null;
-  const worker = async () => {
-    while (next < carded.length && stop === null) {
-      const one = carded[next];
-      next += 1;
-      try {
-        await bring(one);
-      } catch (e) {
-        if (stopsAll(e)) stop = e;
-        else if (!inLibrary.has(one)) result.missing.push(one.entry.title);
+  /** One lot's series, AT_ONCE at a time; throws what stops the whole import. */
+  const bringLot = async (entries: ListEntry[]) => {
+    total += entries.length;
+    steps.onTotal(total);
+    const all = await withCards(tracker, entries, hands);
+    const carded: Carded[] = [];
+    for (const entry of all) {
+      if (entry.card) {
+        carded.push({ entry, card: entry.card });
+      } else {
+        result.missing.push(entry.title);
+        done += 1;
       }
-      done += 1;
-      steps.onDone(done);
     }
+    steps.onDone(done);
+    const kept = await keptFor(carded, hands);
+    let next = 0;
+    let stop: unknown = null;
+    const worker = async () => {
+      while (next < carded.length && stop === null) {
+        const one = carded[next];
+        next += 1;
+        try {
+          await bring(one, kept);
+        } catch (e) {
+          if (stopsAll(e)) stop = e;
+          else if (!inLibrary.has(one)) result.missing.push(one.entry.title);
+        }
+        done += 1;
+        steps.onDone(done);
+      }
+    };
+    const workers: Promise<void>[] = [];
+    for (let i = 0; i < AT_ONCE; i += 1) workers.push(worker());
+    await Promise.all(workers);
+    if (stop !== null) throw stop;
   };
-  const workers: Promise<void>[] = [];
-  for (let i = 0; i < AT_ONCE; i += 1) workers.push(worker());
-  await Promise.all(workers);
-  if (stop !== null) throw stop;
+
+  const pages = lots[Symbol.asyncIterator]();
+  let coming = pages.next();
+  for (;;) {
+    const lot = await coming;
+    if (lot.done) break;
+    // The next lot is read while this one comes in.
+    coming = pages.next();
+    // Its failure is met when it's awaited, at its turn; this only keeps it from counting as unhandled meanwhile.
+    coming.catch(() => {});
+    await bringLot(lot.value);
+  }
   return result;
 }

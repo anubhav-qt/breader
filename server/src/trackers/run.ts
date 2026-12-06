@@ -5,7 +5,7 @@ import { log } from '../log.ts';
 import { idsOf, type IdHands } from './ids.ts';
 import { accessFor, breakLink, renewLink, type Link } from './links.ts';
 import { chaptersRead, statusOf, writeFor, type Sent } from './plan.ts';
-import { NoSuchSeries, SiteAway, TokenGone, type MangaBakaSite, type Sites } from './sites.ts';
+import { NoSuchSeries, SeriesRefused, SiteAway, TokenGone, type MangaBakaSite, type Sites } from './sites.ts';
 
 /*
  * Keeps each connected list where its reader is (Settings, Connect Trackers): run every minute. A
@@ -330,8 +330,8 @@ async function syncLibrary(r: TrackerRun, due: Due, budget: { find: number }, re
         } else if (err instanceof SiteAway) {
           stopped.add(link.tracker);
           result.more = true;
-        } else if (err instanceof NoSuchSeries) {
-          // A wrong id: it's not asked about again until the reader reads on.
+        } else if (err instanceof NoSuchSeries || err instanceof SeriesRefused) {
+          // A wrong id, or one the site won't let this login have: it's not asked about again until the reader reads on.
           await keepSent(r.pool, due.libraryId, s.book_id, link.tracker, { read, status });
         } else {
           log.warn({ err, book: s.book_id, tracker: link.tracker }, 'sending a series to a list failed');

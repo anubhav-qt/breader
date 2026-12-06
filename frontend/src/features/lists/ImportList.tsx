@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { TRACKER_USER, type ListEntry } from '@breader/shared/manga';
+import { TRACKER_USER } from '@breader/shared/manga';
 import { SYNC_TRACKERS, type SyncTracker, type TrackerLinkView } from '@breader/shared/trackers';
 import { Modal } from '../../components/Modal';
 import { ApiError } from '../../lib/api';
 import { lists } from '../../lib/mangadex';
 import { readLocal, writeLocal } from '../../lib/store';
 import '../add/add.css';
+import { lotOf, type ListLots } from './bringIn';
 import { backSite, finishLogin, readBakaList, startLogin, takeBack, trackersNow, type Finish } from './trackers';
 import { failedWords, nameError, SITE_NAMES } from './words';
 import './lists.css';
@@ -37,8 +38,8 @@ interface Props {
   /** The library on the server first: a MangaBaka login is kept for a library. */
   ready: () => Promise<void>;
   onClose: () => void;
-  /** The list read: the dialog closes and the shelf fills. */
-  onList: (tracker: SyncTracker, entries: ListEntry[]) => void;
+  /** The list's first lot read: the dialog closes and the shelf fills, the rest coming in as it does. */
+  onList: (tracker: SyncTracker, lots: ListLots) => void;
 }
 
 /** The MangaBaka user linked here, while the login works; null otherwise. */
@@ -48,10 +49,15 @@ function linkedUser(baka: Baka | null): string | null {
   return link.user;
 }
 
-/** The list to bring in: AniList's and MyAnimeList's by user name, MangaBaka's by the login linked here. */
-function listOf(tracker: SyncTracker, user: string): Promise<ListEntry[]> {
+/**
+ * The list to bring in: AniList's and MyAnimeList's by user name, whole; MangaBaka's by the login
+ * linked here, a page at a time. Null when it has no manga.
+ */
+async function listOf(tracker: SyncTracker, user: string): Promise<ListLots | null> {
   if (tracker === 'mangabaka') return readBakaList();
-  return lists.read(tracker, user);
+  const entries = await lists.read(tracker, user);
+  if (entries.length === 0) return null;
+  return lotOf(entries);
 }
 
 /**
@@ -148,16 +154,16 @@ export function ImportList({ ready, onClose, onList }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const entries = await listOf(tracker, name);
+      const lots = await listOf(tracker, name);
       asking.current = false;
       if (closed.current) return;
-      if (entries.length === 0) {
+      if (lots === null) {
         setError('That list has no manga.');
         setBusy(false);
         return;
       }
       writeLocal(LAST, { tracker, user: name });
-      onList(tracker, entries);
+      onList(tracker, lots);
     } catch (e) {
       asking.current = false;
       if (closed.current) return;
