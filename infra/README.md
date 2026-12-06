@@ -330,7 +330,8 @@ Errors go to Sentry (free plan, 5,000 errors a month). At sentry.io create a pro
 each tagged by `component`, and the server's by `role` and `release` too), then copy Project
 settings › Client keys › DSN → `SENTRY_DSN` (laptop and Render) and `VITE_SENTRY_DSN` (Pages).
 Without them, errors are only logged. The server's are sent from its first line on, so a start
-that fails (bad settings, a migration that can't run) shows there too.
+that fails (bad settings, a migration that can't run) shows there too. A lost database connection isn't sent
+(it retries by itself; a long outage shows on the uptime monitor), nor the app's noise (`frontend/src/lib/noise.ts`).
 
 ### 6. GitHub
 

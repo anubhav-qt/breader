@@ -395,3 +395,50 @@ describe('picking among servers', () => {
     expect(mangaUrl('/v1/manga/anilist/cover/1?size=256')).toBe(`${EU}/v1/manga/anilist/cover/1?size=256`);
   });
 });
+
+describe('reading the answer', () => {
+  /** Every ask after this gets this answer. */
+  function answer(body: string, status: number) {
+    vi.stubGlobal('fetch', async () => new Response(body, { status }));
+  }
+
+  it('says offline when an OK answer was cut off, so a sync tries again', async () => {
+    const api = await loadApi();
+    const { OfflineError } = await import('./api.ts');
+    answer('{"rev": 4, "lastMu', 200);
+    await expect(api.post('/v1/sync/push', {})).rejects.toBeInstanceOf(OfflineError);
+  });
+
+  it('says offline when a page came in the answer’s place', async () => {
+    const api = await loadApi();
+    const { OfflineError } = await import('./api.ts');
+    answer('<!DOCTYPE html><title>Breader</title>', 200);
+    await expect(api.get('/v1/sync/pull?since=0')).rejects.toBeInstanceOf(OfflineError);
+  });
+
+  it('gives back what an OK answer says, null too', async () => {
+    const api = await loadApi();
+    answer('{"rev": 4}', 200);
+    await expect(api.get('/v1/sync/pull?since=0')).resolves.toEqual({ rev: 4 });
+    answer('null', 200);
+    await expect(api.get('/v1/sync/pull?since=0')).resolves.toBeNull();
+  });
+
+  it('says what the server said when it refused', async () => {
+    const api = await loadApi();
+    const { ApiError } = await import('./api.ts');
+    answer('{"code": "too_large", "message": "That request is too large."}', 413);
+    const err = await api.post('/v1/sync/push', {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 413, code: 'too_large', message: 'That request is too large.' });
+  });
+
+  it('says the status when a refusal isn’t JSON', async () => {
+    const api = await loadApi();
+    const { ApiError } = await import('./api.ts');
+    answer('<html>Bad gateway</html>', 400);
+    const err = await api.post('/v1/sync/push', {}).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 400, code: 'error', message: 'The server answered 400.' });
+  });
+});

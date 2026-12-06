@@ -40,6 +40,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   shows its chapters coming as rows (`features/manga/ChapterSkeleton.tsx`). The reader's code loads with the book.
 - A piece of the app that fails to load (an old build's file, a dropped connection) reloads the page,
   once a minute at most, and only then goes to Sentry (`frontend/src/lib/stale-build.ts`).
+- Sentry never gets noise (`frontend/src/lib/noise.ts`: Outlook's link checker, Safari's "Load failed"), what fails
+  while a page reloads onto a new build, or a lost database connection, which retries by itself
+  (`server/src/lib/lostConnection.ts`; a crash is still sent). An OK answer that isn't JSON counts as offline (`api.ts`).
 - Each library's 2 comics read most lately go in the public R2 bucket `breader-pages`, the chapter
   read to and 25 after it, put by the ThinkPad's keeper (`server/src/manga/cloud.ts`, ADR 0003,
   `docs/adr/0003-pages-in-r2.md`). The app reads pages there first (`frontend/src/lib/cloud.ts`),

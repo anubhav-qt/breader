@@ -1,5 +1,6 @@
 import { makeReporter, type Reporter } from '@breader/shared/report';
-import { reloadsForPiece } from './stale-build';
+import { isNoise } from './noise';
+import { isReloading, reloadsForPiece } from './stale-build';
 
 /*
  * The app's errors go to Sentry when the build sets VITE_SENTRY_DSN (Cloudflare Pages does, see
@@ -31,6 +32,9 @@ if (dsn) {
   }
 }
 
+/** Sends the error, unless it's noise (noise.ts) or the page is already reloading onto a new build. */
 export function report(err: unknown, extra?: Record<string, unknown>) {
+  if (isNoise(err)) return;
+  if (isReloading()) return;
   reporter?.capture(err, extra);
 }

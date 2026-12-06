@@ -38,6 +38,14 @@ export function isFailedPiece(err: unknown): boolean {
 /** Set once this page has started reloading, so every place that hears the same error agrees. */
 let reloading = false;
 
+/**
+ * Whether this page is reloading onto the new build. Vite hands back no module for a piece once
+ * the reload has begun, so what used it fails too: that isn't worth sending (report.ts).
+ */
+export function isReloading(): boolean {
+  return reloading;
+}
+
 /** Reloads unless it did in the last minute, on this tab; says whether it did. */
 function reloadThisTab(): boolean {
   if (reloading) return true;

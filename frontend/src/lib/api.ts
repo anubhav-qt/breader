@@ -194,6 +194,9 @@ function nextWithMedia(first: ApiBase): ApiBase | null {
   return rest[0] ?? null;
 }
 
+/** What request() holds for a body that isn't JSON. */
+const UNREADABLE = Symbol('unreadable');
+
 async function request<T>(method: string, path: string, body?: unknown, timeout = TIMEOUT): Promise<T> {
   if (navigator.onLine === false) throw new OfflineError();
   const init: RequestInit = {
@@ -210,8 +213,13 @@ async function request<T>(method: string, path: string, body?: unknown, timeout 
   }
   if (!res) throw new OfflineError();
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.code ?? 'error', data?.message ?? `The server answered ${res.status}.`);
+  const data = await res.json().catch(() => UNREADABLE);
+  if (!res.ok) {
+    const said = data === UNREADABLE ? null : data;
+    throw new ApiError(res.status, said?.code ?? 'error', said?.message ?? `The server answered ${res.status}.`);
+  }
+  // An answer cut off on the way, or a page in its place: as good as no answer, so it's tried again.
+  if (data === UNREADABLE) throw new OfflineError();
   return data as T;
 }
 
