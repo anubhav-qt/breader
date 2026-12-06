@@ -145,7 +145,7 @@ const Env = z.object({
   /**
    * Manga through the server (src/manga/): on unless this says false. Pages read are kept in
    * MANGA_CACHE_DIR, up to MANGA_CACHE_MB, the pages used longest ago going first, and never so
-   * many that the disk has less than a few GB left: 100 GB by default on the ThinkPad (onThinkPad),
+   * many that the disk has less than a few GB left: 150 GB by default on the ThinkPad (onThinkPad),
    * enough that a page fetched once stays, and 2 GB elsewhere.
    */
   MANGADEX: bool.default(true),
@@ -247,8 +247,8 @@ export type Env = z.infer<typeof Env>;
 export const onThinkPad = (env: Pick<Env, 'ROLE' | 'MACHINE' | 'NODE_ENV'>) =>
   env.ROLE === 'laptop' && env.MACHINE === 'laptop' && env.NODE_ENV === 'production';
 
-/** Manga pages kept on disk, in MB: MANGA_CACHE_MB, or 100 GB on the ThinkPad and 2 GB elsewhere. */
-export const mangaCacheMb = (env: Env) => env.MANGA_CACHE_MB ?? (onThinkPad(env) ? 102_400 : 2048);
+/** Manga pages kept on disk, in MB: MANGA_CACHE_MB, or 150 GB on the ThinkPad and 2 GB elsewhere. */
+export const mangaCacheMb = (env: Env) => env.MANGA_CACHE_MB ?? (onThinkPad(env) ? 153_600 : 2048);
 
 /** The archive's budget, in MB (MANGA_ARCHIVE_MB); 0 when there's none. */
 export const mangaArchiveMb = (env: Env) => env.MANGA_ARCHIVE_MB ?? (onThinkPad(env) ? 102_400 : env.ROLE === 'laptop' ? 1024 : 0);

@@ -7,7 +7,7 @@ import { log } from '../log.ts';
 /*
  * Pages and covers kept on the laptop's disk, up to a size, so a page read twice (or by two
  * readers) is asked of MangaDex or a Suwayomi source once. On the ThinkPad the budget is big enough
- * (100 GB) that a page fetched once stays; only when it's full do the pages used longest ago go,
+ * (150 GB) that a page fetched once stays; only when it's full do the pages used longest ago go,
  * and it says so (and as it nears full) so room can be made first. A file's time is when a reader
  * last used it, so that survives a restart; the keeper's checks (quiet) don't count. However big
  * the budget, it never fills the disk: it stops growing while the disk has less than FREE left,

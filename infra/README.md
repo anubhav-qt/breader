@@ -179,7 +179,7 @@ covers and its pages all come through here. Anyone can look through it; pages ar
 signed in to a library, which a series joins as it's read. However many
 read at once, the laptop keeps to MangaDex's limits for its one address (four calls a second, 35
 chapters opened a minute), so a busy minute waits instead of getting the address blocked. Pages
-fetched are kept in the `manga` volume, up to `MANGA_CACHE_MB`: 102400 (100 GB) on the ThinkPad,
+fetched are kept in the `manga` volume, up to `MANGA_CACHE_MB`: 153600 (150 GB) on the ThinkPad,
 enough that a page fetched once stays, and 2048 elsewhere. Only when it's full do the pages read
 longest ago go, never so many that the disk has under 5 GB free, and the API tells Sentry once a
 day when it's past 90% or has let pages go (TODO.md › Manga on an HDD is the plan for then); none go

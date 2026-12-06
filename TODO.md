@@ -128,7 +128,7 @@ How to see it worked:
 - [ ] Limits: a key library's 100 MB a file, and the header wrapping on the narrowest phones (320px).
 
 ## Manga on an HDD
-- [ ] Add a hard disk to the ThinkPad for manga no one is reading, so the SSD (100 GB of pages, `MANGA_CACHE_MB`) never has to let a page go.
+- [ ] Add a hard disk to the ThinkPad for manga no one is reading, so the SSD (150 GB of pages, `MANGA_CACHE_MB`) never has to let a page go.
   - A whole series moves to the HDD once no one has opened any of its pages for 30 days. Its file times are when a reader last used them (server `manga/disk.ts`); the keeper's reads are quiet and don't count.
   - Asked for again, it's read from the HDD, copied back to the SSD (the whole series, in the background), and served from there.
   - Pages are kept by a hash of `page:<chapter>:…`, so the move needs a series → pages index first (or keys that start with the series).

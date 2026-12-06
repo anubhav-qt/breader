@@ -10,7 +10,7 @@
   forwarding on the Mac. On the test stack one API copy served 1,200 readers clean; its wall is
   its one main thread, not the database pool. 4 copies on one port served 2,100 clean, saves
   p95 90 ms. Copies are not safe in production yet (pacing, disk budgets, jobs per copy).
-- The ThinkPad runs everything: API, worker, Redis (1 GB), 100 GB of manga pages, Suwayomi,
+- The ThinkPad runs everything: API, worker, Redis (1 GB), 150 GB of manga pages, Suwayomi,
   voices, the panel finder. It sits behind a Cloudflare Tunnel at `api.breader.site`.
 - One Render free service (`fb.breader.site`, Singapore) is a fallback only.
 - Supabase in Mumbai is the one database. The ThinkPad keeps a copy, fed by
