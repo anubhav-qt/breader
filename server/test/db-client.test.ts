@@ -9,8 +9,10 @@ describe('a database connection in use', () => {
     const client = await pool.connect();
     const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
     const working = client.query('SELECT pg_sleep(5)');
+    // Waited on before the server ends it: under load it may fail before the end is answered.
+    const failed = expect(working).rejects.toThrow();
     await primary.pool.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
-    await expect(working).rejects.toThrow();
+    await failed;
     // An 'error' with no listener would have crashed the process (and failed this run) by now.
     await new Promise((done) => setTimeout(done, 200));
     client.release(true);
