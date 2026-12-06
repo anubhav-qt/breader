@@ -283,3 +283,24 @@ describe('AniList’s cards for MyAnimeList ids', () => {
     expect(gql).toHaveLength(1);
   });
 });
+
+describe('AniList’s cards for AniList ids (a MangaBaka list)', () => {
+  it('asks AniList in one call and gives each by its id, novels and tags no one sees left out', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'breader-lists-'));
+    const gql: Gql[] = [];
+    const fetch = (async (_url: string | URL, init?: RequestInit) => {
+      gql.push(JSON.parse(String(init?.body)) as Gql);
+      const body = { data: { Page: { media: [BERSERK, NOVEL, NEVER, DRESS] } } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof globalThis.fetch;
+    const manga = makeManga({ dir, cacheBytes: 1024 * 1024, fetch, pace: { api: [1000, 1000], home: [1000, 1000] } });
+    const cards = await manga.anilist.byIds([30002, 5, 9, 101583]);
+    expect(Object.keys(cards).sort()).toEqual(['101583', '30002']);
+    expect(cards['30002']).toMatchObject({ id: 30002, title: 'Berserk' });
+    expect(gql).toHaveLength(1);
+    expect(gql[0].variables).toEqual({ ids: [30002, 5, 9, 101583] });
+    expect(gql[0].query).toContain('id_in: $ids');
+    expect(await manga.anilist.byIds([])).toEqual({});
+    expect(gql).toHaveLength(1);
+  });
+});

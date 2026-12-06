@@ -1,5 +1,6 @@
-import { TRACKER_USER, type Tracker } from '@breader/shared/manga';
-import type { TrackerLinkView, TrackersAnswer } from '@breader/shared/trackers';
+import { TRACKER_USER } from '@breader/shared/manga';
+import type { SyncTracker, TrackerLinkView, TrackersAnswer } from '@breader/shared/trackers';
+import { OfflineError } from '../../lib/api';
 
 /* What the lists' sheets say: Import list about a user name typed and at the end, each site's button, and what Not it asks. */
 
@@ -37,16 +38,16 @@ export function endRoom(unsure: number, missing: number): string | undefined {
 }
 
 /** Each site's name, as the sheet shows it. */
-export const SITE_NAMES: Record<Tracker, string> = { anilist: 'AniList', mal: 'MyAnimeList' };
+export const SITE_NAMES: Record<SyncTracker, string> = { anilist: 'AniList', mal: 'MyAnimeList', mangabaka: 'MangaBaka' };
 
 /** A site being connected or disconnected. */
 export interface Busy {
-  tracker: Tracker;
+  tracker: SyncTracker;
   act: 'connect' | 'drop';
 }
 
 /** What a site's one button does now, and what it's called. */
-export function siteButton(tracker: Tracker, link: TrackerLinkView | undefined, busy: Busy | null): { label: string; joined: boolean } {
+export function siteButton(tracker: SyncTracker, link: TrackerLinkView | undefined, busy: Busy | null): { label: string; joined: boolean } {
   const name = SITE_NAMES[tracker];
   // A link the site took back looks unlinked, and its button drops it, so the next connects afresh.
   const joined = link !== undefined && !link.broken;
@@ -79,3 +80,10 @@ export const MOST_ASKED = 200;
 
 /** What a list's title is looked for by: its first MOST_ASKED characters. */
 export const askedOf = (title: string) => title.trim().slice(0, MOST_ASKED);
+
+/** What went wrong, for the reader. Offline's own words promise a sync later, which isn't so here. */
+export function failedWords(e: unknown): string {
+  if (e instanceof OfflineError) return 'Breader can’t be reached right now. Try again.';
+  if (e instanceof Error) return e.message;
+  return 'That didn’t work. Try again.';
+}

@@ -1,9 +1,11 @@
 /* Import list (ImportList.tsx) and Check (CheckList.tsx): a list brought in from AniList or MyAnimeList. */
-.il-sites { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: var(--fill); }
+.il-sites { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 12px; background: var(--fill); }
 .il-site { height: 34px; border-radius: 9px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); transition: background-color 140ms ease, color 140ms ease; }
 .il-site:hover:not(:disabled) { color: var(--ink); }
 .il-site[aria-checked='true'] { background: var(--canvas); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .il .add-label { display: block; margin: 0 0 8px; }
+.il-account { display: block; min-height: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.il-none { color: var(--ink-2); }
 .il-foot { min-height: 18px; margin: 8px 0 14px; font: var(--ui-w) 12px/1.4 var(--ui); }
 .il-error { margin: 0; color: var(--danger); }
 .il-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -31,7 +33,7 @@
   .il-bar > span { transition: none; }
 }
 
-/* Settings, AniList and MAL (ConnectSync.tsx): each site, then the switches. */
+/* Settings, Connect Trackers (ConnectSync.tsx): each site, then the switches. */
 .cs-wait { margin: 0 0 8px; color: var(--ink-2); font: var(--ui-w) 13px/1 var(--ui); }
 .cs-site { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 /* The site and the user it's connected as: side by side, or on a phone the user under it. */
@@ -90,3 +92,5 @@
 .cs-sync { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cs-sync .ring { color: currentColor; }
 .cs-wait .ring { color: var(--ink-2); }
+/* A tracker asked for (components/Request.tsx), under the sites: dimmer, with Requested in the chain's place. */
+.cs-asked .cs-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type TrialStepResult } from '@breader/shared/extensions';
+import type { TrackerAskRow } from '@breader/shared/trackers';
 import { IconCheck, IconDash } from '../components/icons';
 import { Ring } from '../components/Ring';
 import { springs } from '../lib/springs';
 import { ago } from './format';
 import { Label, Seg } from './parts';
-import { countOf, factsOf, shownRows, tickedOf, type Show, type TickState } from './sourcesView';
+import { askFactsOf, countOf, factsOf, shownAsks, shownRows, tickedOf, type Show, type TickState } from './sourcesView';
 import type { Admin, SourceAct } from './types';
 
 /*
  * Readers' own sources (docs/extensions-plan.md): what readers asked for and how its trial went,
  * waiting for the owner's pick; what's approved, off or refused; or the whole store. Tick some,
- * then try, approve or refuse them at once.
+ * then try, approve or refuse them at once. Trackers: the ones readers asked for by name
+ * (Connect Trackers), ticked and marked Done.
  */
 
 const SHOWS: Array<{ v: Show; label: string }> = [
@@ -21,6 +23,7 @@ const SHOWS: Array<{ v: Show; label: string }> = [
   { v: 'off', label: 'Off' },
   { v: 'refused', label: 'Refused' },
   { v: 'store', label: 'All of the store' },
+  { v: 'trackers', label: 'Trackers' },
 ];
 
 const STATE_WORDS: Record<ExtensionState, string> = {
@@ -42,18 +45,24 @@ const STEP_WORDS: Record<string, string> = {
   pictures: 'Pictures',
 };
 
+const NONE: ReadonlySet<string> = new Set();
+
 const ACTS: Array<{ act: SourceAct; label: string; className: string }> = [
   { act: 'trial', label: 'Try', className: 'btn btn-quiet adm-small' },
   { act: 'approve', label: 'Approve', className: 'btn btn-primary adm-small' },
   { act: 'refuse', label: 'Refuse', className: 'btn btn-danger adm-small' },
 ];
 
-export function SourcesCard({ admin }: { admin: Admin }) {
-  const [show, setShow] = useState<Show>('pick');
+export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show; onShow: (v: Show) => void }) {
   const [worth, setWorth] = useState<ExtensionAdminRow[] | null>(null);
   const [store, setStore] = useState<ExtensionAdminRow[] | null>(null);
+  const [asks, setAsks] = useState<TrackerAskRow[] | null>(null);
   const [find, setFind] = useState('');
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  // Ticks belong to the list they were made in, so another list starts with none in the same frame.
+  const [ticks, setTicks] = useState<{ show: Show; keys: ReadonlySet<string> }>(() => ({ show, keys: NONE }));
+  let ticked = NONE;
+  if (ticks.show === show) ticked = ticks.keys;
+  const setTicked = (keys: ReadonlySet<string>) => setTicks({ show, keys });
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Held at once, so a second click before the page redraws sends nothing.
@@ -70,13 +79,31 @@ export function SourcesCard({ admin }: { admin: Admin }) {
       setError(messageOf(e));
     }
   }, [admin]);
+  const loadAsks = useCallback(async () => {
+    try {
+      setAsks(await admin.trackerAsks());
+      setError(null);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }, [admin]);
 
   useEffect(() => {
     void load(false);
-  }, [load]);
+    void loadAsks();
+  }, [load, loadAsks]);
   useEffect(() => {
     if (show === 'store' && !store) void load(true);
   }, [show, store, load]);
+  // Asks come in while the page is open: Trackers asks again each time it opens.
+  const onTrackers = show === 'trackers';
+  useEffect(() => {
+    if (onTrackers) void loadAsks();
+  }, [onTrackers, loadAsks]);
+  // Each list starts with nothing open, picked here or from the side panel.
+  useEffect(() => {
+    setOpen(null);
+  }, [show]);
   // A trial runs on its own: while one waits, the list is asked again every few seconds.
   const trying = (worth ?? []).some((r) => r.state === 'queued');
   useEffect(() => {
@@ -85,52 +112,77 @@ export function SourcesCard({ admin }: { admin: Admin }) {
     return () => window.clearInterval(t);
   }, [trying, load]);
 
-  const rows = useMemo(() => shownRows(show, worth, store, find), [show, worth, store, find]);
+  const rows = useMemo(() => {
+    if (show === 'trackers') return null;
+    return shownRows(show, worth, store, find);
+  }, [show, worth, store, find]);
+  const askRows = useMemo(() => shownAsks(asks, find), [asks, find]);
+  let shownKeys: string[];
+  if (show === 'trackers') shownKeys = (askRows ?? []).map((r) => r.key);
+  else shownKeys = (rows ?? []).map((r) => r.pkg);
+
   const pick = (v: Show) => {
-    setShow(v);
-    setTicked(new Set());
-    setOpen(null);
+    setTicks({ show: v, keys: NONE });
+    onShow(v);
   };
-  const tick = (pkg: string) => {
+  const countFor = (v: Show): number | null => {
+    if (v !== 'trackers') return countOf(v, worth, store);
+    if (!asks) return null;
+    return asks.length;
+  };
+  const tick = (key: string) => {
     const next = new Set(ticked);
-    if (next.has(pkg)) next.delete(pkg);
-    else next.add(pkg);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
     setTicked(next);
   };
   const tickAll = () => {
-    if (rows && rows.length > 0 && rows.every((r) => ticked.has(r.pkg))) {
+    if (shownKeys.length > 0 && shownKeys.every((k) => ticked.has(k))) {
       setTicked(new Set());
       return;
     }
-    setTicked(new Set((rows ?? []).map((r) => r.pkg)));
+    setTicked(new Set(shownKeys));
   };
-  const act = async (what: SourceAct) => {
+  /** Runs one bulk action on what's ticked, once at a time, then clears the ticks. */
+  const bulk = async (run: (keys: string[]) => Promise<void>) => {
     if (acting.current || ticked.size === 0) return;
     acting.current = true;
     setBusy(true);
     try {
-      await admin.sourcesAct([...ticked], what);
+      await run([...ticked]);
       setTicked(new Set());
-      await load(false);
-      if (store) await load(true);
     } catch (e) {
       setError(messageOf(e));
     }
     acting.current = false;
     setBusy(false);
   };
+  const act = (what: SourceAct) => bulk(async (pkgs) => {
+    await admin.sourcesAct(pkgs, what);
+    await load(false);
+    if (store) await load(true);
+  });
+  const done = () => bulk(async (keys) => {
+    await admin.trackerAsksDone(keys);
+    await loadAsks();
+  });
+
+  let findLabel = 'Find a source';
+  if (show === 'trackers') findLabel = 'Find a tracker';
+  let waiting = !rows;
+  if (show === 'trackers') waiting = !askRows;
 
   return (
     <section className="adm-card adm-src" aria-label="Sources">
       <div className="adm-src-h">
-        <Seg value={show} onChange={pick} label="Show" options={SHOWS.map((s) => ({ v: s.v, label: <SegLabel text={s.label} count={countOf(s.v, worth, store)} /> }))} />
+        <Seg value={show} onChange={pick} label="Show" options={SHOWS.map((s) => ({ v: s.v, label: <SegLabel text={s.label} count={countFor(s.v)} /> }))} />
         <input
           className="adm-src-find"
           type="search"
           value={find}
           maxLength={100}
-          placeholder="Find a source"
-          aria-label="Find a source"
+          placeholder={findLabel}
+          aria-label={findLabel}
           onChange={(e) => setFind(e.target.value)}
         />
       </div>
@@ -140,7 +192,8 @@ export function SourcesCard({ admin }: { admin: Admin }) {
           <motion.div key="bulk" className="adm-fold" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springs.snappy}>
             <div className="adm-src-bulk">
               <span>{`${ticked.size} ticked`}</span>
-              {ACTS.map((a) => (
+              {show === 'trackers' && <button type="button" className="btn btn-primary adm-small" disabled={busy} onClick={() => void done()}>Done</button>}
+              {show !== 'trackers' && ACTS.map((a) => (
                 <button key={a.act} type="button" className={a.className} disabled={busy} onClick={() => void act(a.act)}>{a.label}</button>
               ))}
               <button type="button" className="btn btn-ghost adm-small" disabled={busy} onClick={() => setTicked(new Set())}>Clear</button>
@@ -148,18 +201,36 @@ export function SourcesCard({ admin }: { admin: Admin }) {
           </motion.div>
         )}
       </AnimatePresence>
-      {!rows && !error && <p className="adm-src-wait" aria-label="Loading"><Ring size={20} /></p>}
-      {rows && rows.length > 0 && (
+      {waiting && !error && <p className="adm-src-wait" aria-label="Loading"><Ring size={20} /></p>}
+      {shownKeys.length > 0 && (
         <div className="adm-src-list" role="list">
           <div className="adm-src-row is-head">
-            <Tick state={tickedOf(rows, ticked)} label="Tick every one shown" onClick={tickAll} />
+            <Tick state={tickedOf(shownKeys, ticked)} label="Tick every one shown" onClick={tickAll} />
           </div>
-          {rows.map((r) => (
+          {(rows ?? []).map((r) => (
             <SourceRow key={r.pkg} r={r} ticked={ticked.has(r.pkg)} open={open === r.pkg} onTick={() => tick(r.pkg)} onOpen={() => setOpen(open === r.pkg ? null : r.pkg)} />
+          ))}
+          {show === 'trackers' && (askRows ?? []).map((r) => (
+            <AskRow key={r.key} r={r} ticked={ticked.has(r.key)} onTick={() => tick(r.key)} />
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+/** A tracker readers asked for: its name as first typed, how many libraries and when. */
+function AskRow({ r, ticked, onTick }: { r: TrackerAskRow; ticked: boolean; onTick: () => void }) {
+  let tickState: TickState = 'false';
+  if (ticked) tickState = 'true';
+  return (
+    <div className="adm-src-row" role="listitem">
+      <Tick state={tickState} label={r.name} onClick={onTick} />
+      <span className="adm-src-t">
+        <b>{r.name}</b>
+        <span className="adm-dim">{askFactsOf(r)}</span>
+      </span>
+    </div>
   );
 }
 

@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import type { Tracker } from '@breader/shared/manga';
-import { askedOf, endRoom, endWords, MOST_ASKED, nameError, siteButton, workingLinks } from './words';
+import { describe, expect, it, vi } from 'vitest';
+import { isOfferedTracker, trackerAskKey, type SyncTracker } from '@breader/shared/trackers';
+import { OfflineError } from '../../lib/api';
+
+// The app's server picking needs a browser; only its offline error is used here.
+vi.mock('../../lib/api', () => ({ OfflineError: class OfflineError extends Error {} }));
+import { askedOf, endRoom, endWords, failedWords, MOST_ASKED, nameError, siteButton, workingLinks } from './words';
 
 describe('a user name as it’s typed', () => {
   it('says nothing while it’s empty, fine, or only one letter so far', () => {
@@ -45,27 +49,28 @@ describe('the room the end words keep', () => {
   });
 });
 
-const link = (broken: boolean, tracker: Tracker = 'anilist') => ({ tracker, user: 'reader', broken });
+const link = (broken: boolean, tracker: SyncTracker = 'anilist') => ({ tracker, user: 'reader', broken });
 
 describe('the links the switches are for', () => {
-  const both = { anilist: 'a-client', mal: 'm-client' };
+  const both = { anilist: 'a-client', mal: 'm-client', mangabaka: 'b-client' };
 
   it('are the working ones', () => {
-    const answer = { links: [link(true), link(false, 'mal')], clients: both, asked: false };
-    expect(workingLinks(answer).map((l) => l.tracker)).toEqual(['mal']);
+    const answer = { links: [link(true), link(false, 'mal'), link(false, 'mangabaka')], clients: both, asked: false, requested: [] };
+    expect(workingLinks(answer).map((l) => l.tracker)).toEqual(['mal', 'mangabaka']);
   });
 
   it('are none on a server that can’t connect to their site, so Import list is alone', () => {
-    const answer = { links: [link(false, 'mal')], clients: { anilist: 'a-client', mal: null }, asked: false };
+    const answer = { links: [link(false, 'mal')], clients: { anilist: 'a-client', mal: null, mangabaka: null }, asked: false, requested: [] };
     expect(workingLinks(answer)).toEqual([]);
     expect(workingLinks(null)).toEqual([]);
   });
 });
 
-describe('a site’s button in AniList and MAL', () => {
+describe('a site’s button in Connect Trackers', () => {
   it('names the site and what pressing it does', () => {
     expect(siteButton('anilist', undefined, null)).toEqual({ label: 'Connect AniList', joined: false });
     expect(siteButton('mal', link(false, 'mal'), null)).toEqual({ label: 'Disconnect MyAnimeList', joined: true });
+    expect(siteButton('mangabaka', undefined, null)).toEqual({ label: 'Connect MangaBaka', joined: false });
   });
 
   it('shows a link the site took back as unlinked, and pressing it drops the link', () => {
@@ -88,5 +93,35 @@ describe('what Not it looks for', () => {
     const long = 'x'.repeat(5000);
     expect(askedOf(long)).toHaveLength(MOST_ASKED);
     expect(MOST_ASKED).toBe(200);
+  });
+});
+
+describe('a tracker typed in Request a Tracker', () => {
+  it('knows the ones offered already, however they’re typed', () => {
+    expect(isOfferedTracker('AniList')).toBe(true);
+    expect(isOfferedTracker('  manga   BAKA ')).toBe(true);
+    expect(isOfferedTracker('My Anime List')).toBe(true);
+    expect(isOfferedTracker('MAL')).toBe(true);
+  });
+
+  it('lets any other name through', () => {
+    expect(isOfferedTracker('Kitsu')).toBe(false);
+    expect(isOfferedTracker('')).toBe(false);
+    expect(isOfferedTracker('AniList 2')).toBe(false);
+  });
+
+  it('keeps one ask for the same name in any case or spacing', () => {
+    expect(trackerAskKey('  Manga  Updates ')).toBe(trackerAskKey('manga updates'));
+  });
+});
+
+describe('what Connect Trackers says when something fails', () => {
+  it('never promises an offline ask or login syncs later', () => {
+    expect(failedWords(new OfflineError())).toBe('Breader can’t be reached right now. Try again.');
+  });
+
+  it('says the server’s own words, else a plain try again', () => {
+    expect(failedWords(new Error('That one is here already.'))).toBe('That one is here already.');
+    expect(failedWords('odd')).toBe('That didn’t work. Try again.');
   });
 });

@@ -175,6 +175,17 @@ describe('bringing a list into My manga', () => {
     expect(r.missing).toHaveLength(50);
   });
 
+  it('takes a MangaBaka list’s own cards, asks AniList for none, and names one with no card missing', async () => {
+    const entries = [entry(7, { card: card(9100) }), entry(8, { card: null, title: 'No card' })];
+    const h = handsFor({ kept: { 9100: [onDex('dex-9100')] } });
+    const r = await importList('mangabaka', entries, h.hands, steps().steps);
+    expect(h.asked.mal).toEqual([]);
+    // No MyAnimeList id known: the server finds it, and MangaBaka's.
+    expect(h.asked.on).toEqual([{ anilist: 9100, mal: null, listed: 'Listed 7', sure: false }]);
+    expect(r.added).toBe(1);
+    expect(r.missing).toEqual(['No card']);
+  });
+
   it('asks what the server knows of 18+ series apart', async () => {
     const h = handsFor({});
     await importList('anilist', [entry(10), entry(11, { card: card(11, { adult: true }) })], h.hands, steps().steps);

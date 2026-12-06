@@ -4,6 +4,7 @@ import type { Stage, StagePick } from '@breader/shared/admin';
 import type { Infra } from '@breader/shared/infra';
 import type { MarkerHealth } from '@breader/shared/health';
 import type { ExtensionAdminRow } from '@breader/shared/extensions';
+import type { TrackerAskRow } from '@breader/shared/trackers';
 
 export type { Stage, StagePick };
 
@@ -237,6 +238,8 @@ export interface Status {
   libraries: { total: number; key_only: number; active_week: number; expiring: number; retired: number } | null;
   books: { books: number; removed: number } | null;
   files: { byStatus: Array<{ status: string; files: number; bytes: number; unused: number }>; freeBytes: number };
+  /** Tracker names readers asked for and not yet marked Done; missing from an older server. */
+  trackerAsks?: number | null;
   jobs: Job[];
 }
 
@@ -294,6 +297,10 @@ export interface Admin {
   sources: (all: boolean) => Promise<ExtensionAdminRow[]>;
   /** Some tried, approved or refused at once; how many changed. */
   sourcesAct: (pkgs: string[], act: SourceAct) => Promise<number>;
+  /** Trackers readers asked for, a row a name, asked most first. */
+  trackerAsks: () => Promise<TrackerAskRow[]>;
+  /** Some names marked Done, for every library that asked; how many asks went. */
+  trackerAsksDone: (keys: string[]) => Promise<number>;
 }
 
 export type SourceAct = 'trial' | 'approve' | 'refuse';

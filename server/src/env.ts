@@ -156,6 +156,9 @@ const Env = z.object({
   /** Breader's AniList app (anilist.co/settings/developer): readers connect AniList with it (trackers/). */
   ANILIST_CLIENT_ID: z.string().min(1).optional(),
   ANILIST_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Breader's MangaBaka app (mangabaka.org/my/apps, a Web app): readers connect MangaBaka with it (trackers/). */
+  MANGABAKA_CLIENT_ID: z.string().min(1).optional(),
+  MANGABAKA_CLIENT_SECRET: z.string().min(1).optional(),
   /** Whether this server sends readers' manga to their connected lists every minute (trackers/run.ts); on the ThinkPad by default. */
   TRACKER_SYNC: bool.optional(),
   MANGA_CACHE_DIR: z.string().default('/data/manga'),

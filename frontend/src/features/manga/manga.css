@@ -88,12 +88,9 @@
 .srcs-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .srcs-adult { flex: none; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--danger); }
 .srcs-asked .at-name { color: var(--ink-2); }
-.srcs-tag { font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); }
 .srcs-wait { display: grid; place-items: center; padding: 28px 0; }
 .srcs-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .srcs-failed .at-error { margin: 0; }
-.srcs-ask { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.srcs-ask .at-new { margin: 0; padding: 0; border: 0; }
 .srcs-offered { display: grid; gap: 1px; margin-top: 6px; padding: 4px; border-radius: 12px; background: var(--fill); }
 .srcs-offer {
   min-width: 0;

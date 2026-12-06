@@ -2,6 +2,7 @@ import { HOME, servers, type ApiBase } from '../lib/api';
 import { tryOrder } from '../lib/servers';
 import type { FeedbackItem } from '@breader/shared/feedback';
 import type { ExtensionsAdminAnswer } from '@breader/shared/extensions';
+import type { TrackerAsksAnswer } from '@breader/shared/trackers';
 import { STEPS, UPLOAD_STEPS, type Admin, type Marker, type Snapshot, type Working } from './types';
 
 /*
@@ -301,6 +302,12 @@ export function liveAdmin(token: string): Admin {
     },
     async sourcesAct(pkgs, act) {
       return (await send<{ changed: number }>('POST', '/admin/extensions', { pkgs, act })).changed;
+    },
+    async trackerAsks() {
+      return (await send<TrackerAsksAnswer>('GET', '/admin/trackers/asks')).rows;
+    },
+    async trackerAsksDone(keys) {
+      return (await send<{ done: number }>('POST', '/admin/trackers/asks/done', { keys })).done;
     },
   };
 }

@@ -572,19 +572,19 @@ export const accountKeys = pgTable('account_keys', {
 });
 
 /**
- * AniList or MyAnimeList connected to a library (trackers/), its login's tokens sealed (lib/seal.ts),
+ * AniList, MyAnimeList or MangaBaka connected to a library (trackers/), its login's tokens sealed (lib/seal.ts),
  * to keep the reader's list where they are. Fed.
  */
 export const trackerLinks = pgTable(
   'tracker_links',
   {
     libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
-    /** anilist | mal */
+    /** anilist | mal | mangabaka */
     tracker: text('tracker').notNull(),
     /** The user name on the site. */
     userName: text('user_name').notNull(),
     accessSealed: text('access_sealed').notNull(),
-    /** MyAnimeList's refresh token, sealed; null on AniList. */
+    /** MyAnimeList's or MangaBaka's refresh token, sealed; null on AniList. */
     refreshSealed: text('refresh_sealed'),
     expiresAt: at('expires_at'),
     /** Sync now: every series is caught up on the next run, then this is cleared. */
@@ -609,6 +609,10 @@ export const trackerSeries = pgTable(
     bookId: text('book_id').notNull(),
     anilistId: integer('anilist_id'),
     malId: integer('mal_id'),
+    /** Its MangaBaka id, found by its AniList or MyAnimeList id (trackers/run.ts). */
+    mangabakaId: integer('mangabaka_id'),
+    /** When MangaBaka was last asked for it; null: not yet. */
+    mangabakaAt: at('mangabaka_at'),
     sure: boolean('sure').notNull(),
     /** Its title on the reader's list, to check it by; '' when it wasn't imported. */
     listed: text('listed').notNull().default(''),
@@ -892,6 +896,24 @@ export const extensionAsks = pgTable(
     at: at('at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.libraryId, t.pkg] }), index('extension_asks_pkg_idx').on(t.pkg)],
+);
+
+/**
+ * A tracker a reader asked to connect (Settings, Connect Trackers): any name, kept by its lower-case
+ * form so the same one asked twice counts once. The admin page's Sources part lists them; Done
+ * clears a name for every library. Not fed.
+ */
+export const trackerAsks = pgTable(
+  'tracker_asks',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    /** The name in lower case, its spaces made one. */
+    key: text('key').notNull(),
+    /** The name as the reader typed it. */
+    name: text('name').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.key] }), index('tracker_asks_key_idx').on(t.key)],
 );
 
 /**

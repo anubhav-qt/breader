@@ -79,11 +79,11 @@ const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   },
   lists: {
     title: 'Import a list',
-    steps: ['On the Manga shelf, tap Import list, or + then Lists.', 'Pick AniList or MyAnimeList, and type your user name.', 'Each series comes in where you left it.'],
+    steps: ['On the Manga shelf, tap Import list, or + then Lists.', 'Pick AniList or MyAnimeList and type your user name, or link MangaBaka.', 'Each series comes in where you left it.'],
   },
   trackers: {
-    title: 'AniList and MAL',
-    steps: ['Open Settings, then AniList and MAL.', 'Tap the chain beside a site, and log in there.', 'Turn Sync on. As you read further, your list follows.'],
+    title: 'Connect Trackers',
+    steps: ['Open Settings, then Connect Trackers.', 'Tap the chain beside a site, and log in there.', 'Turn Sync on. As you read further, your list follows.'],
   },
 };
 
@@ -1027,7 +1027,7 @@ function SettingsButton({ open }: { open: boolean }) {
           <button type="button" role="switch" aria-checked={false} className="acct-item acct-toggle"><IconEye /><span> Only covers</span><span className="switch" /></button>
           <button type="button" className="acct-item"><IconPencil /><span> Rename libraries</span></button>
           <button type="button" className="acct-item"><IconKey /><span> Library key</span></button>
-          <button type="button" className="acct-item dm-al"><IconLink /><span> AniList and MAL</span></button>
+          <button type="button" className="acct-item dm-al"><IconLink /><span> Connect Trackers</span></button>
           <button type="button" className="acct-item"><IconChat /><span> Request a feature / Feedback</span></button>
         </div>
       )}
@@ -1202,7 +1202,7 @@ function useListsScene({ narrow }: { narrow: boolean }) {
   };
 }
 
-/* AniList and MAL: Settings, the sheet (lists/ConnectSync.tsx), a site connected and Sync turned on. */
+/* Connect Trackers: Settings, the sheet (lists/ConnectSync.tsx), a site connected and Sync turned on. */
 
 const TRACK_SWITCHES = ['Sync', 'Auto Sync', 'Sync all', 'Sync 18+'];
 
@@ -1221,6 +1221,7 @@ function useTrackersScene({ narrow }: { narrow: boolean }) {
   const sites = [
     { name: 'AniList', joined: link === 'joined', busy: link === 'busy' },
     { name: 'MyAnimeList', joined: false, busy: false },
+    { name: 'MangaBaka', joined: false, busy: false },
   ];
   return {
     view: (
@@ -1232,7 +1233,7 @@ function useTrackersScene({ narrow }: { narrow: boolean }) {
         {sheet && (
           <div className="dm-modal">
             <div className="modal cs">
-              <div className="modal-head"><h2 className="modal-title">AniList and MAL</h2><button type="button" className="modal-close"><IconClose /></button></div>
+              <div className="modal-head"><h2 className="modal-title">Connect Trackers</h2><button type="button" className="modal-close"><IconClose /></button></div>
               {sites.map((s) => {
                 let className = 'btn btn-quiet cs-btn';
                 if (s.joined) className = 'btn btn-primary cs-btn is-joined is-new';

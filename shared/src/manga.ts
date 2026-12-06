@@ -591,7 +591,8 @@ export interface AniListAbout extends AniCard {
 /*
  * A reader's list on AniList or MyAnimeList, read to bring it into My manga (server manga/lists.ts):
  * each series with where it is on the list and how far they read. Read by user name, with no login:
- * a public list needs none on either site.
+ * a public list needs none on either site. A MangaBaka list comes the same way, read with the
+ * library's MangaBaka login instead (server trackers/bakaList.ts).
  */
 
 /** The lists a reader can bring in. */
@@ -607,7 +608,7 @@ export const TRACKER_USER = /^[A-Za-z0-9_-]{2,20}$/;
 
 /** A series on a reader's list. */
 export interface ListEntry {
-  /** Its id on the list it came from: AniList's, or MyAnimeList's. */
+  /** Its id on the list it came from: AniList's, MyAnimeList's or MangaBaka's. */
   id: number;
   /** Its title on that list. */
   title: string;

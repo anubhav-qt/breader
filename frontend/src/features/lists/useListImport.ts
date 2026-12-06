@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
-import type { ListEntry, Tracker } from '@breader/shared/manga';
+import type { ListEntry } from '@breader/shared/manga';
+import type { SyncTracker } from '@breader/shared/trackers';
 import type { BookEdit, BookRecord, ReadState } from '../../books/types';
 import type { ToastMessage } from '../../components/Toast';
 import { anilist } from '../../lib/mangadex';
@@ -31,7 +32,7 @@ export function useListImport(o: Options) {
   const live = useRef(o);
   live.current = o;
 
-  return useCallback(async (tracker: Tracker, entries: ListEntry[]) => {
+  return useCallback(async (tracker: SyncTracker, entries: ListEntry[]) => {
     try {
       await live.current.ready();
     } catch (e) {

@@ -1,5 +1,4 @@
 import type pg from 'pg';
-import type { Tracker } from '@breader/shared';
 import type { Auth } from './auth.ts';
 import type { Db } from './db/client.ts';
 import type { Reads, Source } from './db/reads.ts';
@@ -16,7 +15,7 @@ import type { Engine } from './engine/index.ts';
 import type { Panels } from './panels/index.ts';
 import type { Speech } from './speech/index.ts';
 import type { Seen } from './lib/seen.ts';
-import type { Site } from './trackers/sites.ts';
+import type { Sites } from './trackers/sites.ts';
 
 export interface Deps {
   env: Env;
@@ -53,8 +52,8 @@ export interface Deps {
   seen?: Pick<Seen, 'heardWatcher'> | null;
   /** The jobs that read books' files (jobs/langs.ts, jobs/adultBooks.ts), asked to run soon as a book's file comes in. Missing where they don't run. */
   bookFiles?: { poke(): void } | null;
-  /** AniList and MyAnimeList as a reader's login sees them (trackers/sites.ts): each where this server has its client's secret. Missing in tests that don't use them. */
-  trackerSites?: Partial<Record<Tracker, Site>>;
+  /** AniList, MyAnimeList and MangaBaka as a reader's login sees them (trackers/sites.ts): each where this server has its client's secret. Missing in tests that don't use them. */
+  trackerSites?: Sites;
 }
 
 export type LibraryRow = typeof libraries.$inferSelect;

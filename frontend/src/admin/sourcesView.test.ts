@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ExtensionAdminRow, ExtensionState } from '@breader/shared/extensions';
-import { countOf, factsOf, shownRows, tickedOf } from './sourcesView';
+import type { TrackerAskRow } from '@breader/shared/trackers';
+import { ago } from './format';
+import { askFactsOf, countOf, factsOf, shownAsks, shownRows, tickedOf } from './sourcesView';
 
 /* The Sources part's lists, counts, ticks and one-line facts. */
 
@@ -66,15 +68,48 @@ describe('countOf', () => {
 
 describe('tickedOf', () => {
   it('says none, some or every one shown is ticked', () => {
-    const shown = worth.slice(0, 3);
+    const shown = worth.slice(0, 3).map((r) => r.pkg);
     expect(tickedOf(shown, new Set())).toBe('false');
-    expect(tickedOf(shown, new Set([shown[0].pkg]))).toBe('mixed');
-    expect(tickedOf(shown, new Set(shown.map((r) => r.pkg)))).toBe('true');
+    expect(tickedOf(shown, new Set([shown[0]]))).toBe('mixed');
+    expect(tickedOf(shown, new Set(shown))).toBe('true');
   });
 
   it('counts only the ones shown', () => {
-    const shown = worth.slice(0, 1);
-    expect(tickedOf(shown, new Set([shown[0].pkg, worth[3].pkg]))).toBe('true');
+    const shown = [worth[0].pkg];
+    expect(tickedOf(shown, new Set([worth[0].pkg, worth[3].pkg]))).toBe('true');
+  });
+
+  it('shows an empty list unticked', () => {
+    expect(tickedOf([], new Set(['x']))).toBe('false');
+  });
+});
+
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+const asks: TrackerAskRow[] = [
+  { key: 'kitsu', name: 'Kitsu', libraries: 3, first: hoursAgo(50), last: hoursAgo(2) },
+  { key: 'mangaupdates', name: 'MangaUpdates', libraries: 1, first: hoursAgo(5), last: hoursAgo(5) },
+];
+
+describe('shownAsks', () => {
+  it('has nothing while the asks are still coming', () => {
+    expect(shownAsks(null, '')).toBeNull();
+  });
+
+  it('finds by name in any case, and odd words find none', () => {
+    expect(shownAsks(asks, '')).toHaveLength(2);
+    expect(shownAsks(asks, '  KIT ')?.map((r) => r.name)).toEqual(['Kitsu']);
+    expect(shownAsks(asks, 'updates')?.map((r) => r.name)).toEqual(['MangaUpdates']);
+    expect(shownAsks(asks, '%$#')).toEqual([]);
+  });
+});
+
+describe('askFactsOf', () => {
+  it('says how many libraries asked, first and last', () => {
+    expect(askFactsOf(asks[0])).toBe(`Asked by 3 libraries · first ${ago(asks[0].first)} · last ${ago(asks[0].last)}`);
+  });
+
+  it('says one library, and a single time once', () => {
+    expect(askFactsOf(asks[1])).toBe(`Asked by 1 library · first ${ago(asks[1].first)}`);
   });
 });
 

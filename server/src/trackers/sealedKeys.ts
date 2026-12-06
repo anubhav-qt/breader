@@ -5,13 +5,13 @@ import type { Env } from '../env.ts';
 import { seal, unseal } from '../lib/seal.ts';
 
 /*
- * Breader's AniList and MyAnimeList app keys, sealed so they can sit in the public repository and
+ * Breader's AniList, MyAnimeList and MangaBaka app keys, sealed so they can sit in the public repository and
  * reach the server inside its image (server/trackers-keys.enc), as the marker's NVIDIA key does:
  * AES-256-GCM, with a key drawn from the server's ADMIN_TOKEN, which only infra/.env holds. A key
  * set in the server's own settings always wins. `npm run seal-trackers -w server` makes the file.
  */
 
-export const KEY_NAMES = ['MAL_CLIENT_ID', 'MAL_CLIENT_SECRET', 'ANILIST_CLIENT_ID', 'ANILIST_CLIENT_SECRET'] as const;
+export const KEY_NAMES = ['MAL_CLIENT_ID', 'MAL_CLIENT_SECRET', 'ANILIST_CLIENT_ID', 'ANILIST_CLIENT_SECRET', 'MANGABAKA_CLIENT_ID', 'MANGABAKA_CLIENT_SECRET'] as const;
 export type KeyName = (typeof KEY_NAMES)[number];
 export type TrackerKeys = Partial<Record<KeyName, string>>;
 

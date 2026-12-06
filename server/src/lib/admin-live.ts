@@ -67,7 +67,7 @@ interface JobRow {
 /** What moves slowly: the server, the databases, the files, the libraries. */
 export async function slowStatus(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>, startedAt: number) {
   const { env, pool, mirror } = deps;
-  const [db, feed, libraries, books, files, meta] = await Promise.all([
+  const [db, feed, libraries, books, files, meta, asks] = await Promise.all([
     one<{ bytes: number }>(pool, 'SELECT pg_database_size(current_database())::bigint AS bytes'),
     one<{ rows: number; unread: number; oldest_unread: number | null; ack: number | null }>(
       pool,
@@ -99,6 +99,8 @@ export async function slowStatus(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>, st
        FROM blobs GROUP BY status ORDER BY status`,
     ),
     one<{ timeline: string }>(pool, 'SELECT timeline FROM sync_meta WHERE id = 1'),
+    // Trackers readers asked for (trackers/asks.ts): one a name, however many libraries asked.
+    one<{ names: number }>(pool, 'SELECT count(DISTINCT key)::int AS names FROM tracker_asks'),
   ]);
   let copy: { lag: number | null; loaded_at: Date | null } | { down: true } | null = null;
   if (mirror) {
@@ -116,6 +118,7 @@ export async function slowStatus(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>, st
     libraries,
     books,
     files: { byStatus: files, freeBytes: 10 * 1024 * 1024 * 1024 },
+    trackerAsks: asks?.names ?? null,
   };
 }
 

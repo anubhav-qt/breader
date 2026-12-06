@@ -1,6 +1,7 @@
 import type { AiAccount } from '@breader/shared/accounts';
 import type { FeedbackItem } from '@breader/shared/feedback';
 import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type TrialResult } from '@breader/shared/extensions';
+import type { TrackerAskRow } from '@breader/shared/trackers';
 import { modelName } from './format';
 import type { Infra } from '@breader/shared/infra';
 import type { CallNow, MarkerHealth, MarkerStop, Trouble } from '@breader/shared/health';
@@ -370,6 +371,8 @@ export function demoAdmin(scene: Scene): Admin {
     { id: 1, at: now - 2 * 86_400_000, kind: 'feature', body: 'Dark covers for night reading.', library: 'a1c3e5f7-2222-4b3c-8d4e-000000000002', release: null, working: true, done: true, reply: 'Covers dim at night now, in dark mode.', toldWorking: true, toldDone: true },
   ];
   const status = statusFor(scene);
+  let asks = demoAsks(scene);
+  status.trackerAsks = asks.length;
   const marker = markerFor(scene);
   let accounts = accountsFor(scene);
   /** Ticks left in each working book's step that doesn't go part by part, by book and task. */
@@ -758,7 +761,30 @@ export function demoAdmin(scene: Scene): Admin {
       }
       return changed;
     },
+    async trackerAsks() {
+      await sleep(250);
+      return asks.map((r) => ({ ...r }));
+    },
+    async trackerAsksDone(keys) {
+      await sleep(250);
+      const gone = asks.filter((r) => keys.includes(r.key));
+      asks = asks.filter((r) => !keys.includes(r.key));
+      status.trackerAsks = asks.length;
+      push();
+      return gone.reduce((sum, r) => sum + r.libraries, 0);
+    },
   };
+}
+
+/** Trackers readers asked for, asked most first. */
+function demoAsks(scene: Scene): TrackerAskRow[] {
+  if (scene === 'quiet') return [];
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  return [
+    { key: 'kitsu', name: 'Kitsu', libraries: 4, first: ago(9 * 24), last: ago(3) },
+    { key: 'mangaupdates', name: 'MangaUpdates', libraries: 2, first: ago(5 * 24), last: ago(26) },
+    { key: 'anime-planet', name: 'Anime-Planet', libraries: 1, first: ago(2), last: ago(2) },
+  ];
 }
 
 const sleep = (ms: number) => new Promise((done) => window.setTimeout(done, ms));

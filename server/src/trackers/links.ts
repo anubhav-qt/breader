@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import type { Tracker } from '@breader/shared';
+import type { SyncTracker } from '@breader/shared';
 import { seal, unseal } from '../lib/seal.ts';
 import type { Site, Tokens } from './sites.ts';
 import { TokenGone } from './sites.ts';
@@ -13,7 +13,7 @@ import { TokenGone } from './sites.ts';
 /** A connected site as kept. */
 export interface Link {
   libraryId: string;
-  tracker: Tracker;
+  tracker: SyncTracker;
   accessSealed: string;
   refreshSealed: string | null;
   expiresAt: Date | null;
@@ -24,7 +24,7 @@ export interface Link {
 const EARLY_MS = 5 * 60_000;
 
 /** Keeps a login's tokens for a library: a new connection, or the same site connected again. */
-export async function keepLink(pool: pg.Pool, pepper: string, libraryId: string, tracker: Tracker, user: string, tokens: Tokens): Promise<void> {
+export async function keepLink(pool: pg.Pool, pepper: string, libraryId: string, tracker: SyncTracker, user: string, tokens: Tokens): Promise<void> {
   let refresh: string | null = null;
   if (tokens.refresh !== null) refresh = seal(tokens.refresh, pepper);
   // What was sent was sent to another list (another account, or one disconnected since): all goes again.
@@ -43,6 +43,36 @@ export async function keepLink(pool: pg.Pool, pepper: string, libraryId: string,
        broken_at = NULL, created_at = now()`,
     [libraryId, tracker, user, seal(tokens.access, pepper), refresh, tokens.expiresAt],
   );
+}
+
+/** A library's working login to a site; null when there's none, or it's broken. */
+export async function workingLink(pool: pg.Pool, libraryId: string, tracker: SyncTracker): Promise<Link | null> {
+  type Row = { access_sealed: string; refresh_sealed: string | null; expires_at: Date | null; asked_at: Date | null };
+  const { rows } = await pool.query<Row>(
+    `SELECT access_sealed, refresh_sealed, expires_at, asked_at FROM tracker_links
+      WHERE library_id = $1 AND tracker = $2 AND broken_at IS NULL`,
+    [libraryId, tracker],
+  );
+  if (rows.length === 0) return null;
+  const row = rows[0];
+  return {
+    libraryId,
+    tracker,
+    accessSealed: row.access_sealed,
+    refreshSealed: row.refresh_sealed,
+    expiresAt: row.expires_at,
+    askedAt: row.asked_at,
+  };
+}
+
+/** Forgets a library's login to a site; its refresh token, for the site to end it too, else null. */
+export async function dropLink(pool: pg.Pool, pepper: string, libraryId: string, tracker: SyncTracker): Promise<string | null> {
+  const { rows } = await pool.query<{ refresh_sealed: string | null }>(
+    'DELETE FROM tracker_links WHERE library_id = $1 AND tracker = $2 RETURNING refresh_sealed',
+    [libraryId, tracker],
+  );
+  if (rows.length === 0) return null;
+  return unseal(rows[0].refresh_sealed, pepper);
 }
 
 /** Nothing more is sent until the reader connects again. */

@@ -1,19 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import type { ListStatus, Tracker } from '@breader/shared';
+import { describe, expect, it, vi } from 'vitest';
+import type { AniCard, ListStatus, SyncTracker } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
 import { returnsHome } from '../src/routes/trackers.ts';
 import { idIn, idsOf, sameName, type IdHands } from '../src/trackers/ids.ts';
+import { bakaEntries } from '../src/trackers/bakaList.ts';
 import { keepLink } from '../src/trackers/links.ts';
 import { chaptersRead, statusOf, writeFor } from '../src/trackers/plan.ts';
 import { renewDue, runTrackers } from '../src/trackers/run.ts';
-import { makeAniListSite, makeMalSite, NoSuchSeries, SiteAway, TokenGone, type Entry, type Site, type Tokens } from '../src/trackers/sites.ts';
+import { bakaChapters, makeAniListSite, makeMalSite, makeMangaBakaSite, NoSuchSeries, SiteAway, TokenGone, type BakaListed, type Entry, type MangaBakaSite, type Site, type Tokens } from '../src/trackers/sites.ts';
 import { book, browser, deps, env, primary, push } from './helpers.ts';
 
 /*
- * AniList and MyAnimeList connected in Settings: the rules for what a list is sent, the two sites as
- * their APIs answer (shapes from docs.anilist.co and myanimelist.net/apiconfig/references), the
- * routes, and the run that keeps each list where the reader is.
+ * AniList, MyAnimeList and MangaBaka connected in Settings: the rules for what a list is sent, the
+ * sites as their APIs answer (shapes from docs.anilist.co, myanimelist.net/apiconfig/references and
+ * mangabaka.org/api.json), the routes, the run that keeps each list where the reader is, and asking
+ * for another tracker.
  */
 
 /** A place in chapter `chapter`, as the reader keeps it. */
@@ -275,6 +277,221 @@ describe('MyAnimeList as a login sees it', () => {
   });
 });
 
+describe('MangaBaka as a login sees it', () => {
+  const baka = (f: ReturnType<typeof fakeFetch>) => makeMangaBakaSite({ clientId: 'id', clientSecret: 'secret', fetch: f.fetch, pace: fast });
+
+  it('swaps a code with its verifier for a week’s tokens, and renews them', async () => {
+    const f = fakeFetch(() => answer({ access_token: 'a1', refresh_token: 'r1', expires_in: 604800, token_type: 'Bearer' }));
+    const site = baka(f);
+    const tokens = await site.exchange('code', 'https://breader.site/mangabaka', 'v'.repeat(43));
+    expect(tokens).toMatchObject({ access: 'a1', refresh: 'r1' });
+    expect(Math.abs(tokens.expiresAt!.getTime() - (Date.now() + 604_800_000))).toBeLessThan(5000);
+    expect(f.calls[0].url).toBe('https://mangabaka.org/auth/oauth2/token');
+    const form = new URLSearchParams(String(f.calls[0].init.body));
+    expect(form.get('grant_type')).toBe('authorization_code');
+    expect(form.get('code_verifier')).toBe('v'.repeat(43));
+    expect(form.get('redirect_uri')).toBe('https://breader.site/mangabaka');
+    expect(form.get('client_secret')).toBe('secret');
+    await site.renew('r1');
+    const again = new URLSearchParams(String(f.calls[1].init.body));
+    expect(again.get('grant_type')).toBe('refresh_token');
+    expect(again.get('refresh_token')).toBe('r1');
+  });
+
+  it('ends a login with its refresh token, and says when it couldn’t', async () => {
+    let status = 200;
+    const f = fakeFetch(() => answer({}, status));
+    const site = baka(f);
+    await site.revoke!('r1');
+    expect(f.calls[0].url).toBe('https://mangabaka.org/auth/oauth2/revoke');
+    expect(f.calls[0].init.method).toBe('POST');
+    const form = new URLSearchParams(String(f.calls[0].init.body));
+    expect(form.get('token')).toBe('r1');
+    expect(form.get('token_type_hint')).toBe('refresh_token');
+    expect(form.get('client_id')).toBe('id');
+    expect(form.get('client_secret')).toBe('secret');
+    status = 503;
+    await expect(site.revoke!('r1')).rejects.toBeInstanceOf(SiteAway);
+  });
+
+  it('refuses a code with no verifier without asking, and a refused refresh is a bad login', async () => {
+    const f = fakeFetch(() => answer({ error: 'invalid_grant' }, 400));
+    const site = baka(f);
+    await expect(site.exchange('code', 'https://breader.site/mangabaka')).rejects.toBeInstanceOf(TokenGone);
+    expect(f.calls).toEqual([]);
+    await expect(site.renew('r1')).rejects.toBeInstanceOf(TokenGone);
+  });
+
+  it('reads the whole list from v2 a page at a time, novels and deleted series left out', async () => {
+    const item = (id: number, over: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) => ({
+      entry: { state: 'reading', progress_chapter: 3, updated_at: '2026-11-01T10:00:00.000Z', ...entry },
+      series: {
+        id,
+        state: 'active',
+        merged_with: null,
+        type: 'manga',
+        total_chapters: '40',
+        titles: [{ title: `Other ${id}`, is_primary: false }, { title: ` Name ${id} `, is_primary: true }],
+        source: { anilist: { id: id + 1000 }, my_anime_list: { id: id + 2000 } },
+        ...over,
+      },
+    });
+    const pages: Record<string, unknown> = {
+      1: { status: 200, pagination: { next: 'https://api.mangabaka.org/v2/my/library?page=2' }, data: [
+        item(1),
+        item(2, { type: 'novel' }),
+        item(3, { state: 'merged', merged_with: 33 }, { state: 'considering', progress_chapter: 7.5 }),
+        item(4, { state: 'deleted' }),
+        item(5, { titles: [{ title: 'Only' }], source: { anilist: { id: null }, my_anime_list: null }, total_chapters: null }, { state: 'rereading', progress_chapter: null, updated_at: 'never' }),
+        item(6, { titles: [] }),
+        { entry: null, series: null },
+      ] },
+      2: { status: 200, pagination: { next: null }, data: [item(7, {}, { state: 'plan_to_read' })] },
+    };
+    const f = fakeFetch((call) => answer(pages[new URL(call.url).searchParams.get('page') ?? '']));
+    const site = baka(f);
+    const listed = await site.list('a1');
+    expect(f.calls.map((c) => c.url)).toEqual([
+      'https://api.mangabaka.org/v2/my/library?limit=100&page=1',
+      'https://api.mangabaka.org/v2/my/library?limit=100&page=2',
+    ]);
+    expect((f.calls[0].init.headers as Record<string, string>).authorization).toBe('Bearer a1');
+    const at = Date.parse('2026-11-01T10:00:00.000Z');
+    expect(listed).toEqual([
+      { id: 1, title: 'Name 1', status: 'reading', chapters: 3, of: 40, at, anilist: 1001, mal: 2001 },
+      { id: 33, title: 'Name 3', status: 'planning', chapters: 7, of: 40, at, anilist: 1003, mal: 2003 },
+      { id: 5, title: 'Only', status: 'reading', chapters: 0, of: null, at: null, anilist: null, mal: null },
+      { id: 7, title: 'Name 7', status: 'planning', chapters: 3, of: 40, at, anilist: 1007, mal: 2007 },
+    ]);
+  });
+
+  it('stops at an empty page, and a list it can’t read is a bad login or MangaBaka away', async () => {
+    let status = 200;
+    const f = fakeFetch(() => answer({ status: 200, pagination: { next: 'https://api.mangabaka.org/next' }, data: [] }, status));
+    const site = baka(f);
+    expect(await site.list('a1')).toEqual([]);
+    expect(f.calls).toHaveLength(1);
+    status = 401;
+    await expect(site.list('a1')).rejects.toBeInstanceOf(TokenGone);
+    status = 500;
+    await expect(site.list('a1')).rejects.toBeInstanceOf(SiteAway);
+  });
+
+  it('names the user by their user name, else their nickname, else Anonymous', async () => {
+    let data: Record<string, unknown> = { id: 'u1', preferred_username: 'reader', nickname: 'Reader' };
+    const f = fakeFetch(() => answer({ status: 200, data }));
+    const site = baka(f);
+    expect(await site.viewer('a1')).toBe('reader');
+    expect(f.calls[0].url).toBe('https://api.mangabaka.org/v1/my/profile');
+    expect((f.calls[0].init.headers as Record<string, string>).authorization).toBe('Bearer a1');
+    data = { id: 'u1', preferred_username: null, nickname: 'Reader' };
+    expect(await site.viewer('a1')).toBe('Reader');
+    data = { id: 'u1', preferred_username: null, nickname: null };
+    expect(await site.viewer('a1')).toBe('Anonymous');
+    data = { preferred_username: null, nickname: null };
+    await expect(site.viewer('a1')).rejects.toBeInstanceOf(SiteAway);
+  });
+
+  it('reads a series on the list with its chapters, a reread as reading', async () => {
+    let entry: Response | null = answer({ status: 200, data: { state: 'rereading', progress_chapter: 12 } });
+    const f = fakeFetch((call) => {
+      if (call.url.endsWith('/v1/series/9')) return answer({ status: 200, data: { id: 9, total_chapters: '120' } });
+      if (entry === null) return answer({ status: 404, message: 'Not Found' }, 404);
+      return entry;
+    });
+    const site = baka(f);
+    expect(await site.spot('a1', 9)).toEqual({ entry: { progress: 12, status: 'reading', rereading: true }, of: 120 });
+    expect(f.calls.map((c) => c.url)).toEqual(['https://api.mangabaka.org/v1/series/9', 'https://api.mangabaka.org/v1/my/library/9']);
+    // The series' own page is asked with no login: one copy cached for every reader.
+    expect((f.calls[0].init.headers as Record<string, string>).authorization).toBeUndefined();
+    entry = answer({ status: 200, data: { state: 'considering', progress_chapter: null } });
+    expect(await site.spot('a1', 9)).toEqual({ entry: { progress: 0, status: 'planning', rereading: false }, of: 120 });
+    entry = answer({ status: 200, data: { state: 'paused', progress_chapter: 3 } });
+    expect((await site.spot('a1', 9)).entry).toEqual({ progress: 3, status: 'paused', rereading: false });
+    entry = null;
+    expect(await site.spot('a1', 9)).toEqual({ entry: null, of: 120 });
+  });
+
+  it('says a series it doesn’t have is missing', async () => {
+    const site = baka(fakeFetch(() => answer({ status: 404, message: 'Not Found' }, 404)));
+    await expect(site.spot('a1', 9)).rejects.toBeInstanceOf(NoSuchSeries);
+  });
+
+  it('counts only a whole number of chapters', () => {
+    expect(bakaChapters('120')).toBe(120);
+    expect(bakaChapters(45)).toBe(45);
+    expect(bakaChapters(null)).toBeNull();
+    expect(bakaChapters('')).toBeNull();
+    expect(bakaChapters('0')).toBeNull();
+    expect(bakaChapters('12.5')).toBeNull();
+    expect(bakaChapters('ongoing')).toBeNull();
+  });
+
+  it('changes a series on the list, and adds one not on it yet', async () => {
+    let onList = true;
+    const f = fakeFetch((call) => {
+      if (call.init.method === 'PATCH' && !onList) return answer({ status: 404, message: 'Not Found' }, 404);
+      return answer({ status: 200, data: {} }, call.init.method === 'POST' ? 201 : 200);
+    });
+    const site = baka(f);
+    await site.save('a1', 9, 8, 'paused', false);
+    expect(f.calls[0].url).toBe('https://api.mangabaka.org/v1/my/library/9');
+    expect(f.calls[0].init.method).toBe('PATCH');
+    expect(JSON.parse(String(f.calls[0].init.body))).toEqual({ state: 'paused', progress_chapter: 8 });
+    onList = false;
+    await site.save('a1', 9, 2, 'reading', true);
+    expect(f.calls.slice(1).map((c) => c.init.method)).toEqual(['PATCH', 'POST']);
+    expect(JSON.parse(String(f.calls[2].init.body))).toEqual({ state: 'rereading', progress_chapter: 2 });
+    await site.save('a1', 9, 0, 'planning', false);
+    expect(JSON.parse(String(f.calls[4].init.body))).toEqual({ state: 'plan_to_read', progress_chapter: 0 });
+  });
+
+  it('says a series it can’t add is missing', async () => {
+    const site = baka(fakeFetch(() => answer({ status: 404, message: 'Not Found' }, 404)));
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(NoSuchSeries);
+  });
+
+  it('tells a taken-back login, one without the list’s scopes, and a busy site apart', async () => {
+    let status = 401;
+    let headers: Record<string, string> = {};
+    const site = baka(fakeFetch(() => answer({ status, message: 'x' }, status, headers)));
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(TokenGone);
+    status = 403;
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(TokenGone);
+    status = 500;
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
+    status = 429;
+    headers = { 'retry-after': '10' };
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
+  });
+
+  it('calls no more while a 429 holds it, up to a minute', async () => {
+    const f = fakeFetch(() => answer({ status: 429, message: 'Too Many Requests' }, 429, { 'retry-after': '120' }));
+    const site = baka(f);
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
+    expect(f.calls.length).toBe(1);
+  });
+
+  it('finds its series by AniList’s id, else MyAnimeList’s, never a merged one', async () => {
+    const f = fakeFetch((call) => {
+      if (call.url.endsWith('/v1/source/anilist/1')) return answer({ status: 200, data: { series: [{ id: 50, state: 'active' }] } });
+      if (call.url.endsWith('/v1/source/anilist/2')) return answer({ status: 200, data: { series: [{ id: 51, state: 'merged' }] } });
+      if (call.url.endsWith('/v1/source/my-anime-list/7')) return answer({ status: 200, data: { series: [{ id: 70, state: 'active' }] } });
+      return answer({ status: 404, message: 'Not Found' }, 404);
+    });
+    const site = baka(f);
+    expect(await site.idOf(1, 7)).toBe(50);
+    expect(f.calls.length).toBe(1);
+    expect((f.calls[0].init.headers as Record<string, string>).authorization).toBeUndefined();
+    expect(await site.idOf(2, 7)).toBe(70);
+    expect(await site.idOf(3, 7)).toBe(70);
+    expect(await site.idOf(3, null)).toBeNull();
+    expect(await site.idOf(null, 8)).toBeNull();
+    expect(await site.idOf(null, null)).toBeNull();
+  });
+});
+
 describe('where a login comes back to', () => {
   it('is only the app’s own page for that site', () => {
     const origins = ['https://breader.site', 'http://localhost:5173'];
@@ -292,7 +509,7 @@ describe('where a login comes back to', () => {
 });
 
 /** A list site of our own: each user's list by their token, what was asked, and how it fails when told to. */
-function fakeSite(tracker: Tracker) {
+function fakeSite(tracker: SyncTracker) {
   const lists = new Map<string, Map<number, Entry>>();
   const saved: { access: string; id: number; progress: number; status: ListStatus; rereading: boolean }[] = [];
   const spots: { access: string; id: number }[] = [];
@@ -312,7 +529,7 @@ function fakeSite(tracker: Tracker) {
       if (fail.exchange) throw fail.exchange;
       let expiresAt: Date | null = null;
       let refresh: string | null = null;
-      if (tracker === 'mal') {
+      if (tracker !== 'anilist') {
         expiresAt = new Date(Date.now() + 3_600_000);
         refresh = `refresh-${code}`;
       }
@@ -343,27 +560,61 @@ function fakeSite(tracker: Tracker) {
   return site;
 }
 
+/** MangaBaka of our own: fakeSite, and its ids by AniList's or MyAnimeList's. */
+function fakeBaka() {
+  const site = fakeSite('mangabaka');
+  const ids = new Map<string, number>();
+  const looked: Array<[number | null, number | null]> = [];
+  const revoked: string[] = [];
+  const refuse = { revoke: false, look: false };
+  const shelf = { listed: [] as BakaListed[], read: [] as string[], fail: null as Error | null };
+  type Extra = { ids: typeof ids; looked: typeof looked; revoked: typeof revoked; refuse: typeof refuse; shelf: typeof shelf };
+  const baka: typeof site & MangaBakaSite & Extra = Object.assign(site, {
+    ids,
+    looked,
+    revoked,
+    refuse,
+    shelf,
+    async list(access: string) {
+      shelf.read.push(access);
+      if (shelf.fail) throw shelf.fail;
+      return shelf.listed;
+    },
+    async revoke(refresh: string) {
+      revoked.push(refresh);
+      if (refuse.revoke) throw new SiteAway('mangabaka', 'down');
+    },
+    async idOf(anilist: number | null, mal: number | null) {
+      looked.push([anilist, mal]);
+      if (refuse.look) throw new SiteAway('mangabaka', 'down');
+      return ids.get(`a${anilist}`) ?? ids.get(`m${mal}`) ?? null;
+    },
+  });
+  return baka;
+}
+
 type Reader = ReturnType<typeof browser>;
 
 /** A reader with a library, its manga app and its sites. */
 async function reader() {
   const anilist = fakeSite('anilist');
   const mal = fakeSite('mal');
-  const app = makeApp({ ...deps, trackerSites: { anilist, mal } });
+  const mangabaka = fakeBaka();
+  const app = makeApp({ ...deps, trackerSites: { anilist, mal, mangabaka } });
   const b = browser(undefined, app);
   const libraryId = randomUUID();
   const { newLibraryKey } = await import('@breader/shared');
   const r = await b.post('/v1/libraries', { libraryId, key: newLibraryKey() });
   expect(r.status).toBe(201);
-  return { b, libraryId, anilist, mal };
+  return { b, libraryId, anilist, mal, mangabaka };
 }
 
-const redirect = (tracker: Tracker) => `${env.ALLOWED_ORIGINS[0]}/${tracker}`;
+const redirect = (tracker: SyncTracker) => `${env.ALLOWED_ORIGINS[0]}/${tracker}`;
 const series = (over = {}) => book({ source: 'remote', format: 'CBZ', url: `mangadex:${randomUUID()}:en`, words: 0, line: '', adult: false, ...over });
 
-async function connect(b: Reader, tracker: Tracker, code: string) {
+async function connect(b: Reader, tracker: SyncTracker, code: string) {
   let verifier: string | undefined;
-  if (tracker === 'mal') verifier = 'v'.repeat(64);
+  if (tracker !== 'anilist') verifier = 'v'.repeat(64);
   return b.post(`/v1/trackers/${tracker}/connect`, { code, redirect: redirect(tracker), verifier });
 }
 
@@ -377,12 +628,12 @@ describe('connecting a list', () => {
     const { b } = await reader();
     const r = await b.get('/v1/trackers');
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ links: [], clients: { anilist: 'anilist-client', mal: 'mal-client' }, asked: false });
+    expect(r.body).toEqual({ links: [], clients: { anilist: 'anilist-client', mal: 'mal-client', mangabaka: 'mangabaka-client' }, asked: false, requested: [] });
     const none = browser(undefined, makeApp({ ...deps, trackerSites: {} }));
     const libraryId = randomUUID();
     const { newLibraryKey } = await import('@breader/shared');
     await none.post('/v1/libraries', { libraryId, key: newLibraryKey() });
-    expect((await none.get('/v1/trackers')).body.clients).toEqual({ anilist: null, mal: null });
+    expect((await none.get('/v1/trackers')).body.clients).toEqual({ anilist: null, mal: null, mangabaka: null });
     expect((await connect(none, 'anilist', 'c')).status).toBe(404);
   });
 
@@ -435,6 +686,128 @@ describe('connecting a list', () => {
     expect((await b.get('/v1/trackers')).body.links).toContainEqual({ tracker: 'mal', user: 'user-three', broken: false });
     expect((await b.del('/v1/trackers/anilist')).status).toBe(200);
     expect((await b.get('/v1/trackers')).body.links).toEqual([{ tracker: 'mal', user: 'user-three', broken: false }]);
+  });
+
+  it('ends a MangaBaka login on MangaBaka as it disconnects, and forgets it even when MangaBaka is away', async () => {
+    const { b, mangabaka } = await reader();
+    await connect(b, 'mangabaka', 'one');
+    expect((await b.del('/v1/trackers/mangabaka')).status).toBe(200);
+    await vi.waitFor(() => expect(mangabaka.revoked).toEqual(['refresh-one']));
+    expect((await b.get('/v1/trackers')).body.links).toEqual([]);
+    mangabaka.refuse.revoke = true;
+    await connect(b, 'mangabaka', 'two');
+    expect((await b.del('/v1/trackers/mangabaka')).status).toBe(200);
+    await vi.waitFor(() => expect(mangabaka.revoked).toEqual(['refresh-one', 'refresh-two']));
+    expect((await b.get('/v1/trackers')).body.links).toEqual([]);
+    // Not connected: nothing to end.
+    expect((await b.del('/v1/trackers/mangabaka')).status).toBe(200);
+    expect(mangabaka.revoked).toHaveLength(2);
+  });
+});
+
+const aniCard = (id: number): AniCard => ({ id, title: `Card ${id}`, names: [], cover: true, kind: 'manga', format: 'Manga', status: 'ongoing', year: 2020, adult: false });
+
+/** AniList's cards for a few ids, by AniList's and by MyAnimeList's, and what was asked. */
+function fakeCards(byId: number[], byMal: Record<number, number>) {
+  const asked = { ids: [] as number[][], mal: [] as number[][] };
+  return {
+    asked,
+    async byIds(ids: number[]) {
+      asked.ids.push(ids);
+      const out: Record<string, AniCard> = {};
+      for (const id of ids) if (byId.includes(id)) out[id] = aniCard(id);
+      return out;
+    },
+    async byMal(ids: number[]) {
+      asked.mal.push(ids);
+      const out: Record<string, AniCard> = {};
+      for (const id of ids) if (byMal[id]) out[id] = aniCard(byMal[id]);
+      return out;
+    },
+  };
+}
+
+const listed = (id: number, anilist: number | null, mal: number | null): BakaListed =>
+  ({ id, title: `Baka ${id}`, status: 'reading', chapters: 2, of: 10, at: 5, anilist, mal });
+
+describe('a MangaBaka list for Import list', () => {
+  it('finds each series’ card by its AniList id, else its MyAnimeList id, and leaves one with neither without', async () => {
+    const cards = fakeCards([11, 12], { 23: 99, 24: 98 });
+    const entries = await bakaEntries([listed(1, 11, 21), listed(2, 12, null), listed(3, 13, 23), listed(4, null, 24), listed(5, null, null), listed(6, 11, null)], cards);
+    expect(entries.map((e) => [e.id, e.card?.id ?? null])).toEqual([[1, 11], [2, 12], [3, 99], [4, 98], [5, null], [6, 11]]);
+    expect(entries[0]).toEqual({ id: 1, title: 'Baka 1', status: 'reading', chapters: 2, of: 10, at: 5, card: aniCard(11) });
+    // Each id once; only those AniList didn't know by its own id go by MyAnimeList's.
+    expect(cards.asked.ids).toEqual([[11, 12, 13]]);
+    expect(cards.asked.mal).toEqual([[23, 24]]);
+  });
+
+  it('asks AniList a page of ids at a time, and nothing for an empty list', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => listed(i + 1, i + 1, null));
+    const cards = fakeCards([], {});
+    await bakaEntries(many, cards);
+    expect(cards.asked.ids.map((ids) => ids.length)).toEqual([50, 50, 20]);
+    expect(cards.asked.mal.map((ids) => ids.length)).toEqual([]);
+    const none = fakeCards([], {});
+    expect(await bakaEntries([], none)).toEqual([]);
+    expect(none.asked).toEqual({ ids: [], mal: [] });
+  });
+
+  async function bakaReader(manga: unknown = { anilist: fakeCards([11], {}) }) {
+    const mangabaka = fakeBaka();
+    const app = makeApp({ ...deps, manga: manga as never, trackerSites: { mangabaka } });
+    const b = browser(undefined, app);
+    const libraryId = randomUUID();
+    const { newLibraryKey } = await import('@breader/shared');
+    await b.post('/v1/libraries', { libraryId, key: newLibraryKey() });
+    return { b, libraryId, mangabaka };
+  }
+
+  it('reads the linked account’s list, never kept along the way', async () => {
+    const { b, mangabaka } = await bakaReader();
+    mangabaka.shelf.listed = [listed(1, 11, null), listed(2, null, null)];
+    await connect(b, 'mangabaka', 'one');
+    const r = await b.get('/v1/trackers/mangabaka/list');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('cache-control')).toBe('private, no-store');
+    expect(r.body.entries.map((e: { id: number; card: AniCard | null }) => [e.id, e.card?.id ?? null])).toEqual([[1, 11], [2, null]]);
+    expect(mangabaka.shelf.read).toEqual(['access-one']);
+  });
+
+  it('needs a library and a working MangaBaka link', async () => {
+    expect((await browser().get('/v1/trackers/mangabaka/list')).status).toBe(401);
+    const { b, libraryId } = await bakaReader();
+    const none = await b.get('/v1/trackers/mangabaka/list');
+    expect(none.status).toBe(409);
+    expect(none.body.code).toBe('tracker_unlinked');
+    await connect(b, 'mangabaka', 'one');
+    await primary.pool.query('UPDATE tracker_links SET broken_at = now() WHERE library_id = $1', [libraryId]);
+    expect((await b.get('/v1/trackers/mangabaka/list')).body.code).toBe('tracker_unlinked');
+  });
+
+  it('marks a login MangaBaka took back as broken, and tells MangaBaka being away apart', async () => {
+    const { b, mangabaka } = await bakaReader();
+    await connect(b, 'mangabaka', 'one');
+    mangabaka.shelf.fail = new SiteAway('mangabaka', 'down');
+    const away = await b.get('/v1/trackers/mangabaka/list');
+    expect(away.status).toBe(503);
+    expect(away.body.code).toBe('tracker_away');
+    expect((await b.get('/v1/trackers')).body.links).toEqual([{ tracker: 'mangabaka', user: 'user-one', broken: false }]);
+    mangabaka.shelf.fail = new TokenGone('mangabaka');
+    const gone = await b.get('/v1/trackers/mangabaka/list');
+    expect(gone.status).toBe(409);
+    expect(gone.body.code).toBe('tracker_unlinked');
+    expect((await b.get('/v1/trackers')).body.links).toEqual([{ tracker: 'mangabaka', user: 'user-one', broken: true }]);
+  });
+
+  it('says so where the server has no MangaBaka or no manga', async () => {
+    const off = browser(undefined, makeApp({ ...deps, trackerSites: {} }));
+    const { newLibraryKey } = await import('@breader/shared');
+    await off.post('/v1/libraries', { libraryId: randomUUID(), key: newLibraryKey() });
+    expect((await off.get('/v1/trackers/mangabaka/list')).status).toBe(404);
+    const { b } = await bakaReader(null);
+    const r = await b.get('/v1/trackers/mangabaka/list');
+    expect(r.status).toBe(503);
+    expect(r.body.code).toBe('manga_off');
   });
 });
 
@@ -554,7 +927,7 @@ describe('series an import found', () => {
 });
 
 /** Runs the sync once over every library with these sites, finding no ids unless given hands. */
-async function run(sites: { anilist: Site; mal: Site }, ids: IdHands | null = null, now = Date.now()) {
+async function run(sites: { anilist: Site; mal: Site; mangabaka?: MangaBakaSite }, ids: IdHands | null = null, now = Date.now()) {
   const result = await runTrackers({ pool: primary.pool, pepper: env.KEY_PEPPER, sites, ids, now: () => now }, new AbortController().signal);
   expect(result).not.toBeNull();
   return result!;
@@ -884,5 +1257,172 @@ describe('keeping the lists where the reader is', () => {
     expect(r.mal.renewed()).toBeGreaterThan(before);
     const { rows } = await primary.pool.query('SELECT expires_at FROM tracker_links WHERE library_id = $1', [r.libraryId]);
     expect(rows[0].expires_at.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+/** A reader with MangaBaka connected and `n` series read, each with an AniList id, sure or not. */
+async function withBaka(n: number, sure = true) {
+  const r = await reader();
+  await connect(r.b, 'mangabaka', `b-${r.libraryId}`);
+  const many = Array.from({ length: n }, () => series());
+  const puts = many.map((book) => ({ type: 'book.put', book }));
+  const reads = many.map((book) => readTo(book.id, 3));
+  await r.b.post('/v1/sync/push', push(r.libraryId, ...puts, prefs({ sync: true, auto: true, all: true }), ...reads));
+  const first = Math.floor(Math.random() * 1e8);
+  const ids = many.map((_, i) => first + i * 2);
+  const found = many.map((book, i) => ({ bookId: book.id, anilist: ids[i], mal: null, sure, listed: book.title }));
+  await r.b.post('/v1/trackers/series', { series: found });
+  return { ...r, many, ids };
+}
+
+/** How many times MangaBaka was asked for these AniList ids. */
+function lookedFor(baka: ReturnType<typeof fakeBaka>, ids: number[]): number {
+  return baka.looked.filter(([anilist]) => anilist !== null && ids.includes(anilist)).length;
+}
+
+describe('MangaBaka in the sync', () => {
+  it('connects, and finds a series by its AniList id to send it', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const bakaCode = randomUUID();
+    expect((await connect(r.b, 'mangabaka', bakaCode)).status).toBe(200);
+    const bakaId = r.anilistId + 5;
+    r.mangabaka.ids.set(`a${r.anilistId}`, bakaId);
+    for (let i = 0; i < 5; i += 1) await run(r);
+    const sent = r.mangabaka.saved.filter((x) => x.access === `access-${bakaCode}`);
+    expect(sent).toEqual([{ access: `access-${bakaCode}`, id: bakaId, progress: 5, status: 'reading', rereading: false }]);
+    const { rows } = await primary.pool.query('SELECT mangabaka_id FROM tracker_series WHERE library_id = $1 AND book_id = $2', [r.libraryId, r.s.id]);
+    expect(rows[0].mangabaka_id).toBe(bakaId);
+    // Found once: not asked again.
+    expect(r.mangabaka.looked.filter(([a]) => a === r.anilistId).length).toBe(1);
+  });
+
+  it('asks again only a week after finding none, and never without MangaBaka connected', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    await run(r);
+    expect(r.mangabaka.looked.filter(([a]) => a === r.anilistId)).toEqual([]);
+    await connect(r.b, 'mangabaka', randomUUID());
+    for (let i = 0; i < 5; i += 1) await run(r);
+    expect(r.mangabaka.looked.filter(([a]) => a === r.anilistId).length).toBe(1);
+    await run(r, null, Date.now() + 8 * 86_400_000);
+    expect(r.mangabaka.looked.filter(([a]) => a === r.anilistId).length).toBe(2);
+  });
+
+  it('asks MangaBaka again by an import’s new ids', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    await connect(r.b, 'mangabaka', randomUUID());
+    for (let i = 0; i < 5; i += 1) await run(r);
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId + 1, mal: null, sure: true, listed: r.s.title }] });
+    for (let i = 0; i < 5; i += 1) await run(r);
+    expect(r.mangabaka.looked).toContainEqual([r.anilistId + 1, null]);
+  });
+
+  it('never looks up a series the reader hasn’t checked yet', async () => {
+    const r = await withBaka(1, false);
+    await run(r);
+    expect(lookedFor(r.mangabaka, r.ids)).toBe(0);
+  });
+
+  it('looks up 10 series a run at most, each once', async () => {
+    const r = await withBaka(14);
+    const perRun: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const before = lookedFor(r.mangabaka, r.ids);
+      await run(r);
+      perRun.push(lookedFor(r.mangabaka, r.ids) - before);
+    }
+    expect(Math.max(...perRun)).toBeLessThanOrEqual(10);
+    expect(lookedFor(r.mangabaka, r.ids)).toBe(14);
+    for (const id of r.ids) expect(lookedFor(r.mangabaka, [id])).toBe(1);
+  });
+
+  it('leaves MangaBaka alone for the run once it’s away, and asks again at the next', async () => {
+    const r = await withBaka(3);
+    r.mangabaka.refuse.look = true;
+    await run(r);
+    expect(lookedFor(r.mangabaka, r.ids)).toBe(1);
+    r.mangabaka.refuse.look = false;
+    await run(r);
+    expect(lookedFor(r.mangabaka, r.ids)).toBe(4);
+  });
+
+  it('forgets a MangaBaka id found by old ids when an import gives new ones', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    await connect(r.b, 'mangabaka', randomUUID());
+    r.mangabaka.ids.set(`a${r.anilistId}`, r.anilistId + 5);
+    for (let i = 0; i < 5; i += 1) await run(r);
+    r.mangabaka.ids.set(`a${r.anilistId + 1}`, r.anilistId + 6);
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: r.s.id, anilist: r.anilistId + 1, mal: null, sure: true, listed: r.s.title }] });
+    for (let i = 0; i < 5; i += 1) await run(r);
+    const { rows } = await primary.pool.query('SELECT mangabaka_id FROM tracker_series WHERE library_id = $1 AND book_id = $2', [r.libraryId, r.s.id]);
+    expect(rows[0].mangabaka_id).toBe(r.anilistId + 6);
+  });
+});
+
+describe('asking for another tracker', () => {
+  const admin = { authorization: `Bearer ${env.ADMIN_TOKEN}` };
+  const ask = (b: Reader, name: unknown) => b.post('/v1/trackers/ask', { name });
+
+  it('keeps any name as typed, its spaces made one, and the same name in any case once', async () => {
+    const { b } = await reader();
+    const name = `Kitsu ${randomUUID().slice(0, 8)}`;
+    expect((await ask(b, `  ${name.replace(' ', '   ')}  `)).status).toBe(200);
+    expect((await ask(b, name.toUpperCase())).status).toBe(200);
+    expect((await b.get('/v1/trackers')).body.requested).toEqual([name]);
+    expect((await ask(b, 'ünïcödé · トラッカー')).status).toBe(200);
+    expect((await b.get('/v1/trackers')).body.requested).toEqual([name, 'ünïcödé · トラッカー']);
+  });
+
+  it('refuses an empty, too long or odd name', async () => {
+    const { b } = await reader();
+    for (const bad of ['', '   ', 'x'.repeat(81), 5, null, ['Kitsu']]) {
+      expect((await ask(b, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await ask(b, 'x'.repeat(80))).status).toBe(200);
+    expect((await b.post('/v1/trackers/ask', 'not json')).status).toBe(400);
+  });
+
+  it('refuses a tracker offered already, by any of its names', async () => {
+    const { b } = await reader();
+    for (const here of ['AniList', 'MAL', 'MyAnimeList', ' mangabaka ', 'Manga  Baka']) {
+      const r = await ask(b, here);
+      expect(r.status, here).toBe(409);
+      expect(r.body.code).toBe('tracker_offered');
+    }
+    expect((await b.get('/v1/trackers')).body.requested).toEqual([]);
+  });
+
+  it('needs a library, and takes 10 asks a minute', async () => {
+    expect((await browser().post('/v1/trackers/ask', { name: 'Kitsu' })).status).toBe(401);
+    const { b } = await reader();
+    for (let i = 0; i < 10; i += 1) expect((await ask(b, `Tracker ${i}`)).status).toBe(200);
+    expect((await ask(b, 'Tracker 10')).status).toBe(429);
+  });
+
+  it('shows the owner each name once with how many libraries asked, and Done clears it for all', async () => {
+    const one = await reader();
+    const two = await reader();
+    const name = `Shikimori ${randomUUID().slice(0, 8)}`;
+    await ask(one.b, name);
+    await ask(two.b, name.toLowerCase());
+    const b = browser();
+    expect((await b.get('/admin/trackers/asks')).status).toBe(401);
+    const rows = (await b.get('/admin/trackers/asks', admin)).body.rows as Array<{ key: string; name: string; libraries: number; first: string; last: string }>;
+    const row = rows.find((x) => x.key === name.toLowerCase());
+    expect(row).toMatchObject({ name, libraries: 2 });
+    expect(Date.parse(row!.first)).toBeLessThanOrEqual(Date.parse(row!.last));
+    expect((await b.post('/admin/trackers/asks/done', { keys: [] }, admin)).status).toBe(400);
+    expect((await b.post('/admin/trackers/asks/done', { keys: [name.toLowerCase()] })).status).toBe(401);
+    // The admin page's Needs counts each name once.
+    const asked = async () => (await b.get('/admin/status', admin)).body.trackerAsks as number;
+    const before = await asked();
+    expect(before).toBeGreaterThanOrEqual(1);
+    const done = await b.post('/admin/trackers/asks/done', { keys: [name.toLowerCase()] }, admin);
+    expect(done.body).toEqual({ done: 2 });
+    expect(await asked()).toBe(before - 1);
+    expect((await one.b.get('/v1/trackers')).body.requested).toEqual([]);
+    expect((await two.b.get('/v1/trackers')).body.requested).toEqual([]);
+    // Asked again after Done, it's new.
+    await ask(one.b, name);
+    expect((await one.b.get('/v1/trackers')).body.requested).toEqual([name]);
   });
 });

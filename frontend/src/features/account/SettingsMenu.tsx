@@ -27,7 +27,7 @@ interface Props {
   onFeedback: () => void;
   /** The keyboard's shortcuts, to change (features/keys); absent where there's no keyboard. */
   onShortcuts?: () => void;
-  /** AniList and MyAnimeList, connected and kept in step (features/lists/ConnectSync.tsx). */
+  /** AniList, MyAnimeList and MangaBaka, connected and kept in step (features/lists/ConnectSync.tsx). */
   onTrackers: () => void;
 }
 
@@ -196,7 +196,7 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
               <IconKey /><span> Library key</span>
             </button>
             <button type="button" className="acct-item" onClick={() => leaveFor(onTrackers)}>
-              <IconLink /><span> AniList and MAL</span>
+              <IconLink /><span> Connect Trackers</span>
             </button>
             <button type="button" className="acct-item" onClick={() => leaveFor(onFeedback)}>
               <IconChat /><span> Request a feature / Feedback</span>

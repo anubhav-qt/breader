@@ -221,10 +221,12 @@ behind the reader. Series for adults show only to readers who turn on
 `MAL_CLIENT_ID` (Breader's app at myanimelist.net/apiconfig) lets readers bring in a MyAnimeList list;
 without it only AniList lists come in. With `MAL_CLIENT_SECRET` too, readers connect MyAnimeList in
 Settings to keep their list in step; `ANILIST_CLIENT_ID` and `ANILIST_CLIENT_SECRET` (Breader's app at
-anilist.co/settings/developer) do the same for AniList. Each app's redirect URL is the app's own page
-for it: `https://breader.site/anilist` and `https://breader.site/mal` (`http://127.0.0.1:5173/...` on dev);
-Pages serves them from `anilist.html` and `mal.html`. A site without its pair isn't offered. All four
-come in the image too, sealed with `ADMIN_TOKEN` (`server/trackers-keys.enc`, as the NVIDIA key is), so
+anilist.co/settings/developer) do the same for AniList, and `MANGABAKA_CLIENT_ID` and
+`MANGABAKA_CLIENT_SECRET` (Breader's Web app at mangabaka.org/my/apps) for MangaBaka. Each app's redirect
+URL is the app's own page for it: `https://breader.site/anilist`, `https://breader.site/mal` and
+`https://breader.site/mangabaka` (`http://127.0.0.1:5173/...` or `http://localhost:5173/...` on dev, as each
+app lists it); Pages serves them from `anilist.html`, `mal.html` and `mangabaka.html`. A site without its
+pair isn't offered. All six come in the image too, sealed with `ADMIN_TOKEN` (`server/trackers-keys.enc`, as the NVIDIA key is), so
 production needs none of them in `.env`; one set there wins. After a new key or `ADMIN_TOKEN`, run
 `npm run seal-trackers -w server` on a machine with `infra/.env.mal` and `infra/.env`, commit the file
 and ship. A token that doesn't open it leaves the trackers off and says so in the API's log. The sync

@@ -1,11 +1,12 @@
-import { MOST_KEPT, MOST_MAL_IDS, type AniCard, type ListEntry, type MangaFound, type MangaLink, type Tracker } from '@breader/shared/manga';
+import { MOST_KEPT, MOST_MAL_IDS, type AniCard, type ListEntry, type MangaFound, type MangaLink } from '@breader/shared/manga';
+import type { SyncTracker } from '@breader/shared/trackers';
 import type { ReadState } from '../../books/types';
 import { ApiError } from '../../lib/api';
 import type { About } from '../manga/MangaPage';
 import { linksTo, readOf } from './place';
 
 /*
- * A reader's AniList or MyAnimeList list into My manga: each series found where it's read (by
+ * A reader's AniList, MyAnimeList or MangaBaka list into My manga: each series found where it's read (by
  * AniList's card, as Browse finds one), added with where it is on the list and how far it's read.
  * One already in My manga only takes its place on the list. A series found by its name alone is
  * added but marked to check; one no site has is left out and named at the end.
@@ -76,8 +77,12 @@ export interface ImportResult {
 /** An entry with AniList's card, to find it by. */
 type Carded = { entry: ListEntry; card: AniCard };
 
-/** Each MyAnimeList series' AniList card, asked a page of ids at a time; one AniList lacks stays null. */
-async function withCards(entries: ListEntry[], hands: ImportHands): Promise<ListEntry[]> {
+/**
+ * Each MyAnimeList series' AniList card, asked a page of ids at a time; one AniList lacks stays null.
+ * AniList's and MangaBaka's lists come with theirs.
+ */
+async function withCards(tracker: SyncTracker, entries: ListEntry[], hands: ImportHands): Promise<ListEntry[]> {
+  if (tracker !== 'mal') return entries;
   const ids = entries.filter((e) => e.card === null).map((e) => e.id);
   const cards: Record<string, AniCard> = {};
   for (let i = 0; i < ids.length; i += MOST_MAL_IDS) {
@@ -121,10 +126,10 @@ function listedAt(entry: ListEntry, now: number): number | null {
   return null;
 }
 
-export async function importList(tracker: Tracker, entries: ListEntry[], hands: ImportHands, steps: ImportSteps): Promise<ImportResult> {
+export async function importList(tracker: SyncTracker, entries: ListEntry[], hands: ImportHands, steps: ImportSteps): Promise<ImportResult> {
   const result: ImportResult = { added: 0, had: 0, unsure: 0, missing: [] };
   steps.onTotal(entries.length);
-  const all = await withCards(entries, hands);
+  const all = await withCards(tracker, entries, hands);
   const carded: Carded[] = [];
   for (const entry of all) {
     if (entry.card) carded.push({ entry, card: entry.card });

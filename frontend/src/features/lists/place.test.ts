@@ -60,6 +60,13 @@ describe('whether a site’s series is surely the one on the list', () => {
     expect(linksTo(links('https://myanimelist.net/manga/2'), 'mal', 2, 30002)).toBe(true);
   });
 
+  it('goes by AniList’s card alone for a MangaBaka list, whose ids no site links', () => {
+    expect(linksTo(links('https://anilist.co/manga/30002'), 'mangabaka', 7, 30002)).toBe(true);
+    // MangaBaka's id 2 is not MyAnimeList's 2.
+    expect(linksTo(links('https://myanimelist.net/manga/2'), 'mangabaka', 2, 30002)).toBe(false);
+    expect(linksTo(links('https://anilist.co/manga/7'), 'mangabaka', 7, null)).toBe(false);
+  });
+
   it('isn’t sure with no links, or links to another series', () => {
     expect(linksTo([], 'anilist', 30002, 30002)).toBe(false);
     expect(linksTo(links('https://anilist.co/manga/300021'), 'anilist', 30002, 30002)).toBe(false);

@@ -42,7 +42,7 @@ export function CheckList({ books, onClose, onKeep, onDiscard, onReplace, lang, 
     return [{ book, listed: u.title }];
   });
 
-  // The server syncs a series only once it's kept (Settings, AniList and MAL): each check goes with
+  // The server syncs a series only once it's kept (Settings, Connect Trackers): each check goes with
   // the library's other changes, so one made offline is sent when it's back.
   const discard = (id: string, listed: string) => {
     setNotIt(null);

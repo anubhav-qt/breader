@@ -1,20 +1,21 @@
-import type { ListStatus, Tracker } from '@breader/shared';
-import { ANILIST_STATUS, MAL_STATUS } from '@breader/shared';
+import type { ListStatus, SyncTracker } from '@breader/shared';
+import { ANILIST_STATUS, MANGABAKA_STATUS, MAL_STATUS } from '@breader/shared';
 import { log } from '../log.ts';
 import { USER_AGENT } from '../manga/mangadex.ts';
 import { Pace } from '../manga/pace.ts';
 
 /*
- * AniList (docs.anilist.co) and MyAnimeList (myanimelist.net/apiconfig/references) as a reader's
- * login sees them: swapping a login's code for tokens, the user's name, and a series on their list,
- * read and written. AniList's token lasts a year and can't be renewed; MyAnimeList's an hour, renewed
- * with a refresh token that lasts a month.
+ * AniList (docs.anilist.co), MyAnimeList (myanimelist.net/apiconfig/references) and MangaBaka
+ * (mangabaka.org/developers) as a reader's login sees them: swapping a login's code for tokens, the
+ * user's name, and a series on their list, read and written. AniList's token lasts a year and can't
+ * be renewed; MyAnimeList's an hour, renewed with a refresh token that lasts a month; MangaBaka's a
+ * week, renewed with a refresh token that works once.
  */
 
 /** A login's tokens. */
 export interface Tokens {
   access: string;
-  /** MyAnimeList's, to renew the access token; null on AniList. */
+  /** MyAnimeList's or MangaBaka's, to renew the access token; null on AniList. */
   refresh: string | null;
   /** When the access token runs out; null when the site doesn't say. */
   expiresAt: Date | null;
@@ -35,30 +36,30 @@ export interface Spot {
 
 /** The site no longer takes the token: it ran out, or the user took it back. */
 export class TokenGone extends Error {
-  constructor(tracker: Tracker) {
+  constructor(tracker: SyncTracker) {
     super(`${tracker} no longer takes the login`);
   }
 }
 
 /** The site is busy or away just now: try again later. */
 export class SiteAway extends Error {
-  constructor(tracker: Tracker, why: string) {
+  constructor(tracker: SyncTracker, why: string) {
     super(`${tracker}: ${why}`);
   }
 }
 
 /** The site has no series by that id. */
 export class NoSuchSeries extends Error {
-  constructor(tracker: Tracker, id: number) {
+  constructor(tracker: SyncTracker, id: number) {
     super(`${tracker} has no series ${id}`);
   }
 }
 
 export interface Site {
-  tracker: Tracker;
+  tracker: SyncTracker;
   /** Its client id, for the login page. */
   clientId: string;
-  /** Swaps a login's code for tokens. verifier: MyAnimeList's PKCE verifier. */
+  /** Swaps a login's code for tokens. verifier: MyAnimeList's or MangaBaka's PKCE verifier. */
   exchange(code: string, redirect: string, verifier?: string): Promise<Tokens>;
   /** New tokens from a refresh token; null where the site has none (AniList). */
   renew(refresh: string): Promise<Tokens | null>;
@@ -66,6 +67,8 @@ export interface Site {
   viewer(access: string): Promise<string>;
   spot(access: string, id: number): Promise<Spot>;
   save(access: string, id: number, progress: number, status: ListStatus, rereading: boolean): Promise<void>;
+  /** Ends a login on the site as the reader disconnects, where the site asks for it (MangaBaka). */
+  revoke?(refresh: string): Promise<void>;
 }
 
 /** AniList's own site, which also knows a series' MyAnimeList id, asked with no login. */
@@ -86,7 +89,7 @@ const MINUTE = 60_000;
 const TIMEOUT = 15_000;
 
 /** Turns a call's failure to answer into SiteAway. */
-async function send(tracker: Tracker, fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+async function send(tracker: SyncTracker, fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetchFn(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
   } catch (err) {
@@ -95,7 +98,7 @@ async function send(tracker: Tracker, fetchFn: typeof fetch, url: string, init: 
   }
 }
 
-async function paced(tracker: Tracker, pace: Pace): Promise<void> {
+async function paced(tracker: SyncTracker, pace: Pace): Promise<void> {
   try {
     await pace.take();
   } catch {
@@ -110,7 +113,7 @@ function after(seconds: unknown): Date | null {
 }
 
 /** A token answer, or SiteAway when it holds none. */
-function tokensOf(tracker: Tracker, body: unknown): Tokens {
+function tokensOf(tracker: SyncTracker, body: unknown): Tokens {
   const b = (body ?? {}) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown };
   if (typeof b.access_token !== 'string' || b.access_token === '') throw new SiteAway(tracker, 'no token in the answer');
   let refresh: string | null = null;
@@ -318,4 +321,284 @@ export function makeMalSite(opts: SiteOptions): Site {
       }, id);
     },
   };
+}
+
+const MANGABAKA_API = 'https://api.mangabaka.org';
+const MANGABAKA_TOKEN = 'https://mangabaka.org/auth/oauth2/token';
+const MANGABAKA_REVOKE = 'https://mangabaka.org/auth/oauth2/revoke';
+
+/** A series on the user's MangaBaka list, as an import brings it in, with its ids on AniList and MyAnimeList to find it by. */
+export interface BakaListed {
+  /** MangaBaka's id; a merged series' new one. */
+  id: number;
+  title: string;
+  status: ListStatus;
+  /** Chapters read. */
+  chapters: number;
+  /** Chapters the series has, when MangaBaka knows. */
+  of: number | null;
+  /** When the user last saved it, in ms; null when MangaBaka doesn't say. */
+  at: number | null;
+  anilist: number | null;
+  mal: number | null;
+}
+
+/** MangaBaka's site, which also finds its own series by an AniList or MyAnimeList id, with no login. */
+export interface MangaBakaSite extends Site {
+  /** Its series id by AniList's id, else MyAnimeList's; null when it knows neither. */
+  idOf(anilist: number | null, mal: number | null): Promise<number | null>;
+  /** Every series on the user's list, novels left out. */
+  list(access: string): Promise<BakaListed[]>;
+}
+
+/** Series asked for at once: the most MangaBaka gives a page. */
+const BAKA_PAGE = 100;
+/** The last page MangaBaka gives: a list goes no further. */
+const BAKA_LAST_PAGE = 10_000;
+
+type RawBakaTitle = { title?: unknown; is_primary?: unknown };
+type RawBakaSeries = {
+  id?: unknown;
+  state?: unknown;
+  merged_with?: unknown;
+  type?: unknown;
+  total_chapters?: unknown;
+  titles?: RawBakaTitle[] | null;
+  source?: { anilist?: { id?: unknown } | null; my_anime_list?: { id?: unknown } | null } | null;
+};
+type RawBakaItem = { entry?: { state?: string; progress_chapter?: unknown; updated_at?: unknown } | null; series?: RawBakaSeries | null };
+
+/** A whole number above 0, else null. */
+function idFrom(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw <= 0) return null;
+  return raw;
+}
+
+/** The series' name: its primary title, else its first. */
+function bakaTitle(titles: RawBakaTitle[] | null | undefined): string | null {
+  if (!Array.isArray(titles)) return null;
+  const named = titles.filter((t) => typeof t.title === 'string' && t.title.trim() !== '');
+  const primary = named.find((t) => t.is_primary === true);
+  const pick = primary ?? named[0];
+  if (!pick) return null;
+  return (pick.title as string).trim();
+}
+
+/** A time MangaBaka writes, in ms; null when it's missing or not a time. */
+function bakaTime(raw: unknown): number | null {
+  if (typeof raw !== 'string') return null;
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) return null;
+  return ms;
+}
+
+/** One series of a list page, or null when it's a novel, deleted or not a series at all. */
+function bakaListed(item: RawBakaItem): BakaListed | null {
+  const series = item.series;
+  const state = item.entry?.state;
+  if (!series || !state) return null;
+  if (series.type === 'novel' || series.state === 'deleted') return null;
+  let id = idFrom(series.id);
+  if (series.state === 'merged') id = idFrom(series.merged_with);
+  const title = bakaTitle(series.titles);
+  if (id === null || title === null) return null;
+  let chapters = 0;
+  const read = item.entry?.progress_chapter;
+  if (typeof read === 'number' && read > 0) chapters = Math.floor(read);
+  return {
+    id,
+    title,
+    status: bakaStatus(state),
+    chapters,
+    of: bakaChapters(series.total_chapters),
+    at: bakaTime(item.entry?.updated_at),
+    anilist: idFrom(series.source?.anilist?.id),
+    mal: idFrom(series.source?.my_anime_list?.id),
+  };
+}
+
+/** A page of the user's list: its series, and whether there's another page. */
+export function bakaPageOf(body: unknown): { listed: BakaListed[]; more: boolean } {
+  const page = body as { data?: RawBakaItem[]; pagination?: { next?: unknown } } | null;
+  const listed: BakaListed[] = [];
+  const items = page?.data;
+  if (!Array.isArray(items)) return { listed, more: false };
+  for (const item of items) {
+    const one = bakaListed(item);
+    if (one !== null) listed.push(one);
+  }
+  const more = items.length > 0 && typeof page?.pagination?.next === 'string';
+  return { listed, more };
+}
+
+/** Breader's status for one of MangaBaka's states; considering is planning, rereading is reading. */
+function bakaStatus(raw: string | undefined): ListStatus {
+  if (raw === 'considering') return 'planning';
+  if (raw === 'rereading') return 'reading';
+  const status = statusFrom(MANGABAKA_STATUS, raw);
+  if (status === null) return 'reading';
+  return status;
+}
+
+/** A series' chapter count as MangaBaka gives it (a string, or null); null when it's not a whole number above 0. */
+export function bakaChapters(raw: unknown): number | null {
+  const n = Number(raw);
+  if (raw === null || raw === undefined || raw === '' || !Number.isInteger(n) || n <= 0) return null;
+  return n;
+}
+
+/** The first series a lookup by another site's id found that's still MangaBaka's own (not merged or deleted). */
+function activeId(body: unknown): number | null {
+  const list = (body as { data?: { series?: Array<{ id?: unknown; state?: unknown }> } } | null)?.data?.series;
+  if (!Array.isArray(list)) return null;
+  for (const series of list) {
+    if (series.state !== undefined && series.state !== 'active') continue;
+    if (typeof series.id === 'number' && series.id > 0) return series.id;
+  }
+  return null;
+}
+
+export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
+  const fetchFn = opts.fetch ?? fetch;
+  // MangaBaka allows 180 calls a minute from one address, every reader's together: a third of it.
+  const [count, per] = opts.pace ?? [60, MINUTE];
+  const pace = new Pace(count, per, 30_000);
+
+  /** A form posted to MangaBaka's login server with the app's id and secret. */
+  async function post(url: string, form: Record<string, string>): Promise<Response> {
+    await paced('mangabaka', pace);
+    const body = new URLSearchParams({ client_id: opts.clientId, client_secret: opts.clientSecret, ...form });
+    return send('mangabaka', fetchFn, url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', 'user-agent': USER_AGENT },
+      body: body.toString(),
+    });
+  }
+
+  async function token(form: Record<string, string>): Promise<Tokens> {
+    const res = await post(MANGABAKA_TOKEN, form);
+    if (res.status === 400 || res.status === 401) throw new TokenGone('mangabaka');
+    if (!res.ok) throw new SiteAway('mangabaka', `token answered ${res.status}`);
+    return tokensOf('mangabaka', await res.json().catch(() => null));
+  }
+
+  /**
+   * A call to the API, as the user or with no login when access is null. Null when it answered
+   * 404: the caller says what that means.
+   */
+  async function call(access: string | null, path: string, init: RequestInit = {}): Promise<unknown> {
+    await paced('mangabaka', pace);
+    const headers: Record<string, string> = { accept: 'application/json', 'user-agent': USER_AGENT };
+    if (access !== null) headers.authorization = `Bearer ${access}`;
+    const res = await send('mangabaka', fetchFn, `${MANGABAKA_API}${path}`, {
+      ...init,
+      headers: { ...(init.headers ?? {}), ...headers },
+    });
+    if (res.status === 401) throw new TokenGone('mangabaka');
+    // A login without the list's scopes can't be used to sync.
+    if (res.status === 403 && access !== null) throw new TokenGone('mangabaka');
+    if (res.status === 404) return null;
+    if (res.status === 429) {
+      let until = 10_000;
+      const wait = Number(res.headers.get('retry-after')) * 1000;
+      if (wait > 0) until = Math.min(MINUTE, wait);
+      pace.hold(Date.now() + until);
+      throw new SiteAway('mangabaka', 'too many calls');
+    }
+    if (!res.ok) throw new SiteAway('mangabaka', `answered ${res.status}`);
+    return res.json().catch(() => null);
+  }
+
+  /** One lookup by another site's id; null when MangaBaka doesn't know it. */
+  async function lookUp(site: 'anilist' | 'my-anime-list', id: number): Promise<number | null> {
+    const body = await call(null, `/v1/source/${site}/${id}`);
+    if (body === null) return null;
+    return activeId(body);
+  }
+
+  return {
+    tracker: 'mangabaka',
+    clientId: opts.clientId,
+
+    async exchange(code, redirect, verifier) {
+      if (!verifier) throw new TokenGone('mangabaka');
+      return token({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier });
+    },
+
+    async renew(refresh) {
+      return token({ grant_type: 'refresh_token', refresh_token: refresh });
+    },
+
+    // MangaBaka's docs ask apps to end a login the user disconnects (RFC 7009, its discovery document's revocation_endpoint).
+    async revoke(refresh) {
+      const res = await post(MANGABAKA_REVOKE, { token: refresh, token_type_hint: 'refresh_token' });
+      if (!res.ok) throw new SiteAway('mangabaka', `revoke answered ${res.status}`);
+    },
+
+    // An account in MangaBaka's Anonymous mode has no user name or nickname, only its id.
+    async viewer(access) {
+      type Profile = { id?: string | null; preferred_username?: string | null; nickname?: string | null };
+      const profile = ((await call(access, '/v1/my/profile')) as { data?: Profile } | null)?.data;
+      if (profile?.preferred_username) return profile.preferred_username;
+      if (profile?.nickname) return profile.nickname;
+      if (!profile?.id) throw new SiteAway('mangabaka', 'no profile');
+      return 'Anonymous';
+    },
+
+    async spot(access, id) {
+      const series = (await call(null, `/v1/series/${id}`)) as { data?: { total_chapters?: unknown } } | null;
+      if (series === null) throw new NoSuchSeries('mangabaka', id);
+      const of = bakaChapters(series.data?.total_chapters);
+      type Raw = { data?: { state?: string; progress_chapter?: number | null } };
+      const raw = (await call(access, `/v1/my/library/${id}`)) as Raw | null;
+      if (!raw?.data?.state) return { entry: null, of };
+      const rereading = raw.data.state === 'rereading';
+      const progress = Math.max(0, raw.data.progress_chapter ?? 0);
+      return { entry: { progress, status: bakaStatus(raw.data.state), rereading }, of };
+    },
+
+    async save(access, id, progress, status, rereading) {
+      let state = MANGABAKA_STATUS[status];
+      if (rereading && status === 'reading') state = 'rereading';
+      const init: RequestInit = {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ state, progress_chapter: progress }),
+      };
+      // Not on the list yet: made, with the same.
+      const changed = await call(access, `/v1/my/library/${id}`, init);
+      if (changed !== null) return;
+      const made = await call(access, `/v1/my/library/${id}`, { ...init, method: 'POST' });
+      if (made === null) throw new NoSuchSeries('mangabaka', id);
+    },
+
+    // v2's list: v1's gives no series with each entry.
+    async list(access) {
+      const listed: BakaListed[] = [];
+      let more = true;
+      for (let page = 1; more && page <= BAKA_LAST_PAGE; page += 1) {
+        const body = await call(access, `/v2/my/library?limit=${BAKA_PAGE}&page=${page}`);
+        const got = bakaPageOf(body);
+        listed.push(...got.listed);
+        more = got.more;
+      }
+      return listed;
+    },
+
+    async idOf(anilist, mal) {
+      if (anilist !== null) {
+        const found = await lookUp('anilist', anilist);
+        if (found !== null) return found;
+      }
+      if (mal !== null) return lookUp('my-anime-list', mal);
+      return null;
+    },
+  };
+}
+
+/** The sites this server connects to, each where it has its app's id and secret. */
+export interface Sites {
+  anilist?: Site;
+  mal?: Site;
+  mangabaka?: MangaBakaSite;
 }

@@ -1,13 +1,19 @@
 import type { ExtensionAdminRow, ExtensionState } from '@breader/shared/extensions';
+import type { TrackerAskRow } from '@breader/shared/trackers';
+import { ago } from './format';
 
-/* What the Sources part shows: each list, its count, the head tick and a source's facts. */
+/* What the Sources part shows: each list, its count, the head tick, a source's facts, and the trackers readers asked for. */
 
-export type Show = 'pick' | 'approved' | 'off' | 'refused' | 'store';
+/** The lists of readers' sources. */
+export type SourceShow = 'pick' | 'approved' | 'off' | 'refused' | 'store';
+
+/** Every list in the Sources part: the sources', and the trackers readers asked for. */
+export type Show = SourceShow | 'trackers';
 
 export type TickState = 'true' | 'false' | 'mixed';
 
 /** The states each list shows; the store shows every one. */
-const STATES_OF: Record<Exclude<Show, 'store'>, ExtensionState[]> = {
+const STATES_OF: Record<Exclude<SourceShow, 'store'>, ExtensionState[]> = {
   pick: ['new', 'queued', 'passed', 'failed'],
   approved: ['approved'],
   off: ['off'],
@@ -26,7 +32,7 @@ export function factsOf(r: ExtensionAdminRow): string {
   return facts.join(' · ');
 }
 
-export function shownRows(show: Show, worth: ExtensionAdminRow[] | null, store: ExtensionAdminRow[] | null, find: string): ExtensionAdminRow[] | null {
+export function shownRows(show: SourceShow, worth: ExtensionAdminRow[] | null, store: ExtensionAdminRow[] | null, find: string): ExtensionAdminRow[] | null {
   let rows: ExtensionAdminRow[] | null = null;
   if (show === 'store') rows = store;
   else if (worth) rows = worth.filter((r) => STATES_OF[show].includes(r.state));
@@ -36,7 +42,7 @@ export function shownRows(show: Show, worth: ExtensionAdminRow[] | null, store: 
   return rows.filter((r) => r.name.toLowerCase().includes(words) || r.pkg.includes(words));
 }
 
-export function countOf(show: Show, worth: ExtensionAdminRow[] | null, store: ExtensionAdminRow[] | null): number | null {
+export function countOf(show: SourceShow, worth: ExtensionAdminRow[] | null, store: ExtensionAdminRow[] | null): number | null {
   if (show === 'store') {
     if (!store) return null;
     return store.length;
@@ -45,9 +51,28 @@ export function countOf(show: Show, worth: ExtensionAdminRow[] | null, store: Ex
   return worth.filter((r) => STATES_OF[show].includes(r.state)).length;
 }
 
-export function tickedOf(rows: ExtensionAdminRow[], ticked: ReadonlySet<string>): TickState {
-  const n = rows.filter((r) => ticked.has(r.pkg)).length;
+/** The head tick for the rows shown, by their keys. */
+export function tickedOf(keys: string[], ticked: ReadonlySet<string>): TickState {
+  const n = keys.filter((k) => ticked.has(k)).length;
   if (n === 0) return 'false';
-  if (n === rows.length) return 'true';
+  if (n === keys.length) return 'true';
   return 'mixed';
+}
+
+/** The asked-for trackers whose name has the words typed; null while they're still coming. */
+export function shownAsks(asks: TrackerAskRow[] | null, find: string): TrackerAskRow[] | null {
+  if (!asks) return null;
+  const words = find.trim().toLowerCase();
+  if (!words) return asks;
+  return asks.filter((r) => r.key.includes(words));
+}
+
+/** How many libraries asked, and when, in one line. */
+export function askFactsOf(r: TrackerAskRow): string {
+  let who = `Asked by ${r.libraries} libraries`;
+  if (r.libraries === 1) who = 'Asked by 1 library';
+  const facts = [who, `first ${ago(r.first)}`];
+  const lastAgo = ago(r.last);
+  if (lastAgo !== ago(r.first)) facts.push(`last ${lastAgo}`);
+  return facts.join(' · ');
 }

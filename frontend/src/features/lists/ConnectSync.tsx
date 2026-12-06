@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TrackerLinkView, TrackerPrefs, TrackersAnswer } from '@breader/shared/trackers';
-import { TRACKERS, type Tracker } from '@breader/shared/manga';
+import { isOfferedTracker, MOST_TRACKER_NAME, SYNC_TRACKERS, trackerAskKey, type SyncTracker, type TrackerLinkView, type TrackerPrefs, type TrackersAnswer } from '@breader/shared/trackers';
 import { IconChain } from '../../components/icons';
 import { Modal } from '../../components/Modal';
+import { RequestedTag, RequestField } from '../../components/Request';
 import { Ring } from '../../components/Ring';
 import { flush } from '../../data/sync';
-import { disconnect, finishLogin, setTrackerPref, startLogin, syncNow, takeBack, trackersNow, useTrackerPrefs, type Finish } from './trackers';
-import { SITE_NAMES, siteButton, workingLinks, type Busy } from './words';
+import { askTracker, disconnect, finishLogin, setTrackerPref, startLogin, syncNow, takeBack, trackersNow, useTrackerPrefs, type Finish } from './trackers';
+import { failedWords, SITE_NAMES, siteButton, workingLinks, type Busy } from './words';
 import './lists.css';
 
 interface Props {
@@ -28,15 +28,11 @@ const SWITCHES: { key: keyof TrackerPrefs; name: string }[] = [
 /** How often a queued Sync now asks whether the sync has caught up. */
 const QUEUED_POLL_MS = 5_000;
 
-const failed = (e: unknown) => {
-  if (e instanceof Error) return e.message;
-  return 'That didn’t work. Try again.';
-};
-
 /**
- * Settings, AniList and MAL: each site connected by its own login or disconnected, and the
+ * Settings, Connect Trackers: each site connected by its own login or disconnected, and the
  * switches that keep the lists where the reader is (server trackers/run.ts). A login the site just
- * sent back is finished here first. Import list is always at the foot.
+ * sent back is finished here first. Import list is always at the foot, and under it, another
+ * tracker asked for by name, which shows as Requested beside the sites.
  */
 export function ConnectSync({ ready, onClose, onImport }: Props) {
   const prefs = useTrackerPrefs();
@@ -50,7 +46,11 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
   const busyNow = useRef(false);
   const askingNow = useRef(false);
   /** The site a login just connected: its chain joins as the sheet opens. */
-  const [justJoined, setJustJoined] = useState<Tracker | null>(null);
+  const [justJoined, setJustJoined] = useState<SyncTracker | null>(null);
+  /** Another tracker's name, typed to ask for it, and the ask on its way. */
+  const [typed, setTyped] = useState('');
+  const [requesting, setRequesting] = useState(false);
+  const requestingNow = useRef(false);
   /** Closed: answers still coming change nothing. */
   const open = useRef(true);
 
@@ -71,7 +71,7 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
       const now = await trackersNow();
       if (open.current) setAnswer(now);
     } catch (e) {
-      if (open.current) setError(failed(e));
+      if (open.current) setError(failedWords(e));
     }
   }, []);
 
@@ -89,7 +89,7 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
     finishing.current ??= readyNow.current().then(() => finishLogin(login));
     finishing.current
       .then(() => { if (open.current) setJustJoined(login.tracker); })
-      .catch((e: unknown) => { if (open.current) setError(failed(e)); })
+      .catch((e: unknown) => { if (open.current) setError(failedWords(e)); })
       .finally(() => {
         busyNow.current = false;
         if (!open.current) return;
@@ -124,14 +124,22 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
     return () => window.clearInterval(poll);
   }, [queued]);
 
-  const connect = (tracker: Tracker, clientId: string) => {
+  const connect = async (tracker: SyncTracker, clientId: string) => {
     if (busyNow.current) return;
     busyNow.current = true;
     setBusy({ tracker, act: 'connect' });
-    startLogin(tracker, clientId);
+    setError(null);
+    try {
+      await startLogin(tracker, clientId);
+    } catch (e) {
+      busyNow.current = false;
+      if (!open.current) return;
+      setBusy(null);
+      setError(failedWords(e));
+    }
   };
 
-  const drop = async (tracker: Tracker) => {
+  const drop = async (tracker: SyncTracker) => {
     if (busyNow.current) return;
     busyNow.current = true;
     setBusy({ tracker, act: 'drop' });
@@ -140,7 +148,7 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
       await disconnect(tracker);
       await load();
     } catch (e) {
-      if (open.current) setError(failed(e));
+      if (open.current) setError(failedWords(e));
     } finally {
       busyNow.current = false;
       if (open.current) setBusy(null);
@@ -179,18 +187,46 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
         });
       }
     } catch (e) {
-      if (open.current) setError(failed(e));
+      if (open.current) setError(failedWords(e));
     } finally {
       askingNow.current = false;
       if (open.current) setAsking(false);
     }
   };
 
-  const sites = TRACKERS.filter((t) => answer?.clients[t]);
+  const requested = answer?.requested ?? [];
+  const typedKey = trackerAskKey(typed);
+  const askedAlready = requested.some((name) => trackerAskKey(name) === typedKey);
+  const canRequest = typedKey !== '' && !askedAlready && !isOfferedTracker(typed);
+
+  const request = async () => {
+    if (requestingNow.current || !canRequest) return;
+    const name = typed.trim().replace(/\s+/g, ' ');
+    requestingNow.current = true;
+    setRequesting(true);
+    setError(null);
+    try {
+      await askTracker(name);
+      if (open.current) {
+        setTyped('');
+        setAnswer((a) => {
+          if (a === null) return a;
+          return { ...a, requested: [...a.requested, name] };
+        });
+      }
+    } catch (e) {
+      if (open.current) setError(failedWords(e));
+    } finally {
+      requestingNow.current = false;
+      if (open.current) setRequesting(false);
+    }
+  };
+
+  const sites = SYNC_TRACKERS.filter((t) => answer?.clients[t]);
   const linked = workingLinks(answer);
 
   return (
-    <Modal title="AniList and MAL" onClose={onClose} width={400} className="cs">
+    <Modal title="Connect Trackers" onClose={onClose} width={400} className="cs">
       {answer === null && error === null && (
         <p className="cs-wait" aria-busy="true">
           <Ring size={16} />
@@ -208,7 +244,7 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
           if (link !== undefined) {
             void drop(tracker);
           } else {
-            connect(tracker, clientId);
+            void connect(tracker, clientId);
           }
         };
         return (
@@ -223,6 +259,12 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
           </div>
         );
       })}
+      {requested.map((name) => (
+        <div key={trackerAskKey(name)} className="cs-site cs-asked">
+          <span className="cs-name" translate="no">{name}</span>
+          <RequestedTag />
+        </div>
+      ))}
       {linked.length > 0 && (
         <div className="cs-switches">
           {SWITCHES.map(({ key, name }) => {
@@ -245,6 +287,17 @@ export function ConnectSync({ ready, onClose, onImport }: Props) {
         )}
         <button type="button" className="btn btn-quiet" onClick={onImport}>Import list</button>
       </div>
+      {answer !== null && (
+        <RequestField
+          label="Request a Tracker"
+          value={typed}
+          maxLength={MOST_TRACKER_NAME}
+          canAsk={canRequest}
+          asking={requesting}
+          onChange={(value) => { setTyped(value); setError(null); }}
+          onAsk={() => void request()}
+        />
+      )}
       {error && <p className="il-error cs-error" role="alert">{error}</p>}
     </Modal>
   );

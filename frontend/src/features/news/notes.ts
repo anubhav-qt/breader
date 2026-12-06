@@ -21,6 +21,14 @@ export const QUIET_THROUGH = '2026-11-23';
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-06',
+    title: 'What’s new',
+    lines: [
+      'MangaBaka can now be used to import libraries and connect for syncing progress.',
+      'You can choose your own sources if you don’t want Breader’s defaults for manga.',
+    ],
+  },
+  {
     id: '2026-12-04-3',
     title: 'What’s new',
     lines: [

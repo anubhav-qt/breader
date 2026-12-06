@@ -7,7 +7,7 @@ interface Props {
   onBooks: () => void;
   /** Browse, on the Manga shelf; null where the laptop has nowhere to find manga. */
   onManga: (() => void) | null;
-  /** A reader's AniList or MyAnimeList list, into My manga; null where the laptop has nowhere to find manga. */
+  /** A reader's AniList, MyAnimeList or MangaBaka list, into My manga; null where the laptop has nowhere to find manga. */
   onList: (() => void) | null;
   onClose: () => void;
 }
@@ -30,7 +30,7 @@ export function AddWhat({ onBooks, onManga, onList, onClose }: Props) {
         {onList && (
           <button type="button" className="add-choice" onClick={onList}>
             <IconDownload />
-            <span><b>Lists</b><span>From AniList or MyAnimeList.</span></span>
+            <span><b>Lists</b><span>From AniList, MyAnimeList or MangaBaka.</span></span>
             <IconChevron className="add-go" />
           </button>
         )}

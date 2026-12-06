@@ -1,0 +1,4 @@
+/* A name typed to ask the owner for something (Request.tsx), at a sheet's foot. */
+.rq-ask { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rq-ask .at-new { margin: 0; padding: 0; border: 0; }
+.rq-tag { flex: none; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); }

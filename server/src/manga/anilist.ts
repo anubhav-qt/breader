@@ -99,6 +99,11 @@ const BY_MAL = `query ($ids: [Int]) {
   Page(perPage: ${MOST_MAL_IDS}) { media(idMal_in: $ids, type: MANGA) { idMal ...card } }
 }
 ${CARD}`;
+/** Series by their AniList ids, as many as a page holds. */
+const BY_IDS = `query ($ids: [Int]) {
+  Page(perPage: ${MOST_MAL_IDS}) { media(id_in: $ids, type: MANGA) { ...card } }
+}
+${CARD}`;
 /** Where a series is on a reader's list, by Breader's names: rereading is reading. */
 const LIST_STATUS: Record<string, ListStatus> = {
   CURRENT: 'reading',
@@ -180,6 +185,8 @@ export interface AniList {
   readerList(user: string): Promise<ListEntry[]>;
   /** Cards by MyAnimeList ids, MOST_MAL_IDS at most: one AniList doesn't know, or can't show, is left out. */
   byMal(ids: number[]): Promise<Record<string, AniCard>>;
+  /** Cards by AniList ids, MOST_MAL_IDS at most: one AniList doesn't know, or can't show, is left out. */
+  byIds(ids: number[]): Promise<Record<string, AniCard>>;
 }
 
 export interface AniListOptions {
@@ -552,6 +559,19 @@ export function makeAniList(opts: AniListOptions): AniList {
       for (const m of media) {
         if (!m.idMal || !listable(m)) continue;
         out[m.idMal] = cardOf(m);
+      }
+      return out;
+    },
+
+    async byIds(ids) {
+      const out: Record<string, AniCard> = {};
+      if (ids.length === 0) return out;
+      const r = await call<{ Page: { media?: RawMedia[] } }>(BY_IDS, { ids });
+      const media = r.Page.media ?? [];
+      noteCovers(media);
+      for (const m of media) {
+        if (!listable(m)) continue;
+        out[m.id] = cardOf(m);
       }
       return out;
     },

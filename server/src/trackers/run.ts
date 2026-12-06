@@ -1,17 +1,17 @@
 import type pg from 'pg';
-import { LIST_STATUSES, trackerPrefsOf, type ListStatus, type Tracker, type TrackerPrefs } from '@breader/shared';
+import { LIST_STATUSES, trackerPrefsOf, type ListStatus, type SyncTracker, type TrackerPrefs } from '@breader/shared';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
 import { idsOf, type IdHands } from './ids.ts';
 import { accessFor, breakLink, renewLink, type Link } from './links.ts';
 import { chaptersRead, statusOf, writeFor, type Sent } from './plan.ts';
-import { NoSuchSeries, SiteAway, TokenGone, type Site } from './sites.ts';
+import { NoSuchSeries, SiteAway, TokenGone, type MangaBakaSite, type Sites } from './sites.ts';
 
 /*
- * Keeps each connected list where its reader is (Settings, AniList and MAL): run every minute. A
+ * Keeps each connected list where its reader is (Settings, Connect Trackers): run every minute. A
  * library with Sync and Auto Sync on has every manga series it read further sent; one with Sync
- * now asked has every series looked at once. A series' ids are found once (ids.ts), a few a run;
- * one an import found by name alone waits for the reader's check. A site that's busy is left for
+ * now asked has every series looked at once. A series' ids are found once (ids.ts), a few a run,
+ * and its MangaBaka id by them; one an import found by name alone waits for the reader's check. A site that's busy is left for
  * the next run; one that no longer takes the login is marked, and nothing goes to it until the
  * reader connects again.
  */
@@ -19,7 +19,7 @@ import { NoSuchSeries, SiteAway, TokenGone, type Site } from './sites.ts';
 export interface TrackerRun {
   pool: pg.Pool;
   pepper: string;
-  sites: Partial<Record<Tracker, Site>>;
+  sites: Sites;
   /** Finding ids on MangaDex and AniList; null where there's no manga. */
   ids: IdHands | null;
   now?: () => number;
@@ -54,6 +54,8 @@ interface SeriesRow {
   mark: unknown;
   anilist_id: number | null;
   mal_id: number | null;
+  mangabaka_id: number | null;
+  mangabaka_at: Date | null;
   sure: boolean | null;
   found_at: Date | null;
   sent: Record<string, Sent> | null;
@@ -61,7 +63,7 @@ interface SeriesRow {
 
 interface LinkRow {
   library_id: string;
-  tracker: Tracker;
+  tracker: SyncTracker;
   access_sealed: string;
   refresh_sealed: string | null;
   expires_at: Date | null;
@@ -130,7 +132,7 @@ function dueOf(all: Map<string, { prefs: TrackerPrefs; links: Link[] }>): Due[] 
 async function seriesOf(pool: pg.Pool, libraryId: string): Promise<SeriesRow[]> {
   const { rows } = await pool.query<SeriesRow>(
     `SELECT i.book_id, i.url, i.title, i.edit_status, COALESCE(i.edit_adult, i.adult) AS adult, r.mark,
-            t.anilist_id, t.mal_id, t.sure, t.found_at, t.sent
+            t.anilist_id, t.mal_id, t.mangabaka_id, t.mangabaka_at, t.sure, t.found_at, t.sent
        FROM library_items i
        LEFT JOIN reading_states r ON r.library_id = i.library_id AND r.book_id = i.book_id
        LEFT JOIN tracker_series t ON t.library_id = i.library_id AND t.book_id = i.book_id
@@ -176,7 +178,28 @@ async function keepIds(pool: pg.Pool, libraryId: string, s: SeriesRow, anilist: 
   s.found_at = new Date(now);
 }
 
-async function keepSent(pool: pg.Pool, libraryId: string, bookId: string, tracker: Tracker, sent: Sent): Promise<void> {
+/** Whether a series' MangaBaka id is looked for this run: it has ids to look by, and wasn't looked for lately. */
+function bakaToFind(s: SeriesRow, now: number): boolean {
+  if (s.sure !== true || s.mangabaka_id !== null) return false;
+  if (s.anilist_id === null && s.mal_id === null) return false;
+  if (s.mangabaka_at === null) return true;
+  return now - s.mangabaka_at.getTime() > FIND_AGAIN_MS;
+}
+
+async function keepBaka(pool: pg.Pool, libraryId: string, s: SeriesRow, id: number | null, now: number): Promise<void> {
+  await pool.query('UPDATE tracker_series SET mangabaka_id = $3, mangabaka_at = now() WHERE library_id = $1 AND book_id = $2', [libraryId, s.book_id, id]);
+  s.mangabaka_id = id;
+  s.mangabaka_at = new Date(now);
+}
+
+/** The series' id on a site's list; null when it has none there yet. */
+function idOn(s: SeriesRow, tracker: SyncTracker): number | null {
+  if (tracker === 'mal') return s.mal_id;
+  if (tracker === 'mangabaka') return s.mangabaka_id;
+  return s.anilist_id;
+}
+
+async function keepSent(pool: pg.Pool, libraryId: string, bookId: string, tracker: SyncTracker, sent: Sent): Promise<void> {
   await pool.query(
     `UPDATE tracker_series SET sent = sent || jsonb_build_object($3::text, $4::jsonb)
       WHERE library_id = $1 AND book_id = $2`,
@@ -214,13 +237,15 @@ async function keepAlive(r: TrackerRun, all: Map<string, { links: Link[] }>, now
 async function syncLibrary(r: TrackerRun, due: Due, budget: { find: number }, result: RunResult, now: number): Promise<void> {
   const series = await seriesOf(r.pool, due.libraryId);
   // A site that's away or refused the login is left alone for the rest of the run.
-  const stopped = new Set<Tracker>();
+  const stopped = new Set<SyncTracker>();
   // Sites with a series left for the next run: Sync now isn't done for them yet.
-  const unfinished = new Set<Tracker>();
+  const unfinished = new Set<SyncTracker>();
   const leaveAll = () => {
     for (const link of due.links) unfinished.add(link.tracker);
   };
   const withMal = due.links.some((l) => l.tracker === 'mal');
+  let baka: MangaBakaSite | null = null;
+  if (due.links.some((l) => l.tracker === 'mangabaka')) baka = r.sites.mangabaka ?? null;
   for (const s of series) {
     // 18+ goes only with Sync 18+, and one not known yet waits until it is.
     if (s.adult !== false && !due.prefs.adult) continue;
@@ -270,6 +295,9 @@ async function syncLibrary(r: TrackerRun, due: Due, budget: { find: number }, re
         }
       }
     }
+    if (baka !== null && bakaToFind(s, now)) {
+      await findBaka(r, due, baka, s, budget, result, stopped, unfinished, now);
+    }
     if (s.sure !== true) continue;
     const marked = chaptersRead(s.mark);
     const edit = statusOrNull(s.edit_status);
@@ -277,8 +305,7 @@ async function syncLibrary(r: TrackerRun, due: Due, budget: { find: number }, re
       if (stopped.has(link.tracker)) continue;
       const site = r.sites[link.tracker];
       if (!site) continue;
-      let id = s.anilist_id;
-      if (link.tracker === 'mal') id = s.mal_id;
+      const id = idOn(s, link.tracker);
       if (id === null) continue;
       const last = s.sent?.[link.tracker] ?? null;
       // A mark that reads less than was sent (an extra with no number, a chapter read again) never takes the list back.
@@ -323,6 +350,40 @@ async function syncLibrary(r: TrackerRun, due: Due, budget: { find: number }, re
         WHERE library_id = $1 AND tracker = $2 AND date_trunc('milliseconds', asked_at) <= $3`,
       [link.libraryId, link.tracker, link.askedAt],
     );
+  }
+}
+
+/** Looks up a series' MangaBaka id by its AniList or MyAnimeList id, from the run's budget. */
+async function findBaka(
+  r: TrackerRun,
+  due: Due,
+  baka: MangaBakaSite,
+  s: SeriesRow,
+  budget: { find: number },
+  result: RunResult,
+  stopped: Set<SyncTracker>,
+  unfinished: Set<SyncTracker>,
+  now: number,
+): Promise<void> {
+  if (stopped.has('mangabaka')) return;
+  if (budget.find <= 0) {
+    result.more = true;
+    unfinished.add('mangabaka');
+    return;
+  }
+  budget.find -= 1;
+  try {
+    const id = await baka.idOf(s.anilist_id, s.mal_id);
+    // None found: looked for again in a week.
+    await keepBaka(r.pool, due.libraryId, s, id, now);
+  } catch (err) {
+    if (err instanceof SiteAway) {
+      stopped.add('mangabaka');
+    } else {
+      log.warn({ err, book: s.book_id }, 'finding a series on MangaBaka failed');
+      unfinished.add('mangabaka');
+    }
+    result.more = true;
   }
 }
 

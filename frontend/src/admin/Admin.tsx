@@ -13,6 +13,7 @@ import { Accounts, Music, Workers } from './Side';
 import { FeedbackCard } from './Feedback';
 import { InfraPane } from './Infra';
 import { SourcesCard } from './Sources';
+import type { Show } from './sourcesView';
 import { infraNeeds } from './infraView';
 import { TASK_NAMES, type Admin, type Link, type Snapshot } from './types';
 import '../components/header.css';
@@ -143,6 +144,8 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
   useClock();
   const [pane, setPane] = useState<Pane>(() => readParam('part', PANE_KEYS, 'marker'));
   useEffect(() => writeParam('part', pane, 'marker'), [pane]);
+  // The Sources part's list, here so the side panel can open Trackers.
+  const [sourcesShow, setSourcesShow] = useState<Show>('pick');
   const [side, setSide] = useState(sideAtFirst);
   // Once the reader opens or closes the side panel, focus goes with it.
   const [toggled, setToggled] = useState(false);
@@ -150,6 +153,12 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
   const toggleSide = (open: boolean) => {
     setToggled(true);
     setSide(open);
+  };
+  const toAsks = () => {
+    setSourcesShow('trackers');
+    setPane('sources');
+    // Where the side panel lies over the part, it steps aside to show the list.
+    if (sideCovers()) toggleSide(false);
   };
   useEffect(() => {
     if (toggled && !side) openButton.current?.focus();
@@ -166,14 +175,14 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
       {error && <p className="adm-bad adm-err" role="alert">{error.text}</p>}
       {snap && (
         <main className="adm-shell">
-          {side && <Needs snap={snap} admin={admin} go={go} focusFirst={toggled} onClose={() => toggleSide(false)} />}
+          {side && <Needs snap={snap} admin={admin} go={go} toAsks={toAsks} focusFirst={toggled} onClose={() => toggleSide(false)} />}
           <div className="adm-body" data-part={pane}>
             {!side && (
               <button ref={openButton} type="button" className="btn btn-ghost adm-side-btn adm-side-open" aria-label="Open what needs you" onClick={() => toggleSide(true)}>
                 <IconSidebar width={18} height={18} />
               </button>
             )}
-            <Part pane={pane} snap={snap} admin={admin} />
+            <Part pane={pane} snap={snap} admin={admin} sources={{ show: sourcesShow, onShow: setSourcesShow }} />
           </div>
         </main>
       )}
@@ -183,7 +192,7 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
 }
 
 /** The part picked in the top bar, alone in the panel. */
-function Part({ pane, snap, admin }: { pane: Pane; snap: Snapshot; admin: Admin }) {
+function Part({ pane, snap, admin, sources }: { pane: Pane; snap: Snapshot; admin: Admin; sources: { show: Show; onShow: (v: Show) => void } }) {
   if (pane === 'marker') {
     if (!snap.marker) return <p className="adm-none">The AI marker isn’t running here.</p>;
     return <MarkerCard m={snap.marker} health={snap.health} admin={admin} />;
@@ -209,7 +218,7 @@ function Part({ pane, snap, admin }: { pane: Pane; snap: Snapshot; admin: Admin 
     if (!snap.infra) return <p className="adm-none">This server doesn’t report the infra yet.</p>;
     return <InfraPane infra={snap.infra} status={snap.status} />;
   }
-  return <SourcesCard admin={admin} />;
+  return <SourcesCard admin={admin} show={sources.show} onShow={sources.onShow} />;
 }
 
 type Pane = 'marker' | 'health' | 'accounts' | 'feedback' | 'infra' | 'sources';
@@ -265,7 +274,7 @@ interface Need {
 type Go = (to: Pane, id: string) => void;
 
 /** What needs looking at, worst first, each with what can be done about it from here. */
-function needsOf(s: Snapshot, admin: Admin, go: Go): Need[] {
+function needsOf(s: Snapshot, admin: Admin, go: Go, toAsks: () => void): Need[] {
   const jumpTo = (id: string) => () => go('accounts', id);
   const out: Need[] = [];
   const st = s.status;
@@ -295,6 +304,12 @@ function needsOf(s: Snapshot, admin: Admin, go: Go): Need[] {
   if (st.copy && !st.copy.down && st.copy.lag !== null && st.copy.lag > 60) out.push({ key: 'lag', text: `ThinkPad copy ${span(st.copy.lag)} behind` });
   if (!st.server.sentry) out.push({ key: 'sentry', text: 'Sentry off: SENTRY_DSN not set' });
   if (s.infra) out.push(...infraNeeds(s.infra));
+  const asked = st.trackerAsks ?? 0;
+  if (asked > 0) {
+    let text = `Readers asked for ${asked} trackers`;
+    if (asked === 1) text = 'Readers asked for a tracker';
+    out.push({ key: 'tracker-asks', text, act: { label: 'See them', run: toAsks } });
+  }
   return out;
 }
 
@@ -304,7 +319,7 @@ const JOB_NAMES: Record<string, string> = {
 };
 
 /** What needs doing, down the side panel, worst first; it closes to give the part the room. */
-function Needs({ snap, admin, go, focusFirst, onClose }: { snap: Snapshot; admin: Admin; go: Go; focusFirst: boolean; onClose: () => void }) {
+function Needs({ snap, admin, go, toAsks, focusFirst, onClose }: { snap: Snapshot; admin: Admin; go: Go; toAsks: () => void; focusFirst: boolean; onClose: () => void }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focusFirst) closeButton.current?.focus();
@@ -323,7 +338,7 @@ function Needs({ snap, admin, go, focusFirst, onClose }: { snap: Snapshot; admin
   // Closed signs stay closed until the page is loaded again.
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const close = (key: string) => setClosed((now) => new Set(now).add(key));
-  const needs = needsOf(snap, admin, go).filter((n) => !closed.has(n.key));
+  const needs = needsOf(snap, admin, go, toAsks).filter((n) => !closed.has(n.key));
   return (
     <aside className="adm-side" aria-label="Needs you">
       <div className="adm-side-h">

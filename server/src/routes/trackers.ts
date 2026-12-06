@@ -1,39 +1,47 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import {
+  SYNC_TRACKERS,
+  SyncTrackerName,
+  TrackerAsk,
+  isOfferedTracker,
+  trackerAskKey,
   TrackerChecked,
   TrackerConnect,
-  TrackerName,
   TrackerSeriesSave,
-  TRACKERS,
   trackerReturnPath,
-  type Tracker,
+  type SyncTracker,
   type TrackerLinkView,
   type TrackersAnswer,
+  type TrackerList,
   type TrackerUnsure,
 } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
-import { libraryItems, trackerLinks, trackerSeries } from '../db/schema.ts';
+import { libraryItems, trackerAsks, trackerLinks, trackerSeries } from '../db/schema.ts';
 import { ApiError, parse, readJson } from '../lib/errors.ts';
 import { rateLimit } from '../lib/http.ts';
 import { requireLibrary } from '../lib/library.ts';
 import { log } from '../log.ts';
-import { keepLink } from '../trackers/links.ts';
+import { bakaEntries } from '../trackers/bakaList.ts';
+import { accessFor, breakLink, dropLink, keepLink, workingLink } from '../trackers/links.ts';
 import { checkSeries, saveSeries } from '../trackers/series.ts';
-import { SiteAway, TokenGone, type Site, type Tokens } from '../trackers/sites.ts';
+import { SiteAway, TokenGone, type BakaListed, type Site, type Tokens } from '../trackers/sites.ts';
 
 /*
- * AniList and MyAnimeList connected to the reader's library (Settings, AniList and MAL): the login's
- * code swapped for tokens kept here, never in the app; Disconnect; Sync now; and which series an
- * import found, so the sync (trackers/run.ts) knows them and the unsure ones wait for the reader.
+ * AniList, MyAnimeList and MangaBaka connected to the reader's library (Settings, Connect Trackers):
+ * the login's code swapped for tokens kept here, never in the app; Disconnect; Sync now; which
+ * series an import found, so the sync (trackers/run.ts) knows them and the unsure ones wait for the
+ * reader; and asking the owner for another tracker by name.
  */
 
 const cantConnect = () => new ApiError(400, 'tracker_login', 'That login didn’t work. Try Connect again.');
 const away = () => new ApiError(503, 'tracker_away', 'The site isn’t answering just now. Try again in a minute.');
 const notHere = () => new ApiError(404, 'tracker_off', 'This server can’t connect to that site.');
+const notLinked = () => new ApiError(409, 'tracker_unlinked', 'Link MangaBaka first.');
+const offered = () => new ApiError(409, 'tracker_offered', 'That one is here already.');
 
 /** Whether an address is the app's own page for a site's login to come back to. */
-export function returnsHome(redirect: string, tracker: Tracker, origins: string[]): boolean {
+export function returnsHome(redirect: string, tracker: SyncTracker, origins: string[]): boolean {
   let url: URL;
   try {
     url = new URL(redirect);
@@ -56,9 +64,11 @@ export function trackerRoutes(deps: Deps) {
   r.use('/trackers/*', limit, requireLibrary(deps));
   // Each Connect asks the site to swap a code: fewer.
   const connects = rateLimit({ name: 'trackers-connect', max: 20, windowMs: 60_000 });
+  // Asks reach the owner: fewer, as for sources.
+  const asks = rateLimit({ name: 'trackers-ask', max: 10, windowMs: 60_000 });
 
   const siteOf = (name: string): Site => {
-    const tracker = parse(TrackerName, name);
+    const tracker = parse(SyncTrackerName, name);
     const site = sites[tracker];
     if (!site) throw notHere();
     return site;
@@ -70,11 +80,12 @@ export function trackerRoutes(deps: Deps) {
       .select({ tracker: trackerLinks.tracker, user: trackerLinks.userName, brokenAt: trackerLinks.brokenAt, askedAt: trackerLinks.askedAt })
       .from(trackerLinks)
       .where(eq(trackerLinks.libraryId, lib.id));
-    const links: TrackerLinkView[] = rows.map((row) => ({ tracker: row.tracker as Tracker, user: row.user, broken: row.brokenAt !== null }));
+    const links: TrackerLinkView[] = rows.map((row) => ({ tracker: row.tracker as SyncTracker, user: row.user, broken: row.brokenAt !== null }));
     const clients = {} as TrackersAnswer['clients'];
-    for (const tracker of TRACKERS) clients[tracker] = sites[tracker]?.clientId ?? null;
+    for (const tracker of SYNC_TRACKERS) clients[tracker] = sites[tracker]?.clientId ?? null;
     const asked = rows.some((row) => row.askedAt !== null && row.brokenAt === null);
-    return c.json<TrackersAnswer>({ links, clients, asked });
+    const requested = await db.select({ name: trackerAsks.name }).from(trackerAsks).where(eq(trackerAsks.libraryId, lib.id)).orderBy(asc(trackerAsks.at));
+    return c.json<TrackersAnswer>({ links, clients, asked, requested: requested.map((row) => row.name) });
   });
 
   r.post('/trackers/:tracker/connect', connects, async (c) => {
@@ -88,7 +99,6 @@ export function trackerRoutes(deps: Deps) {
       user = await site.viewer(tokens.access);
     } catch (err) {
       if (err instanceof TokenGone) throw cantConnect();
-      if (err instanceof SiteAway) throw away();
       log.warn({ err, tracker: site.tracker }, 'connecting a list failed');
       throw away();
     }
@@ -97,8 +107,47 @@ export function trackerRoutes(deps: Deps) {
   });
 
   r.delete('/trackers/:tracker', async (c) => {
-    const tracker = parse(TrackerName, c.req.param('tracker'));
-    await db.delete(trackerLinks).where(and(eq(trackerLinks.libraryId, c.var.library.id), eq(trackerLinks.tracker, tracker)));
+    const tracker = parse(SyncTrackerName, c.req.param('tracker'));
+    const refresh = await dropLink(deps.pool, env.KEY_PEPPER, c.var.library.id, tracker);
+    // Ended on the site behind the answer: forgotten here whatever the site says.
+    const site = sites[tracker];
+    if (refresh !== null && site?.revoke) {
+      void site.revoke(refresh).catch((err: unknown) => log.warn({ err, tracker }, 'ending a list login failed'));
+    }
+    return c.json({ ok: true });
+  });
+
+  // MangaBaka has no list by user name: Import list reads the list of the MangaBaka account linked here.
+  r.get('/trackers/mangabaka/list', async (c) => {
+    const site = sites.mangabaka;
+    if (!site) throw notHere();
+    const manga = deps.manga;
+    if (!manga) throw new ApiError(503, 'manga_off', 'Manga isn’t on, on this server.');
+    const link = await workingLink(deps.pool, c.var.library.id, 'mangabaka');
+    if (link === null) throw notLinked();
+    let listed: BakaListed[];
+    try {
+      const access = await accessFor(deps.pool, env.KEY_PEPPER, link, site, Date.now());
+      listed = await site.list(access);
+    } catch (err) {
+      if (err instanceof TokenGone) {
+        await breakLink(deps.pool, link);
+        throw notLinked();
+      }
+      if (err instanceof SiteAway) throw away();
+      throw err;
+    }
+    c.header('Cache-Control', 'private, no-store');
+    const entries = await bakaEntries(listed, manga.anilist);
+    return c.json<TrackerList>({ entries });
+  });
+
+  // Another tracker, by any name: it shows on the admin page's Sources part. Asked again, it stays as first typed.
+  r.post('/trackers/ask', asks, async (c) => {
+    const { name } = parse(TrackerAsk, await readJson(c));
+    const key = trackerAskKey(name);
+    if (isOfferedTracker(name)) throw offered();
+    await db.insert(trackerAsks).values({ libraryId: c.var.library.id, key, name }).onConflictDoNothing();
     return c.json({ ok: true });
   });
 

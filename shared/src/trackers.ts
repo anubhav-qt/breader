@@ -1,11 +1,17 @@
 import { z } from 'zod';
-import type { ListStatus, Tracker } from './manga.ts';
+import type { ListStatus } from './manga.ts';
 
 /*
- * AniList and MyAnimeList connected to a reader's library (server trackers/), to keep their lists
- * where the reader is: Settings, AniList and MAL. A connection is the site's own login; its tokens
- * stay on the server, sealed. The switches ride in the library's synced settings (`trackers`).
+ * AniList, MyAnimeList and MangaBaka connected to a reader's library (server trackers/), to keep
+ * their lists where the reader is: Settings, Connect Trackers. A connection is the site's own login;
+ * its tokens stay on the server, sealed. The switches ride in the library's synced settings
+ * (`trackers`). A reader asks for another tracker by name (`TrackerAsk`).
  */
+
+/** The sites a library connects to: the two an import reads lists from, and MangaBaka. */
+export const SYNC_TRACKERS = ['anilist', 'mal', 'mangabaka'] as const;
+export type SyncTracker = (typeof SYNC_TRACKERS)[number];
+export const SyncTrackerName = z.enum(SYNC_TRACKERS);
 
 /** The switches in Connect and sync, kept in the library's settings under `trackers`. */
 export interface TrackerPrefs {
@@ -42,7 +48,7 @@ export function withSwitch(prefs: TrackerPrefs, key: keyof TrackerPrefs, on: boo
 
 /** A connected site, as the app shows it. */
 export interface TrackerLinkView {
-  tracker: Tracker;
+  tracker: SyncTracker;
   /** The user name on the site. */
   user: string;
   /** The site no longer takes the login (it ran out or was taken back): Connect again. */
@@ -52,19 +58,21 @@ export interface TrackerLinkView {
 export interface TrackersAnswer {
   links: TrackerLinkView[];
   /** Each site's client id for its login page; null where this server can't connect to it. */
-  clients: Record<Tracker, string | null>;
+  clients: Record<SyncTracker, string | null>;
   /** Sync now was asked and the sync hasn't caught every series up yet. */
   asked: boolean;
+  /** Trackers this library asked for and the owner hasn't marked done, as typed. */
+  requested: string[];
 }
 
-/** Where a site sends the reader back after its login: the app's own page, /anilist or /mal. */
-export const trackerReturnPath = (tracker: Tracker) => `/${tracker}`;
+/** Where a site sends the reader back after its login: the app's own page, /anilist, /mal or /mangabaka. */
+export const trackerReturnPath = (tracker: SyncTracker) => `/${tracker}`;
 
 export const TrackerConnect = z.object({
   code: z.string().min(1).max(4000),
   /** The address the login was asked with, the same again: the site checks they match. */
   redirect: z.url().max(300),
-  /** MyAnimeList's PKCE verifier (plain), 43 to 128 characters. */
+  /** The PKCE verifier (MyAnimeList's plain, MangaBaka's S256), 43 to 128 characters. */
   verifier: z.string().min(43).max(128).regex(/^[A-Za-z0-9\-._~]+$/).optional(),
 });
 export type TrackerConnect = z.infer<typeof TrackerConnect>;
@@ -117,3 +125,46 @@ export const MAL_STATUS: Record<ListStatus, string> = {
   paused: 'on_hold',
   dropped: 'dropped',
 };
+
+/** MangaBaka's. Its own considering reads as planning, rereading as reading. */
+export const MANGABAKA_STATUS: Record<ListStatus, string> = {
+  reading: 'reading',
+  planning: 'plan_to_read',
+  completed: 'completed',
+  paused: 'paused',
+  dropped: 'dropped',
+};
+
+/** The longest tracker name a reader asks for. */
+export const MOST_TRACKER_NAME = 80;
+
+/** A tracker asked for by name: its spaces made one, so the same name typed twice is one ask. */
+export const TrackerAsk = z.object({
+  name: z.string().transform((s) => s.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(MOST_TRACKER_NAME)),
+});
+
+/** The key an asked name is kept by: the same name in any case is one ask. */
+export const trackerAskKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Keys of the trackers offered already, as a reader might type them: never asked for. */
+const OFFERED_KEYS = new Set(['anilist', 'mal', 'myanimelist', 'my anime list', 'mangabaka', 'manga baka']);
+
+/** Whether a typed name is a tracker offered already. */
+export const isOfferedTracker = (name: string) => OFFERED_KEYS.has(trackerAskKey(name));
+
+/** A tracker readers asked for, as the admin page shows it. */
+export interface TrackerAskRow {
+  /** Its name, as the first library to ask typed it. */
+  name: string;
+  key: string;
+  libraries: number;
+  first: string;
+  last: string;
+}
+
+export interface TrackerAsksAnswer {
+  rows: TrackerAskRow[];
+}
+
+/** The owner marks some done: each is cleared for every library that asked. */
+export const TrackerAsksDone = z.object({ keys: z.array(z.string().min(1).max(MOST_TRACKER_NAME)).min(1).max(500) });

@@ -35,6 +35,9 @@ export async function saveSeries(tx: Db | Tx, libraryId: string, series: Tracker
         sure: sql`excluded.sure`,
         listed: sql`excluded.listed`,
         foundAt: null,
+        // New ids: MangaBaka is asked again by them.
+        mangabakaId: null,
+        mangabakaAt: null,
       },
     });
 }

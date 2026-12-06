@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExtensionCard } from '@breader/shared/extensions';
 import { IconCheck, IconSliders } from '../../components/icons';
 import { Modal } from '../../components/Modal';
+import { RequestedTag, RequestField } from '../../components/Request';
 import { Ring } from '../../components/Ring';
 import { langName } from '../../lib/mangadex';
 import { askableFor, askSource, byName, forAdult, messageOf, pickSource, readSources, readStore, useSources } from './sources';
@@ -171,34 +172,27 @@ export function SourcesWindow({ adult, onLibrary, onClose }: Props) {
           <div key={card.pkg} className="at-row srcs-asked">
             <span className="at-icon srcs-letter">{letterOf(card.name)}</span>
             <span className="at-name">{card.name}</span>
-            <span className="srcs-tag">Requested</span>
+            <RequestedTag />
           </div>
         ))}
       </div>
     );
   }
 
-  let requestLook = 'btn-quiet';
-  if (found.match) requestLook = 'btn-primary';
-
   return (
     <Modal title="Sources" onClose={onClose} width={420} className="at srcs">
       {body}
       {sources.state !== 'failed' && (
-        <form className="srcs-ask" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
-          <div className="at-new">
-            <input
-              value={typed}
-              maxLength={MOST_NAME}
-              placeholder="Request a Source"
-              aria-label="Request a Source"
-              autoComplete="off"
-              spellCheck={false}
-              onFocus={loadStore}
-              onChange={(e) => { setTyped(e.target.value); setError(null); }}
-            />
-            <button type="submit" className={`btn ${requestLook}`} disabled={!found.match || asking}>Request</button>
-          </div>
+        <RequestField
+          label="Request a Source"
+          value={typed}
+          maxLength={MOST_NAME}
+          canAsk={found.match !== null}
+          asking={asking}
+          onFocus={loadStore}
+          onChange={(value) => { setTyped(value); setError(null); }}
+          onAsk={() => void ask()}
+        >
           {found.offered.length > 0 && (
             <div className="srcs-offered" role="group" aria-label="Sources to request">
               {found.offered.map((card) => (
@@ -206,7 +200,7 @@ export function SourcesWindow({ adult, onLibrary, onClose }: Props) {
               ))}
             </div>
           )}
-        </form>
+        </RequestField>
       )}
       {error && <p className="at-error" role="alert">{error}</p>}
     </Modal>

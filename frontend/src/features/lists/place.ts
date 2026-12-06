@@ -1,4 +1,5 @@
 import { PLACE_PER, placeChapter, placeKey, type ListEntry, type ListStatus, type MangaLink, type Tracker } from '@breader/shared/manga';
+import type { SyncTracker } from '@breader/shared/trackers';
 import type { ReadState } from '../../books/types';
 
 /*
@@ -52,9 +53,11 @@ function trackerPage(tracker: Tracker, id: number): string {
 /**
  * Whether a site's series is surely the list's: its page links the same series on AniList (by
  * AniList's card) or on MyAnimeList (by the list's own id). Found by its name alone, it may not be.
+ * No site links MangaBaka: a MangaBaka list's series goes by AniList's card alone.
  */
-export function linksTo(links: MangaLink[], tracker: Tracker, listId: number, cardId: number | null): boolean {
-  const pages = [trackerPage(tracker, listId)];
+export function linksTo(links: MangaLink[], tracker: SyncTracker, listId: number, cardId: number | null): boolean {
+  const pages: string[] = [];
+  if (tracker !== 'mangabaka') pages.push(trackerPage(tracker, listId));
   if (cardId !== null) pages.push(trackerPage('anilist', cardId));
   return links.some((l) => pages.includes(l.url.replace(/\/+$/, '')));
 }

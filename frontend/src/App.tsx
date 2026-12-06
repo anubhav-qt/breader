@@ -32,7 +32,8 @@ import { normColor } from './data/colors';
 import { canRemove, canShare, mixedCovers, mixedRecords, placeholderRecords, PREVIEW_MODES, sampleRecords, seriesRecords, type PreviewMode } from './data/library';
 import { useMangaPreview } from './data/mangaPreview';
 import type { AccountResponse, FeedLibrary, NewMutation } from '@breader/shared/protocol';
-import { ADULT_RATINGS, namesOf, type ListEntry, type MangaFound, type Tracker } from '@breader/shared/manga';
+import { ADULT_RATINGS, namesOf, type ListEntry, type MangaFound } from '@breader/shared/manga';
+import type { SyncTracker } from '@breader/shared/trackers';
 import { useLabels } from './data/labels';
 import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
 import { feedName, onFeedShelf } from './features/shared/facts';
@@ -57,7 +58,7 @@ import { importing, useNothingToCheck } from './features/lists/importState';
 import type { ListIds } from './features/lists/bringIn';
 import { furtherOf } from './features/lists/place';
 import { aboutOf, copiesOf, readUrlOf } from './features/lists/series';
-import { hasBack, unsureSeries } from './features/lists/trackers';
+import { backTo, unsureSeries } from './features/lists/trackers';
 import { useListImport } from './features/lists/useListImport';
 import { endRoom, endWords } from './features/lists/words';
 import type { About, Picked } from './features/manga/MangaPage';
@@ -914,8 +915,8 @@ export default function App() {
     return adding;
   }, [addNewSeries]);
 
-  /** Import list (features/lists): a reader's AniList or MyAnimeList list read by user name, then Check. */
-  const [importOpen, setImportOpen] = useState(false);
+  /** Import list (features/lists): a reader's AniList or MyAnimeList list read by user name, or their linked MangaBaka list, then Check. */
+  const [importOpen, setImportOpen] = useState(() => backTo() === 'import');
   const [checking, setChecking] = useState(false);
   /** Check opens: the message offering it has said its piece. */
   const openCheck = useCallback(() => {
@@ -934,8 +935,9 @@ export default function App() {
       return t;
     });
   }, [nothingLeft]);
-  /** Settings, AniList and MAL; open at once when a site's login just sent the reader back. */
-  const [trackersOpen, setTrackersOpen] = useState(hasBack);
+  /** Settings, Connect Trackers; open at once when a site's login just sent the reader back. */
+  // Back from a site's login: where it was started opens to finish it.
+  const [trackersOpen, setTrackersOpen] = useState(() => backTo() === 'settings');
   const runImport = useListImport({
     records: lib.records,
     lang: mdPrefs.lang,
@@ -999,7 +1001,7 @@ export default function App() {
     }
     setImportOpen(true);
   }, [say]);
-  const importRead = useCallback((tracker: Tracker, entries: ListEntry[]) => {
+  const importRead = useCallback((tracker: SyncTracker, entries: ListEntry[]) => {
     setImportOpen(false);
     setCategory('manga');
     setTab('mine');
@@ -1328,7 +1330,7 @@ export default function App() {
         setNewsDemo(null);
         setTrackersOpen(true);
       };
-      return { label: 'Open AniList and MAL', run };
+      return { label: 'Open Connect Trackers', run };
     }
     return null;
   };
@@ -2141,7 +2143,7 @@ export default function App() {
             }}
           />
         )}
-        {importOpen && <ImportList key="import-list" onClose={() => setImportOpen(false)} onList={importRead} />}
+        {importOpen && <ImportList key="import-list" ready={libraryOnServer} onClose={() => setImportOpen(false)} onList={importRead} />}
         {checking && (
           <CheckList
             key="check-list"

@@ -3,9 +3,10 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind } from '@breader/shared';
+import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { actOn, adminRows } from '../extensions/admin.ts';
+import { askRows, doneAsks } from '../trackers/asks.ts';
 import { ADMIN_JOBS, addCommand, changeAdminState, runKind } from '../lib/admin.ts';
 import { adminHub, inUseOrder } from '../lib/admin-live.ts';
 import { cancelSignIn, cliproxyFor, finishSignIn, listAccounts, putFirst, removeAccount, signInStatus, startSignIn, type Cliproxy } from '../lib/cliproxy.ts';
@@ -217,6 +218,18 @@ export function adminRoutes(deps: Deps) {
     checkToken(c);
     const { pkgs, act } = parse(ExtensionsAct, await readJson(c));
     return c.json({ changed: await actOn(deps.db, pkgs, act) });
+  });
+
+  // Trackers readers asked for by name (trackers/asks.ts), and Done for some.
+  r.get('/admin/trackers/asks', control, async (c) => {
+    checkToken(c);
+    return c.json<TrackerAsksAnswer>({ rows: await askRows(deps.db) });
+  });
+
+  r.post('/admin/trackers/asks/done', control, async (c) => {
+    checkToken(c);
+    const { keys } = parse(TrackerAsksDone, await readJson(c));
+    return c.json({ done: await doneAsks(deps.db, keys) });
   });
 
   // Being worked on: the library that sent it is told once, the next time it opens Breader.
