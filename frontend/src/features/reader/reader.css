@@ -13,9 +13,24 @@
 /* Everything but the design switch: the page, and the controls layered over it. */
 .rd-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .rd-chrome { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-/* In a book: above the bottom line of controls, in the page's own colours. */
-.toast-host.rd-toast { bottom: 88px; }
-.rd .toast { background: var(--r-fg); color: var(--r-bg); }
+/* In a book: a note like the others (chrome/Notes.tsx), on their floor over the bottom controls and
+   under the chrome, so a box the reader opens comes in front. In the page's own colours. */
+.toast-host.rd-toast { bottom: var(--note-floor); z-index: 4; }
+/* The same size as the notes beside it; only its colour sets it apart. */
+.rd .toast {
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--r-fg);
+  color: var(--r-bg);
+  font: var(--ui-w) 11px/1.2 var(--ui);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  max-width: calc(100vw - 24px);
+}
+.rd .toast:is(.has-action, .is-stay) { gap: 8px; padding: 5px 5px 5px 12px; }
+.rd .toast.is-stay .toast-text { margin-right: 0; padding: 0; }
+.rd .toast-action { height: 28px; padding: 0 10px; font: var(--ui-w-strong) 11px/1 var(--ui); }
+.rd .toast-close { width: 28px; height: 28px; }
 .rd :is(.toast-action, .toast-close:hover) { background: color-mix(in srgb, var(--r-bg) 16%, transparent); }
 .rd .toast-action:hover { background: color-mix(in srgb, var(--r-bg) 26%, transparent); }
 .rd :is(.toast-action, .toast-close):focus-visible { outline-color: var(--r-bg); }

@@ -40,8 +40,6 @@
 .pl-ask { justify-self: center; display: flex; align-items: center; min-width: 0; }
 .pl-ask > :is(.i3-pace, .i3-start, .i3-say) { justify-self: center; }
 
-/* What sat just over the bottom line now sits over the row. */
-.rd.has-play .rd-chrome > .i3-hint { bottom: calc(var(--foot) + 8px); }
 .rd.has-play .i3-drop { max-height: calc(100% - 92px - var(--foot)); }
 .rd.has-play .i3-drop.is-up { top: auto; bottom: calc(var(--foot) + 8px); }
 /* The voice sheet opens over the voices button, at the left of the row. */
@@ -205,8 +203,6 @@
 .pl-card-ways button.is-on .i3-dots-icon { color: var(--book-mark); }
 .pl-card-music { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; padding: 8px 4px 2px 10px; border-top: 1px solid var(--r-line); }
 .pl-card-music span { font: var(--ui-w) 11px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.07em; }
-/* A note over the row would cover it: it waits while the card is open. */
-.rd:has(.pl-card) .rd-chrome > .i3-hint { visibility: hidden; }
 /* A: the deck in the middle while the switch fits beside it, moved over when it doesn't. */
 .pl-A { grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
 

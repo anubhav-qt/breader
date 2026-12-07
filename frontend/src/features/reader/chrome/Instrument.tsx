@@ -19,6 +19,7 @@ import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, VOICES } from '.
 import { SpeakerChip } from './Cast';
 import { useGiveFocusBack, useTakeFocus } from './dropFocus';
 import { ChapterLabel, CloseDots, Digits, DotIcon, Typed } from './parts';
+import { Notes } from './Notes';
 import { RevisitMenu, RevisitWindow, type Scope } from './Revisit';
 import { SayAs } from './SayAs';
 import { SearchPanel } from './Search';
@@ -140,7 +141,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   }
 
   // What the AI has just made, said for a moment; and in the note design, where it is, on opening and as it moves on.
-  const news = useNowReady(aiProgress);
+  const news = useNowReady(bookId, aiProgress);
   const [aiSaid, setAiSaid] = useState<string | null>(null);
   const stageKey = `${aiProgress.stage}.${aiProgress.phase ?? ''}`;
   useEffect(() => {
@@ -209,34 +210,36 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
         />
       )}
 
-      {note && !focus.ask ? (
-        <div className="i3-hint" role="status">{note}</div>
-      ) : aiHint && !panel && !focus.ask && (
-        <div className="i3-hint is-ai" role="status"><Spark p={aiProgress} /><Typed text={aiHint} /></div>
-      )}
-
-      {/* The voice bar left on its own asks, for a moment, whether to go too (focus.ts). */}
-      <AnimatePresence>
-        {focus.ask && !panel && (
-          <Drop
-            key="bar-ask"
-            className="i3-hint is-ask"
-            role="group"
-            aria-label="Hide the voice bar"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            transition={springs.snappy}
-            onPointerEnter={() => focus.ask?.hold(true)}
-            onPointerLeave={() => focus.ask?.hold(false)}
-          >
-            <Typed text="Hide this bar too?" />
-            <button type="button" className="i3-begin" onClick={focus.ask.hide}>Hide</button>
-            {focus.ask.always && <button type="button" className="i3-para" onClick={focus.ask.hideAlways}>Always hide</button>}
-            <CloseDots onClick={focus.ask.close} />
-          </Drop>
+      <Notes>
+        {note && !focus.ask ? (
+          <div className="i3-hint" role="status">{note}</div>
+        ) : aiHint && !panel && !focus.ask && (
+          <div className="i3-hint is-ai" role="status"><Spark p={aiProgress} /><Typed text={aiHint} /></div>
         )}
-      </AnimatePresence>
+
+        {/* The voice bar left on its own asks, for a moment, whether to go too (focus.ts). */}
+        <AnimatePresence>
+          {focus.ask && !panel && (
+            <Drop
+              key="bar-ask"
+              className="i3-hint is-ask"
+              role="group"
+              aria-label="Hide the voice bar"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={springs.snappy}
+              onPointerEnter={() => focus.ask?.hold(true)}
+              onPointerLeave={() => focus.ask?.hold(false)}
+            >
+              <Typed text="Hide this bar too?" />
+              <button type="button" className="i3-begin" onClick={focus.ask.hide}>Hide</button>
+              {focus.ask.always && <button type="button" className="i3-para" onClick={focus.ask.hideAlways}>Always hide</button>}
+              <CloseDots onClick={focus.ask.close} />
+            </Drop>
+          )}
+        </AnimatePresence>
+      </Notes>
 
       {/* Clear, so nothing to fade: it goes with the tap that closes the drop, never left over the page. */}
       {panel && <div className={`i3-scrim${panel === 'recap' ? ' is-dim' : ''}`} onClick={() => openPanel(null)} />}

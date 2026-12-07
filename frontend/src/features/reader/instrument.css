@@ -23,6 +23,14 @@
    edges; the controls sit above it, live. */
 
 .rd .rd-chrome { view-transition-name: chrome; }
+/* The notes are their own picture, and only the new one shows: a note that changed mid-turn would
+   otherwise show twice, the old under the new. */
+.rd .i3-notes { view-transition-name: notes; }
+/* Under the controls' picture, as they are under its boxes when no page turns. */
+:root[data-turn]::view-transition-group(notes) { animation: none; z-index: 1; }
+:root[data-turn]::view-transition-group(chrome) { z-index: 2; }
+:root[data-turn]::view-transition-old(notes) { display: none; }
+:root[data-turn]::view-transition-new(notes) { animation: none; }
 
 ::view-transition { pointer-events: none; }
 :root[data-turn]::view-transition-group(root) { animation: none; }
@@ -338,7 +346,7 @@
 /* Left on its own, the bar asks above itself whether to go too; hidden, it's back when you wake the
    controls, or when the voice or the light stops. */
 .rd.is-barless:is(.is-listening, .is-pacing):not(.is-awake) .i3-foot:not(.is-setting) { opacity: 0; }
-.rd-chrome > .i3-hint.is-ask { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; pointer-events: auto; }
+.i3-notes > .i3-hint.is-ask { display: flex; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; pointer-events: auto; }
 .i3-hint.is-ask .i3-para { text-transform: uppercase; }
 .i3-hint.is-ask .i3-x { position: static; margin-left: -4px; }
 
@@ -370,13 +378,31 @@
 .i3-para.is-open { box-shadow: inset 0 0 0 1px var(--r-line); }
 .i3-para.is-open .i3-caret { transform: rotate(180deg); }
 .i3-start .i3-pace-b { margin-left: 4px; }
-/* What to do, in a word above the line, as the say-as tip is for touch. */
-.rd-chrome > .i3-hint {
+/* The notes over the bottom (chrome/Notes.tsx): each on one floor, just over the play row or the
+   bottom line, centred, unmoved by any box the reader opens. Under those boxes: they come in front.
+   Notes.tsx moves one only off another. */
+.rd { --note-floor: calc(var(--foot, 76px) + 6px); }
+.rd-chrome > .i3-notes {
   position: absolute;
-  left: 50%;
-  bottom: 84px;
-  translate: -50% 0;
-  z-index: 9;
+  /* As tall as the room over the floor: a page turn's picture of it holds the notes. */
+  top: 0;
+  left: 12px;
+  right: 12px;
+  bottom: var(--note-floor);
+  z-index: 6;
+  pointer-events: none;
+}
+.i3-notes > * {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
+  max-width: 100%;
+}
+/* What to do, in a word above the line, as the say-as tip is for touch. */
+.i3-notes > .i3-hint {
   padding: 7px 10px;
   border-radius: 9px;
   background: var(--r-bg);
@@ -386,8 +412,6 @@
   letter-spacing: 0.06em;
   color: var(--r-fg);
   /* One line when it fits; a long one wraps inside the screen on phones. */
-  width: max-content;
-  max-width: calc(100% - 24px);
   text-align: center;
   text-wrap: balance;
   pointer-events: none;
@@ -667,7 +691,19 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.sa-tip.is-touch { left: 50%; bottom: 52px; translate: -50% 0; }
+/* A note like the others (chrome/Notes.tsx): on their floor, under the boxes, wrapped on a narrow screen. */
+.sa-tip.is-touch {
+  left: 12px;
+  right: 12px;
+  bottom: var(--note-floor);
+  z-index: 6;
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
 /* The top buttons' tips sit over the bar they come from. */
 .sa-tip.is-head { z-index: 10; }
 

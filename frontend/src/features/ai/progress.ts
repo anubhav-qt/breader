@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { AiStatus } from '@breader/shared/ai';
 import { hasKey } from '../../data/sync';
 import { api } from '../../lib/api';
@@ -184,21 +184,34 @@ export function useCardProgress(id: string, on: boolean): AiProgress {
   return DONE;
 }
 
-/**
- * Parts that just became ready, said for a few seconds: "2 voices are ready". Nothing on the first
- * look, only on a change while it's open.
+/*
+ * Parts that are ready, said once per book on this device: as one becomes ready, or on the first
+ * open of a book that has some already. Never again on later opens. Kept by book, the parts said.
  */
-export function useNowReady(p: AiProgress, ms = 6000): AiFeature[] {
-  const before = useRef<AiProgress | null>(null);
+const SAID = 'breader.ai.said.v1';
+let said = readLocal<Record<string, AiFeature[]>>(SAID, {});
+
+/** The ready parts of a book not said yet. Nothing while the first look is made up. */
+export function unsaid(p: AiProgress, before: AiFeature[] = []): AiFeature[] {
+  if (p.known === false) return [];
+  return FEATURES.filter((f) => p.features[f] === 'ready' && !before.includes(f));
+}
+
+function markSaid(book: string, features: AiFeature[]) {
+  const before = said[book] ?? [];
+  said = { ...said, [book]: [...before, ...features] };
+  writeLocal(SAID, said);
+}
+
+/** Parts that are ready and not said before for this book, said for a few seconds: "2 voices are ready". */
+export function useNowReady(book: string, p: AiProgress, ms = 6000): AiFeature[] {
   const [news, setNews] = useState<AiFeature[]>([]);
   useEffect(() => {
-    const was = before.current;
-    before.current = p;
-    if (!was) return;
-    const turned = FEATURES.filter((f) => p.features[f] === 'ready' && was.features[f] !== 'ready');
-    if (!turned.length) return;
-    setNews(turned);
-  }, [p]);
+    const fresh = unsaid(p, said[book]);
+    if (!fresh.length) return;
+    markSaid(book, fresh);
+    setNews(fresh);
+  }, [book, p]);
   useEffect(() => {
     if (!news.length) return;
     const t = window.setTimeout(() => setNews([]), ms);
@@ -227,9 +240,11 @@ function retire(book: string) {
   setRetired({ ...retired, [book]: true });
 }
 
-/** Development only: every book's wave again, for the design strip's "ready". */
+/** Development only: every book's wave and ready line again, for the design strip's "ready". */
 export function forgetDone() {
   setRetired({});
+  said = {};
+  writeLocal(SAID, said);
 }
 
 /** How long the wave runs, seen, before a move puts the meter away. */

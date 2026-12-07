@@ -38,6 +38,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   all rings in one frame), `Reveal.tsx` opens a book: the ring, and once a book that was waited for is in, the
   word "breader" written out before it opens (a quick open skips it). Less motion: still dots. A series' page
   shows its chapters coming as rows (`features/manga/ChapterSkeleton.tsx`). The reader's code loads with the book.
+- The reader's notes that come and go (the AI's ready line, a plain note, the bar's question, the toast, the touch
+  tip, the row's nudge) sit on one floor over the play row, under any box the reader opens, which never moves them;
+  one moves only off another, sideways then up (`chrome/Notes.tsx`, `notePlace.ts`). A page turn shows only the new
+  notes. The ready line says each part once per book on a device (`useNowReady`, `features/ai/progress.ts`).
 - The app opens offline (`public/sw.js`, built app only). On a first visit its files load before the worker runs, so once
   it takes over and the browser is idle they're asked for again through it (`lib/keepLoaded.ts`), from the browser's cache.
   A series' page downloads chapters to read offline (`books/kept.ts`): each row's button (download, ring while it comes,
