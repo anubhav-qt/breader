@@ -41,6 +41,7 @@ export const IconDash = (p: P) => (<svg {...base} strokeWidth={2.4} {...p}><path
 export const IconPlus = (p: P) => (<svg {...base} strokeWidth={2.3} {...p}><path d="M12 5v14M5 12h14" /></svg>);
 export const IconLock = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" /></svg>);
 export const IconPeople = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><circle cx="9" cy="8.5" r="3.3" /><path d="M3.5 19.5c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5" /><circle cx="16.8" cy="9.3" r="2.6" /><path d="M16.5 14.4c2.2.1 3.7 1.6 4.1 4.3" /></svg>);
+export const IconRetry = (p: P) => (<svg {...base} strokeWidth={1.9} {...p}><path d="M19 12a7 7 0 1 1-2.05-4.95" /><path d="M19 4.5V8h-3.5" /></svg>);
 export const IconTrash = (p: P) => (
   <svg {...base} strokeWidth={1.9} {...p}><path d="M4.5 7h15M9.5 7V5.3c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3V7" /><path d="m6.5 7 .8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5" /></svg>
 );

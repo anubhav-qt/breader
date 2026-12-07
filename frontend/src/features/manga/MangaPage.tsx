@@ -1,10 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { namesIn, seriesName, shownKind, type AniCard, type AniListAbout, type AniRelation, type MangaChapter, type MangaFound, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
-import { IconBack, IconCheck, IconOrder, IconOut, IconPlus } from '../../components/icons';
+import { IconBack, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconSelect, IconTrash } from '../../components/icons';
+import { BulkBar, type BulkAction } from '../../components/BulkBar';
+import { FULL, keepChapters, letGo, stopChapter, useKept } from '../../books/kept';
 import { useLabels } from '../../data/labels';
 import { filledIn, laidOut, listOf, madeBy, pickChapters, remoteOf, startOf, type Fill } from '../../books/remote';
-import type { BookRecord, Position } from '../../books/types';
+import type { BookRecord, Position, RemoteChapter } from '../../books/types';
 import { ApiError } from '../../lib/api';
 import { shortDate } from '../../lib/format';
 import { usePageTitle } from '../../lib/pageTitle';
@@ -19,6 +21,8 @@ import { alsoOf, alsoUrls, copyKey, sharpest, urlOf, useCopies, type Copy, type 
 import './manga.css';
 import { Ring } from '../../components/Ring';
 import { ChapterSkeleton } from './ChapterSkeleton';
+import { keepable, keepStateOf, pickedWork, pickRun, type KeepView } from './keep';
+import { KeepButton } from './KeepButton';
 
 /*
  * A series' page, with an address of its own (#/manga/<id>), so a chapter read from it comes back
@@ -59,6 +63,10 @@ interface Props {
   /** The number of the chapter a series in My manga is at, the same on every site. */
   placeOf: (rec: BookRecord) => number | null;
   onRead: (about: About, picked: Picked, had: BookRecord | undefined, from: Position | undefined, rect: DOMRect | undefined) => Promise<void> | void;
+  /** Puts the series in My manga if it isn't, as Read does, so its chapters can be kept here. */
+  onKeep: (about: About, picked: Picked) => Promise<BookRecord>;
+  /** A message at the foot of the screen, with an action such as Undo. */
+  say: (text: string, more?: { action?: { label: string; run: () => void }; focus?: boolean }) => void;
   /** The Add to list, for this series: every library it can go in, My manga one of them. */
   onAddTo: (about: About, picked: Picked, had: BookRecord | undefined) => void;
   /** Whether a series in My manga goes to the reader's connected trackers. */
@@ -139,7 +147,7 @@ function startLang(found: MangaFound[], recordOf: Props['recordOf'], prefs: Mang
   return langs[0];
 }
 
-function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
+function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
   const labels = useLabels();
   const main = start[0];
   // A series in one of the reader's libraries opens, 18+ or not, whatever Browse's 18+ is.
@@ -160,6 +168,34 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
   const [busy, setBusy] = useState(false);
   const coverRef = useRef<HTMLDivElement>(null);
   const hereRef = useRef<HTMLLIElement>(null);
+  /** Picking chapters to download or remove together, and those picked, by id. */
+  const [picking, setPicking] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  /** The last row picked or unpicked: a Shift-click picks every row from it. */
+  const lastTick = useRef<string | null>(null);
+  const pickingRef = useRef(false);
+  pickingRef.current = picking;
+  /** Until when a tap on a row does nothing: the bar's second tap of a quick double tap lands on one once it's gone. */
+  const quietUntil = useRef(0);
+  const stopPicking = () => {
+    quietUntil.current = performance.now() + 500;
+    setPicking(false);
+  };
+  const quiet = () => performance.now() < quietUntil.current;
+  /** Select, and the list, so focus never falls to the page's top as Select and the bar come and go. */
+  const selectRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const pickFromKeyboard = useRef(false);
+  useEffect(() => {
+    if (picking) {
+      if (!pickFromKeyboard.current) return;
+      pickFromKeyboard.current = false;
+      listRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      return;
+    }
+    // Focus was on the bar, now gone: back to Select.
+    if (document.activeElement === document.body) selectRef.current?.focus();
+  }, [picking]);
   const { places, settled } = useCopies(main.card.title, start, prefs, lang);
   usePageTitle(main.card.title);
 
@@ -181,6 +217,11 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       // A dialog over the page closes on its own.
       if (document.querySelector('[role="dialog"]')) return;
+      // Picking stops first; the page goes on the next.
+      if (pickingRef.current) {
+        stopPicking();
+        return;
+      }
       backRef.current();
     };
     window.addEventListener('keydown', onKey);
@@ -424,6 +465,112 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
     writeLocal(NEWEST_FIRST, !newest);
   };
 
+  // Chapters kept here to read offline: each row's own button, or picked together.
+  const keeping = useKept(hadAt?.key);
+  const view: KeepView = { kept: keeping.kept, now: keeping.now, waiting: new Set(keeping.waiting), missed: new Set(keeping.missed) };
+  const keepableIds = order.filter((i) => keepable(chapters[i])).map((i) => chapters[i].id);
+  // Why this series' chapters didn't come: the device out of room, or the last trouble.
+  let keepTrouble: string | null = null;
+  if (keepableIds.some((id) => view.missed.has(id))) {
+    if (keeping.full) keepTrouble = FULL;
+    else keepTrouble = keeping.failed;
+  }
+  const keepThese = (these: RemoteChapter[]) => {
+    if (these.length === 0) return;
+    // Kept for good, so the browser doesn't clear it to make room.
+    void navigator.storage?.persist?.().catch(() => false);
+    if (hadAt) {
+      keepChapters(hadAt.key, these);
+      return;
+    }
+    // Not in My manga yet: it goes in first, as what's kept of a series not in a library goes.
+    if (!a) return;
+    once(async () => {
+      const rec = await onKeep(a, pickedNow);
+      const key = remoteOf(rec.url)?.key;
+      if (key) keepChapters(key, these);
+    });
+  };
+  const dropThese = (these: RemoteChapter[], fromKeyboard: boolean) => {
+    const key = hadAt?.key;
+    if (!key || these.length === 0) return;
+    const removing = letGo(key, these.map((c) => c.id));
+    // Undo downloads them again, once they're gone, so what's left of them isn't taken for kept.
+    const undo = async () => {
+      await removing.catch(() => {});
+      keepChapters(key, these);
+    };
+    let text = `${plural(these.length, 'chapter')} removed from this device`;
+    if (these.length === 1) text = `${these[0].label} removed from this device`;
+    say(text, { action: { label: 'Undo', run: () => void undo() }, focus: fromKeyboard });
+  };
+  const onKeepButton = (c: RemoteChapter, fromKeyboard: boolean) => {
+    const now = keepStateOf(c.id, view).state;
+    if (now === 'waiting' || now === 'going') {
+      stopChapter(c.id);
+    } else if (now === 'done') {
+      dropThese([c], fromKeyboard);
+    } else {
+      keepThese([c]);
+    }
+  };
+
+  /** A row tapped: reads from that chapter. */
+  const readFrom = (c: RemoteChapter) => {
+    if (quiet() || !a) return;
+    once(() => onRead(a, pickedNow, had, startOf(c), rect()));
+  };
+  const startPicking = (fromKeyboard: boolean) => {
+    pickFromKeyboard.current = fromKeyboard;
+    setTicked(new Set());
+    lastTick.current = null;
+    setPicking(true);
+  };
+  /** A row picked or unpicked; with Shift, every row from the last one picked. */
+  const tick = (id: string, run: boolean) => {
+    let next: Set<string>;
+    if (run) {
+      next = pickRun(ticked, keepableIds, lastTick.current, id);
+    } else {
+      next = new Set(ticked);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+    }
+    lastTick.current = id;
+    setTicked(next);
+  };
+  // Only those still on the list count: another language's go.
+  const tickedCount = keepableIds.filter((id) => ticked.has(id)).length;
+  const allTicked = keepableIds.length > 0 && tickedCount === keepableIds.length;
+  const tickAll = () => {
+    if (allTicked) setTicked(new Set());
+    else setTicked(new Set(keepableIds));
+  };
+  const work = pickedWork(ticked, chapters, view);
+  const bulkActions: BulkAction[] = [
+    {
+      key: 'download',
+      label: 'Download',
+      icon: <IconDownload />,
+      disabled: work.get.length === 0 || (!hadAt && !a) || busy,
+      run: () => {
+        keepThese(work.get);
+        stopPicking();
+      },
+    },
+    {
+      key: 'remove',
+      label: 'Remove downloads',
+      icon: <IconTrash />,
+      danger: true,
+      disabled: work.drop.length === 0,
+      run: (fromKeyboard) => {
+        dropThese(work.drop, fromKeyboard);
+        stopPicking();
+      },
+    },
+  ];
+
   return (
     <motion.div
       className="mdp"
@@ -487,6 +634,12 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
           <span>{count}</span>
           <span className="mds-ch-tools">
             {hereAt >= 0 && <button type="button" className="mds-here" onClick={toHere}>{`You’re on Ch. ${here ?? ''}`}</button>}
+            {keepableIds.length > 0 && !picking && (
+              <button ref={selectRef} type="button" className="mds-order mds-select" onClick={(e) => startPicking(e.detail === 0)} title="Select chapters to download">
+                <IconSelect />
+                <span>Select</span>
+              </button>
+            )}
             {chapters.length > 1 && (
               <button type="button" className="mds-order" onClick={flipOrder} title={newest ? 'Show the first chapter first' : 'Show the latest chapter first'}>
                 <IconOrder />
@@ -505,8 +658,9 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
         </div>
         {list.state === 'loading' && <ChapterSkeleton />}
         {list.state === 'error' && <p className="mds-error">{list.message}</p>}
+        {keepTrouble && <p className="mds-error" role="status">{keepTrouble}</p>}
         {chapters.length > 0 && (
-          <ol className="mds-chapters">
+          <ol ref={listRef} className={`mds-chapters${picking ? ' is-picking' : ''}`}>
             {order.map((i) => {
               const c = chapters[i];
               let made = madeBy(c);
@@ -519,6 +673,14 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
                   <span className="mds-ch-d">{c.external ? <IconOut /> : shortDate(picked[i].at)}</span>
                 </>
               );
+              if (c.external && picking) {
+                // Read on its publisher's site: nothing to keep, so nothing to pick.
+                return (
+                  <li key={c.id}>
+                    <span className="mds-ch is-out is-off"><span className="mds-pick is-none" />{body}</span>
+                  </li>
+                );
+              }
               if (c.external) {
                 return (
                   <li key={c.id}>
@@ -529,15 +691,41 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onA
               let cls = 'mds-ch';
               if (i === hereAt) cls += ' is-here';
               else if (i < hereAt) cls += ' is-read';
+              if (picking && !keepable(c)) {
+                // No pages to keep: nothing to pick.
+                return (
+                  <li key={c.id} ref={i === hereAt ? hereRef : undefined}>
+                    <span className={`${cls} is-off`}><span className="mds-pick is-none" />{body}</span>
+                  </li>
+                );
+              }
+              if (picking) {
+                const on = ticked.has(c.id);
+                if (on) cls += ' is-picked';
+                return (
+                  <li key={c.id} ref={i === hereAt ? hereRef : undefined}>
+                    <button type="button" className={cls} aria-pressed={on} onClick={(e) => tick(c.id, e.shiftKey)}>
+                      <span className={`mds-pick${on ? ' is-on' : ''}`}>{on && <IconCheck />}</span>
+                      {body}
+                    </button>
+                  </li>
+                );
+              }
               return (
                 <li key={c.id} ref={i === hereAt ? hereRef : undefined}>
-                  <button type="button" className={cls} aria-current={i === hereAt ? 'step' : undefined} disabled={!a || busy} onClick={() => a && once(() => onRead(a, pickedNow, had, startOf(c), rect()))}>{body}</button>
+                  <button type="button" className={cls} aria-current={i === hereAt ? 'step' : undefined} disabled={!a || busy} onClick={() => readFrom(c)}>{body}</button>
+                  {keepable(c) && <KeepButton keep={keepStateOf(c.id, view)} label={c.label} disabled={busy && !hadAt} onClick={(fromKeyboard) => { if (!quiet()) onKeepButton(c, fromKeyboard); }} />}
                 </li>
               );
             })}
           </ol>
         )}
       </div>
+      {picking && (
+        <div className="mds-bulk">
+          <BulkBar count={tickedCount} all={allTicked} onAll={tickAll} actions={bulkActions} onDone={stopPicking} />
+        </div>
+      )}
     </motion.div>
   );
 }

@@ -8,6 +8,7 @@ import { report } from './lib/report';
 import { forgiveMovedNodes } from './lib/translators';
 import { reloadOnStaleBuild } from './lib/stale-build';
 import { startPicking } from './lib/api';
+import { keepLoadedFiles } from './lib/keepLoaded';
 
 reloadOnStaleBuild();
 // A page translator moving a node React made never blanks the app (lib/translators.ts).
@@ -24,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
 // The app kept in this browser, to open with no connection (public/sw.js). Not while developing,
 // where a kept page would hide each change.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  keepLoadedFiles(navigator.serviceWorker);
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });

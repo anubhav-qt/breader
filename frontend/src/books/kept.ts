@@ -172,16 +172,23 @@ export interface Keeping {
 
 let queue: Array<{ series: string; chapter: RemoteChapter }> = [];
 let now: Keeping | null = null;
-let failed: string | null = null;
+/** The last trouble keeping each series' chapters. */
+const failedOf = new Map<string, string>();
 /** The device ran out of room for more: nothing more is kept until the reader makes some. */
 let full = false;
 let stopped = false;
-/** Chapters that wouldn't come, one after another: past GIVE_UP, the rest wait for another try too. */
-let missed = 0;
+/** Each series' chapters that wouldn't come, one after another: past GIVE_UP, its rest wait for another try too. */
+const missedOf = new Map<string, number>();
 /** A chapter that won't come is passed over; this many in a row, and the site or the laptop is likely down. */
 const GIVE_UP = 3;
 /** Series let go of while one of their chapters was being kept: what it brought goes too. */
 const gone = new Set<string>();
+/** Chapters let go of while being kept: what they brought goes too. */
+const goneChapters = new Set<string>();
+/** The chapter under way, stopped on its own: the rest of the queue carries on. */
+let dropped: string | null = null;
+/** Chapters that wouldn't come, or were left when keeping gave up, and their series: each tried again when asked. */
+const missedIds = new Map<string, string>();
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((l) => l());
 
@@ -190,24 +197,27 @@ async function run() {
   const store = db;
   while (queue.length && !stopped) {
     const { series, chapter } = queue.shift()!;
-    const note = await noteOf(series);
-    if (note[chapter.id]?.done) continue;
+    // Under way from the moment it leaves the queue, so it's never shown as neither.
     now = { series, chapter: chapter.id, label: chapter.label, done: 0, of: chapter.pages };
     tell();
     let bytes = 0;
     try {
+      const note = await noteOf(series);
+      if (note[chapter.id]?.done) continue;
       // A source's chapter not opened yet: counted first.
       let pages = chapter.pages;
       if (!pages && onSource(chapter.id)) pages = await countPages(chapter.id);
       if (!pages) throw new Error(`${chapter.label} has no pages to keep.`);
       now = { ...now, of: pages };
       const label = { label: chapter.label, number: chapter.number };
-      note[chapter.id] = { pages, bytes: note[chapter.id]?.bytes ?? 0, done: false, ...label };
-      await set(noteKey(series), note, store);
+      await editNote(series, (n) => {
+        n[chapter.id] = { pages, bytes: n[chapter.id]?.bytes ?? 0, done: false, ...label };
+      });
       tell();
       const got: Blob[] = [];
+      const cut = () => stopped || dropped === chapter.id;
       for (let n = 0; n < pages; n++) {
-        if (stopped) break;
+        if (cut()) break;
         let blob = await keptPage(chapter.id, n);
         if (!blob) {
           // Once more, then it waits for another try.
@@ -220,34 +230,72 @@ async function run() {
         now = { ...now, done: n + 1 };
         tell();
       }
-      if (gone.delete(series)) {
+      const letGoOf = () => gone.has(series) || goneChapters.has(chapter.id);
+      if (letGoOf()) {
         await dropPages(chapter.id, pages, store);
+        await editNote(series, (n) => {
+          delete n[chapter.id];
+        });
         continue;
       }
       // All in: packed into the CBZ, and the pages kept one by one, for stopping and starting again, let go.
-      if (!stopped) {
+      const whole = !cut();
+      if (whole) {
         bytes = await pack(chapter.id, got, store);
         await dropPages(chapter.id, pages, store);
       }
-      const after = await noteOf(series);
-      after[chapter.id] = { pages, bytes, done: !stopped, ...label };
-      await set(noteKey(series), after, store);
-      missed = 0;
-    } catch (e) {
-      if (outOfRoom(e)) {
-        full = true;
-        queue = [];
+      // Let go of while it was packed: what it packed goes too, never noted as kept.
+      let goneWhilePacked = false;
+      await editNote(series, (n) => {
+        if (letGoOf()) {
+          goneWhilePacked = true;
+          delete n[chapter.id];
+          return;
+        }
+        n[chapter.id] = { pages, bytes, done: whole, ...label };
+      });
+      if (goneWhilePacked) {
+        await del(cbzKey(chapter.id), store).catch(() => {});
+        opened.delete(chapter.id);
         continue;
       }
-      failed = e instanceof Error ? e.message : 'A page wouldn’t come.';
-      missed += 1;
-      if (missed >= GIVE_UP) queue = [];
+      missedOf.delete(series);
+    } catch (e) {
+      missedIds.set(chapter.id, series);
+      if (outOfRoom(e)) {
+        // No room for any series.
+        full = true;
+        giveUp(() => true);
+        continue;
+      }
+      let trouble = 'A page wouldn’t come.';
+      if (e instanceof Error) trouble = e.message;
+      failedOf.set(series, trouble);
+      const inARow = (missedOf.get(series) ?? 0) + 1;
+      missedOf.set(series, inARow);
+      // Only this series' source is likely down: the others carry on.
+      if (inARow >= GIVE_UP) giveUp((q) => q.series === series);
+    } finally {
+      dropped = null;
+      goneChapters.delete(chapter.id);
+      // Done with, however it ended, so the series' next chapter is never taken for let go of.
+      gone.delete(series);
     }
   }
   now = null;
   stopped = false;
-  missed = 0;
+  missedOf.clear();
   tell();
+  // Chapters asked for while keeping was stopping: their turn now.
+  if (queue.length) void run();
+}
+
+/** Keeping these stops for now: those waiting are marked as not come, to try again. */
+function giveUp(these: (q: (typeof queue)[number]) => boolean) {
+  for (const q of queue) {
+    if (these(q)) missedIds.set(q.chapter.id, q.series);
+  }
+  queue = queue.filter((q) => !these(q));
 }
 
 /** The browser's room for what it keeps is used up, or the device's memory for packing a chapter. */
@@ -264,16 +312,28 @@ export const FULL = 'This device is out of room. Save what’s downloaded as a C
  * opened yet (no pages) is counted when its turn comes.
  */
 export function keepChapters(series: string, chapters: RemoteChapter[]) {
-  failed = null;
+  failedOf.delete(series);
   full = false;
   const queued = new Set(queue.map((q) => q.chapter.id));
   for (const c of chapters) {
-    if (!(c.pages > 0 || onSource(c.id)) || queued.has(c.id) || now?.chapter === c.id) continue;
+    if (!(c.pages > 0 || onSource(c.id)) || queued.has(c.id) || stillComing(c.id)) continue;
+    missedIds.delete(c.id);
     queue.push({ series, chapter: c });
     queued.add(c.id);
   }
   tell();
   void run();
+}
+
+/**
+ * The chapter under way and not being stopped. One being stopped or let go of (Undo right after a
+ * remove) is asked for again after it.
+ */
+function stillComing(chapter: string): boolean {
+  if (now?.chapter !== chapter) return false;
+  if (stopped || dropped === chapter) return false;
+  if (goneChapters.has(chapter) || gone.has(now.series)) return false;
+  return true;
 }
 
 /** Stops keeping: the chapter under way is left part kept, to finish another time. */
@@ -283,26 +343,83 @@ export function stopKeeping() {
   tell();
 }
 
+/** Stops keeping one chapter, waiting or under way, and the rest carry on. Part kept, it finishes another time. */
+export function stopChapter(chapter: string) {
+  queue = queue.filter((q) => q.chapter.id !== chapter);
+  if (now?.chapter === chapter) dropped = chapter;
+  tell();
+}
+
 /** Lets go of a series' kept chapters: all of them, or those named. */
 export async function letGo(series: string, chapters?: string[]) {
   if (!db) return;
   const store = db;
-  if (now?.series === series) {
-    gone.add(series);
-    stopKeeping();
+  if (chapters) {
+    // Only these: the rest keep coming.
+    for (const id of chapters) {
+      if (now?.chapter === id) goneChapters.add(id);
+      stopChapter(id);
+      missedIds.delete(id);
+    }
+  } else {
+    // The chapter under way stops if it's this series'; other series' keep coming.
+    if (now?.series === series) {
+      gone.add(series);
+      dropped = now.chapter;
+    }
+    queue = queue.filter((q) => q.series !== series);
+    for (const [id, of] of missedIds) {
+      if (of === series) missedIds.delete(id);
+    }
   }
-  queue = queue.filter((q) => q.series !== series);
-  const note = await noteOf(series);
-  for (const [id, c] of Object.entries(note)) {
-    if (chapters && !chapters.includes(id)) continue;
-    await dropPages(id, c.pages, store);
-    await del(cbzKey(id), store).catch(() => {});
-    opened.delete(id);
-    delete note[id];
+  // Marked as not kept first, so they never open while their files go, and are still noted (to let
+  // go of again) if the page closes before they're gone.
+  const going: Array<{ id: string; pages: number }> = [];
+  await editNote(series, (note) => {
+    for (const [id, c] of Object.entries(note)) {
+      if (chapters && !chapters.includes(id)) continue;
+      going.push({ id, pages: c.pages });
+      c.done = false;
+    }
+  });
+  for (const c of going) opened.delete(c.id);
+  tell();
+  for (const c of going) {
+    await dropPages(c.id, c.pages, store);
+    await del(cbzKey(c.id), store).catch(() => {});
   }
+  await editNote(series, (note) => {
+    for (const c of going) {
+      // One kept again meanwhile stays.
+      if (!note[c.id]?.done) delete note[c.id];
+    }
+  });
+  tell();
+}
+
+/** A series' note of what it keeps, or none once it keeps nothing. */
+async function writeNote(series: string, note: Kept, store: NonNullable<typeof db>) {
   if (Object.keys(note).length) await set(noteKey(series), note, store);
   else await del(noteKey(series), store).catch(() => {});
-  tell();
+}
+
+/** The note changes asked for so far, made one after another. */
+let noteEdits: Promise<void> = Promise.resolve();
+
+/**
+ * Changes a series' note: read, changed and written before the next change reads it, so keeping
+ * and letting go at once never write over each other.
+ */
+function editNote(series: string, change: (note: Kept) => void): Promise<void> {
+  const store = db;
+  if (!store) return Promise.resolve();
+  const edit = noteEdits.then(async () => {
+    const note = await noteOf(series);
+    change(note);
+    await writeNote(series, note, store);
+  });
+  noteEdits = edit.catch(() => {});
+  return edit;
 }
 
 /** Series no longer in the library let go of what they kept. */
@@ -319,20 +436,47 @@ export async function sweepKept(live: ReadonlySet<string>) {
   }
 }
 
+/**
+ * How keeping a series goes: the chapter under way, those waiting (their ids), those that wouldn't
+ * come (any series' ids), the last trouble, and whether the device is out of room.
+ */
+export interface KeptState {
+  now: Keeping | null;
+  queued: number;
+  waiting: string[];
+  missed: string[];
+  failed: string | null;
+  full: boolean;
+}
+
+/** How keeping a series goes, now. */
+export function keepingOf(series: string): KeptState {
+  const waiting = queue.filter((q) => q.series === series).map((q) => q.chapter.id);
+  let mine: Keeping | null = null;
+  if (now?.series === series) mine = now;
+  return { now: mine, queued: waiting.length, waiting, missed: [...missedIds.keys()], failed: failedOf.get(series) ?? null, full };
+}
+
+/** Told each time keeping moves on; returns a way to stop being told. */
+export function onKeeping(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 /** What a series has kept here, and what's being kept now. */
 export function useKept(series: string | undefined) {
   const [kept, setKept] = useState<Kept>({});
-  const [state, setState] = useState<{ now: Keeping | null; queued: number; failed: string | null; full: boolean }>({ now: null, queued: 0, failed: null, full: false });
+  const [state, setState] = useState<KeptState>({ now: null, queued: 0, waiting: [], missed: [], failed: null, full: false });
   useEffect(() => {
     if (!series) return;
     let live = true;
     const update = () => {
       void noteOf(series).then((k) => { if (live) setKept(k); });
-      setState({ now: now?.series === series ? now : null, queued: queue.filter((q) => q.series === series).length, failed, full });
+      setState(keepingOf(series));
     };
     update();
-    listeners.add(update);
-    return () => { live = false; listeners.delete(update); };
+    const off = onKeeping(update);
+    return () => { live = false; off(); };
   }, [series]);
   return { kept, ...state };
 }

@@ -247,7 +247,7 @@
 }
 .mds-ch:hover:not(:disabled) { background: var(--fill); }
 .mds-ch-n { font: var(--ui-w) 13px/1 var(--ui); white-space: nowrap; }
-.mds-ch-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--read); font-size: 22px; line-height: 1; }
+.mds-ch-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--read); font-size: 16px; line-height: 1; }
 .mds-ch-g { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--ui-w) 11.5px/1.2 var(--ui); color: var(--ink-2); }
 .mds-ch-d { justify-self: end; display: flex; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); white-space: nowrap; }
 .mds-ch-d svg { width: 15px; height: 15px; }
@@ -268,6 +268,40 @@
 .mds-order { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 10px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink); white-space: nowrap; transition: background-color 140ms ease; }
 .mds-order:hover { background: var(--fill); }
 .mds-order svg { width: 16px; height: 16px; color: var(--ink-2); }
+
+/* A chapter's download, beside its row (KeepButton.tsx): an arrow, a ring filling as it comes, a tick once kept. */
+.mds-chapters li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; column-gap: 2px; }
+.mds-chapters.is-picking li { grid-template-columns: minmax(0, 1fr); }
+.mds-dl { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); transition: background-color 140ms ease, color 140ms ease; }
+.mds-dl:hover:not(:disabled) { background: var(--fill); color: var(--ink); }
+.mds-dl:disabled { opacity: 0.4; }
+.mds-dl svg { width: 18px; height: 18px; }
+.mds-dl.is-done { color: var(--ink); }
+.mds-dl.is-failed, .mds-dl.is-failed:hover:not(:disabled) { color: var(--danger); }
+.mds-dl .mds-dl-ring { position: absolute; inset: 6px; width: auto; height: auto; transform: rotate(-90deg); }
+.mds-dl-ring circle { fill: none; stroke-width: 2.4; }
+.mds-dl-track { stroke: var(--line); }
+.mds-dl-fill { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset 120ms linear; }
+.mds-dl.is-waiting .mds-dl-track { stroke: var(--ink-2); stroke-dasharray: 1.5 4.2; }
+.mds-dl-stop { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+
+/* Picking chapters (Select): a circle before each, filled with a tick once picked, as the library's tiles have. */
+.is-picking .mds-ch { grid-template-columns: 22px 76px minmax(0, 1fr) minmax(0, 220px) 96px; }
+.is-picking .mds-ch.is-picked { background: var(--accent-soft); }
+.mds-ch.is-off { cursor: default; }
+.mds-pick { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.mds-pick svg { width: 13px; height: 13px; }
+.mds-pick.is-on { background: var(--ink); color: var(--canvas); box-shadow: none; }
+.mds-pick.is-none { box-shadow: none; }
+/* The Select bar (BulkBar): the library's pill, floating at the foot of the page at every width. */
+.mds-bulk .ls { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 30; max-width: calc(100vw - 32px); margin: 0; transform: translateX(-50%); }
+.mds-bulk .ls-seg { padding: 4px; border-radius: 16px; background: color-mix(in srgb, var(--paper) 88%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 0 0 1px var(--tile-border), var(--float-shadow); }
+.mds-bulk .ls-tab { height: 38px; padding: 0 11px; border-radius: 12px; font-size: 14px; }
+.mds-bulk .ls-act { width: 40px; padding: 0; }
+.mds-bulk .ls-picked { font-size: 14px; }
+.mds-bulk .ls-tab.is-done { color: var(--canvas); background: var(--ink); box-shadow: none; }
+/* Messages rise above the Select bar rather than cover it. */
+:root:has(.mds-bulk) .toast-host { bottom: calc(76px + env(safe-area-inset-bottom)); }
 .mds-wait, .mds-error { display: flex; align-items: center; gap: 10px; margin: 14px 0; font: var(--ui-w) 13px/1.4 var(--ui); color: var(--ink-2); }
 .mds-error { color: var(--danger); }
 /* Related and similar series: a row each, sliding sideways. */
@@ -302,6 +336,14 @@
   .mds-ch-d { grid-area: d; }
   .mds-ch-t:empty { display: none; }
   .mds-ch:has(.mds-ch-t:empty) { grid-template-areas: "n g d"; }
+  .mds-ch-t { font-size: 15px; }
+  .mds-chapters li { grid-template-columns: minmax(0, 1fr) 38px; }
+  .is-picking .mds-ch { grid-template-columns: 22px 62px minmax(0, 1fr) auto; grid-template-areas: "p n t d" "p n g d"; }
+  .is-picking .mds-ch:has(.mds-ch-t:empty) { grid-template-areas: "p n g d"; }
+  .mds-pick { grid-area: p; }
+  /* Select is its icon alone here, so the order still fits beside it; its word stays for screen readers. */
+  .mds-select { width: 38px; padding: 0; justify-content: center; }
+  .mds-select span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* A series' chapters on their way (ChapterSkeleton.tsx): the rows' own grid, soft blocks where the words go. */
 .sk-row { pointer-events: none; }

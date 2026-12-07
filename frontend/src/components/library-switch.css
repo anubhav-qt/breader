@@ -176,8 +176,8 @@
   .ls-bulk .ls-act { width: 40px; padding: 0; }
   .ls-bulk .ls-tab.is-done { color: var(--canvas); background: var(--ink); box-shadow: none; }
 
-  /* Messages rise above it rather than cover it. */
-  :root:has(.ls) .toast-host { bottom: calc(76px + var(--pv-room, 0px) + env(safe-area-inset-bottom)); }
+  /* Messages rise above it rather than cover it, but not while a series' page lies over it. */
+  :root:has(.ls):not(:has(.mdp)) .toast-host { bottom: calc(76px + var(--pv-room, 0px) + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 360px) {
   .ls-tabs .ls-tab { width: 112px; }
