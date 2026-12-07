@@ -205,20 +205,23 @@ someone reads aloud):
 
 ## What each API copy keeps to itself
 
-Before several copies can run in production, each of these needs one shared place (Redis, or
-one copy that owns it):
+Resolved for production multi-copy on 2026-12-07 (ADR 0008, `API_COPIES=4` via `server/src/cluster.ts`):
 
-- Disk budgets of the page cache and the archive (`manga/disk.ts`, `lib/archive.ts`): an index
-  and a total in memory. Each copy would think it had the whole budget.
-- Pacing for MangaDex (4 a second, 35 chapters a minute), AniList and Suwayomi (`manga/pace.ts`).
-  The site would see that many times the calls from one address.
-- Rate limits (`lib/http.ts`): each copy would allow the full amount.
-- Background jobs in `api.ts` (Browse warm-up, prefetch, keeper, Gemini fill): no lock, so every
-  copy runs them. Admin commands are fine: one copy takes each.
-- Panel seats (`panels/`): 8 seats per copy.
-- The engine's scheduler (`engine/`): each copy would hand out the engines' workers as if it had
-  them alone, and make the same audiobooks from the shared `voices/books/`.
-- In-memory layers of the caches (AniList lists, names, covers): fine, but memory once per copy.
+- Disk budgets of the page cache and the archive (`manga/disk.ts`, `lib/archive.ts`): all copies read
+  and write straight on disk (atomic temp-file rename); copy 0 alone runs periodic rescans and trimming,
+  keeping fresh `.part` files intact.
+- Pacing for MangaDex, AniList, MAL, Suwayomi, and trackers (`manga/pace.ts`): atomic Redis Lua scripts
+  with local fallback divided by `API_COPIES`.
+- Rate limits (`lib/http.ts`): atomic Redis fixed-window Lua script with local memory fallback.
+- Background jobs in `api.ts`: copy 0 alone runs them; followers serve HTTP only, share `readerAsked()`
+  and `bookFiles.poke()` via Redis, and tail `walk/shelf.jsonl`.
+- Panel seats (`panels/seats.ts`): atomic Redis Lua leases (`makeRedisSeats`) with local fallback.
+- The engine's scheduler (`engine/serve.ts`): moved inside the `engine` HTTP service (`/v1/submit`), so
+  all API copies share one queue and slot view.
+- In-memory layers of the caches (AniList lists, names, covers): fine, memory once per copy.
+- `NameIndex` (`server/src/manga/names.ts`, 2026-12-07 benchmark on 20,000 synthetic titles / 40,000 names,
+  24 mixed queries): compacted Unicode Radix Trie cut lookup p50 from 6.82 ms to 0.38 ms (17.8x) and p95
+  from 10.10 ms to 0.84 ms (12.0x), at 41.5 MB total `NameIndex` heap (+23.8 MB over linear scan's 17.7 MB).
 
 ## Not checked yet
 

@@ -594,27 +594,39 @@ The `google-site-verification` tag in `index.html` keeps the Search Console prop
 (`https://breader.site/`, URL prefix), and `public/843f0dfa3440c7c76b9d86d0aff7f6e0.txt` is the
 IndexNow key for Bing and others; both stay for good (`src/findable.test.ts` checks them).
 
-### Edge cache for pages and covers
+### Edge cache for pages, covers, and catalog JSON
 
-Pages, a source chapter's page count and covers are the same for every reader
-(`shared/src/public.ts`). The API sends them `public` with `Access-Control-Allow-Origin: *` and no
-cookie, and every error `no-store`. Cloudflare only caches by file ending, and these addresses
-have none, so one Cache Rule makes them cacheable (ADR 0001, point 1).
+Pages, a source chapter's page count, covers, and shared read-only manga catalog JSON (Browse,
+AniList, saved shelf, series, chapters, copies) are the same for every reader
+(`shared/src/public.ts`). Catalog JSON rolls out in two steps: first with `admin_state.catalogCache = false`
+(browsers omit cookies via `isCookieFreePath`, while the server keeps exact-origin CORS for open tabs),
+then toggle the Self-Destruct switch on `/admin` Health tab after ~1 day (polled every 15s by all copies,
+no redeploy needed) and apply the rule below. Once enabled, the API
+sends them `public` with `Access-Control-Allow-Origin: *` and no
+cookie, shortens unasked or stale catalog answers to `max-age=15` while they refresh behind, and
+sends every error `no-store`. Reader-specific tracker lists (`/v1/manga/lists/...`) and live or
+streamed searches (`/v1/manga/search`) stay `private, no-store`. Cloudflare only caches by file
+ending, and these addresses have none, so one Cache Rule makes them cacheable (ADR 0001, point 1).
 
-1. Caching › Cache Rules › Create rule, named `public pages and covers`. Custom filter expression:
+1. Caching › Cache Rules › Create (or update) rule `public pages and covers`. Custom filter expression:
    ```
    (http.host eq "api.breader.example" and (
      starts_with(http.request.uri.path, "/v1/manga/chapter/") or
-     starts_with(http.request.uri.path, "/v1/manga/source/chapter/") or
      starts_with(http.request.uri.path, "/v1/manga/cover/") or
-     starts_with(http.request.uri.path, "/v1/manga/anilist/cover/") or
-     (starts_with(http.request.uri.path, "/v1/manga/source/") and ends_with(http.request.uri.path, "/cover"))))
+     starts_with(http.request.uri.path, "/v1/manga/series/") or
+     starts_with(http.request.uri.path, "/v1/manga/source/") or
+     http.request.uri.path eq "/v1/manga/anilist" or
+     starts_with(http.request.uri.path, "/v1/manga/anilist/") or
+     http.request.uri.path eq "/v1/manga/saved" or
+     starts_with(http.request.uri.path, "/v1/manga/saved/")))
    ```
    Cache eligibility: **Eligible for cache**. Edge TTL: **Use cache-control header if present,
    bypass cache if not**. Leave the cache key as it is (the query string is part of it, so
-   `?saver=1` and `?size=` are kept apart).
+   `?saver=1`, `?size=`, `?lang=`, and `?q=` are kept apart).
 2. Caching › Tiered Cache: on, Smart Tiered Cache Topology (free).
-3. Check: ask a page twice; the second answer says `cf-cache-status: HIT`.
+3. Check: ask `/v1/manga/anilist`, `/v1/manga/saved/names`, and `/v1/manga/series/<id>/chapters`
+   twice; the second answer says `cf-cache-status: HIT`, while `/v1/manga/lists/...` and errors stay
+   `BYPASS` or `DYNAMIC`.
 
 Done on breader.site 2026-11-07: the rule is `public pages and covers`, Tiered Cache is on.
 

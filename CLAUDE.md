@@ -14,9 +14,31 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 
 ## How it runs today
 
-- The ThinkPad runs everything behind a Cloudflare Tunnel (`api.breader.site`). Its updater (`infra/update.sh`,
+- The ThinkPad runs everything behind a Cloudflare Tunnel (`api.breader.site`), launching `API_COPIES=4`
+  API workers via `server/src/cluster.ts` (`cpus: 4.5`, `cpu_shares: 1536`; `engine` has `ENGINE_WORKERS=6`,
+  `cpus: 6`, `cpu_shares: 1536`, ADR 0008). Shared pacing (`manga/pace.ts`), per-IP rate limits (`lib/http.ts`),
+  panel seats (`panels/seats.ts`), and `readerAsked()` timestamps coordinate in Redis with local fallback;
+  copy 0 alone runs background chores and periodic disk cleanup while all copies read/write `Disk`/`Archive`
+  directly and followers tail `walk/shelf.jsonl`. Its updater (`infra/update.sh`,
   every 5 minutes; GCP's too) pulls each new image and fast-forwards its checkout to the image's commit (`follow`),
   so `compose.yml` changes arrive by themselves; `infra/update.test.sh` tests it.
+- Sync hot paths: `POST /v1/sync/push` folds session validation and `read.put`, `time.put`, and simple
+  `edit.put` (without `ai`) into one `sync_push_batch` PLpgSQL call (`0052_sync_push_batch.sql`, ADR 0007);
+  other mutation types keep using the TypeScript transaction. `GET /v1/sync/pull` reads from `c.var.read`
+  (`sync_meta` is fed via `0053_sync_meta_feed.sql`; `db/reads.ts` stays on primary until `mirror_state.fed`
+  matches `FED` so a copy never serves a stale timeline before reload finishes) and falls back to primary if
+  the library is missing or would require a `full` resync, so copy lag never causes a bogus reset.
+- Shared read-only manga catalog JSON routes (`/v1/manga/anilist*`, `/v1/manga/saved*`, `/v1/manga/series/*`,
+  `/v1/manga/source/*`) are listed in `shared/src/public.ts` for a two-step rollout: `isCookieFreePath` stops
+  new browser tabs from sending cookies on GET immediately, while `admin_state.catalogCache` (polled every
+  15s by `watchCatalogCache`, toggled via `POST /admin/catalog-cache` from the Self-Destruct button on the
+  admin Health tab) starts `false` until open tabs refresh (~1 day), then enables wildcard CORS +
+  `public, max-age=...` (`max-age=15` when `Memo` returned an `@unasked` or stale answer via `trackRough` in
+  `lib/cache.ts`; `lib/media.ts` checks explicit media paths) with no redeploy. `NameIndex` (`manga/names.ts`)
+  uses a Unicode-safe compressed Radix Trie with inline integer entry refs (exact prefix fast path `<= 3` chars,
+  pruned Damerau-Levenshtein walk `>= 4` chars). Engine scheduling lives inside `server/src/engine/serve.ts`
+  (`/v1/submit`, ADR 0008), with a `/v1/run` fallback in `server/src/engine/index.ts` for older engines without
+  `info.scheduler` (e.g. Modal before redeploy).
 - The fallback is Azure (`az1.breader.site`, `infra/azure/`) with its own Suwayomi, asleep until the
   AWS machine (`infra/aws/watch.sh`, every minute) sees the ThinkPad miss 10 minutes, then kept
   awake until it answers. The app lists it in `VITE_API_STANDBY` and asks it only while home is away.
@@ -385,3 +407,5 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Never print `infra/.env` or any secret.
 - Commits: one line, `type: message`. No em dashes. No Claude attribution.
 - Keep this file, `infra/README.md` and the ADRs in step with every change.
+
+@AGENTS.md

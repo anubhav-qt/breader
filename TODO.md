@@ -1,5 +1,14 @@
 # Breader: to do later
 
+## Scalability plan (`docs/plan.md`, prepared 2026-12-07)
+- [x] Opt 1: Collapse `POST /v1/sync/push` hot path (`read.put`, `time.put`, simple `edit.put`) plus session check into `sync_push_batch` PLpgSQL function (1 Mumbai trip) with TS fallback for other types and parity tests (ADR 0007). (Load test `infra/load/inside.sh` not run yet; `breader-manga` test stack not running.)
+- [x] Opt 2 (step 1 of 2): Add shared manga catalog JSON routes to `shared/src/public.ts` (`isCookieFreePath` omits browser cookies on GET while `PUBLIC_CATALOG_OPEN = false` keeps exact-origin CORS and `private` caching for already-open tabs), add `trackRough` 15s rough TTL, narrow `isMedia` in `server/src/lib/media.ts`, add tests, and update Cloudflare Cache Rule docs in `infra/README.md`.
+- [ ] Opt 2 (step 2 of 2, ~1 day after shipping step 1): Press the Self-Destruct button on `/admin` Health tab (sets `admin_state.catalogCache = true` across every API copy with no redeploy) and update the Cloudflare Cache Rule on `api.breader.site` (`infra/README.md`).
+- [x] Opt 3: Move shared `pace.ts`, `http.ts` rate limits, `panels/seats.ts`, and `readerAsked()` to Redis (with in-memory fallback), move `Scheduler` into `server/src/engine/serve.ts` (keeping a `/v1/run` fallback in `engine/index.ts` for older engines like Modal before redeploy), switch `disk.ts` and `archive.ts` to direct-disk reads with copy-0 periodic trim, gate background chores to copy 0 (plus `shelf.jsonl` tailing), add `server/src/cluster.ts` (`API_COPIES=4`), and set ThinkPad CPU caps/shares in `infra/compose.yml` and `pom/infra/compose.yml` (ADR 0008).
+- [ ] Opt 3 post-ship: Run `modal deploy infra/modal/engine.py` after shipping the new server image so Azure's Modal fallback switches from `/v1/run` to `/v1/submit`.
+- [x] Opt 4: Add `version` and change-log triggers to `sync_meta`, add `sync_meta` to `FED_TABLES`, gate `makeReads` (`server/src/db/reads.ts`) on `mirror_state.fed === FED` so copies never serve an old random timeline before reload finishes, serve `GET /v1/sync/pull` from `c.var.read.db` with safe primary fallback when missing or `since > rev`, and test multi-device lag, stale `fed`, and real restore cases.
+- [x] Opt 5: Replace the linear scan in `NameIndex` (`server/src/manga/names.ts`) with a Unicode-safe compressed Radix Trie (exact-prefix fast path `<= 3` chars, pruned Damerau-Levenshtein walk `>= 4` chars, clean re-indexing), plus 10k+ differential parity tests and 20k+ benchmark.
+
 ## The one ThinkPad visit, after the extensions ship (prepared 2026-12-06)
 From then on its updater moves its checkout with each release (`follow`, `infra/update.sh`).
 In the checkout the updater runs (`systemctl --user cat breader-update.service | grep ExecStart` shows where):
