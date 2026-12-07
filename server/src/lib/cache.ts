@@ -33,7 +33,14 @@ export interface Store {
 
 /** Redis, which the server lets go of when it stops. */
 export interface Redis extends Store {
+  /** Runs an atomic Lua script; keys are prefixed with `breader:`. Returns null when Redis is away. */
+  eval(script: string, keys: string[], args: string[]): Promise<unknown | null>;
   close(): Promise<void>;
+}
+
+/** Narrow a Store to Redis when it supports atomic Lua scripts. */
+export function isRedis(store: Store | null | undefined): store is Redis {
+  return Boolean(store && typeof (store as Partial<Redis>).eval === 'function');
 }
 
 let room = Infinity;
@@ -174,6 +181,17 @@ export function connectRedis(url: string): Redis {
       }
     },
 
+    async eval(script, keys, args) {
+      await started;
+      try {
+        const prefixed = keys.map((k) => PREFIX + k);
+        return await client.eval(script, { keys: prefixed, arguments: args });
+      } catch (err) {
+        trouble(err);
+        return null;
+      }
+    },
+
     async close() {
       // Already let go of when the server is told twice to stop.
       if (client.isOpen) client.destroy();
@@ -227,9 +245,26 @@ export function freshly<T>(fn: () => Promise<T>): Promise<T> {
  * a model's word (left out in background work, or too slow, lib/unasked.ts), here or in the archive,
  * is past its time for the next reader to ask: they have it at once, and it's made again behind them.
  */
-/** Whether what an ask made lacks a model's word. */
+/** Whether a request returned an unasked or stale answer (routes/manga.ts shortens edge cache TTL). */
+const roughBox = new AsyncLocalStorage<{ rough: boolean }>();
+
+/** Marks the current request's answer as rough (unasked or stale, refreshing behind). */
+export function markRough(): void {
+  const box = roughBox.getStore();
+  if (box) box.rough = true;
+}
+
+/** Runs fn and says whether any Memo served a rough (unasked or stale) answer while building it. */
+export async function trackRough<T>(fn: () => Promise<T>): Promise<{ value: T; rough: boolean }> {
+  const box = { rough: false };
+  const value = await roughBox.run(box, fn);
+  return { value, rough: box.rough };
+}
+
+/** Whether what an ask made lacks a model's word or returned stale data. */
 interface Note {
   missed: boolean;
+  rough: boolean;
 }
 
 export class Memo<T> {
@@ -259,7 +294,7 @@ export class Memo<T> {
       if (going.fresh) return this.join(key, make, going);
       if (!fresh) return this.join(key, make, going);
     }
-    const note: Note = { missed: false };
+    const note: Note = { missed: false, rough: false };
     const value = this.load(key, make, fresh, note);
     this.going.set(key, { value, fresh, off: modelsOff(), note });
     const done = () => {
@@ -274,13 +309,16 @@ export class Memo<T> {
    * again behind them, as it would be had it been kept first.
    */
   private join(key: string, make: () => Promise<T>, going: { value: Promise<T>; off: boolean; note: Note }): Promise<T> {
-    if (going.off && !modelsOff()) {
-      const after = () => {
-        if (going.note.missed) this.refresh(key, make);
-      };
-      going.value.then(after, () => {});
-    }
-    return going.value;
+    const callerBox = roughBox.getStore();
+    return going.value.then((val) => {
+      if (going.off && !modelsOff() && going.note.missed) {
+        this.refresh(key, make);
+      }
+      if (callerBox && (going.note.rough || going.note.missed)) {
+        callerBox.rough = true;
+      }
+      return val;
+    });
   }
 
   /** What's kept for the key, if anything, without asking. */
@@ -318,9 +356,13 @@ export class Memo<T> {
           try {
             return await this.fetch(key, make, note);
           } catch {
+            note.rough = true;
+            markRough();
             return value;
           }
         }
+        note.rough = true;
+        markRough();
         this.refresh(key, make);
         return value;
       }
@@ -335,7 +377,11 @@ export class Memo<T> {
             aged['@unasked'] = true;
             note.missed = true;
           }
-          if (this.old(aged)) this.refresh(key, make);
+          if (this.old(aged)) {
+            note.rough = true;
+            markRough();
+            this.refresh(key, make);
+          }
           return saved.v as T;
         }
       }
@@ -368,16 +414,24 @@ export class Memo<T> {
    * make()'s answer, kept, and archived. A failure isn't kept: make() throws past this, unless the
    * archive has an answer from before, which does instead.
    */
-  private async fetch(key: string, make: () => Promise<T>, note: Note = { missed: false }): Promise<T> {
+  private async fetch(key: string, make: () => Promise<T>, note: Note = { missed: false, rough: false }): Promise<T> {
     let made: { value: T; missed: boolean };
     try {
       made = await noting(make);
     } catch (err) {
       const kept = await this.saved(key);
-      if (kept) return kept.v as T;
+      if (kept) {
+        note.rough = true;
+        markRough();
+        return kept.v as T;
+      }
       throw err;
     }
     note.missed = made.missed;
+    if (made.missed) {
+      note.rough = true;
+      markRough();
+    }
     this.archive(key, made.value, made.missed);
     await this.put(key, made.value, Date.now(), made.missed);
     return made.value;

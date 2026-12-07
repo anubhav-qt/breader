@@ -35,25 +35,29 @@ afterEach(() => {
 });
 
 describe('what goes with each ask', () => {
-  it('asks for pages, page counts and covers with no cookie', async () => {
+  it('asks for pages, page counts, covers, and shared catalog JSON with no cookie', async () => {
     const api = await loadApi();
     await api.manga.raw('/v1/manga/chapter/a1c7c817-4e59-43b7-9365-09675a149a6f/0', undefined);
     await api.manga.raw('/v1/manga/chapter/a1c7c817-4e59-43b7-9365-09675a149a6f/0?saver=1', undefined);
     await api.manga.get('/v1/manga/source/chapter/sw:7:abc-1');
     await api.manga.raw('/v1/manga/source/chapter/sw:7:abc-1/3', undefined);
     await api.manga.raw('/v1/manga/anilist/cover/30025?size=256', undefined);
-    expect(asked).toHaveLength(5);
+    await api.manga.get('/v1/manga/series/a1c7c817-4e59-43b7-9365-09675a149a6f');
+    await api.manga.get('/v1/manga/anilist?sort=popular&page=1');
+    await api.manga.get('/v1/manga/saved/names?q=yo');
+    expect(asked).toHaveLength(8);
     for (const a of asked) expect(a.credentials, a.url).toBe('omit');
   });
 
-  it('sends the cookie with everything else', async () => {
+  it('sends the cookie with everything else and with POST writes', async () => {
     const api = await loadApi();
     await api.manga.get('/v1/manga/search?q=frieren');
-    await api.manga.get('/v1/manga/series/a1c7c817-4e59-43b7-9365-09675a149a6f');
+    await api.manga.get('/v1/manga/lists/anilist/alice');
     await api.manga.post('/v1/manga/anilist/kept', { ids: [1] });
+    await api.manga.post('/v1/manga/anilist', { ids: [1] });
     await api.get('/v1/me');
     await api.laptop.get('/v1/speech/voices');
-    expect(asked).toHaveLength(5);
+    expect(asked).toHaveLength(6);
     for (const a of asked) expect(a.credentials, a.url).toBe('include');
   });
 

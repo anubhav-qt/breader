@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { log } from '../log.ts';
 import { VOICES as BUILT_IN } from '@breader/shared/voices';
 import { isSpeechModel, makeFiles, VOICES } from '../speech/files.ts';
-import { frame, unframe, type Answered, type Info, type Run } from './wire.ts';
+import { Scheduler, type Host } from './scheduler.ts';
+import { frame, unframe, type Answered, type Ask, type Done, type Info, type Run, type SchedulerInfo, type Submit } from './wire.ts';
 import type { Answer, Body, Reply } from './worker.ts';
 
 /*
@@ -339,9 +340,108 @@ export function makeEngineApp(d: EngineDeps) {
     await next();
   });
 
-  app.get('/v1/info', (c) =>
-    c.json({ boot, cores: d.cores, ...d.size, freeMb: Math.round(free()), panels: d.panel?.round ?? null, speed: meter.speed() } satisfies Info),
+  const answer = (c: Context, head: Answered, out?: Uint8Array) =>
+    c.body(frame(head, out), 200, { 'content-type': 'application/octet-stream' });
+
+  function isValidAsk(ask: unknown): ask is Ask {
+    if (!ask || typeof ask !== 'object') return false;
+    const a = ask as Record<string, unknown>;
+    if (a.type === 'load') return typeof a.voice === 'string';
+    if (a.type === 'say') return typeof a.voice === 'string' && typeof a.text === 'string';
+    if (a.type === 'panels') return true;
+    return false;
+  }
+
+  /** Runs a validated job on worker `slot`, dropping models in `drop` first. */
+  async function runJob(slot: number, drop: string[], ask: Ask, bytes: Uint8Array): Promise<{ head: Done; bytes?: Uint8Array }> {
+    let body: Body;
+    let transfer: ArrayBuffer[] = [];
+    if (ask.type === 'load' || ask.type === 'say') {
+      const f = await files.ensure(ask.voice);
+      if (ask.type === 'load') body = { type: 'load', voice: ask.voice, files: f };
+      else body = { type: 'say', voice: ask.voice, files: f, text: ask.text };
+    } else {
+      if (!d.panel) throw new Error('This engine hasn’t the panel model.');
+      body = await cut(bytes, d.panel.file, d.panel.round);
+      transfer = [body.px.buffer as ArrayBuffer];
+    }
+    const r = await d.pool.run(slot, body, transfer, drop);
+    if (ask.type === 'say') {
+      if (r.samples && r.rate && r.ms) meter.add(r.samples / r.rate, r.ms / 1000);
+      return { head: { ok: true, samples: r.samples, rate: r.rate }, bytes: r.mp3 };
+    }
+    if (ask.type === 'panels') {
+      return { head: { ok: true, panels: r.panels, sure: r.sure, w: r.w, h: r.h } };
+    }
+    return { head: { ok: true } };
+  }
+
+  // One Scheduler owned by the engine itself, so multiple API copies share its workers cleanly (ADR 0008).
+  const scheduler = new Scheduler(
+    {
+      async run(_host, slot, payload, drop) {
+        const p = payload as { ask: Ask; bytes?: Uint8Array };
+        return runJob(slot, drop, p.ask, p.bytes ?? new Uint8Array(0));
+      },
+      stop(_host, slot) {
+        d.pool.stop(slot);
+      },
+    },
+    {
+      hosts: 1,
+      onLow: (_h, low, freeMb) => {
+        if (low) log.warn({ freeMb: Math.round(freeMb) }, 'engine short of memory: only live reading starts here');
+        else log.info({ freeMb: Math.round(freeMb) }, 'engine has memory again');
+      },
+    },
   );
+
+  const currentHost = (): Host => ({
+    workers: d.size.workers,
+    panelWorkers: d.size.panelWorkers,
+    budgetMb: d.size.budgetMb,
+    lowMb: d.size.lowMb,
+    freeMb: Math.round(free()),
+    boot,
+    speed: meter.speed(),
+  });
+
+  const refreshHost = () => {
+    const info = currentHost();
+    scheduler.host(0, info);
+    return info;
+  };
+  refreshHost();
+  const hostTick = setInterval(() => refreshHost(), 2_000);
+  hostTick.unref();
+  d.ahead?.addEventListener('abort', () => clearInterval(hostTick));
+
+  const schedulerInfo = (): SchedulerInfo => {
+    const st = scheduler.stats();
+    const e = st.engines[0];
+    return {
+      started: e?.started ?? 0,
+      busy: e?.busy ?? 0,
+      heldMb: e?.heldMb ?? 0,
+      low: e?.low ?? false,
+      models: e?.models ?? [],
+      waiting: st.waiting,
+      done: st.done,
+    };
+  };
+
+  app.get('/v1/info', (c) => {
+    const host = refreshHost();
+    return c.json({
+      boot,
+      cores: d.cores,
+      ...d.size,
+      freeMb: host.freeMb,
+      panels: d.panel?.round ?? null,
+      speed: host.speed ?? null,
+      scheduler: schedulerInfo(),
+    } satisfies Info);
+  });
 
   app.get('/v1/progress', async (c) => {
     const voice = c.req.query('voice') ?? '';
@@ -353,6 +453,47 @@ export function makeEngineApp(d: EngineDeps) {
     const { slot } = (await c.req.json()) as { slot: number };
     if (Number.isInteger(slot) && slot >= 0 && slot < d.size.workers) d.pool.stop(slot);
     return c.json({ ok: true });
+  });
+
+  /** Scheduled job submission (ADR 0008): queues in this engine's Scheduler and picks the worker slot here. */
+  app.post('/v1/submit', async (c) => {
+    let sub: Submit;
+    let bytes: Uint8Array;
+    try {
+      ({ head: sub, bytes } = unframe<Submit>(new Uint8Array(await c.req.arrayBuffer())));
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    if (sub.kind !== 'live' && sub.kind !== 'panel') return c.json({ error: 'No such job kind.' }, 400);
+    if (typeof sub.who !== 'string') return c.json({ error: 'Invalid caller.' }, 400);
+    if (sub.model !== null && (typeof sub.model !== 'object' || typeof sub.model.key !== 'string' || typeof sub.model.mb !== 'number')) {
+      return c.json({ error: 'Invalid model.' }, 400);
+    }
+    if (!isValidAsk(sub.ask)) return c.json({ error: 'No such job.' }, 400);
+    refreshHost();
+    running += 1;
+    askedAt = Date.now();
+    try {
+      const done = (await scheduler.run({
+        kind: sub.kind,
+        who: sub.who,
+        model: sub.model,
+        body: () => ({ ask: sub.ask, bytes }),
+      })) as { head: Done; bytes?: Uint8Array };
+      return answer(c, done.head, done.bytes);
+    } catch (err) {
+      const e = err as { stopped?: boolean; busy?: boolean; off?: boolean };
+      return answer(c, {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+        ...(e.stopped ? { stopped: true } : {}),
+        ...(e.busy ? { busy: true } : {}),
+        ...(e.off ? { off: true } : {}),
+      });
+    } finally {
+      running -= 1;
+      askedAt = Date.now();
+    }
   });
 
   app.post('/v1/run', async (c) => {
@@ -373,34 +514,16 @@ export function makeEngineApp(d: EngineDeps) {
     }
   });
 
-  /** One job on the worker it names, from the API's scheduler. */
+  /** One job on the worker it names (direct low-level entry point). */
   async function runOne(c: Context, run: Run, bytes: Uint8Array) {
     const { slot, drop, ask } = run;
     if (!Number.isInteger(slot) || slot < 0 || slot >= d.size.workers || !Array.isArray(drop)) return c.json({ error: 'No such worker.' }, 400);
-    const answer = (head: Answered, out?: Uint8Array) => c.body(frame(head, out), 200, { 'content-type': 'application/octet-stream' });
+    if (!isValidAsk(ask)) return c.json({ error: 'No such job.' }, 400);
     try {
-      let body: Body;
-      let transfer: ArrayBuffer[] = [];
-      if (ask.type === 'load' || ask.type === 'say') {
-        const f = await files.ensure(ask.voice);
-        if (ask.type === 'load') body = { type: 'load', voice: ask.voice, files: f };
-        else body = { type: 'say', voice: ask.voice, files: f, text: ask.text };
-      } else if (ask.type === 'panels') {
-        if (!d.panel) return answer({ ok: false, error: 'This engine hasn’t the panel model.' });
-        body = await cut(bytes, d.panel.file, d.panel.round);
-        transfer = [body.px.buffer as ArrayBuffer];
-      } else {
-        return c.json({ error: 'No such job.' }, 400);
-      }
-      const r = await d.pool.run(slot, body, transfer, drop);
-      if (ask.type === 'say') {
-        if (r.samples && r.rate && r.ms) meter.add(r.samples / r.rate, r.ms / 1000);
-        return answer({ ok: true, samples: r.samples, rate: r.rate }, r.mp3);
-      }
-      if (ask.type === 'panels') return answer({ ok: true, panels: r.panels, sure: r.sure, w: r.w, h: r.h });
-      return answer({ ok: true });
+      const done = await runJob(slot, drop, ask, bytes);
+      return answer(c, done.head, done.bytes);
     } catch (err) {
-      return answer({ ok: false, error: err instanceof Error ? err.message : String(err), stopped: (err as { stopped?: boolean }).stopped });
+      return answer(c, { ok: false, error: err instanceof Error ? err.message : String(err), stopped: (err as { stopped?: boolean }).stopped });
     }
   }
 

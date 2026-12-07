@@ -1,5 +1,4 @@
 import type { Context, MiddlewareHandler } from 'hono';
-import { isPublicPath } from '@breader/shared';
 import type { Pool } from '../manga/pool.ts';
 
 /*
@@ -10,8 +9,15 @@ import type { Pool } from '../manga/pool.ts';
  * becomes that 503 too, so nothing slips through.
  */
 
-/** A public answer that is JSON, not a picture: a source chapter's page count. */
-const PAGE_COUNT = /^\/v1\/manga\/source\/chapter\/[^/]+$/;
+/** Public paths that send picture bytes rather than JSON. */
+const MEDIA_PATHS: RegExp[] = [
+  /^\/v1\/manga\/chapter\//,
+  /^\/v1\/manga\/source\/chapter\/[^/]+\/[0-9]{1,4}$/,
+  /^\/v1\/manga\/cover\//,
+  /^\/v1\/manga\/anilist\/cover\//,
+  /^\/v1\/manga\/source\/[^/]+\/cover$/,
+  /^\/v1\/shared\/cover\/[^/]+\.webp$/,
+];
 const PAGE = /^\/v1\/manga\/(?:source\/)?chapter\/([^/]+)\/([0-9]{1,4})$/;
 /** How long a cache may keep where a page or cover went: the pool may let a chapter go. */
 const SENT_ON_FOR = 'public, max-age=300';
@@ -23,8 +29,10 @@ export interface MediaOptions {
 }
 
 function isMedia(path: string): boolean {
-  if (!isPublicPath(path)) return false;
-  return !PAGE_COUNT.test(path);
+  for (const pattern of MEDIA_PATHS) {
+    if (pattern.test(path)) return true;
+  }
+  return false;
 }
 
 /** Where the pool has a full size page, or null. */

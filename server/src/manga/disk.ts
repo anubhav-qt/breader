@@ -25,6 +25,19 @@ const LOOK = 60_000;
 const NEARLY = 0.9;
 /** It says so at most this often. */
 const SAY_EVERY = 24 * 3_600_000;
+/** Shared disk mode: only remove .part temp files older than this so another copy's write is never deleted. */
+const STALE_PART_MS = 5 * 60_000;
+/** Default periodic rescan interval for copy 0 in shared disk mode. */
+const RESCAN_MS = 5 * 60_000;
+
+export interface DiskOptions {
+  /** Multiple API copies share this folder: read directly from disk instead of gating on memory (ADR 0008). */
+  shared?: boolean;
+  /** Whether this copy owns size scans and oldest-first cleanup (true on copy 0, false on followers). */
+  trim?: boolean;
+  /** How often copy 0 rescans in shared mode to include files written by other copies. */
+  rescanMs?: number;
+}
 
 export interface Picture {
   data: Uint8Array;
@@ -61,42 +74,99 @@ export class Disk {
   private room = { free: Infinity, at: 0 };
   /** When it last said it was nearly full, and that it let pages go. */
   private said = { nearly: 0, trimmed: 0 };
+  private readonly shared: boolean;
+  private readonly canTrim: boolean;
+  private rescanning = false;
+  private rescanTimer: NodeJS.Timeout | null = null;
 
   /**
    * typeOf: what the kept bytes are, or null when they've gone bad. Pictures by default; the server
    * voice keeps its sound here too. budget: bytes, or what they are each time it's asked (the
    * archive's pages get what its data leaves). behind: the archive.
    */
-  constructor(dir: string, budget: number | (() => number), typeOf: (b: Uint8Array) => string | null = pictureType, behind: Disk | null = null) {
+  constructor(
+    dir: string,
+    budget: number | (() => number),
+    typeOf: (b: Uint8Array) => string | null = pictureType,
+    behind: Disk | null = null,
+    opts: DiskOptions = {},
+  ) {
     this.dir = dir;
     this.budgetOf = typeof budget === 'number' ? () => budget : budget;
     this.typeOf = typeOf;
     this.behind = behind;
-    this.ready = this.scan().catch((err) => log.warn({ err, dir }, 'manga cache unreadable; pages won’t be kept'));
+    this.shared = opts.shared === true;
+    this.canTrim = opts.trim ?? true;
+    if (this.canTrim) {
+      this.ready = this.scan().catch((err) => log.warn({ err, dir }, 'manga cache unreadable; pages won’t be kept'));
+      if (this.shared) {
+        const every = opts.rescanMs ?? RESCAN_MS;
+        this.rescanTimer = setInterval(() => void this.rescan(), every);
+        this.rescanTimer.unref();
+      }
+    } else {
+      this.ready = mkdir(this.dir, { recursive: true }).then(() => undefined, (err) => log.warn({ err, dir }, 'manga cache unreadable; pages won’t be kept'));
+    }
   }
 
   private nameOf(key: string) {
     return createHash('sha256').update(key).digest('hex').slice(0, 40);
   }
 
-  private async scan() {
+  /** Re-reads the folder on disk and trims oldest files if over budget (copy 0 in shared mode). */
+  async rescan(): Promise<void> {
+    if (!this.canTrim || this.rescanning) return;
+    this.rescanning = true;
+    try {
+      await this.scan(true);
+    } catch (err) {
+      log.warn({ err, dir: this.dir }, 'manga cache rescan failed');
+    } finally {
+      this.rescanning = false;
+    }
+  }
+
+  private async scan(keepFreshParts = this.shared) {
     await mkdir(this.dir, { recursive: true });
+    const nextIndex = new Map<string, { size: number; used: number }>();
+    let nextTotal = 0;
+    const cutoff = Date.now() - STALE_PART_MS;
     for (const name of await readdir(this.dir)) {
       const path = join(this.dir, name);
-      // Half-written when the laptop stopped.
-      if (name.endsWith('.part')) { await rm(path, { force: true }); continue; }
       const st = await stat(path).catch(() => null);
       if (!st?.isFile()) continue;
-      this.index.set(name, { size: st.size, used: st.mtimeMs });
-      this.total += st.size;
+      // Half-written when the laptop stopped (in shared mode, leave fresh .part files alone).
+      if (name.endsWith('.part')) {
+        if (!keepFreshParts || st.mtimeMs < cutoff) {
+          await rm(path, { force: true }).catch(() => {});
+        }
+        continue;
+      }
+      nextIndex.set(name, { size: st.size, used: st.mtimeMs });
+      nextTotal += st.size;
     }
+    this.index = nextIndex;
+    this.total = nextTotal;
     await this.trim();
+  }
+
+  /** Stops the periodic rescan timer, if running. */
+  close(): void {
+    if (this.rescanTimer) {
+      clearInterval(this.rescanTimer);
+      this.rescanTimer = null;
+    }
   }
 
   /** Whether it's kept, without reading it or counting it as used. */
   async has(key: string): Promise<boolean> {
     await this.ready;
-    return this.index.has(this.nameOf(key));
+    const name = this.nameOf(key);
+    if (this.shared) {
+      const st = await stat(join(this.dir, name)).catch(() => null);
+      return Boolean(st?.isFile());
+    }
+    return this.index.has(name);
   }
 
   /** quiet: not counted as used, for checks that aren't a reader's (keeper.ts). */
@@ -117,21 +187,27 @@ export class Disk {
     await this.ready;
     const name = this.nameOf(key);
     const e = this.index.get(name);
-    if (!e) return null;
+    if (!this.shared && !e) return null;
+    const path = join(this.dir, name);
     try {
-      const data = await readFile(join(this.dir, name));
+      const data = await readFile(path);
       const type = this.typeOf(data);
       if (!type) throw new Error('Not what was kept');
       if (!quiet) {
-        e.used = Date.now();
-        const t = new Date(e.used);
-        void utimes(join(this.dir, name), t, t).catch(() => {});
+        const now = Date.now();
+        if (e) e.used = now;
+        const t = new Date(now);
+        void utimes(path, t, t).catch(() => {});
       }
       return { data, type };
-    } catch {
-      this.index.delete(name);
-      this.total -= e.size;
-      await rm(join(this.dir, name), { force: true }).catch(() => {});
+    } catch (err) {
+      if (e) {
+        this.index.delete(name);
+        this.total -= e.size;
+      }
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        await rm(path, { force: true }).catch(() => {});
+      }
       return null;
     }
   }
@@ -154,6 +230,7 @@ export class Disk {
       log.warn({ err }, 'couldn’t keep a manga page');
       return;
     }
+    if (!this.canTrim) return;
     const had = this.index.get(name);
     if (had) this.total -= had.size;
     this.index.set(name, { size: data.byteLength, used: Date.now() });

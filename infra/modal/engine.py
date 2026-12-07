@@ -1,7 +1,7 @@
 """Breader's engine on Modal: the voices and the panel model, on call (ADR 0004).
 
 The same engine as the ThinkPad's (server/src/engine/, `node dist/engine/main.js`), from the same
-image, speaking the same protocol (/v1/info, /v1/run, /v1/progress, /v1/stop) and asking for the
+image, speaking the same protocol (/v1/info, /v1/submit, /v1/run, /v1/progress, /v1/stop) and asking for the
 same ENGINE_TOKEN. An API lists it in ENGINE_FALLBACK_URLS and hands it a job only when every engine
 in ENGINE_URLS is down or busy (Azure and GCP have none there, so it's theirs alone). The API asks
 it nothing while no jobs come (server/src/engine/index.ts), so it stops and costs nothing.

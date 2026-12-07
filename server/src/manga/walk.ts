@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { KNOWN_KINDS, type AniCard, type MangaFound, type SavedSeries } from '@breader/shared';
-import { freshly } from '../lib/cache.ts';
+import { freshly, type Redis } from '../lib/cache.ts';
 import { withoutModels } from '../lib/unasked.ts';
 import { log } from '../log.ts';
 import { FRESH_ANYWAY, FRESH_FOR } from './covers.ts';
@@ -403,13 +403,50 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
 
 /** When a reader last asked for manga (routes/manga.ts): the walk waits until they've been quiet a while. */
 let readerAt = 0;
+let sharedReaderAt = 0;
+let lastSharedWrite = 0;
+let activityRedis: Redis | null = null;
+let activityPoll: NodeJS.Timeout | null = null;
+
+/** Shares reader activity timestamps via Redis so copy 0 pauses the walk when other copies serve readers. */
+export function shareReaderActivity(redis: Redis | null, poll: boolean): () => void {
+  if (activityPoll) {
+    clearInterval(activityPoll);
+    activityPoll = null;
+  }
+  activityRedis = redis;
+  sharedReaderAt = 0;
+  lastSharedWrite = 0;
+  if (redis && poll) {
+    const refresh = () => {
+      void redis.get('walk:reader_at').then((v) => {
+        if (typeof v === 'number' && v > sharedReaderAt) sharedReaderAt = v;
+      }).catch(() => {});
+    };
+    refresh();
+    activityPoll = setInterval(refresh, 5_000);
+    activityPoll.unref();
+  }
+  return () => {
+    if (activityPoll) {
+      clearInterval(activityPoll);
+      activityPoll = null;
+    }
+    activityRedis = null;
+  };
+}
 
 export function readerAsked(now = Date.now()): void {
-  readerAt = now;
+  if (now > readerAt) readerAt = now;
+  if (activityRedis && now - lastSharedWrite >= 2_000) {
+    lastSharedWrite = now;
+    void activityRedis.set('walk:reader_at', now, QUIET * 2);
+  }
 }
 
 export function readersQuiet(now = Date.now()): boolean {
-  return now - readerAt > QUIET;
+  const latest = Math.max(readerAt, sharedReaderAt);
+  return now - latest > QUIET;
 }
 
 /** The walk's place and the series it saved, on the laptop's disk: a small JSON file, and a line per id. */

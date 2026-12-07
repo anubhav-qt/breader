@@ -1,8 +1,9 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
+import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, isPublicPath, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, PUBLIC_CATALOG_OPEN, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
+import { trackRough } from '../lib/cache.ts';
 import { ApiError, parse } from '../lib/errors.ts';
 import { rateLimit } from '../lib/http.ts';
 import { log } from '../log.ts';
@@ -12,6 +13,8 @@ import { readerAsked } from '../manga/walk.ts';
 
 /** How long Cloudflare and the browser keep a page, in seconds: its address always means the same picture. */
 export const PAGE_KEPT = 30 * 24 * 3600;
+/** Short edge TTL (seconds) when a cached catalog answer is unasked or stale and refreshing behind. */
+export const ROUGH_KEPT = 15;
 
 /*
  * Manga through the laptop (manga/): one search across MangaDex and Breader's Suwayomi sources, and
@@ -75,23 +78,29 @@ export function mangaRoutes(deps: Deps) {
     });
   });
 
+  /** Shared catalog JSON: public once admin catalogCache is on, shortened to ROUGH_KEPT while rough. */
+  async function publicJson<T>(c: Context<AppEnv>, maxAge: number, load: () => Promise<T> | T) {
+    const { value, rough } = await trackRough(async () => load());
+    const ttl = rough ? Math.min(maxAge, ROUGH_KEPT) : maxAge;
+    const scope = isPublicPath(c.req.path, c.var.catalogOpen ?? PUBLIC_CATALOG_OPEN) ? 'public' : 'private';
+    c.header('Cache-Control', `${scope}, max-age=${ttl}`);
+    return c.json(value);
+  }
+
   r.get('/manga/series/:id', async (c) => {
     const { adult } = parse(MangaSeriesQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json(await manga!.series(id(c), !!adult));
+    return publicJson(c, 600, () => manga!.series(id(c), !!adult));
   });
 
   r.get('/manga/series/:id/chapters', async (c) => {
     const { lang } = parse(MangaChaptersQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=300');
-    return c.json(await manga!.chapters(id(c), lang));
+    return publicJson(c, 300, () => manga!.chapters(id(c), lang));
   });
 
   // Its copies, each group's pages measured: a few pages fetched the first time, kept a day.
   r.get('/manga/series/:id/copies', async (c) => {
     const { lang } = parse(MangaChaptersQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=3600');
-    return c.json(await manga!.copies(id(c), lang));
+    return publicJson(c, 3600, () => manga!.copies(id(c), lang));
   });
 
   // A page each second or two, and a chapter or a few at once when they're kept to read offline.
@@ -117,62 +126,60 @@ export function mangaRoutes(deps: Deps) {
 
   r.get('/manga/anilist', async (c) => {
     const q = parse(AniListQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json(await manga!.anilist.list({ sort: q.sort, page: q.page, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) }));
+    return publicJson(c, 600, () => manga!.anilist.list({ sort: q.sort, page: q.page, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) }));
   });
 
   r.get('/manga/anilist/find', async (c) => {
     const q = parse(AniListFindQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=3600');
-    return c.json({ about: await manga!.anilist.find(q.title, !!q.adult) });
+    return publicJson(c, 3600, async () => ({ about: await manga!.anilist.find(q.title, !!q.adult) }));
   });
 
   // AniList's best matches for a search, kept a day (a month while it's asked again): Browse shows them first.
   r.get('/manga/anilist/search', async (c) => {
     const q = parse(AniListSearchQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json(await manga!.anilist.search({ q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) }));
+    return publicJson(c, 600, () => manga!.anilist.search({ q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) }));
   });
 
   // The series whose names are closest to what's typed, from the lists the server knows: as a reader types, and for a slip of spelling.
   r.get('/manga/anilist/names', async (c) => {
     const q = parse(AniListSearchQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    const items = manga!.anilist.names({ q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) });
-    return c.json({ items, next: null } satisfies AniListPage);
+    return publicJson(c, 600, () => {
+      const items = manga!.anilist.names({ q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) });
+      return { items, next: null } satisfies AniListPage;
+    });
   });
 
   // The series the manga walk saved, closest to a search first, FIND_STEP at a time (manga/shelf.ts).
   // A server with no walk has none: the app's search then goes by the sites alone.
   r.get('/manga/saved', async (c) => {
     const q = parse(SavedQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=60');
-    if (!deps.shelf) return c.json({ items: [], exact: false, more: false } satisfies SavedPage);
-    const ask = { q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) };
-    return c.json(await deps.shelf.page(ask, q.skip, q.lang) satisfies SavedPage);
+    return publicJson(c, 60, async () => {
+      if (!deps.shelf) return { items: [], exact: false, more: false } satisfies SavedPage;
+      const ask = { q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) };
+      return deps.shelf.page(ask, q.skip, q.lang) satisfies Promise<SavedPage>;
+    });
   });
 
   // The saved series' names closest to what's typed, for the list under Browse's search.
   r.get('/manga/saved/names', async (c) => {
     const q = parse(SavedNamesQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=60');
-    if (!deps.shelf) return c.json({ items: [] });
-    const ask = { q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) };
-    return c.json({ items: await deps.shelf.names(ask, q.lang) } satisfies { items: SavedName[] });
+    return publicJson(c, 60, async () => {
+      if (!deps.shelf) return { items: [] };
+      const ask = { q: q.q, adult: !!q.adult || !!q.adultOnly, adultOnly: !!q.adultOnly, kinds: kindsOf(q.kinds) };
+      return { items: await deps.shelf.names(ask, q.lang) } satisfies { items: SavedName[] };
+    });
   });
 
   // Where a page of series is read, those the server knows already: one ask for a list's page, not one a card.
   r.get('/manga/anilist/found', async (c) => {
     const { ids, lang, adult } = parse(AniListKeptQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=60');
-    return c.json({ found: await manga!.aniFoundKept(ids, lang, !!adult) } satisfies AniListKept);
+    return publicJson(c, 60, async () => ({ found: await manga!.aniFoundKept(ids, lang, !!adult) } satisfies AniListKept));
   });
 
   // AniList's cards for a page of a MyAnimeList list's series, as the app brings them in.
   r.get('/manga/anilist/mal', async (c) => {
     const { ids } = parse(MalIdsQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json({ cards: await manga!.anilist.byMal(ids) } satisfies MalCards);
+    return publicJson(c, 600, async () => ({ cards: await manga!.anilist.byMal(ids) } satisfies MalCards));
   });
 
   r.get('/manga/anilist/cover/:id', async (c) => {
@@ -183,14 +190,12 @@ export function mangaRoutes(deps: Deps) {
   // Where it can be read: its names looked for on the sites, once a day at most for everyone (manga/anifound.ts).
   r.get('/manga/anilist/:id/found', async (c) => {
     const { lang, adult } = parse(AniListFoundQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json({ found: await manga!.aniFound(parse(AniListId, c.req.param('id')), lang, !!adult) });
+    return publicJson(c, 600, async () => ({ found: await manga!.aniFound(parse(AniListId, c.req.param('id')), lang, !!adult) }));
   });
 
   r.get('/manga/anilist/:id', async (c) => {
     const { adult } = parse(AniListAboutQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=3600');
-    return c.json(await manga!.anilist.about(parse(AniListId, c.req.param('id')), !!adult));
+    return publicJson(c, 3600, () => manga!.anilist.about(parse(AniListId, c.req.param('id')), !!adult));
   });
 
   // A reader's list on AniList or MyAnimeList, by their user name, to bring into My manga: read fresh each time.
@@ -205,8 +210,7 @@ export function mangaRoutes(deps: Deps) {
 
   // A series on one of Suwayomi's sources, by its source and address (SourceId).
   r.get('/manga/source/chapter/:id', async (c) => {
-    c.header('Cache-Control', 'public, max-age=300');
-    return c.json({ pages: await manga!.sourcePages(sourceId(c)) });
+    return publicJson(c, 300, async () => ({ pages: await manga!.sourcePages(sourceId(c)) }));
   });
 
   r.get('/manga/source/chapter/:id/:n{[0-9]{1,4}}', async (c) => {
@@ -218,18 +222,15 @@ export function mangaRoutes(deps: Deps) {
 
   r.get('/manga/source/:id', async (c) => {
     const { adult } = parse(MangaSeriesQuery, c.req.query());
-    c.header('Cache-Control', 'private, max-age=600');
-    return c.json(await manga!.sourceSeries(sourceId(c), !!adult));
+    return publicJson(c, 600, () => manga!.sourceSeries(sourceId(c), !!adult));
   });
 
   r.get('/manga/source/:id/chapters', async (c) => {
-    c.header('Cache-Control', 'private, max-age=300');
-    return c.json(await manga!.sourceChapters(sourceId(c)));
+    return publicJson(c, 300, () => manga!.sourceChapters(sourceId(c)));
   });
 
   r.get('/manga/source/:id/copies', async (c) => {
-    c.header('Cache-Control', 'private, max-age=3600');
-    return c.json(await manga!.copies(sourceId(c), ''));
+    return publicJson(c, 3600, () => manga!.copies(sourceId(c), ''));
   });
 
   r.get('/manga/source/:id/cover', async (c) => {

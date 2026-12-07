@@ -2,8 +2,9 @@ import type { PagePanels } from '@breader/shared';
 import { busyError, type Engine } from '../engine/index.ts';
 import { panelModel } from '../engine/models.ts';
 import type { Env } from '../env.ts';
+import type { Redis } from '../lib/cache.ts';
 import type { Picture } from '../manga/disk.ts';
-import { makeSeats, type Seats } from './seats.ts';
+import { makeRedisSeats, makeSeats, type Seats } from './seats.ts';
 
 /*
  * Manga panels found with the panel model trained on the owner's labels (ai/panels), for any
@@ -30,8 +31,8 @@ export interface Panels {
 /** A reader's pages waiting beyond this many are turned away: the app finds those itself. */
 const MOST_WAITING = 32;
 
-export function makePanels(env: Env, engine: Engine): Panels {
-  const seats = makeSeats(env.PANEL_SEATS);
+export function makePanels(env: Env, engine: Engine, redis: Redis | null = null): Panels {
+  const seats: Seats = redis ? makeRedisSeats(env.PANEL_SEATS, redis) : makeSeats(env.PANEL_SEATS);
   const finding = new Map<string, Promise<PagePanels>>();
 
   return {

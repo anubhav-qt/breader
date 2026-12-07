@@ -20,6 +20,25 @@ export interface Run {
   ask: Ask;
 }
 
+/** A job submitted to the engine's own Scheduler (ADR 0008): the engine picks the worker slot. */
+export interface Submit {
+  kind: 'live' | 'panel';
+  who: string;
+  model: { key: string; mb: number } | null;
+  ask: Ask;
+}
+
+/** Live snapshot of the engine's own Scheduler. */
+export interface SchedulerInfo {
+  started: number;
+  busy: number;
+  heldMb: number;
+  low: boolean;
+  models: string[][];
+  waiting: { live: number; panel: number };
+  done: { live: number; panel: number };
+}
+
 /** What comes back, besides its bytes: MP3 for say. */
 export interface Done {
   ok: true;
@@ -31,7 +50,7 @@ export interface Done {
   h?: number;
 }
 
-export type Answered = Done | { ok: false; error: string; stopped?: boolean };
+export type Answered = Done | { ok: false; error: string; stopped?: boolean; busy?: boolean; off?: boolean };
 
 /** An engine, as it tells the API about itself. */
 export interface Info {
@@ -49,6 +68,8 @@ export interface Info {
   panels: number | null;
   /** Seconds of speech Phonon makes a second, over the latest sentences; null before any, left out by an engine from before. */
   speed?: number | null;
+  /** Live worker and queue state from the engine's own Scheduler. */
+  scheduler?: SchedulerInfo;
 }
 
 export type { VoiceFiles };

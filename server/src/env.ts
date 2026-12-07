@@ -16,6 +16,8 @@ const Env = z.object({
    */
   MACHINE: z.string().min(1).default('laptop'),
   PORT: z.coerce.number().int().default(8787),
+  /** How many clustered API worker processes to run on one port (ADR 0008); 1 runs in-process. */
+  API_COPIES: z.coerce.number().int().min(1).max(16).default(1),
   RELEASE: z.string().default('dev'),
 
   /** Supabase (through its session pooler, which works over IPv4). Every write goes here first. */
@@ -252,6 +254,25 @@ export const mangaCacheMb = (env: Env) => env.MANGA_CACHE_MB ?? (onThinkPad(env)
 
 /** The archive's budget, in MB (MANGA_ARCHIVE_MB); 0 when there's none. */
 export const mangaArchiveMb = (env: Env) => env.MANGA_ARCHIVE_MB ?? (onThinkPad(env) ? 102_400 : env.ROLE === 'laptop' ? 1024 : 0);
+
+export interface CopyRole {
+  index: number;
+  copies: number;
+  /** Copy 0 owns background jobs and disk-cache cleanup; followers serve HTTP only. */
+  leader: boolean;
+  /** True when running with more than one API copy (or under cluster.ts with COPY set). */
+  clustered: boolean;
+}
+
+/** Resolves this API process's cluster copy role from API_COPIES and COPY. */
+export function copyRole(source: NodeJS.ProcessEnv = process.env): CopyRole {
+  const rawCopies = Number(source.API_COPIES ?? 1);
+  const copies = Number.isInteger(rawCopies) && rawCopies >= 1 && rawCopies <= 16 ? rawCopies : 1;
+  const rawIndex = Number(source.COPY ?? 0);
+  const index = Number.isInteger(rawIndex) && rawIndex >= 0 ? rawIndex : 0;
+  const clustered = copies > 1 || (source.COPY !== undefined && source.COPY !== '');
+  return { index, copies, leader: index === 0, clustered };
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // A blank line in .env (HEARTBEAT_URL=) means "not set".

@@ -473,7 +473,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   const { base, login } = suwayomiAddress(opts.url);
   const [count, per] = opts.pace ?? [4, 1000];
   const paces = new Map<string, Pace>();
-  const images = new Gate(8, 30_000);
+  const images = new Gate(8, 30_000, { name: 'suwayomi:img' });
   const speeds = new Speeds();
   const within = opts.browseWithin ?? BROWSE_WITHIN;
   /** Whether each source timed was quick enough to browse, to say so when that changes. */
@@ -507,7 +507,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   function paceOf(source: string): Pace {
     let pace = paces.get(source);
     if (!pace) {
-      pace = new Pace(count, per, 20_000);
+      pace = new Pace(count, per, 20_000, { name: `suwayomi:${source}` });
       paces.set(source, pace);
     }
     return pace;

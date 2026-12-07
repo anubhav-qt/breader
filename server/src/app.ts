@@ -2,9 +2,10 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
-import { isPublicPath } from '@breader/shared';
+import { isPublicPath, PUBLIC_CATALOG_OPEN } from '@breader/shared';
 import type { AppEnv, Deps } from './context.ts';
 import { noteWrite, onlyPrimary } from './db/reads.ts';
+import { isRedis } from './lib/cache.ts';
 import { ApiError, neverKept, onError } from './lib/errors.ts';
 import { clientIp, sameOriginWrites } from './lib/http.ts';
 import { jsonOnly } from './lib/media.ts';
@@ -38,15 +39,18 @@ function isWrite(c: Context<AppEnv>): boolean {
 function isPublicRead(c: Context<AppEnv>): boolean {
   const method = c.req.method;
   if (method !== 'GET' && method !== 'HEAD') return false;
-  return isPublicPath(c.req.path);
+  return isPublicPath(c.req.path, c.var.catalogOpen ?? PUBLIC_CATALOG_OPEN);
 }
 
 export function makeApp(deps: Deps) {
   const allowed = deps.env.ALLOWED_ORIGINS;
   const app = new Hono<AppEnv>();
 
+  const sharedRedis = isRedis(deps.redis) ? deps.redis : null;
   app.use('*', async (c, next) => {
     c.set('ip', clientIp(c, deps.env.CLIENT_IP_HEADER));
+    c.set('redis', sharedRedis);
+    c.set('catalogOpen', deps.catalogCache ? deps.catalogCache.get() : PUBLIC_CATALOG_OPEN);
     const start = performance.now();
     await next();
     const ms = Math.round(performance.now() - start);

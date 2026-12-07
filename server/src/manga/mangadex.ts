@@ -378,9 +378,9 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
   const disk = opts.disk;
   const [apiCount, apiPer] = opts.pace?.api ?? [4, 1000];
   const [homeCount, homePer] = opts.pace?.home ?? [35, MINUTE];
-  const apiPace = new Pace(apiCount, apiPer, 20_000);
-  const homePace = new Pace(homeCount, homePer, 30_000);
-  const images = new Gate(8, 30_000);
+  const apiPace = new Pace(apiCount, apiPer, 20_000, { name: 'mangadex:api' });
+  const homePace = new Pace(homeCount, homePer, 30_000, { name: 'mangadex:home' });
+  const images = new Gate(8, 30_000, { name: 'mangadex:img' });
 
   /** Answers of a kind, kept so long (and on until `keep`): in the store when there's one, or else in memory, up to `max` of them. */
   function memo<T>(kind: string, ttl: number, max: number, keep = ttl): Memo<T> {

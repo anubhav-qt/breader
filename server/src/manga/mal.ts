@@ -85,7 +85,7 @@ export function makeMal(opts: { clientId: string; fetch?: typeof fetch; pace?: [
   const fetchFn = opts.fetch ?? fetch;
   // MyAnimeList names no limit; it answers too many calls with 429. A call a second keeps well under it.
   const [count, per] = opts.pace ?? [60, MINUTE];
-  const pace = new Pace(count, per, 20_000);
+  const pace = new Pace(count, per, 20_000, { name: 'mal:api' });
 
   async function page(url: string): Promise<RawPage> {
     try {

@@ -151,7 +151,7 @@ const SAVE = `mutation ($id: Int, $progress: Int, $status: MediaListStatus) {
 export function makeAniListSite(opts: SiteOptions): AniListSite {
   const fetchFn = opts.fetch ?? fetch;
   const [count, per] = opts.pace ?? [20, MINUTE];
-  const pace = new Pace(count, per, 30_000);
+  const pace = new Pace(count, per, 30_000, { name: 'tracker:anilist' });
 
   /** A call as the user, or with no login when access is null. */
   async function call<T>(access: string | null, query: string, variables: Record<string, unknown>, id?: number): Promise<T> {
@@ -255,7 +255,7 @@ const MAL_TOKEN = 'https://myanimelist.net/v1/oauth2/token';
 export function makeMalSite(opts: SiteOptions): Site {
   const fetchFn = opts.fetch ?? fetch;
   const [count, per] = opts.pace ?? [30, MINUTE];
-  const pace = new Pace(count, per, 30_000);
+  const pace = new Pace(count, per, 30_000, { name: 'tracker:mal' });
 
   async function token(form: Record<string, string>): Promise<Tokens> {
     await paced('mal', pace);
@@ -476,7 +476,7 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
   const fetchFn = opts.fetch ?? fetch;
   // MangaBaka allows 180 calls a minute from one address, every reader's together: a third of it.
   const [count, per] = opts.pace ?? [60, MINUTE];
-  const pace = new Pace(count, per, 30_000);
+  const pace = new Pace(count, per, 30_000, { name: 'tracker:mangabaka' });
 
   /** A form posted to MangaBaka's login server with the app's id and secret. */
   async function post(url: string, form: Record<string, string>): Promise<Response> {

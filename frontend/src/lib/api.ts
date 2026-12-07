@@ -1,4 +1,4 @@
-import { isPublicPath } from '@breader/shared/public';
+import { isCookieFreePath } from '@breader/shared/public';
 import { pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
 
 /*
@@ -235,9 +235,10 @@ const LAPTOP_GATEWAY = new Set([502, 504, 530]);
  * Pages and covers are the same for everyone (shared/src/public.ts), so they're asked for with no
  * cookie: the server answers them for any site, and Cloudflare keeps one copy for every reader.
  */
-function credentialsFor(path: string): RequestCredentials {
+function credentialsFor(path: string, isRead: boolean): RequestCredentials {
+  if (!isRead) return 'include';
   const pathOnly = path.split('?')[0];
-  if (isPublicPath(pathOnly)) return 'omit';
+  if (isCookieFreePath(pathOnly)) return 'omit';
   return 'include';
 }
 
@@ -245,12 +246,13 @@ function credentialsFor(path: string): RequestCredentials {
 async function fetchFrom(base: ApiBase, path: string, body: unknown, timeout: number): Promise<Response> {
   const ctrl = new AbortController();
   const t = window.setTimeout(() => ctrl.abort(), timeoutFor(base, timeout));
+  const isRead = body === undefined;
   try {
     const res = await fetch(base + path, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      credentials: credentialsFor(path),
+      method: isRead ? 'GET' : 'POST',
+      headers: isRead ? undefined : { 'content-type': 'application/json' },
+      body: isRead ? undefined : JSON.stringify(body),
+      credentials: credentialsFor(path, isRead),
       signal: ctrl.signal,
     });
     answered(base, !LAPTOP_GATEWAY.has(res.status));

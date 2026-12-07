@@ -257,6 +257,14 @@ export function liveAdmin(token: string): Admin {
     first: (library, id) => fire('POST', '/admin/first', { library, id }),
     runJob: (name) => fire('POST', `/admin/jobs/${encodeURIComponent(name)}/run`, {}),
     jobOn: (name, on) => fire('POST', `/admin/jobs/${encodeURIComponent(name)}/on`, { on }),
+    async catalogCache(on) {
+      try {
+        await send('POST', '/admin/catalog-cache', { on });
+      } catch (e: unknown) {
+        failed(e instanceof Error ? e.message : String(e));
+        throw e;
+      }
+    },
     useFirst: (id) => {
       laptop('POST', `/admin/accounts/${encodeURIComponent(id)}/first`, {}).catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
     },

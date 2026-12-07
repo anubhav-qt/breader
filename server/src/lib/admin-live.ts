@@ -196,7 +196,7 @@ export function healthOf(rows: JobRow[]): MarkerHealth {
 }
 
 export interface Snapshot {
-  status: SlowStatus & { jobs: ReturnType<typeof jobsOf> };
+  status: SlowStatus & { jobs: ReturnType<typeof jobsOf>; catalogCache: boolean };
   marker: ReturnType<typeof markerOf>;
   health: MarkerHealth;
   accounts: AiAccount[] | null;
@@ -228,7 +228,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
   const proxy = env.ROLE === 'laptop' ? cliproxyFor(env) : null;
   const pages = new Set<(json: string) => void>();
   let slow: SlowStatus | null = null;
-  let fast: { jobs: ReturnType<typeof jobsOf>; marker: ReturnType<typeof markerOf>; health: MarkerHealth } | null = null;
+  let fast: { jobs: ReturnType<typeof jobsOf>; marker: ReturnType<typeof markerOf>; health: MarkerHealth; catalogCache: boolean } | null = null;
   let accounts: AiAccount[] | null = null;
   let infra: Infra | null = null;
   const bucket = homeBucket();
@@ -242,7 +242,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
 
   const snapshot = (): Snapshot | null => {
     if (!slow || !fast) return null;
-    return { status: { ...slow, jobs: fast.jobs }, marker: fast.marker, health: fast.health, accounts, infra };
+    return { status: { ...slow, jobs: fast.jobs, catalogCache: fast.catalogCache }, marker: fast.marker, health: fast.health, accounts, infra };
   };
 
   const send = () => {
@@ -256,7 +256,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
 
   const readFast = async () => {
     const [rows, state] = await Promise.all([jobRows(pool), readAdminState(pool)]);
-    fast = { jobs: jobsOf(rows, state), marker: markerOf(rows, state), health: healthOf(rows) };
+    fast = { jobs: jobsOf(rows, state), marker: markerOf(rows, state), health: healthOf(rows), catalogCache: state.catalogCache };
     send();
   };
   const readInfraNow = async (): Promise<Infra | null> => {
@@ -379,7 +379,7 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
     async read(): Promise<Snapshot> {
       const [s, rows, state, i] = await Promise.all([slowStatus(deps, startedAt), jobRows(pool), readAdminState(pool).catch(() => null), readInfraNow()]);
       const st = state ?? ADMIN_DEFAULTS;
-      return { status: { ...s, jobs: jobsOf(rows, st) }, marker: markerOf(rows, st), health: healthOf(rows), accounts, infra: i };
+      return { status: { ...s, jobs: jobsOf(rows, st), catalogCache: st.catalogCache }, marker: markerOf(rows, st), health: healthOf(rows), accounts, infra: i };
     },
     close: stop,
   };

@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer } from '@breader/shared';
+import { ACCOUNT_KINDS, CatalogCacheOn, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { actOn, adminRows } from '../extensions/admin.ts';
 import { askRows, doneAsks } from '../trackers/asks.ts';
@@ -192,6 +192,16 @@ export function adminRoutes(deps: Deps) {
       return { ...st, jobsOff: on ? rest : [...rest, name] };
     });
     return c.json({ ok: true });
+  });
+
+  // Step 2 switch for shared manga catalog edge caching (shared/src/public.ts).
+  r.post('/admin/catalog-cache', control, async (c) => {
+    checkToken(c);
+    const { on } = parse(CatalogCacheOn, await readJson(c));
+    await changeAdminState(pool, (st) => ({ ...st, catalogCache: on }));
+    deps.catalogCache?.set(on);
+    hub.refresh();
+    return c.json({ on });
   });
 
   // What readers asked for or told us (routes/feedback.ts), the newest first.

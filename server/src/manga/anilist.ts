@@ -308,7 +308,7 @@ const showable = (m: RawMedia | null | undefined, adult: boolean): m is RawMedia
 export function makeAniList(opts: AniListOptions): AniList {
   const fetchFn = opts.fetch ?? fetch;
   const [count, per] = opts.pace ?? [25, MINUTE];
-  const pace = new Pace(count, per, 20_000);
+  const pace = new Pace(count, per, 20_000, { name: 'anilist:api' });
   // Without a shared store, memory alone keeps them.
   const store: Store = opts.store ?? { get: async () => undefined, set: async () => {} };
   // Each kind kept in memory too (both()), so AniList's limit holds with Redis away.

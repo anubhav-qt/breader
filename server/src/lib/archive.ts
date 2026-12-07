@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
-import { Disk } from '../manga/disk.ts';
+import { Disk, type DiskOptions } from '../manga/disk.ts';
 
 /*
  * Everything fetched from elsewhere, kept for good on the laptop's disk, so that if AniList, MangaDex
@@ -34,9 +34,14 @@ export class Archive {
   readonly pages: Disk;
   private readonly data: Disk;
 
-  constructor(dir: string, budget: number) {
-    this.data = new Disk(join(dir, 'data'), budget, gzipped);
-    this.pages = new Disk(join(dir, 'pages'), () => Math.max(0, budget - this.data.size.bytes));
+  constructor(dir: string, budget: number, opts?: DiskOptions) {
+    this.data = new Disk(join(dir, 'data'), budget, gzipped, null, opts);
+    this.pages = new Disk(join(dir, 'pages'), () => Math.max(0, budget - this.data.size.bytes), undefined, null, opts);
+  }
+
+  close(): void {
+    this.data.close();
+    this.pages.close();
   }
 
   /** Keeps an answer, in the background. */

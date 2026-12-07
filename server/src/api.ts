@@ -8,7 +8,7 @@ import { makeReads } from './db/reads.ts';
 import { extensionsClient } from './extensions/client.ts';
 import { keepWanted } from './extensions/keeper.ts';
 import { readerSources } from './extensions/sources.ts';
-import { loadEnv, mangaArchiveMb, mangaCacheMb, onThinkPad } from './env.ts';
+import { copyRole, loadEnv, mangaArchiveMb, mangaCacheMb, onThinkPad } from './env.ts';
 import { pruneStaleFeed } from './jobs/chores.ts';
 import { fillBlanks } from './jobs/fill.ts';
 import { checkCovers } from './jobs/covers.ts';
@@ -16,7 +16,7 @@ import { markAdult } from './jobs/adult.ts';
 import { checkLangs, imageSampler } from './jobs/langs.ts';
 import { checkAdultBooks } from './jobs/adultBooks.ts';
 import { due, recordError, recordOk } from './jobs/runs.ts';
-import { asJob, readAdminState, runKind, takeCommands } from './lib/admin.ts';
+import { asJob, readAdminState, runKind, takeCommands, watchCatalogCache } from './lib/admin.ts';
 import { Archive } from './lib/archive.ts';
 import { r2Answers } from './lib/answers.ts';
 import { archiveTo, connectRedis, memoryRoom, near, type Redis, type Store } from './lib/cache.ts';
@@ -35,8 +35,9 @@ import { makeCloud, type Cloud } from './manga/cloud.ts';
 import { makePool as makeStoragePool, poolMembers, type Pool } from './manga/pool.ts';
 import { makeUploads, type Uploads } from './manga/uploads.ts';
 import { makeKeeper } from './manga/keeper.ts';
+import { sharePace } from './manga/pace.ts';
 import { prefetch, untilPrefetch } from './manga/prefetch.ts';
-import { makeWalk, readersQuiet, walkFiles, type Walk } from './manga/walk.ts';
+import { makeWalk, readersQuiet, shareReaderActivity, walkFiles, type Walk } from './manga/walk.ts';
 import { makeShelf, type Kept, type SavedShelf } from './manga/shelf.ts';
 import { makeSame, pgGroups } from './manga/same.ts';
 import { makeEngine } from './engine/index.ts';
@@ -68,13 +69,18 @@ const mirror = env.ROLE === 'laptop' ? connectMirror(env) : null;
 // This server's read copy, any Postgres in any region (COPY_URL, mirror/copy.ts): migrated and kept
 // current in the background, and read from once it has caught up (db/reads.ts). Without one, a
 // laptop reads from its own copy, which its worker feeds. Neither: reads go to the primary.
+const role = copyRole(process.env);
+const isLeader = role.leader;
+const diskOpts = role.clustered ? { shared: true, trim: isLeader } : undefined;
 const copy = connectCopy(env);
 const copying = new AbortController();
-if (copy) void runCopy(primary.pool, copy, migrationsBeside(import.meta.url), copying.signal);
+if (copy && isLeader) void runCopy(primary.pool, copy, migrationsBeside(import.meta.url), copying.signal);
 const reads = makeReads(primary, copy ?? mirror);
 // Answers worth keeping (manga's, AI notes) go to Redis when there's one, so they outlast a restart.
 let redis: Redis | null = null;
 if (env.REDIS_URL) redis = connectRedis(env.REDIS_URL);
+sharePace(redis, role.copies);
+const stopActivity = shareReaderActivity(redis, role.clustered && isLeader);
 // The fallback has 512 MB and no Redis: each kind of answer it keeps in memory gets this much room
 // (as JSON), so they can't fill it, and it does less ahead of readers (below).
 const light = env.ROLE === 'fallback';
@@ -85,19 +91,18 @@ const storage = makeStorage(env);
 let answers: Store | null = redis;
 if (!answers && light) answers = r2Answers(storage);
 // The server voice reads live for signed-in readers on slow devices. Audiobooks are made on readers'
-// own devices, never here. The engines run it and the panel model, a service of their own, shared out
-// by the scheduler here (engine/, ADR 0002): the laptop's at ENGINE_URLS, and Modal's on call behind
-// them at ENGINE_FALLBACK_URLS (ADR 0004), Azure's and GCP's only engine. None set, as on Render: the
-// voice and panels are off.
+// own devices, never here. Each engine owns its own scheduler (engine/, ADR 0002, ADR 0008): the
+// laptop's at ENGINE_URLS, and Modal's on call behind them at ENGINE_FALLBACK_URLS (ADR 0004).
 const engine = makeEngine(env);
-const speech = engine ? makeSpeech(env, engine) : null;
+const speech = engine ? makeSpeech(env, engine, diskOpts) : null;
 // Manga on both: the fallback reads Suwayomi's sources through the one on AWS (SUWAYOMI_URL), or MangaDex alone without it.
 const mangaOn = env.MANGADEX;
-const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light, lookAtPages: !light };
+const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light, lookAtPages: !light, disk: diskOpts };
 // Everything fetched, kept for good on the laptop (lib/archive.ts).
 const archiveMb = mangaArchiveMb(env);
+let archive: Archive | null = null;
 if (archiveMb > 0) {
-  const archive = new Archive(env.MANGA_ARCHIVE_DIR, archiveMb * 1024 * 1024);
+  archive = new Archive(env.MANGA_ARCHIVE_DIR, archiveMb * 1024 * 1024, diskOpts);
   archiveTo(archive);
   mangaOptions.archive = archive;
 }
@@ -130,7 +135,9 @@ if (mangaOn) {
 // and a series found whose site never names its kind takes the kind its saved copy has.
 const walking = mangaOn && !light && archiveMb > 0 && (env.MANGA_WALK ?? onThinkPad(env));
 let shelf: SavedShelf | null = null;
-if (walking) shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'));
+if (walking) {
+  shelf = makeShelf(join(env.MANGA_ARCHIVE_DIR, 'walk', 'shelf.jsonl'), isLeader ? undefined : { tailMs: 15_000 });
+}
 mangaOptions.saved = shelf;
 const manga = mangaOn ? makeManga(mangaOptions) : null;
 // A regional server puts the chapters its readers fetch in the pool, where there's room (manga/uploads.ts).
@@ -139,7 +146,7 @@ if (manga && storagePool && env.POOL_UPLOADS) uploads = makeUploads({ pool: stor
 // Manga panels from the panel model, for any reader with a seat, wherever there's an engine. Without
 // one, as on Render, readers' devices find them, and panels kept serve all.
 let panels: ReturnType<typeof makePanels> | null = null;
-if (manga && engine) panels = makePanels(env, engine);
+if (manga && engine) panels = makePanels(env, engine, redis);
 // On GCP, this month's egress, counted each minute (lib/egress.ts): near the owner's limit, /health
 // says so and the app stops choosing this server.
 let egress: Egress | null = null;
@@ -148,7 +155,7 @@ if (env.GCP_EGRESS_LIMIT_MB) {
   const counting = makeEgress({ file: env.EGRESS_FILE, card: env.EGRESS_CARD, limitMb: env.GCP_EGRESS_LIMIT_MB });
   const tick = () => void counting.tick().catch((err) => log.warn({ err }, 'couldn’t count this month’s egress'));
   tick();
-  egressAt = setInterval(tick, 60_000);
+  if (isLeader) egressAt = setInterval(tick, 60_000);
   egress = counting;
 }
 // The busy sign, where the owner set its threshold (lib/busy.ts).
@@ -157,32 +164,40 @@ if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 // This server says how it is every 30 s, for the admin page's infra map (lib/seen.ts).
 const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
 // Asks the jobs that read books' files to run soon (languages, 18+), as a book's file comes in; set below, where they run.
-const bookFiles = { poke: () => {} };
+const bookFiles = {
+  poke: () => {
+    if (!isLeader && redis) void redis.set('poke:book-files', Date.now(), 60_000);
+  },
+};
 // AniList and MyAnimeList, for readers who connect their lists (trackers/).
 const trackers = makeTrackerSites(env);
-const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
+const catalogCache = watchCatalogCache(primary.pool);
+const deps = { bookFiles, catalogCache, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
 // readers get this round's (panels/kept.ts). Not done, the old ones are only served a while longer.
-try {
-  const moved = await archiveOlder(primary.pool, PANEL_ROUND);
-  if (moved > 0) log.info({ moved, round: PANEL_ROUND }, 'archived pages’ panels from earlier rounds');
-} catch (err) {
-  log.warn({ err }, 'couldn’t archive pages’ panels from earlier rounds');
+if (isLeader) {
+  try {
+    const moved = await archiveOlder(primary.pool, PANEL_ROUND);
+    if (moved > 0) log.info({ moved, round: PANEL_ROUND }, 'archived pages’ panels from earlier rounds');
+  } catch (err) {
+    log.warn({ err }, 'couldn’t archive pages’ panels from earlier rounds');
+  }
+  seen.start();
 }
-
-seen.start();
 const server = serve({ fetch: makeApp(deps).fetch, port: env.PORT, hostname: '0.0.0.0' }, (info) =>
-  log.info({ port: info.port, role: env.ROLE, release: env.RELEASE }, 'api listening'),
+  log.info({ port: info.port, role: env.ROLE, copy: role.index, leader: isLeader, release: env.RELEASE }, 'api listening'),
 );
 
-// Both roles prune feed records the laptop never read, so a long absence can't fill Supabase.
-const chores = setInterval(() => void pruneStaleFeed(primary.pool).catch((err) => log.warn({ err }, 'feed prune failed')), 3_600_000);
+// Only copy 0 runs periodic background chores; follower copies serve HTTP only (ADR 0008).
+const chores = isLeader
+  ? setInterval(() => void pruneStaleFeed(primary.pool).catch((err) => log.warn({ err }, 'feed prune failed')), 3_600_000)
+  : undefined;
 
 // Browse's lists are shelved ahead of readers (manga/suwayomi.ts), and again every 15 minutes.
 let warming: NodeJS.Timeout | undefined;
-if (manga) {
+if (isLeader && manga) {
   void manga.warm();
   warming = setInterval(() => void manga.warm(), 15 * 60_000);
 }
@@ -205,7 +220,7 @@ const walkQuiet = () => {
   return readersQuiet();
 };
 let walk: Walk | null = null;
-if (manga && walking && shelf) {
+if (isLeader && manga && walking && shelf) {
   const store = walkFiles(join(env.MANGA_ARCHIVE_DIR, 'walk'));
   walk = makeWalk(manga, { store, quiet: walkQuiet, shelf });
   // Series the walk saved before it had a shelf go on it, from their cards and copies as kept. No
@@ -227,7 +242,7 @@ let commands: NodeJS.Timeout | undefined;
 const runNow: Record<string, () => void> = {};
 /** What each job set up below does as the server stops. */
 const stopping: Array<() => void> = [];
-if (manga && !light) {
+if (isLeader && manga && !light) {
   let running = false;
   // `now`: asked for from the admin page, which runs it even while it's switched off there.
   const run = async (now = false) => {
@@ -321,7 +336,7 @@ if (walk) {
 // a turn every 15 minutes, the first soon after a start. Its reads go to the laptop's copy, sparing
 // Supabase.
 let keepAt: NodeJS.Timeout | undefined;
-if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
+if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
   // Readers' next chapters in the storage pool (ADR 0003, ADR 0004), when it's set.
   let cloud: Cloud | undefined;
   if (storagePool) cloud = makeCloud({ pool: storagePool, manga });
@@ -354,7 +369,7 @@ if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
 // say, asked of MangaDex or the source every 30 minutes, the first soon after a start, and a minute
 // after a full run while more wait. Where the manga is kept, so its answers are mostly on disk.
 let adultAt: NodeJS.Timeout | undefined;
-if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
+if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
   let marking = false;
   /** Marks a run of series, and says whether more are waiting. */
   const run = async (now = false): Promise<boolean> => {
@@ -391,7 +406,7 @@ if (manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
 // Readers' manga sent to their connected AniList and MyAnimeList lists every minute (trackers/run.ts):
 // on the ThinkPad, or where TRACKER_SYNC says. A lock keeps two servers from running at once.
 let trackersAt: NodeJS.Timeout | undefined;
-if (Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(env))) {
+if (isLeader && Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(env))) {
   const run: TrackerRun = { pool: primary.pool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null };
   if (manga) run.ids = trackerIds(manga, trackers.anilist);
   let syncing = false;
@@ -422,7 +437,7 @@ if (Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(en
 // What nobody gave a book (its genres, author, series), filled in by the model every 30 minutes, the
 // first soon after a start (jobs/fill.ts). Each book is asked about once, whichever libraries hold it.
 let fillAt: NodeJS.Timeout | undefined;
-if (tidier) {
+if (isLeader && tidier) {
   let filling = false;
   const fill = async (now = false) => {
     if (filling) return;
@@ -451,7 +466,7 @@ if (tidier) {
 // soon after a start (jobs/covers.ts), and a minute after a full run while covers are waiting.
 // Each cover image is asked about once. Books only.
 let coversAt: NodeJS.Timeout | undefined;
-if (tidier) {
+if (isLeader && tidier) {
   let checking = false;
   /** Checks a run of covers, and says whether more are waiting. */
   const check = async (now = false): Promise<boolean> => {
@@ -553,21 +568,34 @@ function bookFileJob(kind: 'ai-langs' | 'ai-adult', what: string, run: () => Pro
 
 // The language each book is in (jobs/langs.ts, ADR 0006), so it reads aloud in that language's
 // voices; and whether it's 18+ (jobs/adultBooks.ts), for the 18+ switch. Both read a few passages.
-const sampler = imageSampler();
-if (tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages and 18+ aren’t asked');
-if (tidier && sampler) {
+const sampler = isLeader ? imageSampler() : null;
+if (isLeader && tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages and 18+ aren’t asked');
+if (isLeader && tidier && sampler) {
   const langsPoke = bookFileJob('ai-langs', 'books’ languages', () => checkLangs(primary.pool, tidier, storage, sampler, prefetching.signal));
   const adultPoke = bookFileJob('ai-adult', 'which books are 18+', () => checkAdultBooks(primary.pool, tidier, storage, sampler, prefetching.signal));
   bookFiles.poke = () => {
     langsPoke();
     adultPoke();
   };
+  if (role.clustered && redis) {
+    const r = redis;
+    let lastPoke = 0;
+    const pokeCheck = setInterval(() => {
+      void r.get('poke:book-files').then((v) => {
+        if (typeof v === 'number' && v > lastPoke) {
+          lastPoke = v;
+          bookFiles.poke();
+        }
+      }).catch(() => {});
+    }, 5_000);
+    stopping.push(() => clearInterval(pokeCheck));
+  }
 }
 
 // On the fallback, readers' own sources go on its Suwayomi, which starts each wake with the core
 // alone (keepWanted, extensions/keeper.ts): every minute while it's awake.
 let wantedAt: NodeJS.Timeout | undefined;
-if (manga && light && env.SUWAYOMI_URL) {
+if (isLeader && manga && light && env.SUWAYOMI_URL) {
   const here = extensionsClient(env.SUWAYOMI_URL);
   let putting = false;
   const putIn = async () => {
@@ -585,7 +613,7 @@ if (manga && light && env.SUWAYOMI_URL) {
 }
 
 // Run now, from the admin page.
-if (Object.keys(runNow).length) {
+if (isLeader && Object.keys(runNow).length) {
   commands = setInterval(() => {
     void takeCommands(primary.pool, Object.keys(runNow)).then(
       (cs) => { for (const c of cs) runNow[c.kind]?.(); },
@@ -609,6 +637,10 @@ const stop = () => {
   clearTimeout(coversAt);
   for (const halt of stopping) halt();
   clearInterval(commands);
+  stopActivity();
+  catalogCache.stop();
+  archive?.close();
+  shelf?.close?.();
   seen.stop();
   prefetching.abort();
   copying.abort();

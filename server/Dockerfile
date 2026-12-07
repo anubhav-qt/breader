@@ -1,5 +1,6 @@
 # One image, seven commands (build context: the repository root):
-#   node dist/api.js          the API (default), as ROLE=laptop or ROLE=fallback
+#   node dist/cluster.js      the API launcher (default): 1 copy in-process, or API_COPIES workers
+#   node dist/api.js          a single API process directly, as ROLE=laptop or ROLE=fallback
 #   node dist/worker.js       the laptop's feed, file copy and backups
 #   node dist/standby.js      a standby that feeds every read copy while the laptop is quiet (GCP, ADR 0004)
 #   node dist/migrate.js      schema migrations for Supabase and the copy
@@ -99,4 +100,4 @@ COPY --from=build /app/node_modules/pdfjs-dist/legacy/build/pdf.mjs /app/node_mo
 USER node
 EXPOSE 8787 8790
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "--enable-source-maps", "dist/api.js"]
+CMD ["node", "--enable-source-maps", "dist/cluster.js"]

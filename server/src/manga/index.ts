@@ -7,7 +7,7 @@ import { log } from '../log.ts';
 import { copiesOf, measure } from './copies.ts';
 import { Covers, type Cover, type CoverWidth } from './covers.ts';
 import type { Archive } from '../lib/archive.ts';
-import { Disk, pictureType, type Picture, type Pooled } from './disk.ts';
+import { Disk, pictureType, type DiskOptions, type Picture, type Pooled } from './disk.ts';
 import { DEADLINE, find, GRACE, wantedKind, type Place, type Wanted } from './find.ts';
 import { copiesOfCard, isCardsSeries } from './anifound.ts';
 import { makeAniList, type AniList, type AniListAsk } from './anilist.ts';
@@ -105,6 +105,8 @@ export interface MangaOptions {
    * pool hasn't it. Full size pages only.
    */
   pooled?: Pooled | null;
+  /** Shared direct-disk mode when multiple API copies share one folder (ADR 0008). */
+  disk?: DiskOptions;
 }
 
 const off = () => new ApiError(404, 'manga_not_found', 'That source isn’t on, on this server.');
@@ -145,7 +147,7 @@ function oldNone(kept: { value: MangaFound[]; at: number | null } | undefined): 
 }
 
 export function makeManga(opts: MangaOptions): Manga {
-  const disk = new Disk(opts.dir, opts.cacheBytes, pictureType, opts.archive?.pages ?? null);
+  const disk = new Disk(opts.dir, opts.cacheBytes, pictureType, opts.archive?.pages ?? null, opts.disk);
   const store = opts.store ?? null;
   const covers = new Covers(disk, near(store, 20_000));
   const pace = opts.pace?.api;

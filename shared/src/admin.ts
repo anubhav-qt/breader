@@ -119,9 +119,11 @@ export interface AdminState {
   stages: Partial<Record<Stage, StagePick>>;
   /** Who does each stage for one book, over `stages`, by its file's SHA-256. */
   stagesFor: Record<string, Partial<Record<Stage, StagePick>>>;
+  /** Whether shared manga catalog JSON uses wildcard CORS and `public` Cache-Control. */
+  catalogCache: boolean;
 }
 
-export const ADMIN_DEFAULTS: AdminState = { marker: MARKER_DEFAULTS, jobsOff: [], held: [], next: [], firstFor: {}, stages: {}, stagesFor: {} };
+export const ADMIN_DEFAULTS: AdminState = { marker: MARKER_DEFAULTS, jobsOff: [], held: [], next: [], firstFor: {}, stages: {}, stagesFor: {}, catalogCache: false };
 
 /** Books with stages of their own, at most: the oldest go first. */
 export const STAGES_FOR_KEPT = 500;
@@ -204,6 +206,9 @@ export const FirstAction = z.object({
 });
 export type FirstAction = z.infer<typeof FirstAction>;
 
+/** Turns shared manga catalog edge caching on or off (step 2 of rollout). */
+export const CatalogCacheOn = z.object({ on: z.boolean() });
+
 /** The row as it's kept, with anything missing or out of shape taken from the defaults. */
 export function adminStateOf(raw: unknown): AdminState {
   const r = (raw ?? {}) as Partial<AdminState>;
@@ -236,7 +241,7 @@ export function adminStateOf(raw: unknown): AdminState {
       if (Object.keys(mine).length) stagesFor[id] = mine;
     }
   }
-  return { marker, jobsOff: strings(r.jobsOff), held: strings(r.held), next: strings(r.next), firstFor, stages: picks(r.stages), stagesFor };
+  return { marker, jobsOff: strings(r.jobsOff), held: strings(r.held), next: strings(r.next), firstFor, stages: picks(r.stages), stagesFor, catalogCache: r.catalogCache === true };
 }
 
 /**

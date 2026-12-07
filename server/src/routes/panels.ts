@@ -66,10 +66,10 @@ export function panelRoutes(deps: Deps) {
   };
   const chapterOf = (raw: string) => (raw.startsWith('sw:') ? parse(SourceId, raw) : `md:${parse(MangaId, raw)}`);
 
-  r.get('/panels', (c) => {
+  r.get('/panels', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const ok = !!panels && !!manga && panels.on && !!readSession(c, env);
-    const count = ok ? panels!.seats.count() : { used: 0, seats: 0 };
+    const count = ok ? await panels!.seats.count() : { used: 0, seats: 0 };
     return c.json({ allowed: ok, round: ok ? panels!.round : 0, ...count } satisfies PanelsState);
   });
 
@@ -78,16 +78,16 @@ export function panelRoutes(deps: Deps) {
     const p = on();
     const lib = library(c);
     const { device } = parse(PanelSeatAsk, await readJson(c));
-    const seated = p.seats.take(lib, device, await owner(c));
-    return c.json({ seated, ...p.seats.count() } satisfies PanelSeat);
+    const seated = await p.seats.take(lib, device, await owner(c));
+    return c.json({ seated, ...(await p.seats.count()) } satisfies PanelSeat);
   });
 
   r.post('/panels/seat/leave', async (c) => {
     const p = on();
     const lib = library(c);
     const { device } = parse(PanelSeatAsk, await readJson(c));
-    p.seats.leave(lib, device);
-    return c.json({ seated: false, ...p.seats.count() } satisfies PanelSeat);
+    await p.seats.leave(lib, device);
+    return c.json({ seated: false, ...(await p.seats.count()) } satisfies PanelSeat);
   });
 
   // How full it is, each time that changes, for a reader waiting for a seat.
@@ -96,7 +96,9 @@ export function panelRoutes(deps: Deps) {
     library(c);
     c.header('Cache-Control', 'private, no-store');
     return streamSSE(c, async (s) => {
-      let sent = s.writeSSE({ data: JSON.stringify(p.seats.count()) }).catch(() => {});
+      let sent = Promise.resolve(p.seats.count())
+        .then((count) => s.writeSSE({ data: JSON.stringify(count) }))
+        .catch(() => {});
       const stop = p.seats.watch((count) => {
         sent = sent.then(() => s.writeSSE({ data: JSON.stringify(count) })).catch(() => {});
       });
@@ -126,9 +128,10 @@ export function panelRoutes(deps: Deps) {
     const had = await kept.get(page.chapter, page.n, c.var.read.pool);
     // Kept from an earlier round, it's found again for a reader with a seat.
     const p = panels && manga && panels.on ? panels : null;
-    if (had && !(p && had.round < p.round && p.seats.has(lib))) return keep(c, had);
+    const hasSeat = p ? await p.seats.has(lib) : false;
+    if (had && !(p && had.round < p.round && hasSeat)) return keep(c, had);
     if (!p) throw new ApiError(503, 'panels_off', 'The server isn’t finding panels just now.');
-    if (!p.seats.has(lib)) throw new ApiError(409, 'panels_no_seat', 'This reader hasn’t a seat at the panel model just now.');
+    if (!hasSeat) throw new ApiError(409, 'panels_no_seat', 'This reader hasn’t a seat at the panel model just now.');
     try {
       return keep(c, await kept.find(page.chapter, page.n, p.round, () => p.find(`${page.chapter}:${page.n}`, page.picture, lib)));
     } catch (err) {

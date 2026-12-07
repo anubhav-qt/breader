@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import type { Engine } from '../engine/index.ts';
 import { voiceModel } from '../engine/models.ts';
 import type { Env } from '../env.ts';
-import { Disk } from '../manga/disk.ts';
+import { Disk, type DiskOptions } from '../manga/disk.ts';
 import { VOICES } from './files.ts';
 
 /*
@@ -56,8 +56,8 @@ function unpack(b: Uint8Array): Said {
   const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
   return { samples: view.getUint32(0), rate: view.getUint32(4), mp3: b.subarray(HEAD) };
 }
-export function makeSpeech(env: Env, engine: Engine): Speech {
-  const said = new Disk(join(env.SPEECH_DIR, 'said'), env.SPEECH_CACHE_MB * 1024 * 1024, saidType);
+export function makeSpeech(env: Env, engine: Engine, diskOpts?: DiskOptions): Speech {
+  const said = new Disk(join(env.SPEECH_DIR, 'said'), env.SPEECH_CACHE_MB * 1024 * 1024, saidType, null, diskOpts);
 
   /** Voices being made ready, so asking again waits on the same work. */
   const readying = new Map<string, Promise<void>>();

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Logo } from '../components/Logo';
+import { SelfDestructButton } from '../components/SelfDestructButton';
 import { IconClose, IconSidebar } from '../components/icons';
 import { springs } from '../lib/springs';
 import { demoAdmin, type Scene } from './demo';
@@ -200,7 +201,10 @@ function Part({ pane, snap, admin, sources }: { pane: Pane; snap: Snapshot; admi
   if (pane === 'health') {
     return (
       <div className="adm-two">
-        <Glance snap={snap} />
+        <div className="adm-glance-w">
+          <Glance snap={snap} />
+          <SelfDestructButton on={snap.status.catalogCache === true} onToggle={(on) => admin.catalogCache(on)} />
+        </div>
         <Workers jobs={snap.status.jobs} admin={admin} />
       </div>
     );
@@ -403,7 +407,7 @@ function Glance({ snap }: { snap: Snapshot }) {
   ];
 
   return (
-    <section className="adm-glance-w" aria-label="At a glance">
+    <section aria-label="At a glance">
       <div className="adm-glance">
         {tiles.map((t) => (
           <button key={t.area} type="button" className={`adm-tile${open === t.area ? ' is-open' : ''}${t.bad ? ' is-bad' : ''}`} aria-expanded={open === t.area} onClick={() => setOpen(open === t.area ? null : t.area)}>

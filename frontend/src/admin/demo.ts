@@ -171,6 +171,7 @@ function statusFor(scene: Scene): Status {
       ],
       freeBytes: 10 * 1024 ** 3,
     },
+    catalogCache: false,
     jobs: [
       backup,
       job('restore-drill', 5 * 86400),
@@ -670,6 +671,10 @@ export function demoAdmin(scene: Scene): Admin {
       const j = status.jobs.find((x) => x.name === name);
       if (!j) return;
       j.off = !on;
+      push();
+    },
+    async catalogCache(on) {
+      status.catalogCache = on;
       push();
     },
     useFirst(id) {

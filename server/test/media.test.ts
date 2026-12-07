@@ -65,6 +65,20 @@ describe('a JSON only server', () => {
     expect(r.status).not.toBe(302);
   });
 
+  it('does not redirect public catalog JSON routes as media', async () => {
+    const app = appWith({ MEDIA_ELSEWHERE: AZURE });
+    for (const path of [
+      '/v1/manga/anilist',
+      '/v1/manga/saved/names?q=yo',
+      '/v1/manga/series/a1c7c817-4e59-43b7-9365-09675a149a6f/chapters',
+      '/v1/manga/source/sw:1:abc/chapters',
+    ]) {
+      const r = await app.request(path);
+      expect(r.status, path).not.toBe(302);
+      expect((await bodyOf(r)).code, path).not.toBe('media_elsewhere');
+    }
+  });
+
   it('turns any other answer that carries pictures or sound into the same 503, and lets JSON and text by', async () => {
     const app = new Hono();
     app.use('*', jsonOnly({ elsewhere: AZURE }));

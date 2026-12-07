@@ -84,8 +84,11 @@ services:
 
   api:
     <<: *server
+    cpus: 4.5
+    cpu_shares: 1536
     environment:
       ROLE: laptop
+      API_COPIES: "${API_COPIES:-4}"
       # The engines it hands voices and panels to; set ENGINE_URLS in .env to add more.
       ENGINE_URLS: "${ENGINE_URLS:-http://engine:8790}"
       MIRROR_URL: *mirror-url
@@ -108,8 +111,13 @@ services:
     image: ${IMAGE:?set IMAGE in infra/.env}
     env_file: .env
     command: ["node", "--enable-source-maps", "dist/engine/main.js"]
+    cpus: 6
+    cpu_shares: 1536
     # Its logs say they are the engine's.
-    environment: { ROLE: engine, ENGINE_FETCH_AHEAD: "1" }
+    environment:
+      ROLE: engine
+      ENGINE_WORKERS: "${ENGINE_WORKERS:-6}"
+      ENGINE_FETCH_AHEAD: "1"
     volumes: ["voices:/data/voices"]
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8790/health"], interval: 10s }
     restart: unless-stopped

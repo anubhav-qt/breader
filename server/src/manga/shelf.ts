@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, open, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { FIND_STEP, kindIn, knownKind, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
 import { log } from '../log.ts';
@@ -40,6 +40,13 @@ export interface SavedShelf {
    * copy of a series of a kind, else one going by the whole name of saved series of one kind.
    */
   kinds(items: MangaFound[]): Promise<Map<string, MangaKind>>;
+  /** Stops periodic file tailing, when active on follower API copies. */
+  close?(): void;
+}
+
+export interface ShelfOptions {
+  /** Periodically tail appended lines from disk (for follower API copies when copy 0 runs the walk). */
+  tailMs?: number;
 }
 
 function idOf(series: SavedSeries): string {
@@ -129,9 +136,10 @@ function isSeries(x: unknown): x is SavedSeries {
   return Array.isArray(s.found) && s.found.length > 0 && typeof s.found[0]?.card?.id === 'string';
 }
 
-export function makeShelf(file: string): SavedShelf {
+export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
   const index = new NameIndex<SavedSeries>();
   let count = 0;
+  let offset = 0;
   /** Each saved copy's series' known kind, by the copy's id. */
   const copyKinds = new Map<string, MangaKind>();
 
@@ -144,15 +152,7 @@ export function makeShelf(file: string): SavedShelf {
     for (const f of series.found ?? []) copyKinds.set(f.card.id, kind);
   }
 
-  async function read(): Promise<void> {
-    let text = '';
-    try {
-      text = await readFile(file, 'utf8');
-    } catch (err) {
-      // None yet is an empty shelf; one that can't be read is said, and read again at the next look.
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw err;
-    }
+  function ingestLines(text: string): number {
     let bad = 0;
     for (const line of text.split('\n')) {
       if (!line) continue;
@@ -171,7 +171,68 @@ export function makeShelf(file: string): SavedShelf {
       if (index.has(id)) continue;
       shelve(id, series);
     }
+    return bad;
+  }
+
+  async function read(): Promise<void> {
+    let raw: Buffer;
+    try {
+      raw = await readFile(file);
+    } catch (err) {
+      // None yet is an empty shelf; one that can't be read is said, and read again at the next look.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        offset = 0;
+        return;
+      }
+      throw err;
+    }
+    const lastNl = raw.lastIndexOf(0x0a);
+    const complete = lastNl >= 0 ? raw.subarray(0, lastNl + 1) : raw;
+    offset = lastNl >= 0 ? lastNl + 1 : 0;
+    const bad = ingestLines(raw.toString('utf8'));
+    if (lastNl < 0 && bad === 0 && complete.byteLength > 0) {
+      offset = raw.byteLength;
+    }
     if (bad > 0) log.warn({ bad }, 'some lines of the walk’s shelf couldn’t be read');
+  }
+
+  let tailing = false;
+  async function tail(): Promise<void> {
+    if (tailing || !loaded) return;
+    tailing = true;
+    try {
+      const st = await stat(file).catch(() => null);
+      if (!st?.isFile()) return;
+      if (st.size < offset) {
+        await read();
+        return;
+      }
+      if (st.size === offset) return;
+      const len = st.size - offset;
+      const fh = await open(file, 'r');
+      try {
+        const buf = Buffer.allocUnsafe(len);
+        const { bytesRead } = await fh.read(buf, 0, len, offset);
+        const slice = buf.subarray(0, bytesRead);
+        const lastNl = slice.lastIndexOf(0x0a);
+        if (lastNl < 0) return;
+        offset += lastNl + 1;
+        const bad = ingestLines(slice.subarray(0, lastNl + 1).toString('utf8'));
+        if (bad > 0) log.warn({ bad }, 'some appended lines of the walk’s shelf couldn’t be read');
+      } finally {
+        await fh.close();
+      }
+    } catch (err) {
+      log.warn({ err }, 'couldn’t tail the walk’s shelf');
+    } finally {
+      tailing = false;
+    }
+  }
+
+  let tailTimer: NodeJS.Timeout | null = null;
+  if (opts.tailMs && opts.tailMs > 0) {
+    tailTimer = setInterval(() => void tail(), opts.tailMs);
+    tailTimer.unref();
   }
 
   let loaded: Promise<void> | null = null;
@@ -287,6 +348,13 @@ export function makeShelf(file: string): SavedShelf {
         if (kind !== null) out.set(f.card.id, kind);
       }
       return out;
+    },
+
+    close() {
+      if (tailTimer) {
+        clearInterval(tailTimer);
+        tailTimer = null;
+      }
     },
   };
 }

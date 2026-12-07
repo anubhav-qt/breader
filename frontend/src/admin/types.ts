@@ -240,6 +240,8 @@ export interface Status {
   files: { byStatus: Array<{ status: string; files: number; bytes: number; unused: number }>; freeBytes: number };
   /** Tracker names readers asked for and not yet marked Done; missing from an older server. */
   trackerAsks?: number | null;
+  /** Shared manga catalog edge caching switch; missing from an older server. */
+  catalogCache?: boolean;
   jobs: Job[];
 }
 
@@ -282,6 +284,7 @@ export interface Admin {
   first: (library: string, id: string | null) => void;
   runJob: (name: string) => void;
   jobOn: (name: string, on: boolean) => void;
+  catalogCache: (on: boolean) => Promise<void>;
   /** An account used before the others, or no more. */
   useFirst: (id: string) => void;
   removeAccount: (id: string) => Promise<void>;

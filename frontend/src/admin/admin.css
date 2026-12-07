@@ -500,6 +500,62 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
   .adm-src-state { grid-column: 2; grid-row: 1; }
   .adm-trial { grid-column: 1 / -1; grid-row: 2; }
 }
+/* Self-Destruct toggle card on the Health tab. */
+.adm-sd { margin-top: 10px; justify-items: center; gap: 14px; padding: 24px 22px; text-align: center; }
+.adm-sd-title { font: 700 32px/1 var(--read); color: var(--ink); }
+.adm-sd-housing {
+  width: 112px;
+  height: 112px;
+  padding: 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.18);
+  display: grid;
+  place-items: center;
+}
+.adm-sd-btn {
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle at 36% 28%,
+    color-mix(in srgb, var(--danger) 74%, #ffffff),
+    var(--danger) 54%,
+    color-mix(in srgb, var(--danger) 62%, #000000)
+  );
+  box-shadow:
+    0 7px 0 color-mix(in srgb, var(--danger) 46%, #000000),
+    0 10px 18px color-mix(in srgb, var(--danger) 30%, transparent),
+    inset 0 2px 4px rgba(255, 255, 255, 0.35);
+  transform: translateY(-2px);
+  transition: transform 90ms ease, box-shadow 90ms ease, filter 140ms ease;
+}
+.adm-sd-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.adm-sd-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--danger) 46%, #000000),
+    0 2px 6px color-mix(in srgb, var(--danger) 25%, transparent),
+    inset 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+.adm-sd-btn[aria-pressed="true"] {
+  transform: translateY(2px);
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--danger) 46%, #000000),
+    0 0 22px color-mix(in srgb, var(--danger) 55%, transparent),
+    inset 0 2px 5px rgba(255, 255, 255, 0.4);
+}
+.adm-sd-btn:disabled { cursor: wait; opacity: 0.78; }
+.adm-sd-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 5px; }
+.adm-sd-cap { font: var(--ui-w) 12px/1 var(--ui); letter-spacing: 0.08em; color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); user-select: none; }
+.adm-sd-warn { font: var(--ui-w) 12px/1 var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   .adm-src-row.is-queued .adm-src-state { animation: none; }
+  .adm-sd-btn { transition: none; }
 }
