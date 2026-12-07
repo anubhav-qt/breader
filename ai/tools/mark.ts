@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { Balancer } from './balancer.ts';
 import { castLang, castVoices } from './casting.ts';
 import { castText, context, isCastLine, keptParts, LADDER, marksLedger as ledger, marksLedgerFile as ledgerFile, mergeCast, mins, notesDone, packBy, PRIMARY, renameIds, text } from './kimi.ts';
-import { mend, mendPart, onOneLine, readMarks, withFixes, without, withoutDoubt } from './marks.ts';
+import { forModel, mend, mendPart, onOneLine, readMarks, withFixes, without, withoutDoubt } from './marks.ts';
 import { AI, blockAt, bookDir, count, inPart, loadBook, loadQueue, partName, posText, writeJson, writeText, type Book } from './lib.ts';
 import { stopIfStopped } from './jobs.ts';
 import type { Msg } from './nim.ts';
@@ -155,7 +155,7 @@ export function quotesAsked(ids: string[]): string {
 function partPrompt(book: Book, n: number, keep: number): Msg[] {
   const part = book.parts[n - 1];
   const quotes = book.segs.filter((g) => inPart(part, [g.s, g.b])).map((g) => `${g.s}:${g.b}.${g.n}`);
-  const prev = n > 1 && existsSync(marksFile(book, n - 1)) ? readFileSync(marksFile(book, n - 1), 'utf8').trim() : '';
+  const prev = n > 1 && existsSync(marksFile(book, n - 1)) ? forModel(book, readFileSync(marksFile(book, n - 1), 'utf8').trim()) : '';
   const user = [
     context(book, n, keep),
     `# The cast so far (id | voice | name | role)\n\n${castText(book)}`,

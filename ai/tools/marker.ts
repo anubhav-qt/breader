@@ -29,6 +29,7 @@ import { writeNotes } from './notes.ts';
 import { revisitOf } from './pack.ts';
 import { noHarness } from './proxy.ts';
 import { researchBook, researched, seriesName } from './research.ts';
+import { carryFromTwin, dropCarry, finishCarry } from './twins.ts';
 import { dropUpload, fits, readUpload, uploads } from './uploads.ts';
 import { validate, type Notes } from './validate.ts';
 import { store } from './youtube.ts';
@@ -527,12 +528,16 @@ function researchOn(): boolean {
 
 async function markJob(b: QueueBook, lbs: Balancers) {
   const book = await openBook(b);
-  await research(b, 'marks');
+  // The same book marked before as another file: only what it lacks is marked (twins.ts).
+  const carry = await carryFromTwin(book, lbs.lb);
+  stopIfStopped();
+  if (!carry) await research(b, 'marks');
   stopIfStopped();
   if (!existsSync(castByFile(book))) await castPass(book, lbs.lb);
   try {
     await markBook(b.key, lbs.lb, lbs.top, {});
     stopIfStopped();
+    if (carry) finishCarry(book, carry);
     await importFile(b.sha256);
   } finally {
     stageOf.delete(b.key);
@@ -1070,6 +1075,7 @@ export function undoStep(b: QueueBook, phase: Phase, step: string) {
   };
   if (step === 'research') gone('research-by.json', 'web.md');
   if (phase === 'marks') {
+    if (step === 'cast' || step === 'mark') dropCarry(b);
     if (step === 'cast') {
       gone('cast-by.json');
       startCast(b);

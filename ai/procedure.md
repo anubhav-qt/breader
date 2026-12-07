@@ -189,6 +189,7 @@ The owner's side, run by the owner or by an agent the owner asks to run it, neve
 The server's worker runs `marker` for good (`infra/README.md` › The marker), with the NVIDIA key sealed in `ai/nvidia-key.enc` (`npm --prefix ai run seal` makes it). It's the owner's, like `mark-all`, and does steps 1 to 5 for every book whose AI switch is on, with no web research:
 
 - About once a minute it lists the books. A book with nothing on the server yet is marked: fetched, its cast and `research.md` read from the book alone by Kimi K3 (`cast.ts`), every part marked, everyone given their voices (`casting.ts`), then packed and imported at once. Up to 4 books at a time, the books being read first. A later volume of a series waits for an earlier one's cast, so everyone keeps their id and voices.
+- A book uploaded again as another file is marked once (`twins.ts`). Before research, a model says which marked books have its title (Codex first, NVIDIA behind it; titles in any language or script). Of those, the one whose chapters read word for word for at least 90% of the new book's words is its twin, so a translation never is. The twin's cast, marks, voices, Revisit notes and music carry over onto the new chapters (`carried.json`, ledger model `carried`), and only parts with new words are marked; a part with under 100 new words and no quotes carries over too.
 - A book on the server from before voices were picked gets them at random, first thing each round, and so does anyone its notes added to the cast.
 - When no book is waiting to be marked, it writes Revisit notes for every book that has none: books someone is reading, the most recently read first, then the rest, the oldest added first. A series goes from its earliest volume that needs notes, one volume at a time. The notes go into the book's file on the server, beside its marks. A book marked somewhere else is fetched and checked first: it has to read the same as when it was marked.
 - A new book still comes first: while one is being marked, notes calls wait.
@@ -385,6 +386,7 @@ One line per mark. Blank lines and lines starting with `#` are ignored.
 | `12:2.2 marlo ?` | Quote 2 is Marlo's, and you're unsure (write why in research.md) |
 | `12:3.1 -` | Quote 1 of 12:3 isn't speech |
 | `12:5 "I should never have come back" elena think` | Speech the tool didn't number, by its exact words. `think` marks a thought |
+| `12:5[0-29] elena think` | Carried from a twin (`twins.ts`): those characters of 12:5. A model sees them as words |
 | `12:9@2 "No" marlo` | The second "No" in 12:9 |
 | `12:7 whole elena` | The whole paragraph is Elena's speech, in one the tool numbered nothing in |
 | `12:4.1 marlo` and `12:4 "never come back" elena` | Quote 1 is Marlo's, but the words he quotes Elena saying are hers |

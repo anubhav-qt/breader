@@ -57,6 +57,19 @@ const QUOTE = new RegExp(`^(\\d+):(\\d+)\\.(\\d+)\\s+(-|${ID})(\\?)?${FLAGS}$`);
 const WORDS = new RegExp(`^(\\d+):(\\d+)(?:@(\\d+))?\\s+"(.*)"\\s+(${ID})(\\?)?${FLAGS}$`);
 const SAYABLE = /[\p{L}\p{N}]/u;
 const REST = new RegExp(`^rest\\s+(-|${ID})$`);
+/** A line carried from the same book marked before (twins.ts), by its characters: `12:5[40-63] elena think`. Never asked of a model. */
+const CARRIED = new RegExp(`^(\\d+):(\\d+)\\[(\\d+)-(\\d+)\\]\\s+(${ID})${FLAGS}$`);
+
+/** A carried line as the model is shown it: by its words, the way it marks them itself. */
+export function forModel(book: Book, marks: string): string {
+  return marks.split('\n').map((line) => {
+    const m = line.trim().match(CARRIED);
+    if (!m) return line;
+    const text = blockAt(book, [Number(m[1]), Number(m[2])])?.text ?? '';
+    const words = onOneLine(text.slice(Number(m[3]), Number(m[4])));
+    return `${m[1]}:${m[2]} "${words}" ${m[5]}${m[6]}`;
+  }).join('\n');
+}
 
 /** Where some words are in a block's text, matched as the reader's search matches (search.ts). */
 export function locate(text: string, words: string, nth: number): [number, number] | string {
@@ -288,6 +301,14 @@ export function readMarks(book: Book, only?: number[]): Marks {
         if (typeof found === 'string') { err(line, `"${m[4]}" ${found}`); continue; }
         const flags = m[7];
         out.spans.push({ s: at[0], b: at[1], start: found[0], end: found[1], who: m[5], think: /think/.test(flags), unsure: !!m[6] || /\?/.test(flags), via: 'words', where });
+      } else if ((m = t.match(CARRIED))) {
+        const at: Pos = [Number(m[1]), Number(m[2])];
+        if (!here(line, at)) continue;
+        const start = Number(m[3]);
+        const end = Number(m[4]);
+        if (start >= end || end > blockAt(book, at)!.text.length) { err(line, `[${start}-${end}] isn’t inside ${posText(at)}`); continue; }
+        const flags = m[6];
+        out.spans.push({ s: at[0], b: at[1], start, end, who: m[5], think: /think/.test(flags), unsure: /\?/.test(flags), via: 'words', where });
       } else if ((m = t.match(REST))) {
         if (rest) err(line, `"rest" is already on line ${rest.line}`);
         rest = { who: m[1], line };

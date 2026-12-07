@@ -199,6 +199,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   lines and style slips are put right in code (`parseCues`, `ai/tools/notesMend.ts`), fixes go 20 entries at a call, an entry or part
   sent back short only patches what it had, and what's left is closed in code (`goodLines`, `clear`, `notes.ts`).
 - A book with marks on the server is never marked again (`needs`, `ai/tools/marker.ts`), wherever they were made.
+  A new file of a marked book is marked once (`ai/tools/twins.ts`): a model names the marked books with its title (Codex
+  first, any language), one whose chapters read word for word for 90% of its words is its twin (a translation never is),
+  and the twin's marks, cast, voices, notes and music carry over; only parts with new words are marked (`carried.json`).
+  A book stopped halfway still takes them; none found is kept (`twin.json`); Redo marks it anew (`dropCarry`).
   A reader's first book (`firstBooks`) gets its music and notes beside other books' marks (`gateOf`).
 - The AI marker cuts someone else's words quoted inside a line into their voice (`nest`,
   `ai/tools/marks.ts`) and rereads lines whose speech tag names someone else (`ai/tools/tags.ts`).

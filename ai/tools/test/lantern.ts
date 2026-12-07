@@ -8,24 +8,17 @@ import JSZip from 'jszip';
 const XHTML = (title: string, body: string) =>
   `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title></head><body>${body}</body></html>`;
 
-export async function epub(): Promise<Uint8Array> {
-  const zip = new JSZip();
-  zip.file('mimetype', 'application/epub+zip');
-  zip.file(
-    'META-INF/container.xml',
-    '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
-  );
-  zip.file(
-    'OEBPS/content.opf',
-    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Test Lantern</dc:title><dc:creator>A. Tester</dc:creator><dc:identifier id="id">selftest</dc:identifier></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`,
-  );
-  zip.file(
-    'OEBPS/nav.xhtml',
-    `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>nav</title></head><body><nav epub:type="toc"><ol><li><a href="ch1.xhtml">Chapter One</a></li><li><a href="ch2.xhtml">Chapter Two</a></li></ol></nav></body></html>`,
-  );
-  zip.file(
-    'OEBPS/ch1.xhtml',
-    XHTML('1', `
+/** A chapter: its title and its body's XHTML. */
+export interface Chapter {
+  title: string;
+  body: string;
+}
+
+/** The book's own two chapters. */
+export const CHAPTERS: Chapter[] = [
+  {
+    title: 'Chapter One',
+    body: `
 <h1>Chapter One</h1>
 <p>Elena came to Ferrow in the rain.</p>
 <p>“You’re late,” said Marlo. “The ferry left.”</p>
@@ -33,17 +26,39 @@ export async function epub(): Promise<Uint8Array> {
 <p>He called it a “shortcut” and laughed.</p>
 <p>“It was a long winter,</p>
 <p>“and nobody came,” Elena finished.</p>
-<p>I should never have come back, Elena thought.</p>`),
-  );
-  zip.file(
-    'OEBPS/ch2.xhtml',
-    XHTML('2', `
+<p>I should never have come back, Elena thought.</p>`,
+  },
+  {
+    title: 'Chapter Two',
+    body: `
 <h1>Chapter Two</h1>
 <p>The masked knight rode in at dawn.</p>
 <p>“Stand aside,” the knight said.</p>
 <p>The knight took off the mask. It was Ines, Marlo’s sister.</p>
-<p>“Brother,” Ines said.</p>`),
+<p>“Brother,” Ines said.</p>`,
+  },
+];
+
+/** The book as an EPUB: its own chapters, or others (another copy of it, with a page added). */
+export async function epub(chapters: Chapter[] = CHAPTERS, title = 'The Test Lantern'): Promise<Uint8Array> {
+  const zip = new JSZip();
+  zip.file('mimetype', 'application/epub+zip');
+  zip.file(
+    'META-INF/container.xml',
+    '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
   );
+  const items = chapters.map((_, i) => `<item id="c${i + 1}" href="ch${i + 1}.xhtml" media-type="application/xhtml+xml"/>`).join('');
+  const spine = chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('');
+  zip.file(
+    'OEBPS/content.opf',
+    `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${title}</dc:title><dc:creator>A. Tester</dc:creator><dc:identifier id="id">selftest</dc:identifier></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${items}</manifest><spine>${spine}</spine></package>`,
+  );
+  const toc = chapters.map((c, i) => `<li><a href="ch${i + 1}.xhtml">${c.title}</a></li>`).join('');
+  zip.file(
+    'OEBPS/nav.xhtml',
+    `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>nav</title></head><body><nav epub:type="toc"><ol>${toc}</ol></nav></body></html>`,
+  );
+  chapters.forEach((c, i) => zip.file(`OEBPS/ch${i + 1}.xhtml`, XHTML(String(i + 1), c.body)));
   return zip.generateAsync({ type: 'uint8array' });
 }
 
