@@ -4,8 +4,10 @@ import { knownKind, type AniCard, type MangaKind } from '@breader/shared';
  * The names of the series the server knows, looked through as a reader types: a name, or one of its
  * words, starting with what's typed, or close to it, a letter or two off ("solo levelling" finds Solo
  * Leveling). A letter typed twice or once is the same letter ("yunna" finds Yuuna). All in memory,
- * a look asks no one. NameIndex holds anything with names (the walk's shelf, shelf.ts); Names holds
- * AniList's cards from Browse's lists.
+ * indexed by a Unicode-safe compressed Radix Trie (Map edges, compact integer entry refs,
+ * exact-prefix fast path for short queries, pruned Damerau-Levenshtein walk for fuzzy queries).
+ * NameIndex holds anything with names (the walk's shelf, shelf.ts); Names holds AniList's cards
+ * from Browse's lists.
  */
 
 /** A name keyed as a search is: lower case, no accents or spaces, doubled letters once, and where each word starts. */
@@ -26,10 +28,12 @@ export interface Named<T> {
 }
 
 interface Known<T> {
+  slot: number;
   named: Named<T>;
   /** Its place, the most read first. */
   rank: number;
   keys: Keyed[];
+  keyTexts: string[];
 }
 
 /** One thing a look found, and how close. */
@@ -228,22 +232,6 @@ export function namedWhole(typed: string, names: string[]): boolean {
   return namesWhole(q, sideNames(names).map(keyed));
 }
 
-/** How close a series' names come to q: the closest, and whether that's only in a later word. */
-function closestOf(q: string, names: Keyed[], slack: number): { d: number; inWord: boolean } {
-  // Any word first: most names aren't near at all, and that's found as quickly either way.
-  let d = slack + 1;
-  for (const name of names) {
-    const any = distance(q, name, slack, true);
-    if (any < d) d = any;
-    if (d === 0) break;
-  }
-  if (d > slack) return { d, inWord: false };
-  for (const name of names) {
-    if (distance(q, name, slack, false) === d) return { d, inWord: false };
-  }
-  return { d, inWord: true };
-}
-
 /** Whether a thing is one a look wants: of a kind asked for, and 18+ only as asked. */
 function wanted(named: Named<unknown>, ask: NamesAsk): boolean {
   if (ask.adultOnly && !named.adult) return false;
@@ -283,10 +271,357 @@ function byCloseness(a: Placed, b: Placed): number {
   return a.rank - b.rank;
 }
 
+/* ---- Compressed Radix Trie ---- */
+
+/** Packed entry reference: `(slot * 2) + (inWord ? 1 : 0)`. Stored inline when a node holds one entry. */
+type EntryRef = number | number[] | null;
+
+interface TrieNode {
+  label: string;
+  children: Map<number, TrieNode> | null;
+  entries: EntryRef;
+}
+
+function makeNode(label: string): TrieNode {
+  return { label, children: null, entries: null };
+}
+
+function packRef(slot: number, inWord: boolean): number {
+  return slot * 2 + (inWord ? 1 : 0);
+}
+
+function addRef(cur: EntryRef, slot: number, inWord: boolean): EntryRef {
+  const ref = packRef(slot, inWord);
+  if (cur === null) return ref;
+  if (typeof cur === 'number') {
+    if ((cur >> 1) === slot) {
+      if (!inWord) return slot * 2;
+      return cur;
+    }
+    return [cur, ref];
+  }
+  for (let i = 0; i < cur.length; i++) {
+    if ((cur[i] >> 1) === slot) {
+      if (!inWord) cur[i] = slot * 2;
+      return cur;
+    }
+  }
+  cur.push(ref);
+  return cur;
+}
+
+function dropRef(cur: EntryRef, slot: number): EntryRef {
+  if (cur === null) return null;
+  if (typeof cur === 'number') {
+    return (cur >> 1) === slot ? null : cur;
+  }
+  const kept = cur.filter((r) => (r >> 1) !== slot);
+  if (kept.length === 0) return null;
+  if (kept.length === 1) return kept[0];
+  return kept;
+}
+
+/** Reusable per-depth DP rows and query/path code buffers (synchronous single-threaded lookups). */
+let dpWidth = 0;
+let dpRows: Int32Array[] = [];
+let pathCodes = new Int32Array(128);
+let qCodes = new Int32Array(64);
+
+function prepareQuery(q: string, over: number): number {
+  const m = q.length;
+  if (m + 1 > dpWidth) {
+    dpWidth = Math.max(m + 1, dpWidth * 2, 32);
+    dpRows = [];
+  }
+  if (m > qCodes.length) {
+    qCodes = new Int32Array(Math.max(m, qCodes.length * 2));
+  }
+  for (let i = 0; i < m; i++) {
+    qCodes[i] = q.charCodeAt(i);
+  }
+  const rootRow = dpRow(0);
+  for (let i = 0; i <= m; i++) {
+    rootRow[i] = i < over ? i : over;
+  }
+  return m;
+}
+
+function dpRow(depth: number): Int32Array {
+  let buf = dpRows[depth];
+  if (!buf) {
+    buf = new Int32Array(dpWidth);
+    dpRows[depth] = buf;
+  }
+  return buf;
+}
+
+function setPathCode(depth: number, code: number): void {
+  if (depth >= pathCodes.length) {
+    const grown = new Int32Array(Math.max(depth + 1, pathCodes.length * 2));
+    grown.set(pathCodes);
+    pathCodes = grown;
+  }
+  pathCodes[depth] = code;
+}
+
+function recordOne(ref: number, dBase: number, best: Map<number, number>): void {
+  const slot = ref >> 1;
+  const score = dBase + (ref & 1);
+  const prev = best.get(slot);
+  if (prev === undefined || score < prev) {
+    best.set(slot, score);
+  }
+}
+
+function recordEntries(entries: EntryRef, d: number, best: Map<number, number>): void {
+  if (entries === null) return;
+  const dBase = d * 2;
+  if (typeof entries === 'number') {
+    recordOne(entries, dBase, best);
+    return;
+  }
+  for (let i = 0; i < entries.length; i++) {
+    recordOne(entries[i], dBase, best);
+  }
+}
+
+/** Records every entry in `start`'s subtree at distance `d` (iterative to avoid deep call stacks). */
+function collectSubtree(start: TrieNode, d: number, best: Map<number, number>): void {
+  const stack: TrieNode[] = [start];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    recordEntries(node.entries, d, best);
+    if (node.children) {
+      for (const child of node.children.values()) {
+        stack.push(child);
+      }
+    }
+  }
+}
+
+function commonPrefixLength(a: string, b: string, bStart: number): number {
+  const max = Math.min(a.length, b.length - bStart);
+  let i = 0;
+  while (i < max && a.charCodeAt(i) === b.charCodeAt(bStart + i)) {
+    i += 1;
+  }
+  return i;
+}
+
+function keysMatch(a: Keyed[], b: Keyed[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].key !== b[i].key) return false;
+    if (a[i].starts.length !== b[i].starts.length) return false;
+    for (let j = 0; j < a[i].starts.length; j++) {
+      if (a[i].starts[j] !== b[i].starts[j]) return false;
+    }
+  }
+  return true;
+}
+
+class RadixTrie {
+  private root = makeNode('');
+
+  insert(text: string, slot: number, inWord: boolean): void {
+    if (!text) return;
+    let node = this.root;
+    let pos = 0;
+    while (pos < text.length) {
+      const code = text.charCodeAt(pos);
+      if (!node.children) node.children = new Map();
+      let child = node.children.get(code);
+      if (!child) {
+        const leaf = makeNode(text.slice(pos));
+        leaf.entries = packRef(slot, inWord);
+        node.children.set(code, leaf);
+        return;
+      }
+      const shared = commonPrefixLength(child.label, text, pos);
+      if (shared < child.label.length) {
+        const split = makeNode(child.label.slice(0, shared));
+        child.label = child.label.slice(shared);
+        split.children = new Map([[child.label.charCodeAt(0), child]]);
+        node.children.set(code, split);
+        child = split;
+      }
+      pos += shared;
+      node = child;
+    }
+    node.entries = addRef(node.entries, slot, inWord);
+  }
+
+  remove(text: string, slot: number): void {
+    if (!text) return;
+    const trail: Array<{ parent: TrieNode; code: number; node: TrieNode }> = [];
+    let node = this.root;
+    let pos = 0;
+    while (pos < text.length) {
+      const code = text.charCodeAt(pos);
+      const child = node.children?.get(code);
+      if (!child) return;
+      const shared = commonPrefixLength(child.label, text, pos);
+      if (shared < child.label.length) return;
+      trail.push({ parent: node, code, node: child });
+      pos += shared;
+      node = child;
+    }
+    if (node.entries === null) return;
+    const next = dropRef(node.entries, slot);
+    if (next === node.entries) return;
+    node.entries = next;
+
+    // Prune empty leaves and re-compress single-child chains.
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const step = trail[i];
+      const cur = step.node;
+      if (cur.entries !== null) break;
+      const count = cur.children?.size ?? 0;
+      if (count === 0) {
+        step.parent.children?.delete(step.code);
+        if (step.parent.children && step.parent.children.size === 0) {
+          step.parent.children = null;
+        }
+        continue;
+      }
+      if (count === 1) {
+        const only = cur.children!.values().next().value!;
+        cur.label += only.label;
+        cur.children = only.children;
+        cur.entries = only.entries;
+      }
+      break;
+    }
+  }
+
+  /** Exact-prefix fast path (slack === 0): walks straight down matching `q`, then collects the subtree. */
+  searchExact(q: string): Map<number, number> {
+    const best = new Map<number, number>();
+    let node = this.root;
+    let pos = 0;
+    while (pos < q.length) {
+      const child = node.children?.get(q.charCodeAt(pos));
+      if (!child) return best;
+      const shared = commonPrefixLength(child.label, q, pos);
+      const remaining = q.length - pos;
+      if (shared < remaining && shared < child.label.length) return best;
+      pos += shared;
+      node = child;
+    }
+    collectSubtree(node, 0, best);
+    return best;
+  }
+
+  /** Fuzzy Damerau-Levenshtein walk (slack >= 1), anchored at root edge matching q[0]. */
+  searchFuzzy(q: string, slack: number): Map<number, number> {
+    const best = new Map<number, number>();
+    const first = this.root.children?.get(q.charCodeAt(0));
+    if (!first) return best;
+    const over = slack + 1;
+    const m = prepareQuery(q, over);
+
+    const visit = (node: TrieNode, startDepth: number, inheritedBest: number): void => {
+      const label = node.label;
+      let depth = startDepth;
+      let pathBest = inheritedBest;
+      let prev = dpRow(depth);
+      let before = depth > 0 ? dpRow(depth - 1) : prev;
+
+      for (let c = 0; c < label.length; c++) {
+        const code = label.charCodeAt(c);
+        depth += 1;
+        setPathCode(depth, code);
+        const cur = dpRow(depth);
+        const prevCode = depth > 1 ? pathCodes[depth - 1] : -1;
+
+        const firstCell = depth < over ? depth : over;
+        cur[0] = firstCell;
+        let rowMin = firstCell;
+
+        for (let i = 1; i <= m; i++) {
+          const qCode = qCodes[i - 1];
+          const cost = code === qCode ? 0 : 1;
+          let d = prev[i - 1] + cost;
+          if (prev[i] + 1 < d) d = prev[i] + 1;
+          if (cur[i - 1] + 1 < d) d = cur[i - 1] + 1;
+          if (depth > 1 && i > 1 && code === qCodes[i - 2] && prevCode === qCode) {
+            if (before[i - 2] + 1 < d) d = before[i - 2] + 1;
+          }
+          if (d > over) d = over;
+          cur[i] = d;
+          if (d < rowMin) rowMin = d;
+        }
+
+        if (cur[m] < pathBest) {
+          pathBest = cur[m];
+        }
+        // Minimum row cost is monotonic non-decreasing even with transpositions:
+        // once rowMin >= pathBest, no descendant can improve on pathBest.
+        if (rowMin >= pathBest) {
+          if (pathBest <= slack) {
+            collectSubtree(node, pathBest, best);
+          }
+          return;
+        }
+        before = prev;
+        prev = cur;
+      }
+
+      if (pathBest <= slack) {
+        recordEntries(node.entries, pathBest, best);
+      }
+      if (node.children) {
+        for (const child of node.children.values()) {
+          visit(child, depth, pathBest);
+        }
+      }
+    };
+
+    visit(first, 0, over);
+    return best;
+  }
+}
+
 export class NameIndex<T> {
   private known = new Map<string, Known<T>>();
-  /** Each whole name (keyed), and what goes by it. */
-  private whole = new Map<string, Set<string>>();
+  private bySlot: Array<Known<T>> = [];
+  /** Each whole name (keyed), storing one slot inline or a Set when multiple share a name. */
+  private whole = new Map<string, number | Set<number>>();
+  private trie = new RadixTrie();
+
+  private detachKeys(slot: number, keys: Keyed[]): void {
+    for (const k of keys) {
+      const held = this.whole.get(k.key);
+      if (typeof held === 'number') {
+        if (held === slot) this.whole.delete(k.key);
+      } else if (held) {
+        held.delete(slot);
+        if (held.size === 0) this.whole.delete(k.key);
+        else if (held.size === 1) this.whole.set(k.key, held.values().next().value!);
+      }
+      for (let j = 0; j < k.key.length; j++) {
+        if (!k.starts[j]) continue;
+        this.trie.remove(j === 0 ? k.key : k.key.slice(j), slot);
+      }
+    }
+  }
+
+  private attachKeys(slot: number, keys: Keyed[]): void {
+    for (const k of keys) {
+      const held = this.whole.get(k.key);
+      if (held === undefined) {
+        this.whole.set(k.key, slot);
+      } else if (typeof held === 'number') {
+        if (held !== slot) this.whole.set(k.key, new Set([held, slot]));
+      } else {
+        held.add(slot);
+      }
+      for (let j = 0; j < k.key.length; j++) {
+        if (!k.starts[j]) continue;
+        this.trie.insert(j === 0 ? k.key : k.key.slice(j), slot, j > 0);
+      }
+    }
+  }
 
   /** A thing seen at this place; seen again higher, it keeps the higher place. */
   add(id: string, named: Named<T>, rank: number): void {
@@ -303,15 +638,22 @@ export class NameIndex<T> {
       seen.add(k.key);
       keys.push(k);
     }
-    this.known.set(id, { named, rank: best, keys });
-    for (const k of keys) {
-      let ids = this.whole.get(k.key);
-      if (!ids) {
-        ids = new Set();
-        this.whole.set(k.key, ids);
-      }
-      ids.add(id);
+    if (had && keysMatch(had.keys, keys)) {
+      had.named = named;
+      had.rank = best;
+      return;
     }
+    let slot: number;
+    if (had) {
+      slot = had.slot;
+      this.detachKeys(slot, had.keys);
+    } else {
+      slot = this.bySlot.length;
+    }
+    const entry: Known<T> = { slot, named, rank: best, keys, keyTexts: keys.map((x) => x.key) };
+    this.known.set(id, entry);
+    this.bySlot[slot] = entry;
+    this.attachKeys(slot, keys);
   }
 
   /**
@@ -321,11 +663,12 @@ export class NameIndex<T> {
   kindNamed(name: string, side: boolean): MangaKind | null {
     const key = keyed(name).key;
     if (!key) return null;
-    const ids = this.whole.get(key);
-    if (!ids) return null;
+    const held = this.whole.get(key);
+    if (held === undefined) return null;
+    const slots = typeof held === 'number' ? [held] : held;
     let found: MangaKind | null = null;
-    for (const id of ids) {
-      const k = this.known.get(id);
+    for (const slot of slots) {
+      const k = this.bySlot[slot];
       if (!k) continue;
       if ((k.named.side === true) !== side) continue;
       const kind = knownKind(k.named.kind);
@@ -353,17 +696,22 @@ export class NameIndex<T> {
     const q = keyed(ask.q).key;
     if (!q) return [];
     const slack = slackOf(q.length);
+    const matches = slack === 0 ? this.trie.searchExact(q) : this.trie.searchFuzzy(q, slack);
+    const exactHeld = this.whole.get(q);
     const hits: Array<Hit<T> & { rank: number }> = [];
-    for (const k of this.known.values()) {
+
+    for (const [slot, packed] of matches) {
+      const k = this.bySlot[slot];
+      if (!k) continue;
       if (!wanted(k.named, ask)) continue;
       const side = k.named.side === true;
       if (side && !namesWhole(q, k.keys)) continue;
-      const { d, inWord } = closestOf(q, k.keys, slack);
-      if (d > slack) continue;
-      const exact = k.keys.some((x) => x.key === q);
-      const keys = k.keys.map((x) => x.key);
-      hits.push({ item: k.named.item, d, inWord, exact, side, keys, rank: k.rank });
+      const d = packed >> 1;
+      const inWord = (packed & 1) === 1;
+      const exact = typeof exactHeld === 'number' ? exactHeld === slot : exactHeld ? exactHeld.has(slot) : false;
+      hits.push({ item: k.named.item, d, inWord, exact, side, keys: k.keyTexts, rank: k.rank });
     }
+
     hits.sort(byCloseness);
     // An original named whole is first already; with none, a doujinshi named whole is what's asked for.
     const whole = hits.findIndex((h) => h.exact);

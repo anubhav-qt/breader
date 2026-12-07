@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MANGA_KINDS, type AniCard } from '@breader/shared';
-import { distance, keyed, NameIndex, Names, slackOf } from '../src/manga/names.ts';
+import { knownKind, MANGA_KINDS, type AniCard, type MangaKind } from '@breader/shared';
+import { distance, keyed, namedWhole, NameIndex, Names, sideNames, slackOf, type Keyed, type Named, type NamesAsk } from '../src/manga/names.ts';
 
 /*
  * The names the server knows, looked through as a reader types (manga/names.ts): what's found for
@@ -243,5 +243,215 @@ describe('everything near a search, closest first', () => {
     i.add('Narito', { item: 'Narito', kind: 'manga', adult: false, names: ['Narito'] }, 9);
     expect(i.size).toBe(6);
     expect(i.has('Narito')).toBe(true);
+  });
+
+  it('detaches old keys cleanly when an existing id is re-added with different names', () => {
+    const i = new NameIndex<string>();
+    i.add('s1', { item: 'v1', kind: 'manga', adult: false, names: ['Crimson Blade', 'Akai Yaiba'] }, 2);
+    expect(i.look({ q: 'crimson', ...EVERY })).toEqual(['v1']);
+    expect(i.look({ q: 'yaiba', ...EVERY })).toEqual(['v1']);
+    expect(i.kindNamed('Crimson Blade', false)).toBe('manga');
+
+    // Rename the same id: old prefixes and whole names must vanish, higher rank stays.
+    i.add('s1', { item: 'v2', kind: 'manhwa', adult: false, names: ['Silver Shield'] }, 5);
+    expect(i.size).toBe(1);
+    expect(i.look({ q: 'crimson', ...EVERY })).toEqual([]);
+    expect(i.look({ q: 'cri', ...EVERY })).toEqual([]);
+    expect(i.look({ q: 'yaiba', ...EVERY })).toEqual([]);
+    expect(i.kindNamed('Crimson Blade', false)).toBeNull();
+    expect(i.look({ q: 'silver', ...EVERY })).toEqual(['v2']);
+    expect(i.look({ q: 'sheild', ...EVERY })).toEqual(['v2']);
+    expect(i.kindNamed('Silver Shield', false)).toBe('manhwa');
+    expect(i.hits({ q: 'silver', ...EVERY })[0].rank).toBe(2);
+  });
+
+  it('matches Japanese, Korean, Chinese, and transpositions across split compressed edges', () => {
+    const i = new NameIndex<string>();
+    i.add('jp1', { item: 'JJK', kind: 'manga', adult: false, names: ['呪術廻戦', 'Jujutsu Kaisen'] }, 1);
+    i.add('jp2', { item: 'Frieren', kind: 'manga', adult: false, names: ['葬送のフリーレン'] }, 2);
+    i.add('kr1', { item: 'Solo', kind: 'manhwa', adult: false, names: ['나 혼자만 레벨업'] }, 3);
+    i.add('cn1', { item: 'LOTM', kind: 'manhua', adult: false, names: ['诡秘之主'] }, 4);
+    // Two entries sharing prefix "solo" force an edge split right before "leveling".
+    i.add('e1', { item: 'Solo Leveling', kind: 'manhwa', adult: false, names: ['Solo Leveling'] }, 5);
+    i.add('e2', { item: 'Solo Max', kind: 'manhwa', adult: false, names: ['Solo Max'] }, 6);
+
+    expect(i.look({ q: '呪術', ...EVERY })).toEqual(['JJK']);
+    expect(i.look({ q: '呪術戦廻', ...EVERY })).toEqual(['JJK']);
+    expect(i.look({ q: '葬送のフリー', ...EVERY })).toEqual(['Frieren']);
+    expect(i.look({ q: '레벨업', ...EVERY })).toEqual(['Solo']);
+    expect(i.look({ q: '诡秘', ...EVERY })).toEqual(['LOTM']);
+    // Transposition right across the "solo" | "leveling" edge boundary ('o' and 'l' swapped -> "soll oeveling" -> "soloeveling").
+    expect(i.look({ q: 'sollo eveling', ...EVERY })).toEqual(['Solo Leveling']);
+  });
+
+  it('rejects mid-edge mismatches during exact prefix lookup even when the split node has a matching child', () => {
+    const i = new NameIndex<string>();
+    i.add('x', { item: 'Abx', kind: 'manga', adult: false, names: ['Abx'] }, 1);
+    i.add('y', { item: 'Aby', kind: 'manga', adult: false, names: ['Aby'] }, 2);
+    expect(i.look({ q: 'ab', ...EVERY })).toEqual(['Abx', 'Aby']);
+    expect(i.look({ q: 'ax', ...EVERY })).toEqual([]);
+  });
+});
+
+/** Reference linear-scan matcher mirroring the original NameIndex algorithm verbatim for differential tests. */
+function linearHits(
+  entries: Array<{ id: string; named: Named<string>; rank: number; keys: Keyed[] }>,
+  ask: NamesAsk,
+) {
+  const q = keyed(ask.q).key;
+  if (!q) return [];
+  const slack = slackOf(q.length);
+  const out: Array<{ item: string; d: number; inWord: boolean; exact: boolean; side: boolean; keys: string[]; rank: number }> = [];
+  for (const e of entries) {
+    if (ask.adultOnly && !e.named.adult) continue;
+    if (!ask.adult && !ask.adultOnly && e.named.adult) continue;
+    const k = knownKind(e.named.kind);
+    if (k !== null && !ask.kinds.includes(k)) continue;
+    const side = e.named.side === true;
+    if (side && !namedWhole(ask.q, e.named.names)) continue;
+    let d = slack + 1;
+    for (const x of e.keys) {
+      const any = distance(q, x, slack, true);
+      if (any < d) d = any;
+      if (d === 0) break;
+    }
+    if (d > slack) continue;
+    let inWord = true;
+    for (const x of e.keys) {
+      if (distance(q, x, slack, false) === d) {
+        inWord = false;
+        break;
+      }
+    }
+    out.push({
+      item: e.named.item,
+      d,
+      inWord,
+      exact: e.keys.some((x) => x.key === q),
+      side,
+      keys: e.keys.map((x) => x.key),
+      rank: e.rank,
+    });
+  }
+  const cmp = (a: (typeof out)[number], b: (typeof out)[number]) => {
+    if (a.side !== b.side) return a.side ? 1 : -1;
+    if (a.exact !== b.exact) return a.exact ? -1 : 1;
+    if (a.d !== b.d) return a.d - b.d;
+    if (a.inWord !== b.inWord) return a.inWord ? 1 : -1;
+    return a.rank - b.rank;
+  };
+  out.sort(cmp);
+  const whole = out.findIndex((h) => h.exact);
+  if (whole > 0) {
+    const [named] = out.splice(whole, 1);
+    out.unshift(named);
+  }
+  return out;
+}
+
+describe('Radix Trie differential parity against linear scan (10,000+ titles)', () => {
+  it('returns identical hits() and closest() across 10,500 titles and 120 varied queries', () => {
+    // Deterministic PRNG so test runs are reproducible.
+    let seed = 42_1337;
+    const nextInt = (max: number) => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed % max;
+    };
+    const words = [
+      'Solo', 'Leveling', 'Shadow', 'Monarch', 'Dragon', 'Blade', 'Star', 'Chronicles',
+      'Kingdom', 'Hunter', 'Academy', 'Reincarnation', 'Dungeon', 'Tower', 'Knight', 'Witch',
+      'Frieren', 'Naruto', 'Narito', 'Yotsuba', 'Yuuna', 'Bleach', 'Berserk', 'Vagabond',
+      'Kaisen', 'Alchemy', 'Phantom', 'Crimson', 'Silver', 'Silent', 'Moon', 'Forest',
+      'The', 'Return', 'Legend', 'Master', 'Zero', 'Blue', 'Lock', 'Slayer',
+    ];
+    const cjk = ['呪術廻戦', '葬送のフリーレン', '進撃の巨人', '鬼滅の刃', '나 혼자만 레벨업', '전지적 독자 시점', '诡秘之主', '全职高手'];
+    const kinds: Array<MangaKind | null> = ['manga', 'manhwa', 'manhua', 'comics', null];
+
+    const trie = new NameIndex<string>();
+    const ref: Array<{ id: string; named: Named<string>; rank: number; keys: Keyed[] }> = [];
+
+    for (let i = 0; i < 10_500; i++) {
+      const id = `s-${i}`;
+      const w1 = words[nextInt(words.length)];
+      const w2 = words[nextInt(words.length)];
+      const w3 = words[nextInt(words.length)];
+      const kind = kinds[nextInt(kinds.length)];
+      const adult = i % 11 === 0;
+      const side = i % 23 === 0;
+      const baseTitle = side ? `${w1} ${w2} ${i} (Doujinshi)` : `${w1} ${w2} ${w3} ${i % 250}`;
+      const names = [baseTitle];
+      if (i % 7 === 0) names.push(`${cjk[i % cjk.length]} ${i % 100}`);
+      if (i % 5 === 0) names.push(`${words[nextInt(words.length)]} ${words[nextInt(words.length)]}`);
+      const named: Named<string> = { item: id, kind, adult, names, side };
+      trie.add(id, named, i);
+
+      const seen = new Set<string>();
+      const ks: Keyed[] = [];
+      for (const n of side ? sideNames(names) : names) {
+        const k = keyed(n);
+        if (!k.key || seen.has(k.key)) continue;
+        seen.add(k.key);
+        ks.push(k);
+      }
+      ref.push({ id, named, rank: i, keys: ks });
+    }
+
+    const queries = [
+      's', 'so', 'sol', 'y', 'yo', 'yot', 'yots', 'k', 'ka', 'kai', 'bl', 'dr', 'fr', 'na',
+      'solo', 'sollo', 'sololeveling', 'solo levelling', 'sololevleing', 'solo lev',
+      'naruto', 'narto', 'narutoo', 'narito', 'maruto', 'narut',
+      'frieren', 'freiren', 'frierne', 'frier',
+      'yuuna', 'yunna', 'yuna', 'yotsuba', 'yotubsa',
+      'berserk', 'bersrek', 'bersek', 'berserrk', 'bxxxxrk',
+      'reincarnation', 'reincarnaton', 'reicarnation', 'reincarnatoin',
+      'chronicles', 'chornicles', 'chroncles', 'dungeon', 'dugeon', 'dungoen',
+      'shadow monarch', 'shdaow monarch', 'shadow monrach', 'monarch', 'monrach',
+      'blade', 'balde', 'kaisen', 'kaisan', 'kiasen', 'academy', 'acadmy',
+      'the dragon', 'dragon', 'drgaon', 'crimson', 'cirmson', 'silver', 'sliver',
+      'blue lock', 'bluelcok', 'phantom', 'phtaom', 'vagabond', 'vagabnod',
+      '呪術', '呪術廻戦', '呪術戦廻', '葬送', '葬送のフリー', '進撃', '鬼滅',
+      '나', '나 혼자만', '레벨업', '레업벨', '전지적', '诡秘', '诡秘之主', '全职',
+      '', '   ', '!!!', 'zzzzz', 'qwertyuiop', 'aa', 'aaaa',
+      'solo leveling 0', 'zero', 'zreo', 'witch', 'wtich', 'knight', 'kinght',
+      'hunter', 'hutner', 'tower', 'twore', 'return', 'retrun', 'legend', 'legned',
+      'master', 'msater', 'silent', 'slient', 'forest', 'froest', 'slayer', 'saleyr',
+    ];
+    // Include exact and near-exact doujinshi titles from the fixture.
+    for (let i = 0; i < 6; i++) {
+      const d = ref[i * 23];
+      queries.push(d.named.names[0]);
+      queries.push(d.named.names[0].replace(' (Doujinshi)', ''));
+    }
+
+    const filters: Array<Omit<NamesAsk, 'q'>> = [
+      { adult: false, adultOnly: false, kinds: [...MANGA_KINDS] },
+      { adult: true, adultOnly: false, kinds: ['manga', 'manhwa'] },
+      { adult: true, adultOnly: true, kinds: ['manhua'] },
+    ];
+
+    for (let qi = 0; qi < queries.length; qi++) {
+      const q = queries[qi];
+      const ask: NamesAsk = { q, ...filters[qi % filters.length] };
+      const got = trie.hits(ask);
+      const want = linearHits(ref, ask);
+      expect(got, `hits mismatch for q=${JSON.stringify(q)}`).toEqual(want);
+
+      // Verify closest() matches too.
+      const gotClosest = trie.closest(ask, 8);
+      if (want.length === 0) {
+        expect(gotClosest).toEqual([]);
+      } else {
+        const minD = Math.min(...want.map((h) => h.d));
+        let w = want.filter((h) => h.d === minD);
+        if (minD > 0 && w.some((h) => !h.inWord)) w = w.filter((h) => !h.inWord);
+        w.sort((a, b) => {
+          if (a.side !== b.side) return a.side ? 1 : -1;
+          if (a.d !== b.d) return a.d - b.d;
+          if (a.inWord !== b.inWord) return a.inWord ? 1 : -1;
+          return a.rank - b.rank;
+        });
+        expect(gotClosest, `closest mismatch for q=${JSON.stringify(q)}`).toEqual(w.slice(0, 8));
+      }
+    }
   });
 });
