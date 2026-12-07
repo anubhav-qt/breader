@@ -1,10 +1,11 @@
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import { migrationsBeside } from '../src/db/migrations.ts';
 import { makeReads, WROTE } from '../src/db/reads.ts';
 import { loadEnv } from '../src/env.ts';
 import { connectCopy, copyName, holdFeed, runCopy, type Copy } from '../src/mirror/copy.ts';
+import { FED } from '../src/mirror/feed.ts';
 import { book, browser, deps, primary, push, registered } from './helpers.ts';
 import { testEnv } from './env.ts';
 
@@ -108,6 +109,61 @@ describe('a read copy', () => {
 });
 
 describe('reading from a copy', () => {
+  it('replicates sync_meta.timeline cleanly to the read copy', async () => {
+    const readTimeline = async (pool: pg.Pool) => (await pool.query<{ timeline: string }>('SELECT timeline FROM sync_meta WHERE id = 1')).rows[0]?.timeline;
+    const before = await readTimeline(primary.pool);
+    expect(await readTimeline(copy.pool)).toBe(before);
+    const updated = crypto.randomUUID();
+    await primary.pool.query('UPDATE sync_meta SET timeline = $1 WHERE id = 1', [updated]);
+    try {
+      await until(async () => (await readTimeline(copy.pool)) === updated);
+      expect(await readTimeline(copy.pool)).toBe(updated);
+    } finally {
+      if (before) await primary.pool.query('UPDATE sync_meta SET timeline = $1 WHERE id = 1', [before]);
+    }
+  });
+
+  it('serves steady-state GET /v1/sync/pull from the read copy with zero primary queries', async () => {
+    const { b, libraryId } = await registered();
+    const a = book({ title: 'Copy Pull' });
+    const pushed = await b.post('/v1/sync/push', push('cp', { type: 'book.put', book: a }));
+    await until(async () => {
+      const { rows } = await copy.pool.query<{ rev: number }>('SELECT rev FROM libraries WHERE id = $1', [libraryId]);
+      return Number(rows[0]?.rev) === pushed.body.rev;
+    });
+    await until(async () => {
+      const { rows: [s] } = await copy.pool.query<{ at: Date | null }>('SELECT caught_up_at AS at FROM mirror_state WHERE id = 1');
+      return s?.at instanceof Date && Date.now() - s.at.getTime() < 30_000;
+    });
+
+    const copyApp = makeApp({ ...deps, reads: makeReads(primary, copy) });
+    // Another device with the session cookie and no brdr_wrote cookie.
+    const idle = browser(undefined, copyApp);
+    const primaryQuery = vi.spyOn(primary.pool, 'query');
+    const primaryConnect = vi.spyOn(primary.pool, 'connect');
+    try {
+      const same = await idle.get(`/v1/sync/pull?since=${pushed.body.rev}`, { cookie: b.cookie });
+      expect(same.status).toBe(200);
+      expect(same.body).toEqual({
+        rev: pushed.body.rev,
+        books: [],
+        reads: [],
+        settings: null,
+        timeline: pushed.body.timeline,
+        lapsed: [],
+      });
+      const initial = await idle.get('/v1/sync/pull?since=0', { cookie: b.cookie });
+      expect(initial.status).toBe(200);
+      expect(initial.body.books.map((x: { title: string }) => x.title)).toEqual(['Copy Pull']);
+      expect(initial.body.timeline).toBe(pushed.body.timeline);
+      expect(primaryQuery).not.toHaveBeenCalled();
+      expect(primaryConnect).not.toHaveBeenCalled();
+    } finally {
+      primaryQuery.mockRestore();
+      primaryConnect.mockRestore();
+    }
+  });
+
   it('sends a reader who wrote to the primary for their next reads', async () => {
     const { b } = await registered();
     expect(b.has(WROTE)).toBe(true);
@@ -121,6 +177,78 @@ describe('reading from a copy', () => {
     next!.release(true);
   });
 
+  it('handles brdr_wrote after push, multi-device copy lag without bogus full resync, and real backup restore', async () => {
+    // Seed a library directly on writer so its cookie jar holds both brdr_session and brdr_wrote.
+    const copyApp = makeApp({ ...deps, reads: makeReads(primary, copy) });
+    const writer = browser(undefined, copyApp);
+    const { key, libraryId } = await registered();
+    const opened = await writer.post('/v1/session/key', { key });
+    expect(opened.status).toBe(200);
+    const a = book({ title: 'First' });
+    const first = await writer.post('/v1/sync/push', push('md1', { type: 'book.put', book: a }));
+    const { rows: [libRow] } = await primary.pool.query('SELECT to_jsonb(x) AS r FROM libraries x WHERE id = $1', [libraryId]);
+    const { rows: [itemRow] } = await primary.pool.query('SELECT to_jsonb(x) AS r FROM library_items x WHERE library_id = $1', [libraryId]);
+    const client = await copy.pool.connect();
+    try {
+      await client.query("SELECT set_config('breader.replay', 'on', false)");
+      await client.query('INSERT INTO libraries SELECT * FROM jsonb_populate_record(NULL::libraries, $1::jsonb)', [libRow.r]);
+      await client.query('INSERT INTO library_items SELECT * FROM jsonb_populate_record(NULL::library_items, $1::jsonb)', [itemRow.r]);
+      await client.query('UPDATE mirror_state SET caught_up_at = now(), fed = $1 WHERE id = 1', [FED]);
+    } finally {
+      await client.query("SELECT set_config('breader.replay', 'off', false)").catch(() => {});
+      client.release();
+    }
+
+    // Push rev=2 on primary through writer (gets brdr_wrote cookie); copy stays stuck at rev=1.
+    const b2 = book({ title: 'Second' });
+    const second = await writer.post('/v1/sync/push', push('md2', { type: 'book.put', book: b2 }));
+    expect(second.body.rev).toBe(first.body.rev + 1);
+    expect(writer.has(WROTE)).toBe(true);
+
+    // 1. Writer pulls right after push -> brdr_wrote routes to primary and sees rev=2.
+    const writerPull = await writer.get(`/v1/sync/pull?since=${first.body.rev}`);
+    expect(writerPull.body.rev).toBe(second.body.rev);
+    expect(writerPull.body.full).toBeUndefined();
+    expect(writerPull.body.books.map((x: { title: string }) => x.title)).toEqual(['Second']);
+
+    // 2. Second device (no brdr_wrote) already at rev=2 pulls while copy is at rev=1 -> fast-path primary fallback with no copy transaction and no full: true.
+    const other = browser(undefined, copyApp);
+    const copyTx = vi.spyOn(copy.db, 'transaction');
+    let aheadOfCopy;
+    try {
+      aheadOfCopy = await other.get(`/v1/sync/pull?since=${second.body.rev}`, { cookie: writer.cookie });
+      expect(copyTx).not.toHaveBeenCalled();
+    } finally {
+      copyTx.mockRestore();
+    }
+    expect(aheadOfCopy.status).toBe(200);
+    expect(aheadOfCopy.body.rev).toBe(second.body.rev);
+    expect(aheadOfCopy.body.full).toBeUndefined();
+    expect(aheadOfCopy.body.books).toEqual([]);
+
+    // 3. Genuine backup restore (since > primary.rev) still returns full: true with all books.
+    const restored = await other.get(`/v1/sync/pull?since=${second.body.rev + 5}`, { cookie: writer.cookie });
+    expect(restored.status).toBe(200);
+    expect(restored.body.rev).toBe(second.body.rev);
+    expect(restored.body.full).toBe(true);
+    expect(restored.body.books.map((x: { title: string }) => x.title).sort()).toEqual(['First', 'Second']);
+
+    // 4. Copy whose purged_rev would trigger full resync inside transaction falls back to primary instead of returning full: true.
+    const c2 = await copy.pool.connect();
+    try {
+      await c2.query("SELECT set_config('breader.replay', 'on', false)");
+      await c2.query('UPDATE libraries SET rev = $2, purged_rev = $2 WHERE id = $1', [libraryId, second.body.rev]);
+    } finally {
+      await c2.query("SELECT set_config('breader.replay', 'off', false)").catch(() => {});
+      c2.release();
+    }
+    const purgedOnCopy = await other.get(`/v1/sync/pull?since=${first.body.rev}`, { cookie: writer.cookie });
+    expect(purgedOnCopy.status).toBe(200);
+    expect(purgedOnCopy.body.rev).toBe(second.body.rev);
+    expect(purgedOnCopy.body.full).toBeUndefined();
+    expect(purgedOnCopy.body.books.map((x: { title: string }) => x.title)).toEqual(['Second']);
+  });
+
   it('lets a reader in whose library the copy hasn’t got yet', async () => {
     // The feed has stopped: the copy is still current (it caught up moments ago), but this
     // library reaches only the primary.
@@ -131,6 +259,36 @@ describe('reading from a copy', () => {
     expect(rows).toHaveLength(0);
     const res = await reader.get('/v1/me', { cookie: b.cookie });
     expect(res.status).toBe(200);
+    // Pulling a library that has not reached the copy yet falls back to primary cleanly.
+    const pullMissing = await reader.get('/v1/sync/pull?since=1', { cookie: b.cookie });
+    expect(pullMissing.status).toBe(200);
+    expect(pullMissing.body.rev).toBe(0);
+    expect(pullMissing.body.full).toBe(true);
+  });
+
+  it('stays on primary and never serves a copy timeline while mirror_state.fed is old', async () => {
+    const { b } = await registered();
+    const { rows: [pMeta] } = await primary.pool.query<{ timeline: string }>('SELECT timeline FROM sync_meta WHERE id = 1');
+    const { rows: [before] } = await copy.pool.query<{ fed: string | null }>('SELECT fed FROM mirror_state WHERE id = 1');
+    const bogusTimeline = crypto.randomUUID();
+    const oldFed = FED.split(',').filter((t) => t !== 'sync_meta').join(',');
+    const client = await copy.pool.connect();
+    try {
+      await client.query("SELECT set_config('breader.replay', 'on', false)");
+      await client.query('UPDATE sync_meta SET timeline = $1 WHERE id = 1', [bogusTimeline]);
+      await client.query('UPDATE mirror_state SET caught_up_at = now(), fed = $1 WHERE id = 1', [oldFed]);
+      const staleApp = makeApp({ ...deps, reads: makeReads(primary, copy) });
+      const reader = browser(undefined, staleApp);
+      const pulled = await reader.get('/v1/sync/pull?since=0', { cookie: b.cookie });
+      expect(pulled.status).toBe(200);
+      expect(pulled.body.timeline).toBe(pMeta.timeline);
+      expect(pulled.body.timeline).not.toBe(bogusTimeline);
+    } finally {
+      await client.query('UPDATE sync_meta SET timeline = $1 WHERE id = 1', [pMeta.timeline]).catch(() => {});
+      await client.query('UPDATE mirror_state SET fed = $1 WHERE id = 1', [before.fed]).catch(() => {});
+      await client.query("SELECT set_config('breader.replay', 'off', false)").catch(() => {});
+      client.release();
+    }
   });
 });
 

@@ -291,4 +291,191 @@ describe('sync', () => {
     expect(results.map((r) => r.body.rev).sort((x, y) => x - y)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect((await b.get('/v1/sync/pull?since=0')).body.books).toHaveLength(8);
   });
+
+  it('runs hot-path batches in a single database query with no transaction', async () => {
+    const { b, libraryId } = await registered();
+    const a = book({ title: 'Dune' });
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
+
+    const querySpy = vi.spyOn(primary.pool, 'query');
+    const txSpy = vi.spyOn(primary.db, 'transaction');
+    try {
+      const r = await b.post(
+        '/v1/sync/push',
+        push(
+          'hot',
+          { type: 'read.put', bookId: a.id, read: { pos: { section: 1, block: 2, offset: 3 }, progress: 0.4, line: 'Spice.', lastOpened: Date.now() - 500, words: 500, wordsRead: 200 } },
+          { type: 'time.put', bookId: a.id, day: '2026-12-07', device: 'laptop', seconds: 120 },
+          { type: 'edit.put', bookId: a.id, edit: { title: '\u00A0Dune\u00A0', series: '', genre: '', adult: false, favorite: true } },
+        ),
+      );
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ rev: 2, rejected: [], timeline: expect.any(String) });
+      expect(txSpy).not.toHaveBeenCalled();
+      expect(querySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      querySpy.mockRestore();
+      txSpy.mockRestore();
+    }
+
+    const pulled = (await b.get('/v1/sync/pull?since=0')).body;
+    expect(pulled.books[0].edit).toMatchObject({ title: 'Dune', series: '', genre: '', adult: false, favorite: true });
+    expect(pulled.reads[0].read).toMatchObject({ progress: 0.4, words: 500, wordsRead: 200 });
+    const timeRow = await primary.pool.query('SELECT seconds FROM reading_time WHERE library_id = $1 AND book_id = $2', [libraryId, a.id]);
+    expect(timeRow.rows[0].seconds).toBe(120);
+    // Monotonic time.put ignores smaller count arriving late, and raises on a larger count.
+    await b.post('/v1/sync/push', push('hot', { type: 'time.put', bookId: a.id, day: '2026-12-07', device: 'laptop', seconds: 60 }));
+    const afterTime = await primary.pool.query('SELECT seconds FROM reading_time WHERE library_id = $1 AND book_id = $2', [libraryId, a.id]);
+    expect(afterTime.rows[0].seconds).toBe(120);
+    await b.post('/v1/sync/push', push('hot', { type: 'time.put', bookId: a.id, day: '2026-12-07', device: 'laptop', seconds: 180 }));
+    const raisedTime = await primary.pool.query('SELECT seconds FROM reading_time WHERE library_id = $1 AND book_id = $2', [libraryId, a.id]);
+    expect(raisedTime.rows[0].seconds).toBe(180);
+  });
+
+  it('ignores duplicate mutation ids on the hot path without bumping rev', async () => {
+    const { b } = await registered();
+    const a = book();
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
+    const body = push('hot-retry', { type: 'read.put', bookId: a.id, read: { progress: 0.25, line: 'Start.', lastOpened: Date.now() - 100 } });
+    const first = await b.post('/v1/sync/push', body);
+    const second = await b.post('/v1/sync/push', body);
+    expect(first.body.rev).toBe(2);
+    expect(second.body).toEqual(first.body);
+    expect((await b.get('/v1/me')).body.library.rev).toBe(2);
+  });
+
+  it('handles mixed valid and rejected changes and all-rejected batches on the hot path', async () => {
+    const { b } = await registered();
+    const a = book();
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
+
+    const mixed = await b.post('/v1/sync/push', {
+      clientId: 'client-hot-mix',
+      mutations: [
+        { id: 3, type: 'read.put', bookId: a.id, read: { progress: 0.5, line: 'Mid.', lastOpened: Date.now() - 100 } },
+        { id: 1, type: 'edit.put', bookId: 'missing-book', edit: { favorite: true } },
+        { id: 2, type: 'no.such.type' },
+      ],
+    });
+    expect(mixed.status).toBe(200);
+    expect(mixed.body.rev).toBe(2);
+    expect(mixed.body.lastMutationId).toBe(3);
+    expect(mixed.body.rejected.map((x: { id: number; code: string }) => [x.id, x.code])).toEqual([[1, 'not_found'], [2, 'bad_change']]);
+
+    const allBad = await b.post('/v1/sync/push', {
+      clientId: 'client-hot-mix',
+      mutations: [
+        { id: 4, type: 'edit.put', bookId: 'missing-book', edit: { color: 'blue' } },
+      ],
+    });
+    expect(allBad.status).toBe(200);
+    expect(allBad.body.rev).toBe(2);
+    expect(allBad.body.lastMutationId).toBe(4);
+    expect(allBad.body.rejected).toHaveLength(1);
+  });
+
+  it('keeps monotonic wordsRead, mark, and words when an older readAt arrives on the hot path', async () => {
+    const { b } = await registered();
+    const a = book();
+    const now = Date.now();
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
+    await b.post(
+      '/v1/sync/push',
+      push('d1', {
+        type: 'read.put',
+        bookId: a.id,
+        read: {
+          pos: { section: 2, block: 0, offset: 0 },
+          progress: 0.2,
+          line: 'Newer place.',
+          lastOpened: now - 1000,
+          words: 1000,
+          wordsRead: 200,
+          mark: { pos: { section: 2, block: 0, offset: 0 }, progress: 0.2, line: 'M2' },
+        },
+      }),
+    );
+    // Older readAt with higher wordsRead and further mark: place stays, wordsRead and mark advance.
+    await b.post(
+      '/v1/sync/push',
+      push('d2', {
+        type: 'read.put',
+        bookId: a.id,
+        read: {
+          pos: { section: 6, block: 0, offset: 0 },
+          progress: 0.6,
+          line: 'Older place.',
+          lastOpened: now - 60_000,
+          words: 9999,
+          wordsRead: 600,
+          mark: { pos: { section: 6, block: 0, offset: 0 }, progress: 0.6, line: 'M6' },
+        },
+      }),
+    );
+    const mid = (await b.get('/v1/sync/pull?since=0')).body.reads[0].read;
+    expect(mid.progress).toBe(0.2);
+    expect(mid.line).toBe('Newer place.');
+    expect(mid.words).toBe(1000);
+    expect(mid.wordsRead).toBe(600);
+    expect(mid.mark.progress).toBe(0.6);
+
+    // Newer readAt omitting words preserves previous words and never drops wordsRead.
+    await b.post(
+      '/v1/sync/push',
+      push('d1', {
+        type: 'read.put',
+        bookId: a.id,
+        read: { progress: 0.3, line: 'Later.', lastOpened: now - 100, wordsRead: 100 },
+      }),
+    );
+    const end = (await b.get('/v1/sync/pull?since=0')).body.reads[0].read;
+    expect(end.progress).toBe(0.3);
+    expect(end.words).toBe(1000);
+    expect(end.wordsRead).toBe(600);
+    expect(end.pos).toBeUndefined();
+  });
+
+  it('rejects stale keyEpoch, disabled key, and retired library with 401 on the hot path', async () => {
+    for (const sqlUpdate of [
+      'UPDATE libraries SET key_epoch = key_epoch + 1 WHERE id = $1',
+      'UPDATE libraries SET key_enabled = false WHERE id = $1',
+      'UPDATE libraries SET retired_at = now() WHERE id = $1',
+    ]) {
+      const { b, libraryId } = await registered();
+      expect(b.cookie).not.toBe('');
+      await primary.pool.query(sqlUpdate, [libraryId]);
+      const r = await b.post(
+        '/v1/sync/push',
+        push('revoked', { type: 'read.put', bookId: 'b1', read: { progress: 0.1, line: '', lastOpened: Date.now() } }),
+      );
+      expect(r.status).toBe(401);
+      expect(b.cookie).toBe('');
+    }
+  });
+
+  it('refreshes last_active_at on the hot path once a day', async () => {
+    const { b, libraryId } = await registered();
+    const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000);
+    await primary.pool.query('UPDATE libraries SET last_active_at = $2 WHERE id = $1', [libraryId, twoDaysAgo]);
+    await b.post('/v1/sync/push', push('act', { type: 'read.put', bookId: 'b1', read: { progress: 0.1, line: '', lastOpened: Date.now() } }));
+    const { rows } = await primary.pool.query<{ last_active_at: Date }>('SELECT last_active_at FROM libraries WHERE id = $1', [libraryId]);
+    expect(rows[0].last_active_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
+  });
+
+  it('falls back cleanly when a mutation contains a NUL byte', async () => {
+    const { b } = await registered();
+    const a = book();
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
+    const r = await b.post(
+      '/v1/sync/push',
+      push(
+        'nul',
+        { type: 'read.put', bookId: a.id, read: { progress: 0.1, line: 'bad\u0000line', lastOpened: Date.now() - 200 } },
+        { type: 'read.put', bookId: a.id, read: { progress: 0.7, line: 'good line', lastOpened: Date.now() - 100 } },
+      ),
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.rejected.map((x: { code: string }) => x.code)).toEqual(['rejected']);
+    expect((await b.get('/v1/sync/pull?since=0')).body.reads[0].read.progress).toBe(0.7);
+  });
 });

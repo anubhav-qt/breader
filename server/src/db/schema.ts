@@ -535,11 +535,12 @@ export const librarySettings = pgTable('library_settings', {
 /**
  * One row naming the database's sync timeline. Restoring from a backup gives it a new one (see
  * migrate.ts), which tells every browser that the server lost changes it had seen, so it sends
- * what it holds again instead of taking the older state.
+ * what it holds again instead of taking the older state. Fed.
  */
 export const syncMeta = pgTable('sync_meta', {
   id: integer('id').primaryKey().default(1),
   timeline: text('timeline').notNull(),
+  version: version(),
 });
 
 /*
@@ -1076,6 +1077,7 @@ export const mirrorTombstones = pgTable(
  * fed table its foreign keys point to (test/copy-keys.test.ts checks it).
  */
 export const FED_TABLES = {
+  sync_meta: ['id'],
   users: ['id'],
   accounts: ['id'],
   account_keys: ['user_id'],

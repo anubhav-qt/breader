@@ -365,6 +365,20 @@
       "when": 1796551632063,
       "tag": "0051_tracker_asks",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796628626042,
+      "tag": "0052_sync_push_batch",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796629937893,
+      "tag": "0053_sync_meta_feed",
+      "breakpoints": true
     }
   ]
 }

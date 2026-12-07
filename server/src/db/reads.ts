@@ -3,6 +3,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import type pg from 'pg';
 import type { Env } from '../env.ts';
 import { log } from '../log.ts';
+import { FED } from '../mirror/feed.ts';
 import type { Db } from './client.ts';
 
 /*
@@ -81,10 +82,14 @@ export function makeReads(primary: Source, copy: Source | null): Reads {
 
   async function ask(): Promise<number | null> {
     try {
-      const { rows } = await from.pool.query<{ at: Date | null }>('SELECT caught_up_at AS at FROM mirror_state WHERE id = 1');
-      const at = rows[0]?.at ?? null;
-      if (at === null) return null;
-      return at.getTime();
+      const { rows } = await from.pool.query<{ at: Date | null; fed: string | null }>(
+        'SELECT caught_up_at AS at, fed FROM mirror_state WHERE id = 1',
+      );
+      const row = rows[0];
+      if (!row || row.at === null) return null;
+      // Wait for a reload to finish before trusting a newly fed table (e.g. sync_meta.timeline).
+      if (row.fed !== FED) return null;
+      return row.at.getTime();
     } catch (err) {
       log.warn({ err }, 'couldn’t ask the read copy how current it is; reading from Mumbai');
       return null;

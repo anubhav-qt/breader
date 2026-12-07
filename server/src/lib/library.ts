@@ -40,20 +40,23 @@ export async function sessionLibrary(c: Context<AppEnv>, deps: Deps): Promise<Li
   return lib;
 }
 
+/** Key-only libraries expire after a year unused; note use at most once a day. */
+export function noteLibraryActivity(deps: Deps, lib: LibraryRow): void {
+  if (Date.now() - lib.lastActiveAt.getTime() <= DAY) return;
+  deps.db
+    .update(libraries)
+    .set({ lastActiveAt: new Date() })
+    .where(eq(libraries.id, lib.id))
+    .catch((err) => log.warn({ err }, 'could not record library activity'));
+}
+
 /** Loads the library the session cookie names, or answers 401. */
 export function requireLibrary(deps: Deps): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const lib = await sessionLibrary(c, deps);
     if (!lib) throw signedOut();
     c.set('library', lib);
-    // Key-only libraries expire after a year unused; note use at most once a day.
-    if (Date.now() - lib.lastActiveAt.getTime() > DAY) {
-      deps.db
-        .update(libraries)
-        .set({ lastActiveAt: new Date() })
-        .where(eq(libraries.id, lib.id))
-        .catch((err) => log.warn({ err }, 'could not record library activity'));
-    }
+    noteLibraryActivity(deps, lib);
     await next();
   };
 }

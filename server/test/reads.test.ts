@@ -3,9 +3,10 @@ import type pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db/client.ts';
 import { copyWill, lookUp, makeReads, MARGIN, onlyPrimary, STALE, WROTE, type Source } from '../src/db/reads.ts';
+import { FED } from '../src/mirror/feed.ts';
 
 /** A stand-in database: its pool answers the copy's "how current" question as `at` says. */
-function fake(name: string, at: () => Date | null | Error = () => null) {
+function fake(name: string, at: () => Date | null | Error = () => null, fed: () => string | null = () => FED) {
   let asked = 0;
   const pool = {
     name,
@@ -13,7 +14,7 @@ function fake(name: string, at: () => Date | null | Error = () => null) {
       asked++;
       const v = at();
       if (v instanceof Error) throw v;
-      return { rows: [{ at: v }] };
+      return { rows: [{ at: v, fed: fed() }] };
     },
   } as unknown as pg.Pool;
   const source: Source = { db: { name } as unknown as Db, pool };
@@ -81,6 +82,14 @@ describe('makeReads', () => {
     const primary = fake('primary');
     const copy = fake('copy', () => new Error('gone'));
     expect(await picked(makeReads(primary.source, copy.source))).toBe(primary.source);
+  });
+
+  it('reads from the primary while the copy has an older FED table list', async () => {
+    const primary = fake('primary');
+    const stale = fake('copy', () => new Date(), () => 'users,libraries');
+    expect(await picked(makeReads(primary.source, stale.source))).toBe(primary.source);
+    const empty = fake('copy', () => new Date(), () => null);
+    expect(await picked(makeReads(primary.source, empty.source))).toBe(primary.source);
   });
 
   it('sends a reader who just wrote to the primary, and others to the copy', async () => {
