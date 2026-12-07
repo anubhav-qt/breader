@@ -3,8 +3,11 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../../lib/springs';
 
-/** A title its lines can't all show: they end in an ellipsis. */
-const isCut = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1;
+/** A title shown short: cut to its first words (`data-full`), or more lines than show, ending in an ellipsis. */
+function isCut(el: HTMLElement): boolean {
+  if (el.dataset.full) return true;
+  return el.scrollHeight > el.clientHeight + 1;
+}
 
 /** How long the pointer must rest before the full title appears. */
 const REST_MS = 500;
@@ -42,7 +45,9 @@ export function TitleHint({ root }: { root: RefObject<HTMLElement | null> }) {
       const r = title.getBoundingClientRect();
       const top = r.top + parseFloat(getComputedStyle(title).paddingTop);
       if (x < r.left || x > r.right || y < top || y > r.bottom) return;
-      setHint({ id: ++n, text: title.textContent ?? '', x, y });
+      let text = title.textContent ?? '';
+      if (title.dataset.full) text = title.dataset.full;
+      setHint({ id: ++n, text, x, y });
     };
     const rest = () => {
       hide();

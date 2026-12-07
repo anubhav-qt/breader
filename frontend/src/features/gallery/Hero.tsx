@@ -8,7 +8,7 @@ import { blotsFor, maskFor, radiiFor } from './blots';
 import { inkFor, rgbCss, useCoverColour } from './coverColour';
 import { cardNames, markFor } from './names';
 import { chapterText, progressText, when } from './text';
-import { linesIn, piecesOf, sameFit, titleSize, type Fit } from './titleFit';
+import { firstWords, linesIn, piecesOf, sameFit, titleSize, type Fit } from './titleFit';
 import { Tools } from './Tools';
 import type { GalleryItem } from './types';
 import { useSize } from './useSize';
@@ -34,15 +34,28 @@ interface Props {
   onKeep?: (book: ShelfItem) => void;
 }
 
+interface FaceProps {
+  eyebrow: string;
+  /** Its name as shown: the first words only (firstWords). */
+  title: string;
+  /** Its whole name. */
+  full: string;
+  author?: string;
+  foot: string;
+}
+
 /**
  * Its words: when, its name, its author, and how far. Drawn twice, once in the page's colours and
  * once in its own over the patches, so they read over both.
  */
-function Face({ eyebrow, title, author, foot }: { eyebrow: string; title: string; author?: string; foot: string }): ReactElement {
+function Face({ eyebrow, title, full, author, foot }: FaceProps): ReactElement {
+  // A shortened title keeps its whole name for the pointer's hint (TitleHint.tsx).
+  let whole: string | undefined;
+  if (full !== title) whole = full;
   return (
     <span className="hero-face" aria-hidden="true">
       <span className="t-eyebrow">{eyebrow}</span>
-      <span className="t-title hero-title">{title}</span>
+      <span className="t-title hero-title" data-full={whole}>{title}</span>
       {author && <span className="t-author">{author}</span>}
       <span className="hero-foot">
         <span className="t-meta">{foot}</span>
@@ -222,7 +235,8 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
   let progress = b.progress;
   if (progress > 1) progress = 1;
   const inkRef = usePatches(b.id, progress, size);
-  const fit = useTitleFit(ref, n.title, size);
+  const title = firstWords(n.title);
+  const fit = useTitleFit(ref, title, size);
   const started = progress > 0;
 
   let classes = 'hero tile-slot';
@@ -274,10 +288,10 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
             <img src={b.coverUrl} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />
           )}
         </span>
-        <Face eyebrow={eyebrow} title={n.title} author={n.author} foot={foot} />
+        <Face eyebrow={eyebrow} title={title} full={n.title} author={n.author} foot={foot} />
         {started && (
           <div ref={inkRef} className={enter ? 'hero-ink is-fading' : 'hero-ink'} aria-hidden="true">
-            <Face eyebrow={eyebrow} title={n.title} author={n.author} foot={foot} />
+            <Face eyebrow={eyebrow} title={title} full={n.title} author={n.author} foot={foot} />
           </div>
         )}
         <button

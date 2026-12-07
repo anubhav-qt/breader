@@ -1,8 +1,11 @@
 /**
  * Recent's titles wrap only between words. A word wider than the line makes the whole title
  * smaller, only as much as that word needs; under FLOOR it stays at FLOOR and the word breaks.
- * It takes as many lines as the card has room for, up to MOST_LINES.
+ * It takes as many lines as the card has room for, up to MOST_LINES, and shows MOST_WORDS words at most.
  */
+
+/** The most words a title shows; past them it ends in an ellipsis. */
+export const MOST_WORDS = 5;
 
 /** The smallest a title gets, in px, before its longest word breaks instead. */
 export const FLOOR = 16;
@@ -58,4 +61,25 @@ export function piecesOf(title: string): string[] {
     }
   }
   return pieces;
+}
+
+/** A word that counts: one with a letter, a number or an emoji, not a lone dash or ampersand. */
+const COUNTS = /[\p{L}\p{N}\p{Extended_Pictographic}]/u;
+
+/** What a shortened title may not end on before its ellipsis. */
+const LOOSE_END = /[\s,:;&\-‐–—/]+$/u;
+
+/** Its first MOST_WORDS words and an ellipsis, or the whole title when it has no more. */
+export function firstWords(title: string): string {
+  const words = title.trim().split(/\s+/);
+  const kept: string[] = [];
+  let counted = 0;
+  for (const word of words) {
+    const counts = COUNTS.test(word);
+    if (counts && counted === MOST_WORDS) break;
+    kept.push(word);
+    if (counts) counted++;
+  }
+  if (kept.length === words.length) return title;
+  return `${kept.join(' ').replace(LOOSE_END, '')}…`;
 }

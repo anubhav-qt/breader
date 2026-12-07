@@ -165,6 +165,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title.
   A hero's title wraps only between words, in as many lines as fit (4 at most): a word too wide shrinks the title to fit,
   down to 16px, then breaks (`titleFit.ts`, measured in `Hero.tsx`). Under 360px the card is 200px tall, the title 22px.
+  It shows its first 5 words and an ellipsis (`firstWords`); the pointer's hint and screen readers get the whole name.
 - Covers: outside Recent, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers
   (Settings, on by default, this device) hides how far and the name, but for a drawn card's name.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOOR, MOST_LINES, linesIn, piecesOf, sameFit, titleSize } from './titleFit';
+import { FLOOR, MOST_LINES, firstWords, linesIn, piecesOf, sameFit, titleSize } from './titleFit';
 
 describe('titleSize', () => {
   it('keeps the size when the longest word fits', () => {
@@ -93,5 +93,41 @@ describe('sameFit', () => {
     expect(sameFit(fit, { ...fit, lines: 3 })).toBe(false);
     expect(sameFit(fit, null)).toBe(false);
     expect(sameFit(null, fit)).toBe(false);
+  });
+});
+
+describe('firstWords', () => {
+  it('keeps a title of 5 words or fewer as it is', () => {
+    expect(firstWords('Dune')).toBe('Dune');
+    expect(firstWords('One Hundred Years of Solitude')).toBe('One Hundred Years of Solitude');
+    expect(firstWords('')).toBe('');
+  });
+
+  it('cuts a longer one to its first 5 words and an ellipsis', () => {
+    expect(firstWords('The Curious Incident of the Dog in the Night-Time')).toBe('The Curious Incident of the…');
+    expect(firstWords('Do Androids Dream of Electric Sheep?')).toBe('Do Androids Dream of Electric…');
+  });
+
+  it('never ends on a comma, colon or dash before the ellipsis', () => {
+    expect(firstWords('One Two Three Four Five, Six')).toBe('One Two Three Four Five…');
+    expect(firstWords('One Two Three Four Five: Six')).toBe('One Two Three Four Five…');
+    expect(firstWords('One Two Three Four Five- Six')).toBe('One Two Three Four Five…');
+  });
+
+  it('does not count a lone dash or ampersand as a word', () => {
+    expect(firstWords('Romeo & Juliet — A Love Story')).toBe('Romeo & Juliet — A Love Story');
+    expect(firstWords('A B C D E — F')).toBe('A B C D E…');
+  });
+
+  it('counts a word joined by a dash as one', () => {
+    expect(firstWords('Self-Help for the Very Busy')).toBe('Self-Help for the Very Busy');
+  });
+
+  it('keeps a title with no spaces whole, as in Japanese', () => {
+    expect(firstWords('東京グールの長い長い名前')).toBe('東京グールの長い長い名前');
+  });
+
+  it('counts emoji as words', () => {
+    expect(firstWords('📚 📚 📚 📚 📚 📚')).toBe('📚 📚 📚 📚 📚…');
   });
 });
