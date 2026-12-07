@@ -17,7 +17,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - The ThinkPad runs everything behind a Cloudflare Tunnel (`api.breader.site`), launching `API_COPIES=4`
   API workers via `server/src/cluster.ts` (`cpus: 4.5`, `cpu_shares: 1536`; `engine` has `ENGINE_WORKERS=6`,
   `cpus: 6`, `cpu_shares: 1536`, ADR 0008). Shared pacing (`manga/pace.ts`), per-IP rate limits (`lib/http.ts`),
-  panel seats (`panels/seats.ts`), and `readerAsked()` timestamps coordinate in Redis with local fallback;
+  panel seats (`panels/seats.ts`), `readerAsked()` timestamps, and `seen.ts` watcher pings coordinate in Redis with local fallback;
   copy 0 alone runs background chores and periodic disk cleanup while all copies read/write `Disk`/`Archive`
   directly and followers tail `walk/shelf.jsonl`. Its updater (`infra/update.sh`,
   every 5 minutes; GCP's too) pulls each new image and fast-forwards its checkout to the image's commit (`follow`),

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
+import { MemoryStore, type Store } from '../src/lib/cache.ts';
 import { FRESH_S, infraFrom, readInfra, type SeenRow } from '../src/lib/infra.ts';
 import { makeSeen, watchHeader, type SeenDetail } from '../src/lib/seen.ts';
 import { deps, env, primary, registered } from './helpers.ts';
@@ -256,6 +257,40 @@ describe('saying and reading back, in Supabase', () => {
   it('reads R2’s use from the pool’s tables', async () => {
     const infra = await readInfra(primary.pool, MACHINES[0], { name: 'infra-test-bucket', budget: 9e9, writes: 900_000 });
     expect(infra.r2).toEqual({ bytes: 0, limitBytes: 9e9, writes: 0, writeLimit: 900_000 });
+  });
+
+  it('shares watcher pings from follower API copies to leader via Redis', async () => {
+    const store = new MemoryStore(10);
+    const seenEnv = { MACHINE: MACHINES[0], ROLE: 'laptop' as const, RELEASE: 'rel1234', JSON_ONLY: false, COPY_URL: undefined, COPY_NAME: undefined, SEEN_EVERY_S: 30 };
+    const leader = makeSeen({ env: seenEnv, pool: primary.pool, redis: store });
+    const follower = makeSeen({ env: seenEnv, pool: primary.pool, redis: store });
+
+    follower.heardWatcher(2);
+    await new Promise((r) => setTimeout(r, 10));
+    await leader.say();
+    const afterFollower = await readInfra(primary.pool, MACHINES[0], null);
+    expect(afterFollower.watcher?.missed).toBe(2);
+
+    // An older cached ping never overwrites a newer local ping on the leader.
+    const staleAt = new Date(Date.now() - 60_000).toISOString();
+    await store.set(`seen:watch:${MACHINES[0]}`, { at: staleAt, missed: 9 }, 60_000);
+    leader.heardWatcher(0);
+    await new Promise((r) => setTimeout(r, 10));
+    await store.set(`seen:watch:${MACHINES[0]}`, { at: staleAt, missed: 9 }, 60_000);
+    await leader.say();
+    const afterLeader = await readInfra(primary.pool, MACHINES[0], null);
+    expect(afterLeader.watcher?.missed).toBe(0);
+
+    // Store failures fall back cleanly to local memory.
+    const broken: Store = {
+      async get() { throw new Error('redis down'); },
+      async set() { throw new Error('redis down'); },
+    };
+    const resilient = makeSeen({ env: seenEnv, pool: primary.pool, redis: broken });
+    resilient.heardWatcher(4);
+    await resilient.say();
+    const afterBroken = await readInfra(primary.pool, MACHINES[0], null);
+    expect(afterBroken.watcher?.missed).toBe(4);
   });
 });
 

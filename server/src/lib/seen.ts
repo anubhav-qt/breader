@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import type { Env } from '../env.ts';
 import type { Engine } from '../engine/index.ts';
+import type { Store } from './cache.ts';
 import type { Egress } from './egress.ts';
 import { copyName } from '../mirror/copy.ts';
 import { log } from '../log.ts';
@@ -39,12 +40,22 @@ export interface SeenDeps {
   engine?: Pick<Engine, 'stats'> | null;
   egress?: Pick<Egress, 'usedMb' | 'limitMb'> | null;
   busy?: (() => boolean) | null;
+  /** Shared cache across clustered API copies so copy 0 reports watcher pings heard by followers. */
+  redis?: Store | null;
 }
 
 export type Seen = ReturnType<typeof makeSeen>;
 
 /** The highest count of misses a watcher's ask may carry: a month of minutes. */
 const MOST_MISSES = 60 * 24 * 31;
+/** How long Redis holds the latest watcher ping across clustered API copies. */
+const WATCH_TTL_MS = 24 * 3_600_000;
+
+function isWatch(v: unknown): v is Watch {
+  if (!v || typeof v !== 'object') return false;
+  const w = v as { at?: unknown; missed?: unknown };
+  return typeof w.at === 'string' && typeof w.missed === 'number' && Number.isFinite(w.missed);
+}
 
 /** Reads the watcher's header: its misses in a row, or null when it isn't one. */
 export function watchHeader(value: string | undefined): number | null {
@@ -66,7 +77,8 @@ function slowestSpeed(engines: Array<{ speed: number | null }>): number | null {
 }
 
 export function makeSeen(deps: SeenDeps) {
-  const { env, pool } = deps;
+  const { env, pool, redis } = deps;
+  const watchKey = `seen:watch:${env.MACHINE}`;
   const startedAt = new Date();
   let watch: Watch | null = null;
   let timer: NodeJS.Timeout | undefined;
@@ -74,6 +86,9 @@ export function makeSeen(deps: SeenDeps) {
   /** The watcher asked; `missed` is its count of the ThinkPad's misses in a row. */
   function heardWatcher(missed: number) {
     watch = { at: new Date().toISOString(), missed };
+    if (redis) {
+      void redis.set(watchKey, watch, WATCH_TTL_MS).catch(() => {});
+    }
   }
 
   function copyOf(): string | undefined {
@@ -109,6 +124,12 @@ export function makeSeen(deps: SeenDeps) {
 
   /** Says how this server is now. */
   async function say() {
+    if (redis) {
+      const shared = await redis.get(watchKey).catch(() => undefined);
+      if (isWatch(shared) && (!watch || shared.at > watch.at)) {
+        watch = shared;
+      }
+    }
     await pool.query(
       `INSERT INTO server_seen (machine, role, release, started_at, at, detail) VALUES ($1, $2, $3, $4, now(), $5)
        ON CONFLICT (machine) DO UPDATE SET role = $2, release = $3, started_at = $4, at = now(), detail = $5`,

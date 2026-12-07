@@ -162,7 +162,7 @@ if (env.GCP_EGRESS_LIMIT_MB) {
 let busy: (() => boolean) | null = null;
 if (env.BUSY_LAG_MS) busy = makeBusy(env.BUSY_LAG_MS).busy;
 // This server says how it is every 30 s, for the admin page's infra map (lib/seen.ts).
-const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy });
+const seen = makeSeen({ env, pool: primary.pool, mirror, engine, egress, busy, redis });
 // Asks the jobs that read books' files to run soon (languages, 18+), as a book's file comes in; set below, where they run.
 const bookFiles = {
   poke: () => {
