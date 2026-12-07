@@ -213,19 +213,45 @@ Resolved for production multi-copy on 2026-12-07 (ADR 0008, `API_COPIES=4` via `
 - Pacing for MangaDex, AniList, MAL, Suwayomi, and trackers (`manga/pace.ts`): atomic Redis Lua scripts
   with local fallback divided by `API_COPIES`.
 - Rate limits (`lib/http.ts`): atomic Redis fixed-window Lua script with local memory fallback.
-- Background jobs in `api.ts`: copy 0 alone runs them; followers serve HTTP only, share `readerAsked()`
-  and `bookFiles.poke()` via Redis, and tail `walk/shelf.jsonl`.
+- Background jobs in `api.ts`: copy 0 alone runs them; followers serve HTTP only, share `readerAsked()`,
+  `bookFiles.poke()`, and `seen.ts` watcher pings via Redis, and tail `walk/shelf.jsonl`.
 - Panel seats (`panels/seats.ts`): atomic Redis Lua leases (`makeRedisSeats`) with local fallback.
 - The engine's scheduler (`engine/serve.ts`): moved inside the `engine` HTTP service (`/v1/submit`), so
   all API copies share one queue and slot view.
 - In-memory layers of the caches (AniList lists, names, covers): fine, memory once per copy.
-- `NameIndex` (`server/src/manga/names.ts`, 2026-12-07 benchmark on 20,000 synthetic titles / 40,000 names,
+- `NameIndex` (`server/src/manga/names.ts`, 2026-12-07 initial benchmark on 20,000 synthetic titles / 40,000 names,
   24 mixed queries): compacted Unicode Radix Trie cut lookup p50 from 6.82 ms to 0.38 ms (17.8x) and p95
   from 10.10 ms to 0.84 ms (12.0x), at 41.5 MB total `NameIndex` heap (+23.8 MB over linear scan's 17.7 MB).
 
+## 2026-12-07 scalability measurements
+
+Measured locally on Mac Docker (`postgres:17-alpine`, `pgvector/pgvector:pg17`, Redis) before shipping
+commits `c7482df` through `69e3c68`:
+
+- Hot-path `POST /v1/sync/push` (`sync_push_batch`, 5 warm rounds of 40 two-mutation `read.put` +
+  `time.put` saves): dropped from 17 DB queries per save (min 4.69 ms, median 4.98 ms, max 6.01 ms
+  on the TypeScript transaction path) to 1 DB query per save (min 0.58 ms, median 0.62 ms, max 0.90 ms).
+- Steady-state `GET /v1/sync/pull`: 0 primary (Supabase) queries once the local read copy matches
+  `FED` (`mirror_state.fed = FED`) and is caught up (falls back to primary only when missing, lagged
+  behind `since`, or needing a `full` resync).
+- `NameIndex` 5-round warm run (20,000 synthetic titles / 40,000 names, 24 mixed queries): linear scan
+  min 6.49 ms / median 6.97 ms / max 7.72 ms at 17.2 MB heap; compressed Radix Trie min 0.44 ms /
+  median 0.48 ms / max 0.57 ms (14.5x speedup) at 42.5 MB heap (+25.3 MB per API copy).
+- 4-copy production Docker image burst (`breader-server`, `API_COPIES=4`, inside `breader-dev_default`,
+  120 concurrent readers x 8 rounds = 3,000 HTTP requests): finished in 0.72 s at 4,194 req/s with 0
+  errors (push p50 24.24 ms / p95 52.33 ms / max 80.62 ms; pull p50 29.14 ms / p95 50.81 ms / max 73.07 ms;
+  `anilist/names` p50 10.99 ms / p95 30.97 ms / max 38.73 ms).
+- 4-copy Docker container memory during that local test (light test database): 698 MiB total across
+  launcher and all 4 worker processes (`SIGTERM` exit code 0).
+- ThinkPad CPU limits and shares (`infra/compose.yml` and `pom/infra/compose.yml` commit `8ce6eca`):
+  Breader `api` 4.5 cores (`cpu_shares: 1536`, `API_COPIES=4`), `engine` 6 cores (`cpu_shares: 1536`,
+  `ENGINE_WORKERS=6`), Paribelle services `cpu_shares: 512` (3x relative weight for Breader under contention).
+
 ## Not checked yet
 
-- The ThinkPad's CPU and memory use. It can't be reached from the Mac on another network.
+- The ThinkPad's live CPU and memory use under real traffic with 4 copies.
 - The trip time from the ThinkPad to Supabase in Mumbai, so the pool size for production.
+- Cloudflare catalog JSON edge-cache hit rate (pending step 2 toggle on `/admin` Health tab and rule update).
+- The 1,000-reader `infra/load/inside.sh` run against `breader-manga` (test stack was stopped).
 - More than 4 copies, or more load processes.
 - How the ThinkPad's CPU compares with the Mac's.
