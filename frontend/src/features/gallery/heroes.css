@@ -13,6 +13,10 @@
 }
 .heroes[data-count="2"] { --hero-title: 34px; }
 .heroes[data-count="1"] { --hero-h: 250px; --hero-inset: 14px; --hero-gap: 18px; --hero-title: 28px; gap: 10px; }
+/* The smallest phones: a shorter card, so its narrower cover leaves the title room, and a smaller title. */
+@media (max-width: 359px) {
+  .heroes[data-count="1"] { --hero-h: 200px; --hero-title: 22px; }
+}
 
 .hero { height: var(--hero-h); border-radius: 28px; }
 .hero-card {
@@ -76,8 +80,15 @@
 }
 /* The first line keeps clear of the corner's buttons. */
 .hero-face > :first-child { max-width: 100%; padding-right: calc(var(--tools, 1) * 36px - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A word longer than the line breaks rather than running past the card. */
-.hero-title { font-size: var(--hero-title); overflow-wrap: break-word; }
+/*
+ * Its name wraps only between words, in as many lines as the card has room for, up to 4: a word
+ * wider than the line makes it smaller instead, and only at its smallest does that word break
+ * (--title-fit, --title-lines: Hero.tsx, titleFit.ts).
+ */
+.hero-face > .hero-title { font-size: var(--title-fit, var(--hero-title)); -webkit-line-clamp: var(--title-lines, 3); }
+.hero-card.title-breaks .hero-title { overflow-wrap: break-word; hyphens: auto; }
+/* Where Hero.tsx measures each word, unseen. */
+.hero-face > .hero-probe { position: absolute; top: 0; left: 0; width: max-content; max-width: none; visibility: hidden; white-space: nowrap; }
 .hero-foot { display: grid; gap: 9px; width: 100%; margin-top: auto; padding-top: 14px; }
 .hero-foot .t-meta { overflow: hidden; text-overflow: ellipsis; }
 .hero .tile-tools { top: 14px; right: 14px; }

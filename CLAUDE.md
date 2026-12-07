@@ -163,6 +163,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   cover counts only once it's checked (`shownCover`). Below, one heading is a dropdown (`Groups.tsx`, `shelving.ts`):
   books by Series, Status, Genre or Date, manga by Status, Genre or Date, kept per library on this device, each group a row that scrolls sideways (`Row`, `Shelves.tsx`); a manga's
   status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title.
+  A hero's title wraps only between words, in as many lines as fit (4 at most): a word too wide shrinks the title to fit,
+  down to 16px, then breaks (`titleFit.ts`, measured in `Hero.tsx`). Under 360px the card is 200px tall, the title 22px.
 - Covers: outside Recent, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers
   (Settings, on by default, this device) hides how far and the name, but for a drawn card's name.

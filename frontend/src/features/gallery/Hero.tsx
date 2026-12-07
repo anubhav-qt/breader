@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import { animate, motion, useMotionValue } from 'motion/react';
 import { useShelfCover } from '../../data/shelf';
 import type { ShelfItem } from '../../data/useLibrary';
@@ -8,6 +8,7 @@ import { blotsFor, maskFor, radiiFor } from './blots';
 import { inkFor, rgbCss, useCoverColour } from './coverColour';
 import { cardNames, markFor } from './names';
 import { chapterText, progressText, when } from './text';
+import { linesIn, piecesOf, sameFit, titleSize, type Fit } from './titleFit';
 import { Tools } from './Tools';
 import type { GalleryItem } from './types';
 import { useSize } from './useSize';
@@ -124,6 +125,77 @@ function usePatches(id: string, progress: number, size: { w: number; h: number }
   return inkRef;
 }
 
+/** The room its title has: the card's height less its other words, which the foot's margin gives back. */
+function heightFor(title: HTMLElement): number {
+  const foot = title.parentElement?.querySelector<HTMLElement>('.hero-foot');
+  if (!foot) return 0;
+  // The foot's margin is the face's spare height, and the title's negative margin sets its first line up.
+  const outer = title.offsetHeight + parseFloat(getComputedStyle(title).marginTop);
+  return outer + parseFloat(getComputedStyle(foot).marginTop);
+}
+
+/** How its title fits its card (titleFit.ts), measured in the card's own font and size. */
+function measureFit(card: HTMLElement, title: string): Fit | null {
+  const face = card.querySelector<HTMLElement>('.hero-face');
+  const shown = face?.querySelector<HTMLElement>('.hero-title');
+  if (!face || !shown) return null;
+  const faceStyle = getComputedStyle(face);
+  const room = face.clientWidth - parseFloat(faceStyle.paddingLeft) - parseFloat(faceStyle.paddingRight);
+  const base = parseFloat(getComputedStyle(card).getPropertyValue('--hero-title'));
+  if (!base) return null;
+  // The card may be mid-animation, scaled: widths are read back at its own size.
+  let scale = 1;
+  if (card.offsetWidth > 0) scale = card.getBoundingClientRect().width / card.offsetWidth;
+  const probe = document.createElement('span');
+  probe.className = 't-title hero-probe';
+  probe.style.fontSize = `${base}px`;
+  face.appendChild(probe);
+  let longest = 0;
+  for (const piece of piecesOf(title)) {
+    probe.textContent = piece;
+    const width = probe.getBoundingClientRect().width / scale;
+    if (width > longest) longest = width;
+  }
+  probe.remove();
+  const { size, breaks } = titleSize(base, room, longest);
+  const shownStyle = getComputedStyle(shown);
+  const leading = parseFloat(shownStyle.lineHeight) / parseFloat(shownStyle.fontSize);
+  return { size, breaks, lines: linesIn(heightFor(shown), size * leading) };
+}
+
+/**
+ * Its title's size and lines, measured again as the card changes size and as fonts load, since a
+ * word's width is the font's.
+ */
+function useTitleFit(cardRef: RefObject<HTMLDivElement | null>, title: string, size: { w: number; h: number }): Fit | null {
+  const [fit, setFit] = useState<Fit | null>(null);
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    let gone = false;
+    const measure = () => {
+      if (gone) return;
+      const next = measureFit(card, title);
+      setFit((was) => {
+        if (sameFit(was, next)) return was;
+        return next;
+      });
+    };
+    measure();
+    // Where there are no web fonts to wait for (tests), the one measure is all.
+    const fonts: FontFaceSet | undefined = document.fonts;
+    if (fonts) {
+      fonts.ready.then(measure);
+      fonts.addEventListener('loadingdone', measure);
+    }
+    return () => {
+      gone = true;
+      if (fonts) fonts.removeEventListener('loadingdone', measure);
+    };
+  }, [cardRef, title, size.w, size.h]);
+  return fit;
+}
+
 /**
  * One of Recent's books or series: its cover at the left, on a card in its colour, and beside it
  * when it was read, its name, its author and how far. The card opens it; the corner's buttons (or
@@ -150,12 +222,22 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
   let progress = b.progress;
   if (progress > 1) progress = 1;
   const inkRef = usePatches(b.id, progress, size);
+  const fit = useTitleFit(ref, n.title, size);
   const started = progress > 0;
 
   let classes = 'hero tile-slot';
   if (picked) classes += ' is-picked';
   // Found by name alone, it's dashed to check, as the covers below are.
   if (mark.unsure) classes += ' is-unsure';
+
+  const cardStyle: Record<string, string | number> = { '--tools': toolsOf(b, picked, !!onKeep && b.source === 'shelf') };
+  let cardClass = 'hero-card';
+  if (fit) {
+    cardStyle['--title-fit'] = `${fit.size}px`;
+    cardStyle['--title-lines'] = fit.lines;
+    // Even at its smallest its longest word is wider than the line: that word breaks.
+    if (fit.breaks) cardClass += ' title-breaks';
+  }
 
   let label = `${b.title}, ${progressText(b)}`;
   if (manga) label = `${b.title}, ${chapterText(b)}`;
@@ -174,8 +256,8 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
     >
       <div
         ref={ref}
-        className="hero-card"
-        style={{ '--tools': toolsOf(b, picked, !!onKeep && b.source === 'shelf') } as CSSProperties}
+        className={cardClass}
+        style={cardStyle as CSSProperties}
         onContextMenu={(e) => {
           if (!moreRef.current) return;
           e.preventDefault();
