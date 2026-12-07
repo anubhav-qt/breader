@@ -385,7 +385,11 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--r-fg);
-  white-space: nowrap;
+  /* One line when it fits; a long one wraps inside the screen on phones. */
+  width: max-content;
+  max-width: calc(100% - 24px);
+  text-align: center;
+  text-wrap: balance;
   pointer-events: none;
 }
 /* The numbers, in the book's colour, hung in the margin beside each paragraph's first line. Drawn
