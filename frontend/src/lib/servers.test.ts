@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MUCH_SLOWER, pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
+import { jsonOnlyList, MUCH_SLOWER, pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
 
 const HOME = 'https://home.example';
 const EU = 'https://eu.example';
@@ -41,6 +41,18 @@ describe('standbyList', () => {
   it('keeps each once, trimmed, and none already a server', () => {
     const env = { VITE_API_STANDBY: ' https://az.example/ ,https://az.example,https://eu.example' };
     expect(standbyList(env, ALL)).toEqual(['https://az.example']);
+  });
+});
+
+describe('jsonOnlyList', () => {
+  it('is empty when none is set', () => {
+    expect(jsonOnlyList({})).toEqual([]);
+    expect(jsonOnlyList({ VITE_API_JSON_ONLY: ' , ' })).toEqual([]);
+  });
+
+  it('keeps each once, trimmed, with no slash at the end', () => {
+    const env = { VITE_API_JSON_ONLY: ' https://gcp.example/ ,https://gcp.example,https://eu.example' };
+    expect(jsonOnlyList(env)).toEqual(['https://gcp.example', 'https://eu.example']);
   });
 });
 

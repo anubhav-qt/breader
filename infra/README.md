@@ -508,7 +508,8 @@ sh infra/gcp/update.sh --install                   # takes each new image, as on
 ```
 
 It answers API calls alone: no manga, voices or panels, and no pictures (`JSON_ONLY`); its
-`/health` says `jsonOnly`, so the app asks home or Azure for those. Add it to the Google OAuth
+`/health` says `jsonOnly`, and the build lists it in `VITE_API_JSON_ONLY` (a health check too slow to
+answer in time once sent manga to it), so the app asks home or Azure for those. Add it to the Google OAuth
 client and to `VITE_API_SERVERS` in `infra/.env.ship`. It counts its egress; at `GCP_EGRESS_LIMIT_MB` its `/health` says `egress.near`, the app stops
 using it, and its standby stops. The standby feeds every copy in its `COPY_URLS` while the
 ThinkPad's worker is quiet (90 s unheard and its lease lapsed), and hands back when it's heard.

@@ -1,5 +1,5 @@
 import { isCookieFreePath } from '@breader/shared/public';
-import { pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
+import { jsonOnlyList, pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
 
 /*
  * The API runs on any number of servers (ADR 0001, lib/servers.ts): the home server, with the
@@ -19,6 +19,8 @@ const here = `${location.protocol}//${location.hostname}`;
 const SERVERS = serverList(import.meta.env, here);
 /** Servers asked only while home is away, so they can sleep the rest of the time (lib/servers.ts). */
 const STANDBY = standbyList(import.meta.env, SERVERS);
+/** Servers the build says send JSON alone (VITE_API_JSON_ONLY, GCP), whatever their /health says. */
+const BUILT_JSON_ONLY = jsonOnlyList(import.meta.env);
 /** The home server: the voices and panels are there alone. */
 export const HOME = SERVERS[0];
 /** A server's address. */
@@ -47,7 +49,10 @@ const heard = new Map<ApiBase, number>();
 const timings: Timings = new Map();
 /** Servers whose month's egress is near its limit (GCP, ADR 0004), as their /health said when last timed. */
 const near = new Set<ApiBase>();
-/** Servers that send JSON alone (GCP, ADR 0004), as their /health said when last timed. */
+/**
+ * Servers that send JSON alone (GCP, ADR 0004), as their /health said when last timed, or as a
+ * manga answer of theirs said (mangaElsewhere). The build's own list is in BUILT_JSON_ONLY.
+ */
 const jsonOnly = new Set<ApiBase>();
 /** Home gave no answer the last time it was asked: a gateway's, or none at all. */
 let homeMissed = false;
@@ -176,9 +181,15 @@ function nextAfter(first: ApiBase): ApiBase | null {
   return order[1] ?? null;
 }
 
+/** Whether `base` sends JSON alone: the build says so, or the server itself did. */
+function sendsJsonOnly(base: ApiBase): boolean {
+  if (BUILT_JSON_ONLY.includes(base)) return true;
+  return jsonOnly.has(base);
+}
+
 /** The servers of `order` that send more than JSON: manga, the voice and panels. */
 function withMedia(order: ApiBase[]): ApiBase[] {
-  return order.filter((s) => !jsonOnly.has(s));
+  return order.filter((s) => !sendsJsonOnly(s));
 }
 
 /** The server for manga: the one in use, unless it sends JSON alone (GCP); then the next that sends more. */
@@ -272,17 +283,25 @@ async function away(res: Response): Promise<boolean> {
   return !data?.code;
 }
 
-/** A server that sends no pictures and had nowhere to send the app instead (server lib/media.ts). */
-async function sendsNoMedia(res: Response): Promise<boolean> {
+/** The codes a server answers with when manga isn't on there (server lib/media.ts, routes/manga.ts). */
+const NO_MANGA = new Set(['media_elsewhere', 'manga_off']);
+
+/** A server that sends no manga and had nowhere to send the app instead. */
+async function sendsNoManga(res: Response): Promise<boolean> {
   if (res.status !== 503) return false;
   const data = await res.clone().json().catch(() => null);
-  return data?.code === 'media_elsewhere';
+  return NO_MANGA.has(data?.code);
 }
 
-/** Ask the next server: this one is away, or sends no pictures. */
-async function movesOn(res: Response): Promise<boolean> {
+/**
+ * Ask the next server: this one is away, or sends no manga. One that sends none is remembered as
+ * sending JSON alone, so manga, its pictures and the voice aren't asked of it again.
+ */
+async function movesOn(base: ApiBase, res: Response): Promise<boolean> {
   if (await away(res)) return true;
-  return sendsNoMedia(res);
+  if (!(await sendsNoManga(res))) return false;
+  if (base !== HOME) jsonOnly.add(base);
+  return true;
 }
 
 /** The error a failed answer stands for, with `off` said when the server is away. */
@@ -312,8 +331,9 @@ async function manga(path: string, body: unknown, timeout: number): Promise<Resp
   if (navigator.onLine === false) throw new OfflineError();
   const first = mangaServer();
   let res = await fetchFrom(first, path, body, timeout);
+  const moves = await movesOn(first, res);
   const second = nextWithMedia(first);
-  if (second && (await movesOn(res))) res = await fetchFrom(second, path, body, timeout);
+  if (second && moves) res = await fetchFrom(second, path, body, timeout);
   if (res.ok) return res;
   throw await failure(res, 'Breader’s computer can’t be reached.');
 }

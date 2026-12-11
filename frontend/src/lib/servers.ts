@@ -12,6 +12,7 @@ export interface ServerEnv {
   VITE_API_URL?: string;
   VITE_API_FALLBACK_URL?: string;
   VITE_API_STANDBY?: string;
+  VITE_API_JSON_ONLY?: string;
 }
 
 function clean(url: string): string {
@@ -28,6 +29,21 @@ export function standbyList(env: ServerEnv, servers: readonly string[]): string[
     const url = clean(r);
     if (!url) continue;
     if (servers.includes(url)) continue;
+    if (out.includes(url)) continue;
+    out.push(url);
+  }
+  return out;
+}
+
+/**
+ * Servers known to send JSON alone (GCP, ADR 0004), each once: never asked for manga, the voice or
+ * panels, even before their /health has said so (it may be too slow to answer in time).
+ */
+export function jsonOnlyList(env: ServerEnv): string[] {
+  const out: string[] = [];
+  for (const r of (env.VITE_API_JSON_ONLY ?? '').split(',')) {
+    const url = clean(r);
+    if (!url) continue;
     if (out.includes(url)) continue;
     out.push(url);
   }

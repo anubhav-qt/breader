@@ -83,12 +83,15 @@ describe('picking among servers', () => {
   let health: Map<string, unknown>;
   /** Servers that send no pictures and have nowhere to send the app instead. */
   let noMedia: Set<string>;
+  /** Servers with no manga at all (GCP): its routes answer manga_off. */
+  let noManga: Set<string>;
   let clock: number;
 
-  async function loadMany(standby = '', servers = `${HOME},${EU},${US}`) {
+  async function loadMany(standby = '', servers = `${HOME},${EU},${US}`, jsonOnly = '') {
     vi.resetModules();
     vi.stubEnv('VITE_API_SERVERS', servers);
     vi.stubEnv('VITE_API_STANDBY', standby);
+    vi.stubEnv('VITE_API_JSON_ONLY', jsonOnly);
     vi.stubGlobal('location', { protocol: 'https:', hostname: 'app.example' });
     vi.stubGlobal('navigator', { onLine: true });
     vi.stubGlobal('performance', { now: () => clock });
@@ -101,6 +104,7 @@ describe('picking among servers', () => {
       const json = { 'content-type': 'application/json' };
       if (url.endsWith('/health') && health.has(base)) return new Response(JSON.stringify(health.get(base)), { status: 200, headers: json });
       if (url.includes('/v1/manga/') && noMedia.has(base)) return new Response(JSON.stringify({ code: 'media_elsewhere' }), { status: 503, headers: json });
+      if (url.includes('/v1/manga/') && noManga.has(base)) return new Response(JSON.stringify({ code: 'manga_off' }), { status: 503, headers: json });
       return new Response('{}', { status: 200, headers: json });
     });
     return import('./api.ts');
@@ -111,6 +115,7 @@ describe('picking among servers', () => {
     slow = new Map();
     health = new Map();
     noMedia = new Set();
+    noManga = new Set();
     clock = 0;
   });
 
@@ -235,6 +240,48 @@ describe('picking among servers', () => {
     const res = await api.manga.raw('/v1/manga/chapter/x/0', undefined);
     expect(res.ok).toBe(true);
     expect(asked.map((a) => a.url)).toEqual([`${HOME}/v1/manga/chapter/x/0`, `${EU}/v1/manga/chapter/x/0`]);
+  });
+
+  it('never asks a server the build lists as JSON alone for manga, even with its health unheard', async () => {
+    const { api, mangaUrl, startPicking } = await loadMany('', `${HOME},${EU},${US}`, ` ${EU}/ `);
+    slow.set(HOME, 2000);
+    slow.set(US, 600);
+    startPicking();
+    await settle();
+    expect(api.via).toBe(EU);
+    asked = [];
+    await api.manga.get('/v1/manga/series/x');
+    expect(asked.map((a) => a.url)).toEqual([`${US}/v1/manga/series/x`]);
+    expect(mangaUrl('/v1/manga/chapter/x/0')).toBe(`${US}/v1/manga/chapter/x/0`);
+  });
+
+  it('asks the next server when one says manga isn’t on, and never asks it for manga again', async () => {
+    const { api, mangaUrl, startPicking } = await loadMany();
+    slow.set(HOME, 2000);
+    slow.set(US, 600);
+    noManga.add(EU);
+    startPicking();
+    await settle();
+    expect(api.via).toBe(EU);
+    asked = [];
+    const first = await api.manga.get('/v1/manga/series/x');
+    expect(first).toEqual({});
+    expect(asked.map((a) => a.url)).toEqual([`${EU}/v1/manga/series/x`, `${US}/v1/manga/series/x`]);
+    asked = [];
+    await api.manga.get('/v1/manga/series/y');
+    expect(asked.map((a) => a.url)).toEqual([`${US}/v1/manga/series/y`]);
+    expect(mangaUrl('/v1/manga/chapter/x/0')).toBe(`${US}/v1/manga/chapter/x/0`);
+    expect(api.via).toBe(EU);
+  });
+
+  it('still asks home for manga after home once said manga isn’t on', async () => {
+    const { api } = await loadMany();
+    noManga.add(HOME);
+    await api.manga.get('/v1/manga/series/x');
+    noManga.clear();
+    asked = [];
+    await api.manga.get('/v1/manga/series/y');
+    expect(asked.map((a) => a.url)).toEqual([`${HOME}/v1/manga/series/y`]);
   });
 
   it('never times or asks a standby server while home answers', async () => {

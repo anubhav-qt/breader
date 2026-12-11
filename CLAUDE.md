@@ -313,7 +313,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   GCP (`gcp.breader.site`, Oregon, `infra/gcp/`) is in `VITE_API_SERVERS` for the Americas: an
   e2-micro, IPv6 only, WARP on only while `update.sh` pulls a new image, one HTTP/2 tunnel
   connection (egress counts: `infra/README.md`, GCP), API calls alone (`JSON_ONLY`, no manga, voice or panels; its
-  `/health` says `jsonOnly` and the app asks home or Azure for those), egress counted, a standby
+  `/health` says `jsonOnly`, the build lists it in `VITE_API_JSON_ONLY`, and a `manga_off` answer marks a server so too,
+  `movesOn` in `lib/api.ts`; the app asks home or Azure for those), egress counted, a standby
   feeder (run only while `COPY_URLS` lists a copy). Not set up yet: the storage pool over R2, B2, Tigris and Fastly (`POOL_MEMBERS`,
   `server/src/manga/pool.ts`). The app skips a server whose `/health` says `busy`, never uses one
   near its egress limit, and asks the next server for the voice and panels when home is away.
