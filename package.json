@@ -8,6 +8,7 @@
     "stack:down": "docker compose -f infra/compose.dev.yml down",
     "ship": "infra/ship.sh",
     "test": "npm test -w server && npm test -w frontend",
+    "eval:voice": "tsx evals/voice/run.ts",
     "typecheck": "npm run typecheck -w shared -w server && npm run build -w frontend"
   }
 }

@@ -135,6 +135,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
   The admin page's Infra part shows the voice's speed there.
+- The voice eval (`evals/voice/`, `docs/voice-eval.md`, `npm run eval:voice`): 25 cases said as the reader says them
+  (`sentencesIn` in `reader/sentences.ts`, `inTwo`, Phonon, `framed` in `voice/frame.ts`), 3 runs each, graded by gaps,
+  loudness and Whisper's words; `--against evals/voice/results/dev.json` lists what broke. Mac only. Any change to how
+  Phonon reads runs it first. Ideas and measurements: `docs/voice-natural-research.md`.
 - Keyboard shortcuts: Settings, Keyboard shortcuts (`features/keys/Shortcuts.tsx`, mouse devices only). Every
   key, grouped where it works; a reader changes any or adds more (`features/keys/bindings.ts`, `breader.keys.v1`,
   only the changed ones, kept through Log out). Logged in, they're the account's (`account_keys`, `routes/keys.ts`,

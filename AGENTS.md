@@ -22,6 +22,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Full typecheck and app build: `npm run typecheck`
 - Generate Drizzle migration: `npm run db:generate -w server`
 - API load test (inside Docker network, test stack only): `infra/load/inside.sh --readers 1000 --minutes 2 --ramp 30`
+- Voice eval (Mac, needs uv): `npm run eval:voice -- --against evals/voice/results/dev.json`
 - Release script: `npm run ship`
 
 ## Working rules

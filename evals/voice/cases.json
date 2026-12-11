@@ -1,0 +1,171 @@
+{
+  "$comment": "The voice golden set: what a reader hears, checked by rules (docs/voice-eval.md). Each case: paras (paragraphs, as the book has them), voice (the reader's pick), lines (spoken lines in another voice, by the quote's exact text), voices (the same text said in each, for loudness), checks (gaps, loudness), say (each entry: any one of these must be heard), never (none of these may be heard), maxWer (word error rate at most), wrong (text that must fail the word checks: proves the grader can tell).",
+  "cases": [
+    {
+      "id": "p-sentences",
+      "paras": ["The house was quiet. A clock ticked somewhere upstairs. She waited by the door."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-paragraphs",
+      "paras": ["The house was quiet.", "Outside, the wind picked up.", "She waited by the door."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-long-split",
+      "paras": ["He walked along the edge of the old harbour, past the boats that rocked against their ropes, past the men mending nets in the last of the light, past the shuttered inn where his father used to drink, and on towards the cliffs where nobody went after dark."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-dialogue-cast",
+      "paras": ["“Come here,” she said, “and sit by the fire.”"],
+      "voice": "phonon:hugh",
+      "lines": [
+        { "para": 0, "quote": "“Come here,”", "voice": "phonon:everly" },
+        { "para": 0, "quote": "“and sit by the fire.”", "voice": "phonon:everly" }
+      ],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-short-run",
+      "paras": ["He ran. She hid. Nobody spoke. Then the door opened."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-dialogue-paragraphs",
+      "paras": ["“Where were you?” he asked.", "“Out,” she said. “Just out.”"],
+      "voice": "phonon:maeve",
+      "lines": [
+        { "para": 0, "quote": "“Where were you?”", "voice": "phonon:miles" },
+        { "para": 1, "quote": "“Out,”", "voice": "phonon:everly" },
+        { "para": 1, "quote": "“Just out.”", "voice": "phonon:everly" }
+      ],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "p-scene-break",
+      "paras": ["The door closed behind him.", "* * *", "Morning came grey and cold."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "l-readers",
+      "paras": ["She opened the door slowly, and the cold wind rushed into the empty hall."],
+      "voices": ["phonon:everly", "phonon:miles", "phonon:hadley", "phonon:hugh", "phonon:maeve", "phonon:zoey", "phonon:edwin", "phonon:delia"],
+      "checks": ["loudness"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "l-characters",
+      "paras": ["She opened the door slowly, and the cold wind rushed into the empty hall."],
+      "voices": ["phonon:master-aldric", "phonon:fairy-godmother", "phonon:the-snow-queen", "phonon:azgorath"],
+      "checks": ["loudness"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "l-cast-swap",
+      "paras": ["“Is anyone there?” she called. The hall gave back no answer. “Only me,” said the old man."],
+      "voice": "phonon:miles",
+      "lines": [
+        { "para": 0, "quote": "“Is anyone there?”", "voice": "phonon:everly" },
+        { "para": 0, "quote": "“Only me,”", "voice": "phonon:hugh" }
+      ],
+      "checks": ["loudness"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "w-henry-viii",
+      "paras": ["Henry VIII ruled England for many years."],
+      "say": [["henry viii", "henry the eighth", "henry the 8th", "henry 8th"]],
+      "never": ["i i i"],
+      "wrong": "Henry V I I I ruled England for many years."
+    },
+    {
+      "id": "w-chapter-iv",
+      "paras": ["Chapter IV", "The rain had not stopped for three days."],
+      "say": [["chapter four", "chapter 4"]],
+      "wrong": "Chapter I V. The rain had not stopped for three days."
+    },
+    {
+      "id": "w-date",
+      "paras": ["The letter was dated July 4, 1776."],
+      "say": [
+        ["july 4", "july fourth", "july the fourth", "july 4th"],
+        ["1776", "seventeen seventy six", "seventeen hundred seventy six", "seventeen hundred and seventy six", "one thousand seven hundred seventy six"]
+      ]
+    },
+    {
+      "id": "w-time",
+      "paras": ["The train left at 10:30 pm."],
+      "say": [["10 30", "1030", "ten thirty"], ["pm", "p m"]]
+    },
+    {
+      "id": "w-money",
+      "paras": ["The ticket cost $3.50."],
+      "say": [["350", "3 50", "three fifty", "three dollars and fifty cents", "three dollars fifty"]]
+    },
+    {
+      "id": "w-ordinal",
+      "paras": ["It was the 21st century, and nobody wrote letters anymore."],
+      "say": [["21st", "twenty first"]]
+    },
+    {
+      "id": "w-titles",
+      "paras": ["Mr. and Mrs. Smith met Dr. Jones on St. James St."],
+      "say": [["mr", "mister"], ["mrs", "missus", "misses"], ["dr", "doctor"], ["james street", "james st"]],
+      "never": ["saints"]
+    },
+    {
+      "id": "w-brackets",
+      "paras": ["The old house (built in 1902) stood empty at the end of the lane."],
+      "say": [["1902", "nineteen oh two", "nineteen o two", "nineteen hundred and two", "nineteen hundred two", "one thousand nine hundred two"], ["stood empty at the end of the lane"]]
+    },
+    {
+      "id": "w-dashes",
+      "paras": ["I thought—no, I knew—that he was gone… and he was never coming back."],
+      "say": [["i thought no i knew"], ["he was never coming back"]]
+    },
+    {
+      "id": "w-shout",
+      "paras": ["“STOP!” he yelled. “GET OUT OF MY HOUSE!”"],
+      "say": [["stop"], ["get out of my house"]],
+      "never": ["s t o p"],
+      "wrong": "S T O P! he yelled. Get out of my house!"
+    },
+    {
+      "id": "w-thousands",
+      "paras": ["Over 3,000 soldiers marched through the gates."],
+      "say": [["3000", "three thousand"]]
+    },
+    {
+      "id": "w-percent-half",
+      "paras": ["Nearly 50% of the flour, about 1/2 a cup, was gone."],
+      "say": [["50 percent", "fifty percent"], ["half a cup", "1/2 a cup", "one half a cup", "a half a cup"]]
+    },
+    {
+      "id": "w-louis-xiv",
+      "paras": ["Louis XIV built the palace at Versailles."],
+      "say": [["louis xiv", "louis the fourteenth", "louis the 14th", "louis 14th", "louis 14"]],
+      "never": ["x i v"],
+      "wrong": "Louis X I V built the palace at Versailles."
+    },
+    {
+      "id": "w-us-wwii",
+      "paras": ["After WWII, the U.S. sent help across the sea."],
+      "say": [["world war ii", "world war two", "world war 2"], ["us", "u s", "united states"]],
+      "wrong": "After double U double U I I, the U S sent help across the sea."
+    },
+    {
+      "id": "w-plain",
+      "paras": ["It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.", "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters."],
+      "maxWer": 0.05,
+      "wrong": "It is a truth universally acknowledged, that a single woman in possession of a large fortune, must be in want of a horse."
+    }
+  ]
+}

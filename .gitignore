@@ -35,3 +35,7 @@ docs/loader-prototype.html
 docs/loader-everywhere.html
 docs/skeleton-mockup.html
 docs/trackers-sync-plan.md
+
+# The voice eval: fetched voice files and the sound it made (docs/voice-eval.md)
+evals/voice/.files/
+evals/voice/out/

@@ -1,0 +1,1703 @@
+{
+  "when": "2026-12-11T10:55:59.836Z",
+  "commit": "90b85eb",
+  "score": 52,
+  "graderCaught": "6/6",
+  "cases": [
+    {
+      "id": "p-sentences",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.96 s, wanted 0.25 to 0.45",
+            "sentence gap 0.66 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.6582916666666667
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.63612520825063
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. A clock ticked somewhere upstairs. She waited by the door.",
+          "synthMs": 661,
+          "audioS": 6.32
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.96 s, wanted 0.25 to 0.45",
+            "sentence gap 0.66 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.6582916666666667
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.63612520825063
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. A clock ticked somewhere upstairs. She waited by the door.",
+          "synthMs": 644,
+          "audioS": 6.32
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.96 s, wanted 0.25 to 0.45",
+            "sentence gap 0.66 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.6582916666666667
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.63612520825063
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. A clock ticked somewhere upstairs. She waited by the door.",
+          "synthMs": 646,
+          "audioS": 6.32
+        }
+      ]
+    },
+    {
+      "id": "p-paragraphs",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "paragraph gap 0.96 s, wanted 0.6 to 0.9"
+          ],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.8657916666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.875464645789066
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. Outside, the wind picked up. She waited by the door.",
+          "synthMs": 664,
+          "audioS": 6.4
+        },
+        {
+          "pass": false,
+          "fails": [
+            "paragraph gap 0.96 s, wanted 0.6 to 0.9"
+          ],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.8657916666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.875464645789066
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. Outside, the wind picked up. She waited by the door.",
+          "synthMs": 649,
+          "audioS": 6.4
+        },
+        {
+          "pass": false,
+          "fails": [
+            "paragraph gap 0.96 s, wanted 0.6 to 0.9"
+          ],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.9589166666666666
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.8657916666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.875464645789066
+          },
+          "wer": 0,
+          "transcript": "The house was quiet. Outside, the wind picked up. She waited by the door.",
+          "synthMs": 680,
+          "audioS": 6.4
+        }
+      ]
+    },
+    {
+      "id": "p-long-split",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.73 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.7331666666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55371030698749
+          },
+          "wer": 0.041666666666666664,
+          "transcript": "He walked along the edge of the old harbor, past the boats that rocked against their ropes, past the men mending nets in the last of the light, past the shuttered inn where his father used to drink, and on towards the duh. Cliffs where nobody went after dark.",
+          "synthMs": 1524,
+          "audioS": 14.48
+        },
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.73 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.7331666666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55371030698749
+          },
+          "wer": 0.041666666666666664,
+          "transcript": "He walked along the edge of the old harbor, past the boats that rocked against their ropes, past the men mending nets in the last of the light, past the shuttered inn where his father used to drink, and on towards the duh. Cliffs where nobody went after dark.",
+          "synthMs": 1525,
+          "audioS": 14.48
+        },
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.73 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.7331666666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55371030698749
+          },
+          "wer": 0.041666666666666664,
+          "transcript": "He walked along the edge of the old harbor, past the boats that rocked against their ropes, past the men mending nets in the last of the light, past the shuttered inn where his father used to drink, and on towards the duh. Cliffs where nobody went after dark.",
+          "synthMs": 1530,
+          "audioS": 14.48
+        }
+      ]
+    },
+    {
+      "id": "p-dialogue-cast",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.89 s, wanted 0.08 to 0.25",
+            "cut gap 0.90 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.8910833333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.8954583333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.31941801857905,
+            "phonon:hugh": -25.91763785329549
+          },
+          "wer": 0,
+          "transcript": "Come here, she said, and sit by the fire.",
+          "synthMs": 476,
+          "audioS": 4.72
+        },
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.89 s, wanted 0.08 to 0.25",
+            "cut gap 0.90 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.8910833333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.8954583333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.31941801857905,
+            "phonon:hugh": -25.91763785329549
+          },
+          "wer": 0,
+          "transcript": "Come here, she said, and sit by the fire.",
+          "synthMs": 476,
+          "audioS": 4.72
+        },
+        {
+          "pass": false,
+          "fails": [
+            "cut gap 0.89 s, wanted 0.08 to 0.25",
+            "cut gap 0.90 s, wanted 0.08 to 0.25"
+          ],
+          "gaps": [
+            {
+              "kind": "cut",
+              "s": 0.8910833333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.8954583333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.31941801857905,
+            "phonon:hugh": -25.91763785329549
+          },
+          "wer": 0,
+          "transcript": "Come here, she said, and sit by the fire.",
+          "synthMs": 476,
+          "audioS": 4.72
+        }
+      ]
+    },
+    {
+      "id": "p-short-run",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.94 s, wanted 0.25 to 0.45",
+            "sentence gap 0.86 s, wanted 0.25 to 0.45",
+            "sentence gap 1.04 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9402916666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.8582916666666667
+            },
+            {
+              "kind": "sentence",
+              "s": 1.0410833333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55009583107487
+          },
+          "wer": 0,
+          "transcript": "He ran. She hid. Nobody spoke. Then the door opened.",
+          "synthMs": 659,
+          "audioS": 6.56
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.94 s, wanted 0.25 to 0.45",
+            "sentence gap 0.86 s, wanted 0.25 to 0.45",
+            "sentence gap 1.04 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9402916666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.8582916666666667
+            },
+            {
+              "kind": "sentence",
+              "s": 1.0410833333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55009583107487
+          },
+          "wer": 0,
+          "transcript": "He ran. She hid. Nobody spoke. Then the door opened.",
+          "synthMs": 658,
+          "audioS": 6.56
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.94 s, wanted 0.25 to 0.45",
+            "sentence gap 0.86 s, wanted 0.25 to 0.45",
+            "sentence gap 1.04 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9402916666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.8582916666666667
+            },
+            {
+              "kind": "sentence",
+              "s": 1.0410833333333334
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.55009583107487
+          },
+          "wer": 0,
+          "transcript": "He ran. She hid. Nobody spoke. Then the door opened.",
+          "synthMs": 665,
+          "audioS": 6.56
+        }
+      ]
+    },
+    {
+      "id": "p-dialogue-paragraphs",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.90 s, wanted 0.25 to 0.45",
+            "paragraph gap 0.92 s, wanted 0.6 to 0.9",
+            "cut gap 0.96 s, wanted 0.08 to 0.25",
+            "sentence gap 0.87 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.899625
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.9172083333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.9573333333333334
+            },
+            {
+              "kind": "sentence",
+              "s": 0.872125
+            }
+          ],
+          "levels": {
+            "phonon:miles": -20.55529275940644,
+            "phonon:maeve": -24.353152428167007,
+            "phonon:everly": -23.910549031825425
+          },
+          "wer": 0,
+          "transcript": "Where were you? He asked. Out. She said. Just out.",
+          "synthMs": 709,
+          "audioS": 7.04
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.90 s, wanted 0.25 to 0.45",
+            "paragraph gap 0.92 s, wanted 0.6 to 0.9",
+            "cut gap 0.96 s, wanted 0.08 to 0.25",
+            "sentence gap 0.87 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.899625
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.9172083333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.9573333333333334
+            },
+            {
+              "kind": "sentence",
+              "s": 0.872125
+            }
+          ],
+          "levels": {
+            "phonon:miles": -20.55529275940644,
+            "phonon:maeve": -24.353152428167007,
+            "phonon:everly": -23.910549031825425
+          },
+          "wer": 0,
+          "transcript": "Where were you? He asked. Out. She said. Just out.",
+          "synthMs": 707,
+          "audioS": 7.04
+        },
+        {
+          "pass": false,
+          "fails": [
+            "sentence gap 0.90 s, wanted 0.25 to 0.45",
+            "paragraph gap 0.92 s, wanted 0.6 to 0.9",
+            "cut gap 0.96 s, wanted 0.08 to 0.25",
+            "sentence gap 0.87 s, wanted 0.25 to 0.45"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.899625
+            },
+            {
+              "kind": "paragraph",
+              "s": 0.9172083333333333
+            },
+            {
+              "kind": "cut",
+              "s": 0.9573333333333334
+            },
+            {
+              "kind": "sentence",
+              "s": 0.872125
+            }
+          ],
+          "levels": {
+            "phonon:miles": -20.55529275940644,
+            "phonon:maeve": -24.353152428167007,
+            "phonon:everly": -23.910549031825425
+          },
+          "wer": 0,
+          "transcript": "Where were you? He asked. Out. She said. Just out.",
+          "synthMs": 739,
+          "audioS": 7.04
+        }
+      ]
+    },
+    {
+      "id": "p-scene-break",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "scene gap 0.66 s, wanted 1 to 1.6"
+          ],
+          "gaps": [
+            {
+              "kind": "scene",
+              "s": 0.6585
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.188340135944983
+          },
+          "wer": 0.1,
+          "transcript": "The door closed behind him. Morning came gray and cold.",
+          "synthMs": 463,
+          "audioS": 4.56
+        },
+        {
+          "pass": false,
+          "fails": [
+            "scene gap 0.66 s, wanted 1 to 1.6"
+          ],
+          "gaps": [
+            {
+              "kind": "scene",
+              "s": 0.6585
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.188340135944983
+          },
+          "wer": 0.1,
+          "transcript": "The door closed behind him. Morning came gray and cold.",
+          "synthMs": 462,
+          "audioS": 4.56
+        },
+        {
+          "pass": false,
+          "fails": [
+            "scene gap 0.66 s, wanted 1 to 1.6"
+          ],
+          "gaps": [
+            {
+              "kind": "scene",
+              "s": 0.6585
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.188340135944983
+          },
+          "wer": 0.1,
+          "transcript": "The door closed behind him. Morning came gray and cold.",
+          "synthMs": 462,
+          "audioS": 4.56
+        }
+      ]
+    },
+    {
+      "id": "l-readers",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -21.3 dB, wanted -20 ± 1",
+            "phonon:miles at -22.4 dB, wanted -20 ± 1",
+            "phonon:hadley at -22.1 dB, wanted -20 ± 1",
+            "phonon:hugh at -18.5 dB, wanted -20 ± 1",
+            "phonon:maeve at -21.3 dB, wanted -20 ± 1",
+            "phonon:zoey at -21.0 dB, wanted -20 ± 1",
+            "phonon:edwin at -18.9 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7052916666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7766666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.7342083333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7546666666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7281666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.753875
+            },
+            {
+              "kind": "voice",
+              "s": 0.7735
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.25805248538734,
+            "phonon:miles": -22.389164230640635,
+            "phonon:hadley": -22.072930906558238,
+            "phonon:hugh": -18.54600273324443,
+            "phonon:maeve": -21.294246102189753,
+            "phonon:zoey": -21.015126506894987,
+            "phonon:edwin": -18.927370812355694,
+            "phonon:delia": -20.544066576648497
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 3708,
+          "audioS": 35.76
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -21.3 dB, wanted -20 ± 1",
+            "phonon:miles at -22.4 dB, wanted -20 ± 1",
+            "phonon:hadley at -22.1 dB, wanted -20 ± 1",
+            "phonon:hugh at -18.5 dB, wanted -20 ± 1",
+            "phonon:maeve at -21.3 dB, wanted -20 ± 1",
+            "phonon:zoey at -21.0 dB, wanted -20 ± 1",
+            "phonon:edwin at -18.9 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7052916666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7766666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.7342083333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7546666666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7281666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.753875
+            },
+            {
+              "kind": "voice",
+              "s": 0.7735
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.25805248538734,
+            "phonon:miles": -22.389164230640635,
+            "phonon:hadley": -22.072930906558238,
+            "phonon:hugh": -18.54600273324443,
+            "phonon:maeve": -21.294246102189753,
+            "phonon:zoey": -21.015126506894987,
+            "phonon:edwin": -18.927370812355694,
+            "phonon:delia": -20.544066576648497
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 3692,
+          "audioS": 35.76
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -21.3 dB, wanted -20 ± 1",
+            "phonon:miles at -22.4 dB, wanted -20 ± 1",
+            "phonon:hadley at -22.1 dB, wanted -20 ± 1",
+            "phonon:hugh at -18.5 dB, wanted -20 ± 1",
+            "phonon:maeve at -21.3 dB, wanted -20 ± 1",
+            "phonon:zoey at -21.0 dB, wanted -20 ± 1",
+            "phonon:edwin at -18.9 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7052916666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7766666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.7342083333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7546666666666667
+            },
+            {
+              "kind": "voice",
+              "s": 0.7281666666666666
+            },
+            {
+              "kind": "voice",
+              "s": 0.753875
+            },
+            {
+              "kind": "voice",
+              "s": 0.7735
+            }
+          ],
+          "levels": {
+            "phonon:everly": -21.25805248538734,
+            "phonon:miles": -22.389164230640635,
+            "phonon:hadley": -22.072930906558238,
+            "phonon:hugh": -18.54600273324443,
+            "phonon:maeve": -21.294246102189753,
+            "phonon:zoey": -21.015126506894987,
+            "phonon:edwin": -18.927370812355694,
+            "phonon:delia": -20.544066576648497
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 3711,
+          "audioS": 35.76
+        }
+      ]
+    },
+    {
+      "id": "l-characters",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "phonon:master-aldric at -18.6 dB, wanted -20 ± 1",
+            "phonon:fairy-godmother at -23.5 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7558333333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7820833333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.723875
+            }
+          ],
+          "levels": {
+            "phonon:master-aldric": -18.64665267804761,
+            "phonon:fairy-godmother": -23.544689462484193,
+            "phonon:the-snow-queen": -19.573162489095232,
+            "phonon:azgorath": -19.034717545047826
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. she opened the door slowly and the cold wind rushed into the empty hall She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 2165,
+          "audioS": 20.96
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:master-aldric at -18.6 dB, wanted -20 ± 1",
+            "phonon:fairy-godmother at -23.5 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7558333333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7820833333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.723875
+            }
+          ],
+          "levels": {
+            "phonon:master-aldric": -18.64665267804761,
+            "phonon:fairy-godmother": -23.544689462484193,
+            "phonon:the-snow-queen": -19.573162489095232,
+            "phonon:azgorath": -19.034717545047826
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. she opened the door slowly and the cold wind rushed into the empty hall She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 2164,
+          "audioS": 20.96
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:master-aldric at -18.6 dB, wanted -20 ± 1",
+            "phonon:fairy-godmother at -23.5 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "voice",
+              "s": 0.7558333333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.7820833333333334
+            },
+            {
+              "kind": "voice",
+              "s": 0.723875
+            }
+          ],
+          "levels": {
+            "phonon:master-aldric": -18.64665267804761,
+            "phonon:fairy-godmother": -23.544689462484193,
+            "phonon:the-snow-queen": -19.573162489095232,
+            "phonon:azgorath": -19.034717545047826
+          },
+          "wer": 0,
+          "transcript": "She opened the door slowly, and the cold wind rushed into the empty hall. she opened the door slowly and the cold wind rushed into the empty hall She opened the door slowly, and the cold wind rushed into the empty hall. She opened the door slowly, and the cold wind rushed into the empty hall.",
+          "synthMs": 2242,
+          "audioS": 20.96
+        }
+      ]
+    },
+    {
+      "id": "l-cast-swap",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -22.0 dB, wanted -20 ± 1",
+            "phonon:miles at -23.0 dB, wanted -20 ± 1",
+            "phonon:hugh at -16.4 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.86025
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9455416666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.83975
+            },
+            {
+              "kind": "cut",
+              "s": 0.961625
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.02536370505409,
+            "phonon:miles": -22.965370824833013,
+            "phonon:hugh": -16.422255415560215
+          },
+          "wer": 0.058823529411764705,
+          "transcript": "Is anyone there? She called. The hall gave back no answer. Only me. Sad the old man.",
+          "synthMs": 896,
+          "audioS": 8.88
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -22.0 dB, wanted -20 ± 1",
+            "phonon:miles at -23.0 dB, wanted -20 ± 1",
+            "phonon:hugh at -16.4 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.86025
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9455416666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.83975
+            },
+            {
+              "kind": "cut",
+              "s": 0.961625
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.02536370505409,
+            "phonon:miles": -22.965370824833013,
+            "phonon:hugh": -16.422255415560215
+          },
+          "wer": 0.058823529411764705,
+          "transcript": "Is anyone there? She called. The hall gave back no answer. Only me. Sad the old man.",
+          "synthMs": 888,
+          "audioS": 8.88
+        },
+        {
+          "pass": false,
+          "fails": [
+            "phonon:everly at -22.0 dB, wanted -20 ± 1",
+            "phonon:miles at -23.0 dB, wanted -20 ± 1",
+            "phonon:hugh at -16.4 dB, wanted -20 ± 1"
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.86025
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9455416666666666
+            },
+            {
+              "kind": "sentence",
+              "s": 0.83975
+            },
+            {
+              "kind": "cut",
+              "s": 0.961625
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.02536370505409,
+            "phonon:miles": -22.965370824833013,
+            "phonon:hugh": -16.422255415560215
+          },
+          "wer": 0.058823529411764705,
+          "transcript": "Is anyone there? She called. The hall gave back no answer. Only me. Sad the old man.",
+          "synthMs": 912,
+          "audioS": 8.88
+        }
+      ]
+    },
+    {
+      "id": "w-henry-viii",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.425368517928135
+          },
+          "wer": null,
+          "transcript": "Henry VIII ruled England for many years.",
+          "synthMs": 337,
+          "audioS": 3.28
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.425368517928135
+          },
+          "wer": null,
+          "transcript": "Henry VIII ruled England for many years.",
+          "synthMs": 332,
+          "audioS": 3.28
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.425368517928135
+          },
+          "wer": null,
+          "transcript": "Henry VIII ruled England for many years.",
+          "synthMs": 331,
+          "audioS": 3.28
+        }
+      ]
+    },
+    {
+      "id": "w-chapter-iv",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8784166666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.907257752341412
+          },
+          "wer": null,
+          "transcript": "Chapter 4. The rain had not stopped for three days.",
+          "synthMs": 453,
+          "audioS": 4.56
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8784166666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.907257752341412
+          },
+          "wer": null,
+          "transcript": "Chapter 4. The rain had not stopped for three days.",
+          "synthMs": 459,
+          "audioS": 4.56
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8784166666666666
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.907257752341412
+          },
+          "wer": null,
+          "transcript": "Chapter 4. The rain had not stopped for three days.",
+          "synthMs": 459,
+          "audioS": 4.56
+        }
+      ]
+    },
+    {
+      "id": "w-date",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.48226957331183
+          },
+          "wer": null,
+          "transcript": "The letter was dated July 4th, 1776.",
+          "synthMs": 465,
+          "audioS": 4.56
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.48226957331183
+          },
+          "wer": null,
+          "transcript": "The letter was dated July 4th, 1776.",
+          "synthMs": 465,
+          "audioS": 4.56
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.48226957331183
+          },
+          "wer": null,
+          "transcript": "The letter was dated July 4th, 1776.",
+          "synthMs": 462,
+          "audioS": 4.56
+        }
+      ]
+    },
+    {
+      "id": "w-time",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -23.143171949483726
+          },
+          "wer": null,
+          "transcript": "The train left at 10.30 p.m.",
+          "synthMs": 270,
+          "audioS": 2.64
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -23.143171949483726
+          },
+          "wer": null,
+          "transcript": "The train left at 10.30 p.m.",
+          "synthMs": 267,
+          "audioS": 2.64
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -23.143171949483726
+          },
+          "wer": null,
+          "transcript": "The train left at 10.30 p.m.",
+          "synthMs": 265,
+          "audioS": 2.64
+        }
+      ]
+    },
+    {
+      "id": "w-money",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.184237874135224
+          },
+          "wer": null,
+          "transcript": "The ticket cost $3.50.",
+          "synthMs": 332,
+          "audioS": 3.28
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.184237874135224
+          },
+          "wer": null,
+          "transcript": "The ticket cost $3.50.",
+          "synthMs": 332,
+          "audioS": 3.28
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.184237874135224
+          },
+          "wer": null,
+          "transcript": "The ticket cost $3.50.",
+          "synthMs": 330,
+          "audioS": 3.28
+        }
+      ]
+    },
+    {
+      "id": "w-ordinal",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.068808498492068
+          },
+          "wer": null,
+          "transcript": "It was the 21st century, and nobody wrote letters anymore.",
+          "synthMs": 456,
+          "audioS": 4.48
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.068808498492068
+          },
+          "wer": null,
+          "transcript": "It was the 21st century, and nobody wrote letters anymore.",
+          "synthMs": 455,
+          "audioS": 4.48
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.068808498492068
+          },
+          "wer": null,
+          "transcript": "It was the 21st century, and nobody wrote letters anymore.",
+          "synthMs": 453,
+          "audioS": 4.48
+        }
+      ]
+    },
+    {
+      "id": "w-titles",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"james street\"",
+            "heard \"saints\""
+          ],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.722974055008642
+          },
+          "wer": null,
+          "transcript": "Mr. and Mrs. Smith met Dr. Jones on St. James Saints.",
+          "synthMs": 420,
+          "audioS": 4.16
+        },
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"james street\"",
+            "heard \"saints\""
+          ],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.722974055008642
+          },
+          "wer": null,
+          "transcript": "Mr. and Mrs. Smith met Dr. Jones on St. James Saints.",
+          "synthMs": 437,
+          "audioS": 4.16
+        },
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"james street\"",
+            "heard \"saints\""
+          ],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.722974055008642
+          },
+          "wer": null,
+          "transcript": "Mr. and Mrs. Smith met Dr. Jones on St. James Saints.",
+          "synthMs": 485,
+          "audioS": 4.16
+        }
+      ]
+    },
+    {
+      "id": "w-brackets",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.10202183467009
+          },
+          "wer": null,
+          "transcript": "The old house, built in 1902, stood empty at the end of the lane.",
+          "synthMs": 590,
+          "audioS": 5.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.10202183467009
+          },
+          "wer": null,
+          "transcript": "The old house, built in 1902, stood empty at the end of the lane.",
+          "synthMs": 563,
+          "audioS": 5.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.10202183467009
+          },
+          "wer": null,
+          "transcript": "The old house, built in 1902, stood empty at the end of the lane.",
+          "synthMs": 563,
+          "audioS": 5.2
+        }
+      ]
+    },
+    {
+      "id": "w-dashes",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.7055833333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.45532589938594
+          },
+          "wer": null,
+          "transcript": "I thought, no, I knew that he was gone and he was never coming back.",
+          "synthMs": 521,
+          "audioS": 5.04
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.7055833333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.45532589938594
+          },
+          "wer": null,
+          "transcript": "I thought, no, I knew that he was gone and he was never coming back.",
+          "synthMs": 509,
+          "audioS": 5.04
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.7055833333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.45532589938594
+          },
+          "wer": null,
+          "transcript": "I thought, no, I knew that he was gone and he was never coming back.",
+          "synthMs": 519,
+          "audioS": 5.04
+        }
+      ]
+    },
+    {
+      "id": "w-shout",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9968333333333333
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9814583333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.457105716201795
+          },
+          "wer": null,
+          "transcript": "Stop. He yelled. Get out of my house.",
+          "synthMs": 470,
+          "audioS": 4.64
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9968333333333333
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9814583333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.457105716201795
+          },
+          "wer": null,
+          "transcript": "Stop. He yelled. Get out of my house.",
+          "synthMs": 474,
+          "audioS": 4.64
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.9968333333333333
+            },
+            {
+              "kind": "sentence",
+              "s": 0.9814583333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -22.457105716201795
+          },
+          "wer": null,
+          "transcript": "Stop. He yelled. Get out of my house.",
+          "synthMs": 463,
+          "audioS": 4.64
+        }
+      ]
+    },
+    {
+      "id": "w-thousands",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.427954872980443
+          },
+          "wer": null,
+          "transcript": "Over 3,000 soldiers marched through the gates.",
+          "synthMs": 324,
+          "audioS": 3.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.427954872980443
+          },
+          "wer": null,
+          "transcript": "Over 3,000 soldiers marched through the gates.",
+          "synthMs": 323,
+          "audioS": 3.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -21.427954872980443
+          },
+          "wer": null,
+          "transcript": "Over 3,000 soldiers marched through the gates.",
+          "synthMs": 323,
+          "audioS": 3.2
+        }
+      ]
+    },
+    {
+      "id": "w-percent-half",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.74944959224774
+          },
+          "wer": null,
+          "transcript": "Nearly 50% of the flour, about one half a cup, was gone.",
+          "synthMs": 505,
+          "audioS": 4.88
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.74944959224774
+          },
+          "wer": null,
+          "transcript": "Nearly 50% of the flour, about one half a cup, was gone.",
+          "synthMs": 502,
+          "audioS": 4.88
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.74944959224774
+          },
+          "wer": null,
+          "transcript": "Nearly 50% of the flour, about one half a cup, was gone.",
+          "synthMs": 504,
+          "audioS": 4.88
+        }
+      ]
+    },
+    {
+      "id": "w-louis-xiv",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.457235778743776
+          },
+          "wer": null,
+          "transcript": "Louis XIV built the palace at Versailles.",
+          "synthMs": 360,
+          "audioS": 3.52
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.457235778743776
+          },
+          "wer": null,
+          "transcript": "Louis XIV built the palace at Versailles.",
+          "synthMs": 375,
+          "audioS": 3.52
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [],
+          "levels": {
+            "phonon:everly": -22.457235778743776
+          },
+          "wer": null,
+          "transcript": "Louis XIV built the palace at Versailles.",
+          "synthMs": 359,
+          "audioS": 3.52
+        }
+      ]
+    },
+    {
+      "id": "w-us-wwii",
+      "passRate": 0,
+      "runs": [
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"world war ii\""
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.6497083333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.010633225936008
+          },
+          "wer": null,
+          "transcript": "After WWII, the U.S. states sent help across the sea.",
+          "synthMs": 576,
+          "audioS": 5.52
+        },
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"world war ii\""
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.6497083333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.010633225936008
+          },
+          "wer": null,
+          "transcript": "After WWII, the U.S. states sent help across the sea.",
+          "synthMs": 560,
+          "audioS": 5.52
+        },
+        {
+          "pass": false,
+          "fails": [
+            "never heard \"world war ii\""
+          ],
+          "gaps": [
+            {
+              "kind": "sentence",
+              "s": 0.6497083333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -23.010633225936008
+          },
+          "wer": null,
+          "transcript": "After WWII, the U.S. states sent help across the sea.",
+          "synthMs": 577,
+          "audioS": 5.52
+        }
+      ]
+    },
+    {
+      "id": "w-plain",
+      "passRate": 1,
+      "runs": [
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8974583333333334
+            },
+            {
+              "kind": "cut",
+              "s": 0.8003333333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.95173617792131
+          },
+          "wer": 0.04285714285714286,
+          "transcript": "It is a truth universally acknowledged that a single man in possession of a good fortune must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighborhood, this truth is so well fixed in the minds of the surrounding families that he is considered the rightful property of. Someone or other of their daughters.",
+          "synthMs": 2191,
+          "audioS": 21.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8974583333333334
+            },
+            {
+              "kind": "cut",
+              "s": 0.8003333333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.95173617792131
+          },
+          "wer": 0.04285714285714286,
+          "transcript": "It is a truth universally acknowledged that a single man in possession of a good fortune must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighborhood, this truth is so well fixed in the minds of the surrounding families that he is considered the rightful property of. Someone or other of their daughters.",
+          "synthMs": 2178,
+          "audioS": 21.2
+        },
+        {
+          "pass": true,
+          "fails": [],
+          "gaps": [
+            {
+              "kind": "paragraph",
+              "s": 0.8974583333333334
+            },
+            {
+              "kind": "cut",
+              "s": 0.8003333333333333
+            }
+          ],
+          "levels": {
+            "phonon:everly": -20.95173617792131
+          },
+          "wer": 0.04285714285714286,
+          "transcript": "It is a truth universally acknowledged that a single man in possession of a good fortune must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighborhood, this truth is so well fixed in the minds of the surrounding families that he is considered the rightful property of. Someone or other of their daughters.",
+          "synthMs": 2189,
+          "audioS": 21.2
+        }
+      ]
+    }
+  ]
+}

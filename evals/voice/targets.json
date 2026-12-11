@@ -1,0 +1,10 @@
+{
+  "$comment": "What the graders hold every case to. Gaps: seconds of quiet a reader hears between two pieces, by where they meet (cut: inside a sentence; sentence; paragraph; scene: past a paragraph with nothing to say, like * * *). Proposed 2026-12-11, for the owner to confirm when pauses are built. Loudness: each voice's speech level in dB (RMS over 20 ms windows above -45 dB), within `tolerance` of `target`.",
+  "gaps": {
+    "cut": [0.08, 0.25],
+    "sentence": [0.25, 0.45],
+    "paragraph": [0.6, 0.9],
+    "scene": [1.0, 1.6]
+  },
+  "loudness": { "target": -20, "tolerance": 1 }
+}
