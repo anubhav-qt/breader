@@ -5,14 +5,6 @@
   </picture>
 </p>
 
-<h1 align="center">breader</h1>
-
-<p align="center">A minimal reader for the web. Free, open source, and yours.</p>
-
-<p align="center"><a href="https://breader.site"><b>breader.site</b></a></p>
-
----
-
 Breader is a quiet place to read. The page is white or black; the colour comes from your books. Each starts as an outline and fills with its own colour as you read, so your library shows how far you've come without a single chart.
 
 Open [breader.site](https://breader.site), add a book, read. Nothing to install, no sign-up.
@@ -35,7 +27,3 @@ Reading aloud uses Gradium's Phonon models, unchanged: [Phonon 31M](https://hugg
 ## Contributing
 
 Help is welcome, from a typo to a feature: start with a [good first issue](https://github.com/anubhav-qt/breader/labels/good%20first%20issue) and [CONTRIBUTING.md](.github/CONTRIBUTING.md).
-
----
-
-<p align="center"><sub>Fill your life with colours by reading books!</sub></p>
