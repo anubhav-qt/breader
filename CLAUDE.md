@@ -378,7 +378,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   it again, once a minute at most (`sourcesFor`, `manga/suwayomi.ts`). It tries asked-for ones on a
   small test Suwayomi (`suwayomi-trial` in `infra/compose.yml`, 700 MB, no port; `SUWAYOMI_TRIAL_URL`, `trial.ts`: each
   step under 30 s, a search by a title's first 3 words), none while it doesn't answer (`answers`, `tryNext`); a new one fetches the store's list at its
-  first install (`install`, `extensions/client.ts`). Home's Suwayomi is held to 2 GB, its Java heap 1 GB.
+  first install, and an old list's 404 fetches it again and tries once more (`install`, `listMayHelp`, `extensions/client.ts`). Home's Suwayomi is held to 2 GB, its Java heap 1 GB.
   Home's worker alone (never Azure) checks every approved and off one daily, one a minute, a reader's ask first:
   3 failed in a row turn one off for everyone, so the picker never offers it; one pass brings it back. The owner approves after the trial (`/admin/extensions`, `extensions/admin.ts`).
   The 423 that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,

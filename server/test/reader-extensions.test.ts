@@ -132,18 +132,23 @@ describe('installing on a Suwayomi', () => {
   const PKG = 'eu.kanade.tachiyomi.extension.en.good';
 
   /** A Suwayomi that knows PKG once it has fetched the store's list (or from the start), and notes each call. */
-  function suwayomiThat({ knows = false, storeHas = true, broken = false } = {}) {
+  function suwayomiThat({ knows = false, storeHas = true, broken = false, stale = false } = {}) {
     const calls: string[] = [];
     let known = knows;
+    let old = stale;
     const reply = async (_url: string, init: RequestInit) => {
       const { query } = JSON.parse(String(init.body)) as { query: string };
       if (query.includes('fetchExtensions')) {
         calls.push('list');
-        if (storeHas) known = true;
+        if (storeHas) {
+          known = true;
+          old = false;
+        }
         return Response.json({ data: { fetchExtensions: { extensions: [] } } });
       }
       calls.push('change');
       if (broken) return Response.json({ errors: [{ message: 'out of memory' }] });
+      if (old) return Response.json({ errors: [{ message: 'Exception while fetching data (/updateExtension) : HTTP error 404' }] });
       let extension = null;
       if (known) extension = { name: 'Good', versionName: '1.4.2' };
       return Response.json({ data: { updateExtension: { extension } } });
@@ -167,6 +172,18 @@ describe('installing on a Suwayomi', () => {
   it('says so when the store has no such extension', async () => {
     const sw = suwayomiThat({ storeHas: false });
     await expect(sw.client.install(PKG)).rejects.toThrow(`Suwayomi has no ${PKG} in its store list.`);
+    expect(sw.calls).toEqual(['change', 'list', 'change']);
+  });
+
+  it('fetches the store’s list again when its list asks for a file the store no longer has, then installs', async () => {
+    const sw = suwayomiThat({ knows: true, stale: true });
+    await sw.client.install(PKG);
+    expect(sw.calls).toEqual(['change', 'list', 'change']);
+  });
+
+  it('tries only once more when the file is still gone', async () => {
+    const sw = suwayomiThat({ knows: true, stale: true, storeHas: false });
+    await expect(sw.client.install(PKG)).rejects.toThrow('HTTP error 404');
     expect(sw.calls).toEqual(['change', 'list', 'change']);
   });
 

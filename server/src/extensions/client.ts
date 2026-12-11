@@ -65,6 +65,19 @@ const PAGE_PATH = /^\/api\/v1\/manga\/\d+\/chapter\/\d+\/page\/\d+$/;
 /** Says a Suwayomi has no such extension in its store list: not loaded yet, or the store dropped it. */
 class NotInList extends Error {}
 
+/** How Suwayomi says the APK file it asked the store for is gone: its store list is old. */
+const FILE_GONE = /HTTP error 404/;
+
+/**
+ * Whether installing may work once Suwayomi has fetched the store's list again: it didn't know the
+ * extension yet, or it asked for an old version's file the store no longer has.
+ */
+function listMayHelp(err: unknown): boolean {
+  if (err instanceof NotInList) return true;
+  if (!(err instanceof Error)) return false;
+  return FILE_GONE.test(err.message);
+}
+
 /** What Suwayomi said went wrong, its first line only. */
 function firstLine(message: unknown): string {
   return String(message ?? '').split(/\r?\n/)[0].slice(0, 300);
@@ -119,9 +132,10 @@ export function extensionsClient(url: string, fetchFn: typeof fetch = fetch, tim
       try {
         await change(pkg, { install: true });
       } catch (err) {
-        if (!(err instanceof NotInList)) throw err;
+        if (!listMayHelp(err)) throw err;
         // A Suwayomi new to the store (the test one, at its first trial) knows none of its
-        // extensions until it has fetched the store's list once.
+        // extensions until it has fetched the store's list once, and one whose list is old asks
+        // for files the store has since replaced.
         await list();
         await change(pkg, { install: true });
       }
