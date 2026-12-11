@@ -135,6 +135,11 @@
 /* Loading a voice: play fills with the book's colour, dot by dot. */
 .i3-dots-icon.is-filling rect { opacity: 0.3; transition: opacity 200ms ease; }
 .i3-dots-icon rect.is-lit { opacity: 1; fill: var(--book-mark); }
+/* Coloured on: each swatch in its own colour (chrome/icons.ts SWATCHES). */
+.i3-coloured.is-open .dot-a { fill: hsl(0 75% 62%); }
+.i3-coloured.is-open .dot-b { fill: hsl(50 75% 62%); }
+.i3-coloured.is-open .dot-c { fill: hsl(200 75% 62%); }
+.i3-coloured.is-open .dot-d { fill: hsl(120 75% 62%); }
 /* While it reads aloud the button stays in sight, and the sentence being read turns the book's colour. */
 .i3-head .i3-listen.is-playing { opacity: 1; transform: none; color: var(--book-mark); }
 .rd ::highlight(narrate) { color: var(--book-mark); }
@@ -205,11 +210,17 @@
 .i3-foot .i3-dot.is-hover { transform: scale(1.6); }
 .i3-dot.is-hover.is-next { --dc: var(--r-mu); }
 
-/* Phones: the readouts and the back button take less room, so the chapter and the dots get it. */
+/* Phones: the readouts, the back button and the icons take less room, so the chapter and the dots get it.
+   The icons keep their height and touch each other, so a thumb never lands between two. */
 @media (max-width: 520px) {
+  .i3-head, .i3-foot { padding: 0 12px; }
+  .i3-head { gap: 6px; }
   .i3-foot { grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 10px; }
   .i3-back-word { display: none; }
-  .i3-mid { max-width: min(560px, calc(var(--pw) - 100px)); }
+  .i3-mid { max-width: min(560px, calc(var(--pw) - 100px)); gap: 4px; padding-inline: 6px; }
+  .i3-head .i3-ends { gap: 0; }
+  .i3-head .i3-icon { padding-inline: 7px; }
+  .i3-head .i3-aa { padding-inline: 8px; }
 }
 .i3-tip { position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%); pointer-events: none; text-transform: none; letter-spacing: 0; }
 .i3-scrim { position: absolute; inset: 0; z-index: 7; }

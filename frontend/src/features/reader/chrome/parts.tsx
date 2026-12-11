@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { duration, minutesFor } from '../../../lib/format';
 import { springs } from '../../../lib/springs';
 import { numbered, pad2, type Chapter } from '../chapters';
-import { CROSS } from './icons';
+import { CROSS, dotClass } from './icons';
 
 const DIGITS = '0123456789'.split('');
 
@@ -45,16 +45,20 @@ export function ChapterLabel({ chapters, i, f }: { chapters: Chapter[]; i: numbe
   );
 }
 
-/** `lit` fills the icon with the book's colour from the left, as far as that fraction: loading. */
+/**
+ * `lit` fills the icon with the book's colour from the left, as far as that fraction: loading.
+ * A dot marked with a letter other than x is drawn the same, with that letter as a class (`dot-a`),
+ * so the CSS can give it a colour of its own.
+ */
 export function DotIcon({ rows, lit }: { rows: string[]; lit?: number }) {
   const w = rows[0].length;
-  const cells = rows.flatMap((r, y) => [...r].map((c, x) => (c === 'x' ? { x, y } : null))).filter((c) => !!c);
+  const cells = rows.flatMap((r, y) => [...r].map((mark, x) => (mark === '.' ? null : { x, y, mark }))).filter((c) => !!c);
   // Column by column, so the fill travels left to right.
   const order = [...cells].sort((a, b) => a.x - b.x || a.y - b.y);
   const on = lit === undefined ? -1 : Math.round(lit * cells.length);
   return (
     <svg className={`i3-dots-icon${lit !== undefined ? ' is-filling' : ''}`} viewBox={`0 0 ${w} ${rows.length}`} style={{ width: `${(w / rows.length) * 0.8}em` }} aria-hidden="true">
-      {cells.map((c) => <rect key={`${c.x}.${c.y}`} className={order.indexOf(c) < on ? 'is-lit' : undefined} x={c.x + 0.1} y={c.y + 0.1} width={0.8} height={0.8} rx={0.1} />)}
+      {cells.map((c) => <rect key={`${c.x}.${c.y}`} className={dotClass(c.mark, order.indexOf(c) < on)} x={c.x + 0.1} y={c.y + 0.1} width={0.8} height={0.8} rx={0.1} />)}
     </svg>
   );
 }

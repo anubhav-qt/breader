@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type TrialStepResult } from '@breader/shared/extensions';
-import type { TrackerAskRow } from '@breader/shared/trackers';
 import { IconCheck, IconDash } from '../components/icons';
 import { Ring } from '../components/Ring';
 import { springs } from '../lib/springs';
 import { ago } from './format';
 import { Label, Seg } from './parts';
-import { askFactsOf, countOf, factsOf, shownAsks, shownRows, tickedOf, type Show, type TickState } from './sourcesView';
+import { askFactsOf, countOf, factsOf, isAskShow, shownAsks, shownRows, tickedOf, type AskedName, type AskShow, type Show, type TickState } from './sourcesView';
 import type { Admin, SourceAct } from './types';
 
 /*
  * Readers' own sources (docs/extensions-plan.md): what readers asked for and how its trial went,
  * waiting for the owner's pick; what's approved, off or refused; or the whole store. Tick some,
- * then try, approve or refuse them at once. Trackers: the ones readers asked for by name
- * (Connect Trackers), ticked and marked Done.
+ * then try, approve or refuse them at once. Trackers and Languages: the ones readers asked for by
+ * name (Connect Trackers, Sources' Request a Language), ticked and marked Done.
  */
 
 const SHOWS: Array<{ v: Show; label: string }> = [
@@ -24,6 +23,7 @@ const SHOWS: Array<{ v: Show; label: string }> = [
   { v: 'refused', label: 'Refused' },
   { v: 'store', label: 'All of the store' },
   { v: 'trackers', label: 'Trackers' },
+  { v: 'languages', label: 'Languages' },
 ];
 
 const STATE_WORDS: Record<ExtensionState, string> = {
@@ -56,7 +56,7 @@ const ACTS: Array<{ act: SourceAct; label: string; className: string }> = [
 export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show; onShow: (v: Show) => void }) {
   const [worth, setWorth] = useState<ExtensionAdminRow[] | null>(null);
   const [store, setStore] = useState<ExtensionAdminRow[] | null>(null);
-  const [asks, setAsks] = useState<TrackerAskRow[] | null>(null);
+  const [asks, setAsks] = useState<Record<AskShow, AskedName[] | null>>({ trackers: null, languages: null });
   const [find, setFind] = useState('');
   // Ticks belong to the list they were made in, so another list starts with none in the same frame.
   const [ticks, setTicks] = useState<{ show: Show; keys: ReadonlySet<string> }>(() => ({ show, keys: NONE }));
@@ -79,9 +79,12 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
       setError(messageOf(e));
     }
   }, [admin]);
-  const loadAsks = useCallback(async () => {
+  const loadAsks = useCallback(async (which: AskShow) => {
     try {
-      setAsks(await admin.trackerAsks());
+      let rows: AskedName[];
+      if (which === 'languages') rows = await admin.languageAsks();
+      else rows = await admin.trackerAsks();
+      setAsks((had) => ({ ...had, [which]: rows }));
       setError(null);
     } catch (e) {
       setError(messageOf(e));
@@ -90,17 +93,19 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
 
   useEffect(() => {
     void load(false);
-    void loadAsks();
+    void loadAsks('trackers');
+    void loadAsks('languages');
   }, [load, loadAsks]);
   useEffect(() => {
     if (show === 'store' && !store) void load(true);
   }, [show, store, load]);
-  // Asks come in while the page is open: Trackers asks again each time it opens.
-  const onTrackers = show === 'trackers';
+  // Asks come in while the page is open: Trackers and Languages ask again each time they open.
+  let askShow: AskShow | null = null;
+  if (isAskShow(show)) askShow = show;
   useEffect(() => {
-    if (onTrackers) void loadAsks();
-  }, [onTrackers, loadAsks]);
-  // Each list starts with nothing open, picked here or from the side panel.
+    if (askShow) void loadAsks(askShow);
+  }, [askShow, loadAsks]);
+  // Each list starts with nothing open.
   useEffect(() => {
     setOpen(null);
   }, [show]);
@@ -113,12 +118,15 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
   }, [trying, load]);
 
   const rows = useMemo(() => {
-    if (show === 'trackers') return null;
+    if (isAskShow(show)) return null;
     return shownRows(show, worth, store, find);
   }, [show, worth, store, find]);
-  const askRows = useMemo(() => shownAsks(asks, find), [asks, find]);
+  const askRows = useMemo(() => {
+    if (!askShow) return null;
+    return shownAsks(asks[askShow], find);
+  }, [askShow, asks, find]);
   let shownKeys: string[];
-  if (show === 'trackers') shownKeys = (askRows ?? []).map((r) => r.key);
+  if (askShow) shownKeys = (askRows ?? []).map((r) => r.key);
   else shownKeys = (rows ?? []).map((r) => r.pkg);
 
   const pick = (v: Show) => {
@@ -126,9 +134,10 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
     onShow(v);
   };
   const countFor = (v: Show): number | null => {
-    if (v !== 'trackers') return countOf(v, worth, store);
-    if (!asks) return null;
-    return asks.length;
+    if (!isAskShow(v)) return countOf(v, worth, store);
+    const rowsOf = asks[v];
+    if (!rowsOf) return null;
+    return rowsOf.length;
   };
   const tick = (key: string) => {
     const next = new Set(ticked);
@@ -163,14 +172,17 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
     if (store) await load(true);
   });
   const done = () => bulk(async (keys) => {
-    await admin.trackerAsksDone(keys);
-    await loadAsks();
+    if (!askShow) return;
+    if (askShow === 'languages') await admin.languageAsksDone(keys);
+    else await admin.trackerAsksDone(keys);
+    await loadAsks(askShow);
   });
 
   let findLabel = 'Find a source';
   if (show === 'trackers') findLabel = 'Find a tracker';
+  if (show === 'languages') findLabel = 'Find a language';
   let waiting = !rows;
-  if (show === 'trackers') waiting = !askRows;
+  if (askShow) waiting = !askRows;
 
   return (
     <section className="adm-card adm-src adm-fill" aria-label="Sources">
@@ -193,8 +205,8 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
           <motion.div key="bulk" className="adm-fold" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={springs.snappy}>
             <div className="adm-src-bulk">
               <span>{`${ticked.size} ticked`}</span>
-              {show === 'trackers' && <button type="button" className="btn btn-primary adm-small" disabled={busy} onClick={() => void done()}>Done</button>}
-              {show !== 'trackers' && ACTS.map((a) => (
+              {askShow && <button type="button" className="btn btn-primary adm-small" disabled={busy} onClick={() => void done()}>Done</button>}
+              {!askShow && ACTS.map((a) => (
                 <button key={a.act} type="button" className={a.className} disabled={busy} onClick={() => void act(a.act)}>{a.label}</button>
               ))}
               <button type="button" className="btn btn-ghost adm-small" disabled={busy} onClick={() => setTicked(new Set())}>Clear</button>
@@ -208,7 +220,7 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
           {(rows ?? []).map((r) => (
             <SourceRow key={r.pkg} r={r} ticked={ticked.has(r.pkg)} open={open === r.pkg} onTick={() => tick(r.pkg)} onOpen={() => setOpen(open === r.pkg ? null : r.pkg)} />
           ))}
-          {show === 'trackers' && (askRows ?? []).map((r) => (
+          {(askRows ?? []).map((r) => (
             <AskRow key={r.key} r={r} ticked={ticked.has(r.key)} onTick={() => tick(r.key)} />
           ))}
         </div>
@@ -217,8 +229,8 @@ export function SourcesCard({ admin, show, onShow }: { admin: Admin; show: Show;
   );
 }
 
-/** A tracker readers asked for: its name as first typed, how many libraries and when. */
-function AskRow({ r, ticked, onTick }: { r: TrackerAskRow; ticked: boolean; onTick: () => void }) {
+/** A tracker or language readers asked for: its name as first typed, how many libraries and when. */
+function AskRow({ r, ticked, onTick }: { r: AskedName; ticked: boolean; onTick: () => void }) {
   let tickState: TickState = 'false';
   if (ticked) tickState = 'true';
   return (

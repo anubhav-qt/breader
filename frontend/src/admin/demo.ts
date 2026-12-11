@@ -1,6 +1,6 @@
 import type { AiAccount } from '@breader/shared/accounts';
 import type { FeedbackItem } from '@breader/shared/feedback';
-import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type TrialResult } from '@breader/shared/extensions';
+import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type LanguageAskRow, type TrialResult } from '@breader/shared/extensions';
 import type { TrackerAskRow } from '@breader/shared/trackers';
 import { modelName } from './format';
 import type { Infra } from '@breader/shared/infra';
@@ -171,7 +171,6 @@ function statusFor(scene: Scene): Status {
       ],
       freeBytes: 10 * 1024 ** 3,
     },
-    catalogCache: false,
     jobs: [
       backup,
       job('restore-drill', 5 * 86400),
@@ -374,6 +373,8 @@ export function demoAdmin(scene: Scene): Admin {
   const status = statusFor(scene);
   let asks = demoAsks(scene);
   status.trackerAsks = asks.length;
+  let langAsks = demoLangAsks(scene);
+  status.languageAsks = langAsks.length;
   const marker = markerFor(scene);
   let accounts = accountsFor(scene);
   /** Ticks left in each working book's step that doesn't go part by part, by book and task. */
@@ -673,10 +674,6 @@ export function demoAdmin(scene: Scene): Admin {
       j.off = !on;
       push();
     },
-    async catalogCache(on) {
-      status.catalogCache = on;
-      push();
-    },
     useFirst(id) {
       const a = accounts.find((x) => x.id === id);
       if (!a) return;
@@ -778,7 +775,29 @@ export function demoAdmin(scene: Scene): Admin {
       push();
       return gone.reduce((sum, r) => sum + r.libraries, 0);
     },
+    async languageAsks() {
+      await sleep(250);
+      return langAsks.map((r) => ({ ...r }));
+    },
+    async languageAsksDone(keys) {
+      await sleep(250);
+      const gone = langAsks.filter((r) => keys.includes(r.key));
+      langAsks = langAsks.filter((r) => !keys.includes(r.key));
+      status.languageAsks = langAsks.length;
+      push();
+      return gone.reduce((sum, r) => sum + r.libraries, 0);
+    },
   };
+}
+
+/** Languages readers asked for by name, asked most first. */
+function demoLangAsks(scene: Scene): LanguageAskRow[] {
+  if (scene === 'quiet') return [];
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  return [
+    { key: 'french', name: 'French', libraries: 3, first: ago(6 * 24), last: ago(5) },
+    { key: 'tagalog', name: 'Tagalog', libraries: 1, first: ago(30), last: ago(30) },
+  ];
 }
 
 /** Trackers readers asked for, asked most first. */

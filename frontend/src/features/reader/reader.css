@@ -330,6 +330,16 @@ html:has(.mgv) { overscroll-behavior-x: none; }
 .mg-broken button:hover { background: var(--r-line); }
 /* A page whose picture is still on its way says so, over its grey box; the picture waits unseen until it's drawn. */
 .mg-pg img.is-waiting { opacity: 0; }
+/* Coloured (colour/tint.ts): the page in colour over its grey one, the same shape, fading in; turned
+   off, fading out (TINT_OUT_MS in MangaView.tsx). */
+.mg-pg img.mg-tint { position: absolute; top: 0; left: 0; animation: mg-tint-in 600ms ease both; }
+.mg-pg img.mg-tint.is-out { animation: mg-tint-out 450ms ease both; }
+@keyframes mg-tint-in { from { opacity: 0; } }
+@keyframes mg-tint-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .mg-pg img.mg-tint { animation: none; }
+  .mg-pg img.mg-tint.is-out { animation: none; opacity: 0; }
+}
 .mg-wait { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none; font: var(--ui-w) 12.5px/1.4 var(--ui); color: var(--r-mu); }
 .mg-wait-in { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; }
 /* The loader in the reader's colours, its turning page on the grey box. */

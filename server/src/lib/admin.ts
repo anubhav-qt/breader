@@ -19,34 +19,6 @@ export async function readAdminState(pool: pg.Pool): Promise<AdminState> {
   return adminStateOf(rows[0]?.data);
 }
 
-export interface CatalogCacheFlag {
-  get(): boolean;
-  set(on: boolean): void;
-  stop(): void;
-}
-
-/** Keeps the shared catalog-cache switch fresh across every API copy and server. */
-export function watchCatalogCache(pool: pg.Pool, everyMs = 15_000): CatalogCacheFlag {
-  let open = false;
-  const pull = () => {
-    void readAdminState(pool)
-      .then((s) => {
-        open = s.catalogCache;
-      })
-      .catch(() => {});
-  };
-  pull();
-  const timer = setInterval(pull, everyMs);
-  timer.unref();
-  return {
-    get: () => open,
-    set: (on: boolean) => {
-      open = on;
-    },
-    stop: () => clearInterval(timer),
-  };
-}
-
 /** Changes the state in one go, so two changes at once can't undo each other. Returns it changed. */
 export async function changeAdminState(pool: pg.Pool, change: (s: AdminState) => AdminState): Promise<AdminState> {
   const client = await pool.connect();

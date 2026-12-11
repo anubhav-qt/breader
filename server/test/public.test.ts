@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isCookieFreePath, isPublicPath, PUBLIC_CATALOG_OPEN } from '@breader/shared';
+import { isCookieFreePath, isPublicPath } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
-import { changeAdminState, readAdminState, watchCatalogCache } from '../src/lib/admin.ts';
+import { changeAdminState, readAdminState } from '../src/lib/admin.ts';
 import { Memo, MemoryStore } from '../src/lib/cache.ts';
 import { ApiError } from '../src/lib/errors.ts';
 import { modelMissed, withoutModels } from '../src/lib/unasked.ts';
@@ -34,19 +34,14 @@ describe('which answers are the same for everyone', () => {
     '/v1/manga/source/sw:7:abc-1',
     '/v1/manga/source/sw:7:abc-1/chapters',
     '/v1/manga/source/sw:7:abc-1/copies',
+    '/v1/manga/series/a1c7c817-4e59-43b7-9365-09675a149a6f/places',
+    '/v1/manga/source/sw:7:abc-1/places',
   ];
 
-  it('omits cookies for media and shared catalog JSON, and gates server wildcard on PUBLIC_CATALOG_OPEN', () => {
-    for (const path of mediaPaths) {
+  it('omits cookies for media and shared catalog JSON, and answers both public', () => {
+    for (const path of [...mediaPaths, ...catalogPaths]) {
       expect(isCookieFreePath(path), path).toBe(true);
-      expect(isPublicPath(path, false), path).toBe(true);
-      expect(isPublicPath(path, true), path).toBe(true);
-    }
-    for (const path of catalogPaths) {
-      expect(isCookieFreePath(path), path).toBe(true);
-      expect(isPublicPath(path, false), path).toBe(false);
-      expect(isPublicPath(path, true), path).toBe(true);
-      expect(isPublicPath(path), path).toBe(PUBLIC_CATALOG_OPEN);
+      expect(isPublicPath(path), path).toBe(true);
     }
   });
 
@@ -74,11 +69,11 @@ describe('which answers are the same for everyone', () => {
     ];
     for (const path of no) {
       expect(isCookieFreePath(path), path).toBe(false);
-      expect(isPublicPath(path, true), path).toBe(false);
+      expect(isPublicPath(path), path).toBe(false);
     }
   });
 
-  it('keeps exact-origin CORS on catalog JSON while PUBLIC_CATALOG_OPEN is false, and keeps 15s rough TTL', async () => {
+  it('sends catalog JSON public with wildcard CORS, and keeps 15s rough TTL', async () => {
     const store = new MemoryStore(50);
     const memo = new Memo<{ items: string[]; next: null }>(store, 'al-list', 60_000, 600_000, false);
     let calls = 0;
@@ -115,25 +110,19 @@ describe('which answers are the same for everyone', () => {
     };
     const app = makeApp({ ...deps, manga: fakeManga as any });
 
-    const scope = PUBLIC_CATALOG_OPEN ? 'public' : 'private';
-    const expectedOrigin = PUBLIC_CATALOG_OPEN ? '*' : ORIGIN;
-
     // First reader sees the unasked answer -> shortened to 15s while refreshing in the background.
     const rough = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
     expect(rough.status).toBe(200);
-    expect(rough.headers.get('access-control-allow-origin')).toBe(expectedOrigin);
-    if (PUBLIC_CATALOG_OPEN) {
-      expect(rough.headers.get('vary')).toBeNull();
-    } else {
-      expect(rough.headers.get('access-control-allow-credentials')).toBe('true');
-    }
-    expect(rough.headers.get('cache-control')).toBe(`${scope}, max-age=15`);
+    expect(rough.headers.get('access-control-allow-origin')).toBe('*');
+    expect(rough.headers.get('access-control-allow-credentials')).toBeNull();
+    expect(rough.headers.get('vary')).toBeNull();
+    expect(rough.headers.get('cache-control')).toBe('public, max-age=15');
 
     // Wait a tick for the background refresh to finish, then full max-age applies.
     await new Promise((r) => setTimeout(r, 20));
     const fresh = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
     expect(fresh.status).toBe(200);
-    expect(fresh.headers.get('cache-control')).toBe(`${scope}, max-age=600`);
+    expect(fresh.headers.get('cache-control')).toBe('public, max-age=600');
 
     // Source chapter page count is already public with wildcard CORS and also shortens rough TTL to 15s.
     const roughPages = await app.request('/v1/manga/source/chapter/sw:7:abc-1', { headers: { origin: ORIGIN } });
@@ -146,11 +135,11 @@ describe('which answers are the same for everyone', () => {
     expect(freshPages.status).toBe(200);
     expect(freshPages.headers.get('cache-control')).toBe('public, max-age=300');
 
-    // Saved names follows PUBLIC_CATALOG_OPEN with 60s TTL.
+    // Saved names: public with a 60s TTL.
     const savedNames = await app.request('/v1/manga/saved/names?q=yo', { headers: { origin: ORIGIN } });
     expect(savedNames.status).toBe(200);
-    expect(savedNames.headers.get('cache-control')).toBe(`${scope}, max-age=60`);
-    expect(savedNames.headers.get('access-control-allow-origin')).toBe(expectedOrigin);
+    expect(savedNames.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(savedNames.headers.get('access-control-allow-origin')).toBe('*');
 
     // Private routes keep private, no-store and normal CORS.
     const trackerList = await app.request('/v1/manga/lists/anilist/alice', { headers: { origin: ORIGIN } });
@@ -187,90 +176,32 @@ describe('which answers are the same for everyone', () => {
       },
     };
     const app = makeApp({ ...deps, manga: fakeManga as any });
-    const scope = PUBLIC_CATALOG_OPEN ? 'public' : 'private';
     const p1 = app.request('/v1/manga/anilist?sort=popular&page=1');
     const p2 = app.request('/v1/manga/anilist?sort=popular&page=1');
     release();
     const [r1, r2] = await Promise.all([p1, p2]);
-    expect(r1.headers.get('cache-control')).toBe(`${scope}, max-age=15`);
-    expect(r2.headers.get('cache-control')).toBe(`${scope}, max-age=15`);
+    expect(r1.headers.get('cache-control')).toBe('public, max-age=15');
+    expect(r2.headers.get('cache-control')).toBe('public, max-age=15');
   });
 
-  it('toggles catalog wildcard CORS and public Cache-Control live via POST /admin/catalog-cache', async () => {
-    const before = await readAdminState(primary.pool);
-    const flag = watchCatalogCache(primary.pool, 60_000);
+  it('keeps catalog JSON public whatever an old admin_state row says, with no switch left to flip', async () => {
     const fakeManga = {
       anilist: { list: async () => ({ items: ['ok'], next: null }) },
     };
-    const app = makeApp({ ...deps, manga: fakeManga as any, catalogCache: flag });
+    const app = makeApp({ ...deps, manga: fakeManga as any });
     const auth = { authorization: `Bearer ${deps.env.ADMIN_TOKEN}`, 'content-type': 'application/json' };
-    try {
-      await changeAdminState(primary.pool, (s) => ({ ...s, catalogCache: false }));
-      flag.set(false);
+    // A row from before kept the old switch off.
+    await changeAdminState(primary.pool, (s) => ({ ...s, catalogCache: false }) as typeof s);
 
-      // Missing or wrong admin token is rejected.
-      const denied = await app.request('/admin/catalog-cache', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ on: true }),
-      });
-      expect(denied.status).toBe(401);
+    const res = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('vary')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('public, max-age=600');
 
-      // Invalid body is rejected with 400.
-      const invalid = await app.request('/admin/catalog-cache', {
-        method: 'POST',
-        headers: auth,
-        body: JSON.stringify({ on: 'yes' }),
-      });
-      expect(invalid.status).toBe(400);
-
-      // OFF -> exact-origin CORS and private Cache-Control.
-      const offRes = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
-      expect(offRes.status).toBe(200);
-      expect(offRes.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-      expect(offRes.headers.get('access-control-allow-credentials')).toBe('true');
-      expect(offRes.headers.get('cache-control')).toBe('private, max-age=600');
-
-      // Flip ON via admin route -> persisted in Postgres and immediately flips CORS + Cache-Control.
-      const turnOn = await app.request('/admin/catalog-cache', {
-        method: 'POST',
-        headers: auth,
-        body: JSON.stringify({ on: true }),
-      });
-      expect(turnOn.status).toBe(200);
-      expect(await turnOn.json()).toEqual({ on: true });
-      expect((await readAdminState(primary.pool)).catalogCache).toBe(true);
-
-      const onRes = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
-      expect(onRes.status).toBe(200);
-      expect(onRes.headers.get('access-control-allow-origin')).toBe('*');
-      expect(onRes.headers.get('vary')).toBeNull();
-      expect(onRes.headers.get('cache-control')).toBe('public, max-age=600');
-
-      // A second copy's watcher picks up the flag from Postgres on boot.
-      const peer = watchCatalogCache(primary.pool, 60_000);
-      try {
-        for (let i = 0; i < 50 && !peer.get(); i++) {
-          await new Promise((r) => setTimeout(r, 15));
-        }
-        expect(peer.get()).toBe(true);
-      } finally {
-        peer.stop();
-      }
-
-      // Flip back OFF -> reverts cleanly.
-      const turnOff = await app.request('/admin/catalog-cache', {
-        method: 'POST',
-        headers: auth,
-        body: JSON.stringify({ on: false }),
-      });
-      expect(turnOff.status).toBe(200);
-      const backOff = await app.request('/v1/manga/anilist?sort=popular&page=1', { headers: { origin: ORIGIN } });
-      expect(backOff.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-      expect(backOff.headers.get('cache-control')).toBe('private, max-age=600');
-    } finally {
-      flag.stop();
-      await changeAdminState(primary.pool, (s) => ({ ...s, catalogCache: before.catalogCache })).catch(() => {});
-    }
+    // The old switch's route is gone, and the state no longer carries it.
+    const flip = await app.request('/admin/catalog-cache', { method: 'POST', headers: auth, body: JSON.stringify({ on: false }) });
+    expect(flip.status).toBe(404);
+    expect('catalogCache' in (await readAdminState(primary.pool))).toBe(false);
   });
 });

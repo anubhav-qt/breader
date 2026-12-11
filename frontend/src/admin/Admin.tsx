@@ -1,22 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Logo } from '../components/Logo';
 import { SelfDestructButton } from '../components/SelfDestructButton';
-import { IconClose, IconSidebar } from '../components/icons';
 import { springs } from '../lib/springs';
 import { demoAdmin, type Scene } from './demo';
 import { liveAdmin, savedToken, saveToken } from './live';
-import { healthLines } from './health';
 import { MarkerCard } from './Marker';
-import { ago, mb, span, until, useClock } from './format';
+import { ago, mb, span, useClock } from './format';
 import { Label, Percent, Seg } from './parts';
 import { Accounts, Music, Workers } from './Side';
 import { FeedbackCard } from './Feedback';
 import { InfraPane } from './Infra';
 import { SourcesCard } from './Sources';
 import type { Show } from './sourcesView';
-import { infraNeeds } from './infraView';
-import { TASK_NAMES, type Admin, type Link, type Snapshot } from './types';
+import { useLists } from './lists';
+import { markSaid, marksOf, markText, type Mark, type Pane } from './marks';
+import type { Admin, Link, Snapshot } from './types';
 import '../components/header.css';
 import '../components/preview-bar.css';
 import './admin.css';
@@ -25,8 +24,8 @@ import type { Elements } from '../lib/elements';
 /*
  * The admin page, in Breader's own pieces and black, laid out as one big panel under a top bar: the
  * top bar picks the part (the AI marker; health; the accounts and the music upload; readers'
- * feedback; the infra map; readers' own sources), a side panel on the left lists what needs you,
- * each with the button that sees to it, and closes. Only the part scrolls, never the page.
+ * feedback; the infra map; readers' own sources), each with a small mark when it has something to
+ * look at (marks.ts). Only the part scrolls, never the page.
  * Everything arrives as it happens, pushed by the server (live.ts), behind the admin token.
  *
  * With ?demo it runs on demoAdmin (demo.ts) instead, with a preview bar to switch scenes.
@@ -107,14 +106,20 @@ function Gate({ said, onToken }: { said: string | null; onToken: (token: string)
   );
 }
 
-function Header({ link, part }: { link: Link | null; part?: { value: Pane; onChange: (v: Pane) => void } }) {
+interface PartPick {
+  value: Pane;
+  onChange: (v: Pane) => void;
+  marks: Record<Pane, Mark | null>;
+}
+
+function Header({ link, part }: { link: Link | null; part?: PartPick }) {
   return (
     <header className="hdr adm-hdr">
       <div className="hdr-start">
         <Logo />
         <span className="adm-title">Admin</span>
         {part && <span className="adm-sep" aria-hidden="true" />}
-        {part && <Seg value={part.value} onChange={part.onChange} label="Part" options={PANES} />}
+        {part && <Seg value={part.value} onChange={part.onChange} label="Part" options={partOptions(part.marks)} />}
       </div>
       {link && (
         <div className="hdr-actions">
@@ -129,11 +134,13 @@ function Header({ link, part }: { link: Link | null; part?: { value: Pane; onCha
 }
 
 /** Everything the server pushes, kept current for as long as the page is open. */
-function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => void; children?: Elements }) {
+function Board({ admin: given, onDenied, children }: { admin: Admin; onDenied?: () => void; children?: Elements }) {
+  const lists = useLists(given);
+  const admin = lists.admin;
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [link, setLink] = useState<Link>('connecting');
   const [error, setError] = useState<{ text: string } | null>(null);
-  useEffect(() => admin.watch(setSnap, setLink, (text) => setError({ text })), [admin]);
+  useEffect(() => given.watch(setSnap, setLink, (text) => setError({ text })), [given]);
   useEffect(() => {
     if (link === 'denied') onDenied?.();
   }, [link, onDenied]);
@@ -145,44 +152,18 @@ function Board({ admin, onDenied, children }: { admin: Admin; onDenied?: () => v
   useClock();
   const [pane, setPane] = useState<Pane>(() => readParam('part', PANE_KEYS, 'marker'));
   useEffect(() => writeParam('part', pane, 'marker'), [pane]);
-  // The Sources part's list, here so the side panel can open Trackers.
+  // The Sources part's list, kept while another part is open.
   const [sourcesShow, setSourcesShow] = useState<Show>('pick');
-  const [side, setSide] = useState(sideAtFirst);
-  // Once the reader opens or closes the side panel, focus goes with it.
-  const [toggled, setToggled] = useState(false);
-  const openButton = useRef<HTMLButtonElement>(null);
-  const toggleSide = (open: boolean) => {
-    setToggled(true);
-    setSide(open);
-  };
-  const toAsks = () => {
-    setSourcesShow('trackers');
-    setPane('sources');
-    // Where the side panel lies over the part, it steps aside to show the list.
-    if (sideCovers()) toggleSide(false);
-  };
-  useEffect(() => {
-    if (toggled && !side) openButton.current?.focus();
-  }, [side, toggled]);
-  // To a card in another part: that part first, then the card.
-  const go = (to: Pane, id: string) => {
-    setPane(to);
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
+  let marks = NO_MARKS;
+  if (snap) marks = marksOf({ snap, feedback: lists.feedback, sources: lists.sources, now: Date.now() });
 
   return (
     <div className="adm">
-      <Header link={link} part={{ value: pane, onChange: setPane }} />
+      <Header link={link} part={{ value: pane, onChange: setPane, marks }} />
       {error && <p className="adm-bad adm-err" role="alert">{error.text}</p>}
       {snap && (
         <main className="adm-shell">
-          {side && <Needs snap={snap} admin={admin} go={go} toAsks={toAsks} focusFirst={toggled} onClose={() => toggleSide(false)} />}
           <div className="adm-body" data-part={pane}>
-            {!side && (
-              <button ref={openButton} type="button" className="btn btn-ghost adm-side-btn adm-side-open" aria-label="Open what needs you" onClick={() => toggleSide(true)}>
-                <IconSidebar width={18} height={18} />
-              </button>
-            )}
             <Part pane={pane} snap={snap} admin={admin} sources={{ show: sourcesShow, onShow: setSourcesShow }} />
           </div>
         </main>
@@ -203,7 +184,7 @@ function Part({ pane, snap, admin, sources }: { pane: Pane; snap: Snapshot; admi
       <div className="adm-two">
         <div className="adm-glance-w">
           <Glance snap={snap} />
-          <SelfDestructButton on={snap.status.catalogCache === true} onToggle={(on) => admin.catalogCache(on)} />
+          <SelfDestructButton />
         </div>
         <Workers jobs={snap.status.jobs} admin={admin} />
       </div>
@@ -225,7 +206,6 @@ function Part({ pane, snap, admin, sources }: { pane: Pane; snap: Snapshot; admi
   return <SourcesCard admin={admin} show={sources.show} onShow={sources.onShow} />;
 }
 
-type Pane = 'marker' | 'health' | 'accounts' | 'feedback' | 'infra' | 'sources';
 const PANES: Array<{ v: Pane; label: string }> = [
   { v: 'marker', label: 'Marker' },
   { v: 'health', label: 'Health' },
@@ -236,14 +216,29 @@ const PANES: Array<{ v: Pane; label: string }> = [
 ];
 const PANE_KEYS = PANES.map((p) => p.v);
 
-/** The side panel starts open where there's room for it beside the part. */
-function sideAtFirst(): boolean {
-  return window.matchMedia('(min-width: 1100px)').matches;
+const NO_MARKS: Record<Pane, Mark | null> = { marker: null, health: null, accounts: null, feedback: null, infra: null, sources: null };
+
+/** The parts as the top bar lists them, each name with its mark, said in words to a screen reader. */
+function partOptions(marks: Record<Pane, Mark | null>) {
+  return PANES.map((p) => {
+    const mark = marks[p.v];
+    let name: string | undefined;
+    if (mark) name = p.label + markSaid(p.v, mark);
+    return { v: p.v, label: <PartName label={p.label} mark={mark} />, name };
+  });
 }
 
-/** Where there's no room beside the part, the side panel lies over it, and Esc closes it. */
-function sideCovers(): boolean {
-  return window.matchMedia('(max-width: 1099px)').matches;
+/** A part's name, and its mark raised at its top right: a number or a dot. */
+function PartName({ label, mark }: { label: string; mark: Mark | null }) {
+  if (!mark) return <span>{label}</span>;
+  let shown = <i className="adm-mark-dot" />;
+  if (mark.kind === 'count') shown = <sup className="adm-mark">{markText(mark.n)}</sup>;
+  return (
+    <span className="adm-part">
+      <span>{label}</span>
+      {shown}
+    </span>
+  );
 }
 
 /** The design's demo, on a pretend server. */
@@ -266,106 +261,6 @@ function DemoPage() {
         <button type="button" onClick={() => setRound(round + 1)}>reset</button>
       </div>
     </Board>
-  );
-}
-
-interface Need {
-  key: string;
-  text: string;
-  act?: { label: string; run: () => void };
-}
-
-type Go = (to: Pane, id: string) => void;
-
-/** What needs looking at, worst first, each with what can be done about it from here. */
-function needsOf(s: Snapshot, admin: Admin, go: Go, toAsks: () => void): Need[] {
-  const jumpTo = (id: string) => () => go('accounts', id);
-  const out: Need[] = [];
-  const st = s.status;
-  if (!st.supabase) out.push({ key: 'db', text: 'Database down' });
-  if (st.copy?.down) out.push({ key: 'copy', text: 'ThinkPad copy down' });
-  for (const j of st.jobs) {
-    const failing = !!j.last_error_at && (!j.last_ok_at || new Date(j.last_error_at) > new Date(j.last_ok_at));
-    if (!failing || j.off || j.name === 'ai-marker') continue;
-    out.push({ key: `job-${j.name}`, text: `${JOB_NAMES[j.name] ?? j.name} failed ${ago(j.last_error_at)}: ${j.last_error}`, act: { label: 'Run now', run: () => admin.runJob(j.name) } });
-  }
-  const m = s.marker;
-  let liveAt: string | null = null;
-  if (m) liveAt = m.at;
-  for (const line of healthLines(s.health, liveAt, Date.now())) out.push(line);
-  if (m) {
-    if (m.limitedUntil) out.push({ key: 'codex', text: `Codex, NVIDIA’s backup, is out, back ${until(m.limitedUntil)}`, act: { label: 'Connect another', run: jumpTo('adm-acc-h') } });
-    for (const q of m.queue) {
-      if (!q.failed) continue;
-      out.push({ key: `q-${q.id}-${q.task}`, text: `${q.title}: ${TASK_NAMES[q.task].toLowerCase()} failed ×${q.failed.times}`, act: { label: 'Try now', run: () => admin.retry(q.id, q.task) } });
-    }
-  }
-  for (const a of s.accounts ?? []) {
-    if (a.problem) out.push({ key: `acc-${a.id}`, text: `${a.name}: ${a.problem}`, act: { label: 'Go to it', run: jumpTo('adm-acc-h') } });
-  }
-  if (st.supabase && st.supabase.bytes > 0.8 * st.supabase.freeBytes) out.push({ key: 'db-full', text: `Database ${Math.round((100 * st.supabase.bytes) / st.supabase.freeBytes)}% full` });
-  if (st.feed && (st.feed.ack === null || st.feed.ack > 600)) out.push({ key: 'feed', text: `ThinkPad stopped reading changes ${st.feed.ack === null ? 'ever ago' : `${span(st.feed.ack)} ago`} · ${st.feed.unread} waiting` });
-  if (st.copy && !st.copy.down && st.copy.lag !== null && st.copy.lag > 60) out.push({ key: 'lag', text: `ThinkPad copy ${span(st.copy.lag)} behind` });
-  if (!st.server.sentry) out.push({ key: 'sentry', text: 'Sentry off: SENTRY_DSN not set' });
-  if (s.infra) out.push(...infraNeeds(s.infra));
-  const asked = st.trackerAsks ?? 0;
-  if (asked > 0) {
-    let text = `Readers asked for ${asked} trackers`;
-    if (asked === 1) text = 'Readers asked for a tracker';
-    out.push({ key: 'tracker-asks', text, act: { label: 'See them', run: toAsks } });
-  }
-  return out;
-}
-
-const JOB_NAMES: Record<string, string> = {
-  'backup': 'Nightly backup', 'restore-drill': 'Restore test', 'clean-up': 'Clean-up', 'storage-check': 'R2 check',
-  'extensions': 'Manga extensions', 'reader-extensions': 'Readers’ sources', 'extension-trials': 'Source trials', 'manga-prefetch': 'Manga prefetch', 'manga-update': 'Manga updates', 'manga-walk': 'Manga walk', 'manga-keep': 'Manga on the SSD', 'manga-adult': 'Manga 18+ marks', 'trackers': 'Lists sync', 'ai-fill': 'AI fills blanks', 'ai-covers': 'AI checks covers', 'ai-langs': 'AI tells languages', 'ai-adult': 'AI marks 18+ books', 'yt-dlp': 'yt-dlp update',
-};
-
-/** What needs doing, down the side panel, worst first; it closes to give the part the room. */
-function Needs({ snap, admin, go, toAsks, focusFirst, onClose }: { snap: Snapshot; admin: Admin; go: Go; toAsks: () => void; focusFirst: boolean; onClose: () => void }) {
-  const closeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (focusFirst) closeButton.current?.focus();
-  }, [focusFirst]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (!sideCovers()) return;
-      // A dialog open over the page takes its own Esc.
-      if (document.querySelector('dialog[open], [role="dialog"]')) return;
-      onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  // Closed signs stay closed until the page is loaded again.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
-  const close = (key: string) => setClosed((now) => new Set(now).add(key));
-  const needs = needsOf(snap, admin, go, toAsks).filter((n) => !closed.has(n.key));
-  return (
-    <aside className="adm-side" aria-label="Needs you">
-      <div className="adm-side-h">
-        <Label side={<span className="adm-count">{String(needs.length)}</span>}>Needs you</Label>
-        <button ref={closeButton} type="button" className="btn btn-ghost adm-side-btn" aria-label="Close what needs you" onClick={onClose}>
-          <IconSidebar width={18} height={18} />
-        </button>
-      </div>
-      <ul className="adm-need-list">
-        <AnimatePresence initial={false}>
-          {needs.map((n) => (
-            <motion.li key={n.key} layout initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={springs.snappy}>
-              <i aria-hidden="true" />
-              <span>{n.text}</span>
-              {n.act && <button type="button" className="btn btn-quiet adm-small" onClick={n.act.run}>{n.act.label}</button>}
-              <button type="button" className="btn btn-ghost adm-small adm-need-x" aria-label="Close" onClick={() => close(n.key)}>
-                <IconClose width={14} height={14} />
-              </button>
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ul>
-    </aside>
   );
 }
 

@@ -12,6 +12,7 @@ import { useNarrowPortrait, type MangaDir, type MangaLayout } from './settings';
 import { WHOLE, shownOf, stepsOf } from './steps';
 import { runTurn } from './turn';
 import { Ring } from '../../components/Ring';
+import type { Tint } from './colour/tint';
 
 /*
  * A manga's pages. Scrolled, they're a column read downwards, with no gaps between them, each
@@ -47,6 +48,8 @@ interface Props {
   onTap?: () => void;
   /** The book with more chapters open (MangaBook.more). */
   onGrow?: (book: MangaBook) => void;
+  /** Coloured: where each page's colour picture comes from (colour/tint.ts), or null for grey pages. */
+  tint?: Tint | null;
 }
 
 /** A page's height over its width, until its file says: a manga volume's usual shape. */
@@ -67,6 +70,8 @@ const BATCH = 24;
 const SPARE = 6;
 /** Pages fetched at a time, so the one read comes first and isn't sharing the line with a dozen after it. */
 const AT_ONCE = 3;
+/** Coloured turned off: how long the colour takes to fade from the pages (reader.css mg-tint-out). */
+const TINT_OUT_MS = 450;
 /** Scrolled: the line before each chapter of a series read from MangaDex. */
 const BAND = 56;
 /** Taps this close in time count together, as a double or triple tap. */
@@ -168,6 +173,12 @@ function pageAt(tops: number[], y: number): number {
 /** Pages' pictures as object URLs: opened as they're wanted, let go once they're far from the screen. */
 class Pictures {
   private urls = new Map<number, Promise<string | null>>();
+  /** Each page's file, for its colour picture to be found from. */
+  private files = new Map<number, Promise<Blob | null>>();
+  /** Coloured: each page's colour picture, null where the colour copy hasn't got it. */
+  private colours = new Map<number, Promise<string | null>>();
+  /** Where the colour pictures come from, or null for none. */
+  tint: Tint | null = null;
   /** Each picture drawn once off screen, and held, so a page scrolled onto shows at once, never blank while it's drawn. */
   private drawn = new Map<number, HTMLImageElement>();
   /** Pages waiting their turn to be fetched, each with how it starts, or how it's dropped. */
@@ -242,26 +253,66 @@ class Pictures {
   get(i: number): Promise<string | null> {
     let u = this.urls.get(i);
     if (!u) {
-      u = this.fetch(i).then(
-        async (b) => {
-          const url = URL.createObjectURL(b);
-          const img = new Image();
-          img.src = url;
-          this.drawn.set(i, img);
-          // A browser drawing nothing (a tab out of sight) never says it's drawn: shown anyway, soon.
-          await Promise.race([img.decode().catch(() => {}), wait(1500)]);
-          return url;
-        },
-        () => null,
-      );
+      const file = this.fetch(i).catch(() => null);
+      this.files.set(i, file);
+      u = file.then(async (b) => {
+        if (!b) return null;
+        const url = URL.createObjectURL(b);
+        const img = new Image();
+        img.src = url;
+        this.drawn.set(i, img);
+        // A browser drawing nothing (a tab out of sight) never says it's drawn: shown anyway, soon.
+        await Promise.race([img.decode().catch(() => {}), wait(1500)]);
+        return url;
+      });
       this.urls.set(i, u);
     }
     return u;
   }
 
+  /** Changes where the colour pictures come from; those there were go once they've faded out. */
+  setTint(tint: Tint | null) {
+    if (tint === this.tint) return;
+    this.tint = tint;
+    const gone = [...this.colours.values()];
+    this.colours.clear();
+    window.setTimeout(() => {
+      for (const u of gone) void u.then((url) => { if (url) URL.revokeObjectURL(url); });
+    }, TINT_OUT_MS + 100);
+  }
+
+  /** Page i's colour picture, once its own is in: null without a tint, or where the colour copy hasn't got it. */
+  colour(i: number): Promise<string | null> {
+    const tint = this.tint;
+    const file = this.files.get(i);
+    if (!tint || !file) return Promise.resolve(null);
+    let c = this.colours.get(i);
+    if (c) return c;
+    const wanted = () => this.tint === tint && this.colours.get(i) === c;
+    c = file.then(async (grey) => {
+      if (!grey) return null;
+      const made = await tint.page(this.book, i, grey, wanted);
+      if (!made) return null;
+      const url = URL.createObjectURL(made);
+      const img = new Image();
+      img.src = url;
+      await Promise.race([img.decode().catch(() => {}), wait(1500)]);
+      // Let go of meanwhile, it's let go now.
+      if (!wanted()) {
+        URL.revokeObjectURL(url);
+        return null;
+      }
+      return url;
+    }).catch(() => null);
+    this.colours.set(i, c);
+    return c;
+  }
+
   /** Page i's picture asked for again, after it wouldn't open. */
   retry(i: number): Promise<string | null> {
     this.urls.delete(i);
+    this.files.delete(i);
+    this.colours.delete(i);
     return this.get(i);
   }
 
@@ -273,8 +324,14 @@ class Pictures {
       this.waiting.get(i)?.drop();
       this.waiting.delete(i);
       this.urls.delete(i);
+      this.files.delete(i);
       this.drawn.delete(i);
       void u.then((url) => { if (url) URL.revokeObjectURL(url); });
+    }
+    for (const [i, c] of this.colours) {
+      if (i >= from && i <= to) continue;
+      this.colours.delete(i);
+      void c.then((url) => { if (url) URL.revokeObjectURL(url); });
     }
   }
 }
@@ -289,7 +346,7 @@ function chapterOf(ch: RemoteChapter, all: RemoteChapter[]): string {
   return `${ch.label} of ${last}`;
 }
 
-export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book, layout, dir, width, pages, start, onLocation, onWidth, onTurn, onTap, onGrow }, ref) {
+export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book, layout, dir, width, pages, start, onLocation, onWidth, onTurn, onTap, onGrow, tint = null }, ref) {
   const narrowPortrait = useNarrowPortrait();
   const total = book.pages;
   // A series opened a few chapters at a time counts the words of all of it, not those open.
@@ -547,6 +604,29 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
   // The picture, by page, that its image has finished with (drawn, or failed): until then the page says it's loading.
   const [settled, setSettled] = useState<ReadonlyMap<number, string>>(() => new Map());
   const settle = (i: number, src: string) => setSettled((m) => (m.get(i) === src ? m : new Map(m).set(i, src)));
+  // Coloured: each page's colour picture over its grey one. Turned off, they fade, then go.
+  const [tints, setTints] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const tintsRef = useRef(tints);
+  tintsRef.current = tints;
+  const [tintOut, setTintOut] = useState(false);
+  useEffect(() => {
+    if (tint) {
+      if (pics.tint !== tint) {
+        pics.setTint(tint);
+        setTints(new Map());
+      }
+      setTintOut(false);
+      return;
+    }
+    if (!pics.tint) return;
+    setTintOut(true);
+    const t = window.setTimeout(() => {
+      pics.setTint(null);
+      setTints(new Map());
+      setTintOut(false);
+    }, TINT_OUT_MS);
+    return () => window.clearTimeout(t);
+  }, [pics, tint]);
   const s = spreadAt[Math.min(total - 1, at.page)];
   const [wantFrom, wantTo] = paged
     ? [spreads[Math.max(0, s - 1)]?.[0] ?? 0, spreads[Math.min(spreads.length - 1, s + 2)]?.slice(-1)[0] ?? total - 1]
@@ -559,10 +639,12 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
     const from = Math.max(0, wantFrom);
     const to = Math.min(total - 1, wantTo);
     pics.keep(from - SPARE, to + SPARE);
-    setSrcs((m) => {
+    const near = <T,>(m: ReadonlyMap<number, T>): ReadonlyMap<number, T> => {
       const kept = new Map([...m].filter(([i]) => i >= from - SPARE && i <= to + SPARE));
       return kept.size === m.size ? m : kept;
-    });
+    };
+    setSrcs(near);
+    setTints(near);
     for (let i = from; i <= to; i++) {
       void pics.get(i).then((url) => {
         if (url) panelsAhead(pics.book, i);
@@ -570,10 +652,15 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
         // Its shape with it, so it's never shown in a box of the wrong one.
         shaped([[i, pics.shape(i)]]);
         setSrcs((m) => (m.get(i) === url ? m : new Map(m).set(i, url)));
+        if (!url || !tint) return;
+        void pics.colour(i).then((colour) => {
+          if (!live || !colour) return;
+          setTints((m) => (m.get(i) === colour ? m : new Map(m).set(i, colour)));
+        });
       });
     }
     return () => { live = false; };
-  }, [pics, wantFrom, wantTo, total, shaped]);
+  }, [pics, wantFrom, wantTo, total, shaped, tint]);
 
   // In the Panels layout, the panels of the pages about the one read, found ahead, so a panel stepped
   // to is there at once. Elsewhere none are, until a page is tapped to zoom.
@@ -842,6 +929,9 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
       );
     }
     const loading = settled.get(i) !== src;
+    const colour = tints.get(i);
+    let tintClass = 'mg-tint';
+    if (tintOut) tintClass += ' is-out';
     return (
       <>
         <img
@@ -853,6 +943,7 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
           onLoad={(e) => { measured(i, e.currentTarget); settle(i, src); }}
           onError={() => settle(i, src)}
         />
+        {colour && !loading && <img src={colour} alt="" aria-hidden="true" className={tintClass} draggable={false} decoding="async" />}
         {loading && waiting(i)}
       </>
     );
@@ -965,7 +1056,8 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
         if (shownImg) await Promise.race([shownImg.decode().catch(() => {}), wait(700)]);
       }
       const rect = drawnAt(i) ?? new DOMRect(0, 0, window.innerWidth, window.innerWidth * img.naturalHeight / img.naturalWidth);
-      flushSync(() => setLook({ src: url, natural: img.naturalWidth, from: rect, box: steps[k], x: 0.5, y: 0.5, page: i, steps, shown: { from: k, to: k }, here: true }));
+      const shownSrc = tintsRef.current.get(i) ?? url;
+      flushSync(() => setLook({ src: shownSrc, natural: img.naturalWidth, from: rect, box: steps[k], x: 0.5, y: 0.5, page: i, steps, shown: { from: k, to: k }, here: true }));
       crossing.current = false;
     });
   };
@@ -1101,7 +1193,7 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
     if (step && step.page === i) shownStep = step;
     let box = WHOLE;
     if (shownStep) box = shownStep.steps[shownStep.k];
-    return <PanelPicture key={i} src={src} ratio={ratio(i)} natural={img.naturalWidth} box={box} steps={shownStep?.steps ?? []} width={areaW} height={areaH} />;
+    return <PanelPicture key={i} src={tints.get(i) ?? src} ratio={ratio(i)} natural={img.naturalWidth} box={box} steps={shownStep?.steps ?? []} width={areaW} height={areaH} />;
   };
 
   /** The space beside a page that turns it (or in panels, steps), right to left, the left side going on. */

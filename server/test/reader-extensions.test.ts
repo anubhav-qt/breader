@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { FAILS_OFF, MOST_EXTENSIONS, type ExtensionAdminRow, type ExtensionsAnswer } from '@breader/shared';
-import { extensions, libraryExtensions } from '../src/db/schema.ts';
+import { EXTENSION_PKG, FAILS_OFF, MOST_EXTENSIONS, type ExtensionAdminRow, type ExtensionsAnswer } from '@breader/shared';
+import { extensions, languageAsks, libraryExtensions } from '../src/db/schema.ts';
 import { extensionsClient, type ExtensionsClient, type StoreExtension } from '../src/extensions/client.ts';
+import { DEFAULT_SOURCES } from '../src/extensions/defaults.ts';
 import { copyStore, keepInstalled, keepWanted, queueTrials, tryNext } from '../src/extensions/keeper.ts';
 import { WORKED_2026_12_05 } from '../src/extensions/worked.ts';
 import { readerSources, readersOwn } from '../src/extensions/sources.ts';
@@ -105,6 +106,7 @@ const rowOf = async (name: string) => (await db.select().from(extensions).where(
 beforeEach(async () => {
   // Only this file touches these tables, and files run one at a time.
   await db.delete(extensions);
+  await db.delete(languageAsks);
 });
 
 describe('asking whether a Suwayomi is there', () => {
@@ -251,6 +253,21 @@ describe('the keeper', () => {
     expect(await rowOf('untried')).toMatchObject({ state: 'new' });
     // Copied again the next day, it changes nothing.
     expect(await copyStore(db, sw.client, worked)).toEqual({ listed: 5, approved: 0 });
+  });
+
+  it('approves the default sources as the store is copied, never one refused or off', async () => {
+    const [english, korean, refusedOne] = ['eu.kanade.tachiyomi.extension.en.mangago', 'eu.kanade.tachiyomi.extension.ko.toon11', 'eu.kanade.tachiyomi.extension.zh.dm5'];
+    expect(DEFAULT_SOURCES).toEqual(expect.arrayContaining([english, korean, refusedOne]));
+    await db.insert(extensions).values({ pkg: refusedOne, name: 'Dm5', lang: 'zh', state: 'refused' });
+    const entry = (pkg: string) => ({ ...storeEntry('x'), pkgName: pkg, name: pkg.split('.').pop() ?? pkg });
+    const sw = fakeSuwayomi([entry(english), entry(korean), entry(refusedOne), storeEntry('untried')]);
+    expect(await copyStore(db, sw.client)).toEqual({ listed: 4, approved: 2 });
+    const states = await db.select({ pkg: extensions.pkg, state: extensions.state }).from(extensions);
+    const stateOf = (pkg: string) => states.find((row) => row.pkg === pkg)?.state;
+    expect(stateOf(english)).toBe('approved');
+    expect(stateOf(korean)).toBe('approved');
+    expect(stateOf(refusedOne)).toBe('refused');
+    expect(stateOf(pkgOf('untried'))).toBe('new');
   });
 
   it('approves the 423 that read through to pictures on 2026-12-05', () => {
@@ -452,13 +469,61 @@ describe('the fallback and the core', () => {
 
     const sources = await readerSources(db)();
     expect(sources.readerOnly).toEqual(new Set([pkgOf('picked'), pkgOf('shelved')]));
-    expect(readersOwn([pkgOf('picked'), pkgOf('mangafire'), 'odd'], sources, false)).toEqual(new Set([pkgOf('picked')]));
-    expect(readersOwn(undefined, sources, false)).toEqual(new Set());
+    expect(readersOwn([pkgOf('picked'), pkgOf('mangafire'), 'odd'], sources)).toEqual(new Set([pkgOf('picked')]));
+    expect(readersOwn(undefined, sources)).toEqual(new Set());
 
     // Taken off home by hand, it isn't core any more.
     home.installed.delete(pkgOf('mangafire'));
     await keepInstalled(db, home.client);
     expect(await rowOf('mangafire')).toMatchObject({ core: false });
+  });
+
+  it('puts Breader’s Default Sources on home as the core, takes one put on for readers, and forces none', async () => {
+    const start = new Date('2026-12-01T00:00:00Z');
+    await known('fresh', 'approved');
+    await known('readers', 'approved', { installedAt: start });
+    await known('dead', 'off');
+    await known('refused', 'refused');
+    await known('unchecked', 'new');
+    await known('broken', 'approved');
+    const defaults = ['fresh', 'readers', 'dead', 'refused', 'unchecked', 'broken', 'unknown'].map(pkgOf);
+    const home = fakeSuwayomi(
+      [storeEntry('fresh'), storeEntry('readers', { isInstalled: true }), storeEntry('dead'), storeEntry('refused'), storeEntry('unchecked'), storeEntry('broken')],
+      { [pkgOf('broken')]: { failAt: 'install' } },
+    );
+
+    const r = await keepInstalled(db, home.client, start, defaults);
+    expect(r).toEqual({ installed: [pkgOf('fresh')], removed: [] });
+    expect(await rowOf('fresh')).toMatchObject({ core: true, installedAt: null });
+    expect(await rowOf('readers')).toMatchObject({ core: true, installedAt: null });
+    expect(home.installed.has(pkgOf('readers'))).toBe(true);
+    for (const name of ['dead', 'refused', 'unchecked']) {
+      expect(home.installed.has(pkgOf(name))).toBe(false);
+      expect(await rowOf(name)).toMatchObject({ core: false });
+    }
+    expect(await rowOf('broken')).toMatchObject({ core: false, installedAt: null });
+
+    // Next run: what's on stays, and the one that failed is tried again.
+    expect(await keepInstalled(db, home.client, start, defaults)).toEqual({ installed: [], removed: [] });
+    expect(home.calls.filter((c) => c === `install ${pkgOf('broken')}`)).toHaveLength(2);
+    expect(home.calls.filter((c) => c === `install ${pkgOf('fresh')}`)).toHaveLength(1);
+    expect(await rowOf('fresh')).toMatchObject({ core: true });
+  });
+
+  it('keeps a default that went on before a crash as the core', async () => {
+    // Put on for readers, then made a default: on home with its mark still set.
+    await known('half', 'approved', { installedAt: new Date() });
+    const home = fakeSuwayomi([storeEntry('half', { isInstalled: true })]);
+    expect(await keepInstalled(db, home.client, new Date(), [pkgOf('half')])).toEqual({ installed: [], removed: [] });
+    expect(await rowOf('half')).toMatchObject({ core: true, installedAt: null });
+  });
+
+  it('lists each default source once, every one a store package, and never MangaDex', () => {
+    expect(DEFAULT_SOURCES.length).toBeGreaterThan(0);
+    expect(new Set(DEFAULT_SOURCES).size).toBe(DEFAULT_SOURCES.length);
+    for (const pkg of DEFAULT_SOURCES) expect(pkg).toMatch(EXTENSION_PKG);
+    // MangaDex is read straight from MangaDex: its extension too would show it twice.
+    expect(DEFAULT_SOURCES.some((pkg) => pkg.endsWith('.mangadex'))).toBe(false);
   });
 
   it('counts every one a reader asked for, or that was installed for them, as theirs; never the core or one still new', async () => {
@@ -471,11 +536,9 @@ describe('the fallback and the core', () => {
     const expected = ['byhand', 'queued', 'passed', 'failed', 'approved', 'refused', 'off', 'night'].map(pkgOf);
     expect(sources.readerOnly).toEqual(new Set(expected));
     expect(sources.approved).toEqual(new Set([pkgOf('core'), pkgOf('approved'), pkgOf('night')]));
-    expect(sources.adult).toEqual(new Set([pkgOf('night')]));
-    // 18+ only with 18+ on; one not approved never.
+    // One the store marks 18+ too (only its 18+ series hide); one not approved never.
     const sent = [pkgOf('approved'), pkgOf('night'), pkgOf('off')];
-    expect(readersOwn(sent, sources, false)).toEqual(new Set([pkgOf('approved')]));
-    expect(readersOwn(sent, sources, true)).toEqual(new Set([pkgOf('approved'), pkgOf('night')]));
+    expect(readersOwn(sent, sources)).toEqual(new Set([pkgOf('approved'), pkgOf('night')]));
   });
 
   it('keeps the last read while the database is away, and fails with none read', async () => {
@@ -530,19 +593,126 @@ describe('a library’s sources', () => {
     expect(r.body.mine).toEqual([]);
   });
 
-  it('turns away one not approved, unlisted, everyone’s, unknown or oddly named', async () => {
+  it('turns away one not approved, unlisted, unknown or oddly named', async () => {
     const { b } = await registered();
     await known('passed', 'passed');
     await known('unlisted', 'approved', { listed: false });
     expect((await b.post('/v1/extensions/add', { pkg: pkgOf('passed') })).body.code).toBe('extension_not_approved');
     expect((await b.post('/v1/extensions/add', { pkg: pkgOf('unlisted') })).body.code).toBe('extension_not_approved');
-    await known('everyones', 'approved', { core: true });
-    expect((await b.post('/v1/extensions/add', { pkg: pkgOf('everyones') })).body.code).toBe('extension_core');
     expect((await b.post('/v1/extensions/add', { pkg: pkgOf('nowhere') })).status).toBe(404);
     for (const pkg of ['', 'x', 'eu.kanade/../x.y', 'A.B.C', `${'a'.repeat(301)}.b.c`, 42]) {
       expect((await b.post('/v1/extensions/add', { pkg })).status, String(pkg).slice(0, 20)).toBe(400);
     }
     expect((await b.post('/v1/extensions/add', {})).status).toBe(400);
+  });
+
+  it('lists Breader’s Default Sources, MangaDex first, and turns one off and on for this library alone', async () => {
+    const { b } = await registered();
+    const { b: other } = await registered();
+    await known('weebcentral', 'new', { core: true });
+    await known('asurascans', 'approved', { core: true });
+    let r = await b.get('/v1/extensions');
+    const answer = r.body as ExtensionsAnswer;
+    expect(answer.core.map((x) => x.name)).toEqual(['MangaDex', 'asurascans', 'weebcentral']);
+    expect(answer.core[0]).toEqual({ pkg: 'mangadex', name: 'MangaDex', lang: 'all', adult: false });
+    expect(answer.off).toEqual([]);
+
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('weebcentral') })).status).toBe(200);
+    // Twice is the same as once.
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(200);
+    r = await b.get('/v1/extensions');
+    expect([...r.body.off].sort()).toEqual(['mangadex', pkgOf('weebcentral')].sort());
+    expect(r.body.mine).toEqual([]);
+    expect((await other.get('/v1/extensions')).body.off).toEqual([]);
+
+    expect((await b.post('/v1/extensions/add', { pkg: 'mangadex' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/add', { pkg: 'mangadex' })).status).toBe(200);
+    expect((await b.get('/v1/extensions')).body.off).toEqual([pkgOf('weebcentral')]);
+  });
+
+  it('never says one is off once it is no longer a default', async () => {
+    const { b } = await registered();
+    await known('gone', 'approved', { core: true });
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('gone') })).status).toBe(200);
+    await db.update(extensions).set({ core: false }).where(eq(extensions.pkg, pkgOf('gone')));
+    expect((await b.get('/v1/extensions')).body.off).toEqual([]);
+  });
+
+  it('never turns off the last source on, a default or the library’s own', async () => {
+    const { b } = await registered();
+    await known('asurascans', 'approved', { core: true });
+    await known('picked', 'approved');
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(200);
+    let r = await b.post('/v1/extensions/remove', { pkg: pkgOf('asurascans') });
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('extension_last');
+
+    // One of its own on: the last default may go, and then its own is the last.
+    expect((await b.post('/v1/extensions/add', { pkg: pkgOf('picked') })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('asurascans') })).status).toBe(200);
+    r = await b.post('/v1/extensions/remove', { pkg: pkgOf('picked') });
+    expect(r.body.code).toBe('extension_last');
+
+    // One already off may be turned off again; one of its own that isn't approved counts for nothing.
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(200);
+    await db.update(extensions).set({ state: 'off' }).where(eq(extensions.pkg, pkgOf('picked')));
+    expect((await b.post('/v1/extensions/add', { pkg: 'mangadex' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).body.code).toBe('extension_last');
+  });
+
+  it('counts a source the store marks 18+ for the last one on, as any other', async () => {
+    const { b } = await registered();
+    await known('asurascans', 'approved', { core: true });
+    await known('nightcore', 'approved', { core: true, adult: true });
+    await known('nightown', 'approved', { adult: true });
+    expect((await b.post('/v1/extensions/add', { pkg: pkgOf('nightown') })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('asurascans') })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('nightcore') })).status).toBe(200);
+    // The last one on is 18+ marked, and stays.
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('nightown') })).body.code).toBe('extension_last');
+  });
+
+  it('keeps each language a library asks for once, by any case, and lists it as asked', async () => {
+    const { b } = await registered();
+    expect((await b.post('/v1/extensions/ask-language', { name: '  Tagalog  ' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/ask-language', { name: 'TAGALOG' })).status).toBe(200);
+    expect((await b.post('/v1/extensions/ask-language', { name: 'Old   Norse' })).status).toBe(200);
+    expect((await b.get('/v1/extensions')).body.askedLangs).toEqual(['Tagalog', 'Old Norse']);
+    expect((await b.post('/v1/extensions/ask-language', { name: '   ' })).status).toBe(400);
+    expect((await b.post('/v1/extensions/ask-language', { name: 'x'.repeat(61) })).status).toBe(400);
+    expect((await b.post('/v1/extensions/ask-language', {})).status).toBe(400);
+    // Another library's asks are its own.
+    const other = await registered();
+    expect((await other.b.get('/v1/extensions')).body.askedLangs).toEqual([]);
+  });
+
+  it('never leaves none on when several go at once', async () => {
+    const names = ['asurascans', 'bato', 'comick', 'demon'];
+    for (const name of names) await known(name, 'approved', { core: true });
+    const pkgs = ['mangadex', ...names.map(pkgOf)];
+    for (let round = 0; round < 5; round++) {
+      const { b } = await registered();
+      const answers = await Promise.all(pkgs.map((pkg) => b.post('/v1/extensions/remove', { pkg })));
+      expect(answers.filter((r) => r.status === 200)).toHaveLength(pkgs.length - 1);
+      expect((await b.get('/v1/extensions')).body.off).toHaveLength(pkgs.length - 1);
+    }
+  });
+
+  it('keeps a default on that the library added as its own while it was no default', async () => {
+    const { b } = await registered();
+    await known('roams', 'approved', { core: true });
+    await known('stays', 'approved', { core: true });
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('roams') })).status).toBe(200);
+    expect((await b.post('/v1/extensions/remove', { pkg: pkgOf('stays') })).status).toBe(200);
+    await db.update(extensions).set({ core: false }).where(eq(extensions.pkg, pkgOf('roams')));
+    await db.update(extensions).set({ core: false }).where(eq(extensions.pkg, pkgOf('stays')));
+    expect((await b.post('/v1/extensions/add', { pkg: pkgOf('roams') })).status).toBe(200);
+    await db.update(extensions).set({ core: true }).where(eq(extensions.pkg, pkgOf('roams')));
+    await db.update(extensions).set({ core: true }).where(eq(extensions.pkg, pkgOf('stays')));
+    // The one added is on; the one never added is off as the library left it.
+    expect((await b.get('/v1/extensions')).body.off).toEqual([pkgOf('stays')]);
   });
 
   it('holds a library to its most', async () => {
@@ -592,11 +762,34 @@ describe('a library’s sources', () => {
     const b = browser();
     expect((await b.get('/v1/extensions')).status).toBe(401);
     expect((await b.post('/v1/extensions/add', { pkg: pkgOf('x') })).status).toBe(401);
+    expect((await b.post('/v1/extensions/remove', { pkg: 'mangadex' })).status).toBe(401);
   });
 });
 
 describe('the admin page’s sources', () => {
   const admin = { authorization: `Bearer ${env.ADMIN_TOKEN}` };
+
+  it('shows each language asked once with how many libraries asked, and Done clears it for all', async () => {
+    const one = await registered();
+    const two = await registered();
+    await one.b.post('/v1/extensions/ask-language', { name: 'Tagalog' });
+    await two.b.post('/v1/extensions/ask-language', { name: 'tagalog' });
+    await two.b.post('/v1/extensions/ask-language', { name: 'Basque' });
+    const b = browser();
+    expect((await b.get('/admin/languages/asks')).status).toBe(401);
+    const rows = (await b.get('/admin/languages/asks', admin)).body.rows as Array<{ key: string; name: string; libraries: number }>;
+    // Asked most first, though Basque was asked last.
+    expect(rows).toEqual([
+      expect.objectContaining({ key: 'tagalog', name: 'Tagalog', libraries: 2 }),
+      expect.objectContaining({ key: 'basque', name: 'Basque', libraries: 1 }),
+    ]);
+    expect((await b.get('/admin/status', admin)).body.languageAsks).toBe(2);
+    expect((await b.post('/admin/languages/asks/done', { keys: [] }, admin)).status).toBe(400);
+    expect((await b.post('/admin/languages/asks/done', { keys: ['tagalog'] })).status).toBe(401);
+    expect((await b.post('/admin/languages/asks/done', { keys: ['tagalog'] }, admin)).body).toEqual({ done: 2 });
+    expect((await b.get('/admin/status', admin)).body.languageAsks).toBe(1);
+    expect((await one.b.get('/v1/extensions')).body.askedLangs).toEqual([]);
+  });
 
   it('lists the asked-for and tried ones with their asks and libraries, or the whole store', async () => {
     const { b } = await registered();

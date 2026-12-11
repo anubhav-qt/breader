@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AniCard, AniListPage, MangaFound, MangaSearchResult } from '@breader/shared';
+import type { AniCard, AniListPage, MangaFound, MangaSearchResult, SavedPlaces, SavedSeries } from '@breader/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { modelsOff } from '../src/lib/unasked.ts';
 import type { Manga } from '../src/manga/index.ts';
@@ -104,6 +104,8 @@ function fakeManga() {
     }),
     aniFoundKept: async () => ({}),
     mal: null,
+    keepPlaces: vi.fn(),
+    placesOf: vi.fn(async (_id: string): Promise<SavedPlaces | null> => null),
   } satisfies Manga;
   return { manga, asked };
 }
@@ -238,6 +240,7 @@ describe('the manga walk', () => {
         if (s.al?.id === 2) throw new Error('disk full');
         added.push(s.al ? `al:${s.al.id}` : s.found![0].card.id);
       }),
+      size: async () => 0,
     } as unknown as SavedShelf;
     // Series 1's site copy can't be fetched, three times over: let go, not shelved.
     vi.mocked(manga.sourceSeries).mockImplementation(async (id: string) => {
@@ -252,9 +255,53 @@ describe('the manga walk', () => {
     expect(store.seen).not.toContain('al:2');
   });
 
+  it('first keeps the places of series saved before places were kept, a few a turn, then walks on', async () => {
+    const { manga, asked } = fakeManga();
+    const saved: SavedSeries[] = [
+      { al: { ...ani(1, 'Alpha'), adult: false } },
+      { found: [sw('sw:kept', 'Kept')] },
+      { al: { ...ani(3, 'Gamma'), adult: false } },
+      { found: [sw('sw:b', 'Beta')] },
+      { al: { ...ani(5, 'Five'), adult: true } },
+      { found: [sw('sw:6', 'Six')] },
+      { found: [sw('sw:7', 'Seven')] },
+      { found: [sw('sw:8', 'Eight')] },
+    ];
+    const shelf = { add: vi.fn(async () => {}), size: async () => saved.length, at: async (i: number) => saved[i] } as unknown as SavedShelf;
+    vi.mocked(manga.placesOf).mockImplementation(async (id: string) => (id === 'sw:kept' ? { places: [], lang: 'en' } : null));
+    const store = memoryStore();
+    const walk = makeWalk(manga, { store, breather: 0, shelf });
+    // Five filled in: the kept one passed over, Gamma read nowhere passed over too, uncounted.
+    expect(await walk.turn()).toEqual({ key: 'places', saved: 5, failed: 0 });
+    expect(asked).toContain('found 1');
+    expect(asked).toContain('series sw:b');
+    expect(asked).not.toContain('series sw:kept');
+    // Read in 18+ as the series is 18+.
+    expect(manga.aniFound).toHaveBeenCalledWith(5, 'en', true);
+    expect(asked).not.toContain('series sw:8');
+    expect(store.state.filled).toBe(7);
+    // Its covers keep their time: no list gave them one.
+    expect(manga.coversFor).not.toHaveBeenCalled();
+    // The last one, then the walk goes on with its lists.
+    expect(await walk.turn()).toEqual({ key: 'places', saved: 1, failed: 0 });
+    expect((await walk.turn())?.key).toBe('all:popular');
+    expect(store.state.filled).toBe(8);
+  });
+
+  it('counts a series whose places couldn’t be filled in as failed, and goes past it', async () => {
+    const { manga } = fakeManga();
+    const saved: SavedSeries[] = [{ al: { ...ani(1, 'Alpha'), adult: false } }];
+    const shelf = { add: vi.fn(async () => {}), size: async () => saved.length, at: async (i: number) => saved[i] } as unknown as SavedShelf;
+    vi.mocked(manga.aniFound).mockRejectedValue(new Error('down'));
+    const store = memoryStore();
+    const walk = makeWalk(manga, { store, breather: 0, shelf });
+    expect(await walk.turn()).toEqual({ key: 'places', saved: 0, failed: 1 });
+    expect(store.state.filled).toBe(1);
+  });
+
   it('leaves an Updated series let go off the shelf', async () => {
     const { manga } = fakeManga();
-    const shelf = { add: vi.fn(async () => {}) } as unknown as SavedShelf;
+    const shelf = { add: vi.fn(async () => {}), size: async () => 0 } as unknown as SavedShelf;
     vi.mocked(manga.sourceSeries).mockRejectedValue(new Error('down'));
     const store = memoryStore();
     store.state.today = { 'all:popular': 1_500, 'all:rated': 1_500, 'all:trending': 1_000 };

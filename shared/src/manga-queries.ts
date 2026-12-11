@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ExtensionList } from './extensions.ts';
+import { ExtensionList, SourceOffList } from './extensions.ts';
 import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKER_USER, TRACKERS, type MangaKind } from './manga.ts';
 
 /*
@@ -59,12 +59,17 @@ export const MangaSearchQuery = z.object({
   stream: Flag.optional(),
   /** The reader's own sources (extensions), asked beside the core: only the approved ones are. */
   ext: ExtensionList.optional(),
+  /** Breader's Default Sources this library turned off: not asked, unless nothing else would be. */
+  off: SourceOffList.optional(),
   /** Where the last lot said to carry on from; the first lot without it. */
   next: Next.optional(),
 });
 export type MangaSearchQuery = z.input<typeof MangaSearchQuery>;
 
 export const MangaSeriesQuery = z.object({ adult: Flag.optional() });
+/** Where the walk found a series: only the places a search with the reader's sources would ask. */
+export const MangaPlacesQuery = z.object({ adult: Flag.optional(), ext: ExtensionList.optional(), off: SourceOffList.optional() });
+export type MangaPlacesQuery = z.input<typeof MangaPlacesQuery>;
 export const MangaChaptersQuery = z.object({ lang: MangaLang.default('en') });
 /** Data saver: MangaDex's smaller, more compressed copy of each page. */
 export const MangaPageQuery = z.object({ saver: Flag.optional() });

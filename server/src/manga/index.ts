@@ -1,4 +1,4 @@
-import { ANILIST_SORTS, KNOWN_KINDS, knownKind, namesOf, withCopiesKind, withGuess, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type SourceSeries } from '@breader/shared';
+import { ANILIST_SORTS, KNOWN_KINDS, MANGADEX_SOURCE, knownKind, namesOf, withCopiesKind, withGuess, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type Placed, type SavedPlaces, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -27,10 +27,19 @@ import { makeSuwayomi, type Suwayomi } from './suwayomi.ts';
  * down. Top rated is the exception, MangaDex's alone, as no source lists by rating.
  */
 
+/** The reader's sources, as a search sends them (extensions/sources.ts). */
+export interface PlacePicks {
+  ext?: string[];
+  off?: string[];
+}
+
 export interface Manga {
   /** onSome: what's found so far, each time a place brings something, before the lot's whole. */
-  /** ext: the reader's own sources (extensions/sources.ts); without, the core alone. */
-  search(q: { q?: string; lang?: string; sort?: MangaSort; adult?: boolean; adultOnly?: boolean; doujinshi?: boolean; kinds?: MangaKind[]; names?: string[]; next?: string; ext?: string[] }, onSome?: (items: MangaFound[]) => void): Promise<MangaSearchResult>;
+  /**
+   * ext: the reader's own sources (extensions/sources.ts); without, the core alone. off: Breader's
+   * Default Sources they turned off, MangaDex among them; asked all the same when nothing else is.
+   */
+  search(q: { q?: string; lang?: string; sort?: MangaSort; adult?: boolean; adultOnly?: boolean; doujinshi?: boolean; kinds?: MangaKind[]; names?: string[]; next?: string; ext?: string[]; off?: string[] }, onSome?: (items: MangaFound[]) => void): Promise<MangaSearchResult>;
   /** A MangaDex series, its chapters in a language, a chapter's page (from 0) and a cover. */
   series(id: string, adult: boolean): Promise<MangaSeries>;
   chapters(id: string, lang: string): Promise<MangaChapters>;
@@ -53,6 +62,13 @@ export interface Manga {
   chapterPage(chapterId: string, n: number, quiet?: boolean): Promise<Picture>;
   /** A series' copies in its place (copies.ts), their pages measured: MangaDex's in a language, a source's (sw:…) in its own. */
   copies(id: string, lang: string): Promise<MangaCopies>;
+  /** Everywhere a series was found and each place's copies, as a sheet saw them (prefetch.ts), kept by every place's id. */
+  keepPlaces(saved: SavedPlaces): void;
+  /**
+   * Those kept for a place's id, or null when no sheet has kept any. picks: the reader's sources, as
+   * a search sends them (ext, off), so only places a search of theirs would ask are given.
+   */
+  placesOf(id: string, picks?: PlacePicks): Promise<SavedPlaces | null>;
   /** AniList: Browse's lists, and what a series' page says is related to it and like it (anilist.ts). */
   anilist: AniList;
   /** Where a series AniList knows (by its id) can be read: its copies found on the sites, none when no site has it (anifound.ts). */
@@ -120,6 +136,8 @@ const SEARCH_WITHIN = 19_000;
 const COPIES_FOR = 24 * 3_600_000;
 /** And kept on after, given at once while they're measured again (lib/cache.ts). */
 const COPIES_KEPT = 3 * COPIES_FOR;
+/** A series' places as a sheet saw them: the walk sees most series again within a month. */
+const PLACES_KEPT = 60 * 24 * 3_600_000;
 /** How long where an AniList series is read is fresh: sites add series now and then; given at once for a month after, while it's looked for again. */
 const ANI_FOUND_FOR = 3 * 24 * 3_600_000;
 const ANI_FOUND_KEPT = 30 * 24 * 3_600_000;
@@ -169,6 +187,8 @@ export function makeManga(opts: MangaOptions): Manga {
 
   const copyStore = near(store, 500);
   const copyMemo = new Memo<MangaCopies>(copyStore, 'manga:v1:copies', COPIES_FOR, COPIES_KEPT);
+  // Asked only by peeking, so its time only says how long it's kept; a sheet keeps it again each time.
+  const placesMemo = new Memo<SavedPlaces>(copyStore, 'manga:v1:places', PLACES_KEPT);
   const aniFoundMemo = new Memo<MangaFound[]>(both(new MemoryStore(20_000), copyStore), 'manga:v1:al-found', ANI_FOUND_FOR, ANI_FOUND_KEPT);
 
   /** A series' chapters, and how to count and fetch a chapter's pages, wherever it is. */
@@ -323,10 +343,21 @@ export function makeManga(opts: MangaOptions): Manga {
       });
   }
 
-  /** Which extensions a search may ask: the core and the reader's own; every one without readerSources. */
-  async function gateFor(ext: string[] | undefined, adult: boolean): Promise<SourceGate | undefined> {
+  /**
+   * Which extensions a search may ask: the core the reader has on and their own; every one without
+   * readerSources.
+   */
+  async function gateFor(ext: string[] | undefined, off: string[] | undefined): Promise<SourceGate | undefined> {
     if (!opts.readerSources) return undefined;
-    return gateOf(await opts.readerSources(), ext, adult);
+    return gateOf(await opts.readerSources(), ext, off);
+  }
+
+  /** Whether a search with these picks would ask where a place is: MangaDex unless it's off, a site through the gate. */
+  async function mayAskPlace(found: MangaFound, gate: SourceGate | undefined, off: string[] | undefined): Promise<boolean> {
+    if (found.kind === 'mangadex') return !off?.includes(MANGADEX_SOURCE);
+    if (!gate) return true;
+    if (!suwayomi) return false;
+    return suwayomi.mayAskFor(found.card.id, gate);
   }
 
   /** Shelves the core's lists ahead of readers: never a reader's own source. */
@@ -461,14 +492,18 @@ export function makeManga(opts: MangaOptions): Manga {
       let unlisted = false;
       if (suwayomi && !rated) {
         try {
-          places.push(...(await suwayomi.places(w, await gateFor(q.ext, w.adult))));
+          places.push(...(await suwayomi.places(w, await gateFor(q.ext, q.off))));
         } catch (err) {
           unlisted = true;
           log.warn({ err }, 'Suwayomi’s sources couldn’t be listed, so the search goes on without them');
         }
       }
-      // A search by name asks MangaDex too. Browsing asks it only when there's no source to browse.
-      if (w.q || places.length === 0) places.push(dex.place(w));
+      // A search by name asks MangaDex too, unless the reader turned it off. Browsing asks it only
+      // when there's no source to browse, and so does a search with nothing else left to ask.
+      let askDex = false;
+      if (w.q && !q.off?.includes(MANGADEX_SOURCE)) askDex = true;
+      if (places.length === 0) askDex = true;
+      if (askDex) places.push(dex.place(w));
       // A sheet looking for its series' other copies waits for every place; a reader sees what's come,
       // and only series going by what they searched for, as some sites answer with anything like it.
       let grace: number | null = GRACE;
@@ -534,6 +569,20 @@ export function makeManga(opts: MangaOptions): Manga {
     },
 
     copies: (id, lang) => copyMemo.get(`${id}:${lang}`, () => measureCopies(id, lang)),
+    keepPlaces(saved) {
+      for (const p of saved.places) placesMemo.set(p.found.card.id, saved);
+    },
+    async placesOf(id, picks) {
+      const saved = await placesMemo.peek(id);
+      if (!saved) return null;
+      if (!picks) return saved;
+      const gate = await gateFor(picks.ext, picks.off);
+      const places: Placed[] = [];
+      for (const p of saved.places) {
+        if (await mayAskPlace(p.found, gate, picks.off)) places.push(p);
+      }
+      return { ...saved, places };
+    },
   };
   return self;
 }

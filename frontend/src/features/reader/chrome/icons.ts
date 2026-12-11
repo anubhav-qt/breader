@@ -19,7 +19,18 @@ export const SEARCH = ['.xxx...', 'x...x..', 'x...x..', 'x...x..', '.xxx...', '.
 /** Back and on, as a player has them: two chevrons each way. */
 export const BACK = ['...x..x', '..x..x.', '.x..x..', 'x..x...', '.x..x..', '..x..x.', '...x..x'];
 export const ON = ['x..x...', '.x..x..', '..x..x.', '...x..x', '..x..x.', '.x..x..', 'x..x...'];
+/** Coloured: four swatches, plain while the pages are grey, each in its own colour while they're in colour. */
+export const SWATCHES = ['aaa.bbb', 'aaa.bbb', 'aaa.bbb', '.......', 'ccc.ddd', 'ccc.ddd', 'ccc.ddd'];
 /** Immersive: a page half dimmed, half lit. */
 export const LIGHT = ['..xxx..', '.x.xxx.', 'x..xxxx', 'x..xxxx', 'x..xxxx', '.x.xxx.', '..xxx..'];
 /** Up, for a row that opens upward. */
 export const UP = ['.......', '...x...', '..xxx..', '.xx.xx.', 'xx...xx', '.......', '.......'];
+
+/** A dot's classes: its letter when it has one, and lit while loading. */
+export function dotClass(mark: string, lit: boolean): string | undefined {
+  const names: string[] = [];
+  if (mark !== 'x') names.push(`dot-${mark}`);
+  if (lit) names.push('is-lit');
+  if (names.length === 0) return undefined;
+  return names.join(' ');
+}

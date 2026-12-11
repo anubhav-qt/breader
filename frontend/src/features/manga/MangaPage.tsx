@@ -5,7 +5,7 @@ import { IconBack, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconSe
 import { BulkBar, type BulkAction } from '../../components/BulkBar';
 import { FULL, keepChapters, letGo, stopChapter, useKept } from '../../books/kept';
 import { useLabels } from '../../data/labels';
-import { filledIn, laidOut, listOf, madeBy, pickChapters, remoteOf, startOf, type Fill } from '../../books/remote';
+import { filledIn, laidOut, listOf, madeBy, pickChapters, remoteOf, startOf, withAlso, type Fill } from '../../books/remote';
 import type { BookRecord, Position, RemoteChapter } from '../../books/types';
 import { ApiError } from '../../lib/api';
 import { shortDate } from '../../lib/format';
@@ -18,6 +18,7 @@ import { stillCovered } from './covered';
 import { useAniFound } from './aniPick';
 import type { AniShown } from './aniShown';
 import { alsoOf, alsoUrls, copyKey, sharpest, urlOf, useCopies, type Copy, type Place } from './copies';
+import { colourCopyOf, noteColourCopy, placeIds, setColoured, useColoured } from './coloured';
 import './manga.css';
 import { Ring } from '../../components/Ring';
 import { ChapterSkeleton } from './ChapterSkeleton';
@@ -65,6 +66,8 @@ interface Props {
   onRead: (about: About, picked: Picked, had: BookRecord | undefined, from: Position | undefined, rect: DOMRect | undefined) => Promise<void> | void;
   /** Puts the series in My manga if it isn't, as Read does, so its chapters can be kept here. */
   onKeep: (about: About, picked: Picked) => Promise<BookRecord>;
+  /** Read before every copy was measured: the better copy found after is read from the next chapter on. */
+  onBetter: (rec: BookRecord, picked: Picked) => void;
   /** A message at the foot of the screen, with an action such as Undo. */
   say: (text: string, more?: { action?: { label: string; run: () => void }; focus?: boolean }) => void;
   /** The Add to list, for this series: every library it can go in, My manga one of them. */
@@ -94,12 +97,12 @@ function errorText(e: unknown): string {
   return 'Breader couldn’t reach it.';
 }
 
-/** Whether a series of the reader's own goes to their connected AniList and MyAnimeList. */
-function TrackBox({ on, onFlip }: { on: boolean; onFlip: (on: boolean) => void }) {
+/** A switch under the series' buttons: Sync to connected trackers, Coloured. */
+function TickBox({ on, label, onFlip }: { on: boolean; label: string; onFlip: (on: boolean) => void }) {
   return (
     <button type="button" role="checkbox" aria-checked={on} className="mds-track" onClick={() => onFlip(!on)}>
       <span className="mds-box">{on && <IconCheck />}</span>
-      <span>Sync to connected trackers</span>
+      <span>{label}</span>
     </button>
   );
 }
@@ -147,7 +150,7 @@ function startLang(found: MangaFound[], recordOf: Props['recordOf'], prefs: Mang
   return langs[0];
 }
 
-function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
+function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, onBetter, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
   const labels = useLabels();
   const main = start[0];
   // A series in one of the reader's libraries opens, 18+ or not, whatever Browse's 18+ is.
@@ -196,7 +199,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     // Focus was on the bar, now gone: back to Select.
     if (document.activeElement === document.body) selectRef.current?.focus();
   }, [picking]);
-  const { places, settled } = useCopies(main.card.title, start, prefs, lang);
+  const { places, settled, kept: keptPlaces } = useCopies(main.card.title, start, prefs, lang);
   usePageTitle(main.card.title);
 
   // The page has the keys while it's up, and gives them back to the card it was opened from.
@@ -307,11 +310,13 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   if (hadAt && hadAt.kind === 'mangadex') hadKey = copyKey(hadAt.series, hadAt.group);
   else if (hadAt) hadKey = copyKey(hadAt.id, hadAt.group);
 
-  // The copy read: the sharpest once all are measured; until then the one in My manga, or where it was found.
+  // The copy read: the sharpest once all are measured; until then the one in My manga, else the
+  // sharpest the walk kept, else where it was found.
   const best = sharpest(places);
   let shownKey = main.card.id;
   if (settled && best) shownKey = best.key;
   else if (hadKey) shownKey = hadKey;
+  else if (keptPlaces && best) shownKey = best.key;
   const shownCopy = copyAt(shownKey, places);
   let shown = main;
   let group: string | null = null;
@@ -337,8 +342,9 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   }, [shown.kind, shown.card.id, lang]);
 
   // The chapters it hasn't got, from the next best copies elsewhere, once every copy's measured. Until
-  // then, one in My manga fills in from those it did last time.
-  const fillers = settled ? alsoOf(places, shown.card.id) : [];
+  // then, one in My manga fills in from those it did last time, and another from those the walk kept.
+  let fillers: Copy[] = [];
+  if (settled || (keptPlaces && !had)) fillers = alsoOf(places, shown.card.id);
   let also = alsoUrls(fillers, lang);
   if (!settled && had) also = had.url?.split('|').slice(1) ?? [];
   const fillKey = also.join('|');
@@ -365,6 +371,36 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   const { chapters, total } = useMemo(() => laidOut(picked), [picked]);
   const rect = () => coverRef.current?.getBoundingClientRect();
   const pickedNow: Picked = { found: shown, group, lang, also };
+
+  // Read from here before every copy was measured, in this language: once they are, the record goes
+  // to the best copy, and the book opens from it the next time, at the next chapters (books/load.ts).
+  const readIn = useRef<string | null>(null);
+  const read = (a: About, from: Position | undefined) => {
+    readIn.current = lang;
+    return onRead(a, pickedNow, had, from, rect());
+  };
+  const pickedUrl = withAlso(urlOf(shown, group, lang), also);
+  useEffect(() => {
+    if (!settled || !had || readIn.current !== lang) return;
+    if (had.url === pickedUrl) return;
+    onBetter(had, pickedNow);
+    // The copy picked, by its url.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled, pickedUrl, had?.id, had?.url, lang]);
+
+  // Coloured, where a copy is in colour and isn't the one read already: noted by every place it's read
+  // from, so the reader finds it as it opens.
+  const colourCopy = colourCopyOf(places, lang);
+  const coloured = useColoured(colourCopy);
+  const showColour = colourCopy !== null && colourCopy.id !== shown.card.id;
+  const colourKey = colourCopy ? `${colourCopy.id} ${colourCopy.url}` : '';
+  useEffect(() => {
+    if (!colourCopy) return;
+    const ids = [main.card.id, ...placeIds(pickedUrl), ...placeIds(had?.url)];
+    noteColourCopy([...new Set(ids)], colourCopy);
+    // The copy, by its id and url.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colourKey, pickedUrl, had?.url, main.card.id]);
 
   // What's known of it: from where it was picked once that answers, from its card until then.
   let cover: string | null = null;
@@ -518,7 +554,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   /** A row tapped: reads from that chapter. */
   const readFrom = (c: RemoteChapter) => {
     if (quiet() || !a) return;
-    once(() => onRead(a, pickedNow, had, startOf(c), rect()));
+    once(() => read(a, startOf(c)));
   };
   const startPicking = (fromKeyboard: boolean) => {
     pickFromKeyboard.current = fromKeyboard;
@@ -605,10 +641,11 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
             )}
           </div>
           <div className="mds-actions">
-            <button type="button" className="btn btn-primary" disabled={!canRead || busy} onClick={() => a && once(() => onRead(a, pickedNow, had, undefined, rect()))}>{readLabel}</button>
+            <button type="button" className="btn btn-primary" disabled={!canRead || busy} onClick={() => a && once(() => read(a, undefined))}>{readLabel}</button>
             <button type="button" className="btn btn-quiet mds-add" disabled={!a} onClick={() => a && onAddTo(a, pickedNow, had)}><IconPlus /><span> Add to</span></button>
             {inPersonal && <span className="mds-in"><IconCheck /><span>{` In ${labels.mine}`}</span></span>}
-            {own && <TrackBox on={trackedOf(own)} onFlip={(on) => onTrack(own, on)} />}
+            {own && <TickBox on={trackedOf(own)} label="Sync to connected trackers" onFlip={(on) => onTrack(own, on)} />}
+            {showColour && <TickBox on={coloured} label="Coloured" onFlip={(on) => setColoured(colourCopy, on)} />}
           </div>
         </div>
 

@@ -3,11 +3,17 @@
 ## Scalability plan (`docs/plan.md`, prepared 2026-12-07)
 - [x] Opt 1: Collapse `POST /v1/sync/push` hot path (`read.put`, `time.put`, simple `edit.put`) plus session check into `sync_push_batch` PLpgSQL function (1 Mumbai trip) with TS fallback for other types and parity tests (ADR 0007). (Load test `infra/load/inside.sh` not run yet; `breader-manga` test stack not running.)
 - [x] Opt 2 (step 1 of 2): Add shared manga catalog JSON routes to `shared/src/public.ts` (`isCookieFreePath` omits browser cookies on GET while `PUBLIC_CATALOG_OPEN = false` keeps exact-origin CORS and `private` caching for already-open tabs), add `trackRough` 15s rough TTL, narrow `isMedia` in `server/src/lib/media.ts`, add tests, and update Cloudflare Cache Rule docs in `infra/README.md`.
-- [ ] Opt 2 (step 2 of 2, ~1 day after shipping step 1): Press the Self-Destruct button on `/admin` Health tab (sets `admin_state.catalogCache = true` across every API copy with no redeploy) and update the Cloudflare Cache Rule on `api.breader.site` (`infra/README.md`).
+- [x] Opt 2 (step 2 of 2): Catalog JSON is always `public` with wildcard CORS (no switch; the Self-Destruct button does nothing now).
+- [ ] Opt 2 after ship: update the Cloudflare Cache Rule on `api.breader.site` with the catalog paths (`infra/README.md`).
 - [x] Opt 3: Move shared `pace.ts`, `http.ts` rate limits, `panels/seats.ts`, and `readerAsked()` to Redis (with in-memory fallback), move `Scheduler` into `server/src/engine/serve.ts` (keeping a `/v1/run` fallback in `engine/index.ts` for older engines like Modal before redeploy), switch `disk.ts` and `archive.ts` to direct-disk reads with copy-0 periodic trim, gate background chores to copy 0 (plus `shelf.jsonl` tailing), add `server/src/cluster.ts` (`API_COPIES=4`), and set ThinkPad CPU caps/shares in `infra/compose.yml` and `pom/infra/compose.yml` (ADR 0008).
 - [ ] Opt 3 post-ship: Run `modal deploy infra/modal/engine.py` after shipping the new server image so Azure's Modal fallback switches from `/v1/run` to `/v1/submit`.
 - [x] Opt 4: Add `version` and change-log triggers to `sync_meta`, add `sync_meta` to `FED_TABLES`, gate `makeReads` (`server/src/db/reads.ts`) on `mirror_state.fed === FED` so copies never serve an old random timeline before reload finishes, serve `GET /v1/sync/pull` from `c.var.read.db` with safe primary fallback when missing or `since > rev`, and test multi-device lag, stale `fed`, and real restore cases.
 - [x] Opt 5: Replace the linear scan in `NameIndex` (`server/src/manga/names.ts`) with a Unicode-safe compressed Radix Trie (exact-prefix fast path `<= 3` chars, pruned Damerau-Levenshtein walk `>= 4` chars, clean re-indexing), plus 10k+ differential parity tests and 20k+ benchmark.
+
+## Best copy and Coloured (built 2026-12-10, not shipped)
+- [ ] Ship the server first (the `places` routes), then the app: an old server answers them 404 and the page waits for the search, as before.
+- [ ] After ship: add the `places` paths to the Cloudflare Cache Rule on `api.breader.site` with the other catalog paths.
+- [ ] Coloured matches a page by how it looks in grey, small: a colour copy whose pages differ in more than colour (new art, other cuts) shows its grey page.
 
 ## The one ThinkPad visit, after the extensions ship (prepared 2026-12-06)
 From then on its updater moves its checkout with each release (`follow`, `infra/update.sh`).
@@ -50,6 +56,12 @@ How to see it worked:
       read the same. Held-out sites at 0.95: 50 to 73% guessed, 98.8 to 99.6% right; with pages, 89% of 90 guessed, all right.
 - [x] The owner picked `GUESS_BAR` 0.95 (2026-12-05). On thin info (no people, a tag or two) 0.95 was 98 to 100% right.
 - [ ] Mangakakalot cuts strips into pages about 1500 px tall, so the tall-page rule never fires there; colour still helps.
+
+## Sources for every language in Browse (found 2026-12-07)
+- [x] Defaults for Spanish, Japanese, Portuguese, Indonesian, Korean, Chinese, Russian, Vietnamese and Thai,
+      picked from the 2026-12-10 trial (`extensions/defaults.ts`); the Sources window picks languages.
+- [ ] French, Turkish and Arabic have no defaults of their own yet (MangaFire covers French).
+- [ ] Check on the ThinkPad, after its next store copy, that the other languages' defaults went on as core.
 
 ## Demo
 - [ ] Check how all the demos look for new users.

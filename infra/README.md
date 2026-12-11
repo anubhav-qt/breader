@@ -244,18 +244,20 @@ and 100,000 reads. Only Render writes there; the laptop doesn't.
 Mihon's extensions, from the Keiyoushi store. The API asks it itself, so a manga search looks in
 each installed extension as well as MangaDex, the same for everyone; readers never reach it. Its
 web page answers on the laptop only, so from elsewhere it's reached through SSH
-(`ssh -L 4567:localhost:4567 laptop`). At http://localhost:4567, install the extensions to read
-from:
+(`ssh -L 4567:localhost:4567 laptop`, then http://localhost:4567).
+
+Breader's Default Sources are a list in code (`server/src/extensions/defaults.ts`): home's worker
+installs each one that's approved and marks it core within a minute, so no visit is needed. Today:
+MangaFire, Weeb Central, Asura Scans, Mangago, MangaHere, Atsumaru, MangaTown and MangaHub, with MangaDex.
+To change them, change the list and ship. One taken out of the list stays core until it's uninstalled
+at http://localhost:4567; one turned off or refused is never put back on.
 
 - **MangaFire** (the "all" one) and **Weeb Central**: in a trial each had all ten well-known series
-  asked for, pages 1067x1600 or sharper. Between them a series is almost never missing, so either
-  can close without much being lost.
-- **Asura Scans**, for manhwa.
-- If one of those closes for good, **MangaKatana** stands in best (ten of ten too, pages of mixed
-  sizes). Install it then; no settings change.
-- Leave out Comick and Mangakakalot (they need a Cloudflare bypass Suwayomi doesn't run here),
-  Flame Comics (it fails every search) and Atsumaru (it tags series loosely, so well-known ones
-  would be hidden as loli).
+  asked for, pages 1067x1600 or sharper. Between them a series is almost never missing.
+- If one closes for good, **MangaKatana** stands in best (ten of ten too, pages of mixed sizes).
+- Leave out Comick and Mangakakalot (they need a Cloudflare bypass Suwayomi doesn't run here) and
+  Flame Comics (it fails every search). Atsumaru tags series loosely, so some of its copies are
+  hidden as loli; other sites' copies of them still show.
 
 The worker updates the installed extensions once a day, as a site that moves to a new address is
 mostly mended by its extension's next version (**Manga extensions** on the status page).
@@ -597,11 +599,8 @@ IndexNow key for Bing and others; both stay for good (`src/findable.test.ts` che
 ### Edge cache for pages, covers, and catalog JSON
 
 Pages, a source chapter's page count, covers, and shared read-only manga catalog JSON (Browse,
-AniList, saved shelf, series, chapters, copies) are the same for every reader
-(`shared/src/public.ts`). Catalog JSON rolls out in two steps: first with `admin_state.catalogCache = false`
-(browsers omit cookies via `isCookieFreePath`, while the server keeps exact-origin CORS for open tabs),
-then toggle the Self-Destruct switch on `/admin` Health tab after ~1 day (polled every 15s by all copies,
-no redeploy needed) and apply the rule below. Once enabled, the API
+AniList, saved shelf, series, chapters, copies, places) are the same for every reader
+(`shared/src/public.ts`). Browsers ask for them with no cookie (`isCookieFreePath`), and the API always
 sends them `public` with `Access-Control-Allow-Origin: *` and no
 cookie, shortens unasked or stale catalog answers to `max-age=15` while they refresh behind, and
 sends every error `no-store`. Reader-specific tracker lists (`/v1/manga/lists/...`) and live or

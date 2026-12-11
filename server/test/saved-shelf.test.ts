@@ -63,6 +63,17 @@ describe('the kinds the walk’s shelf knows', () => {
 });
 
 describe('the walk’s shelf', () => {
+  it('gives its series in the order saved, after a restart too, each once', async () => {
+    const shelf = await stocked();
+    await shelf.add({ al: ani(1, 'Yuuna and the Haunted Hot Springs') });
+    expect(titleOf((await shelf.at(0))!)).toBe('Yuuna and the Haunted Hot Springs');
+    expect(titleOf((await shelf.at(3))!)).toBe('Yuuna of the Mountain');
+    expect(await shelf.at(6)).toBeUndefined();
+    const again = makeShelf(file);
+    expect(await again.size()).toBe(6);
+    expect(titleOf((await again.at(5))!)).toBe('Yuuna Night');
+  });
+
   it('finds the three closest, then three more, while there are more', async () => {
     const shelf = await stocked();
     const first = await shelf.page({ q: 'yunna', ...EVERY }, 0);
@@ -303,7 +314,7 @@ describe('the shelf through the API', () => {
     expect((await b.get('/v1/manga/saved/names?q=yuuna&lang=fr')).body.items.map((n: { id: string }) => n.id)).not.toContain('sw:a:1');
     const names = await b.get('/v1/manga/saved/names?q=yuuna');
     expect(names.body.items[0]).toEqual({ id: 'al:1', title: 'Yuuna and the Haunted Hot Springs' });
-    expect(names.headers.get('cache-control')).toBe('private, max-age=60');
+    expect(names.headers.get('cache-control')).toBe('public, max-age=60');
   });
 
   it('turns away a bad skip and gives nothing where there’s no walk', async () => {

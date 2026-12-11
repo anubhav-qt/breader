@@ -1,8 +1,8 @@
 /* The admin page (src/admin): the library's look. Black and white, Doto for what's said about
    things, Dongle for their names, colour only from the books, and red only for what needs you. */
 
-/* One screen: the top bar, then one big black panel holding the side panel and the part. The page
-   never scrolls; the part does, and the side panel, each by itself. */
+/* One screen: the top bar, then one big black panel holding the part. The page never scrolls;
+   the part does, by itself. */
 .adm {
   --adm-gap: 20px;
   height: 100%;
@@ -46,15 +46,13 @@
 /* The demo's preview bar sits under the panel. */
 .adm:has(.pv) .adm-shell { margin-bottom: 76px; }
 
-/* The side panel: what needs you, and the button that closes it at the end of its top row. */
-.adm-side { flex: none; width: 300px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 20px 14px 20px 20px; border-right: 1px solid var(--line); background: var(--canvas); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.adm-side-h { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.adm-side-h .adm-label { flex: 1; }
-.btn.adm-side-btn { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 10px; }
+/* A part's mark in the top bar (marks.ts): a tiny raised number, or a red square dot, at its name's top right. */
+.adm-part { display: inline-flex; align-items: flex-start; }
+.adm-mark { margin: -4px 0 0 2px; font-size: 9px; line-height: 1; vertical-align: baseline; color: var(--ink); font-variant-numeric: tabular-nums; }
+.adm-mark-dot { flex: none; width: 5px; height: 5px; margin: -2px 0 0 3px; background: var(--danger); }
 
 /* The part picked in the top bar. */
 .adm-body { container: adm-body / inline-size; flex: 1; min-width: 0; box-sizing: border-box; display: grid; align-content: start; gap: var(--adm-gap); padding: 24px 28px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.adm-side-open { justify-self: start; margin: -8px 0 -8px -10px; }
 
 /* A part with a long list fills the panel and no more: its top stays put, only its list scrolls
    (.adm-scroll in an .adm-fill card). Health and Accounts do it while their cards sit side by side. */
@@ -62,7 +60,6 @@
 .adm-body:is([data-part="marker"], [data-part="feedback"], [data-part="sources"], [data-part="infra"]) > * { flex: none; }
 .adm-body:is([data-part="marker"], [data-part="sources"]) > .adm-fill { flex: 0 1 auto; min-height: 0; }
 .adm-body[data-part="feedback"] > .adm-fill, .adm-body[data-part="infra"] > .adm-infra { flex: 1; min-height: 0; }
-.adm-body > .adm-side-open { align-self: flex-start; }
 .adm-card.adm-fill { display: flex; flex-direction: column; }
 .adm-fill > * { flex: none; }
 .adm-fill > .adm-scroll { flex: 0 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -94,14 +91,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .btn.adm-small { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 12px; }
 .btn.adm-small.is-on { background: var(--ink); color: var(--canvas); }
 .adm-wide { width: 100%; }
-
-/* What needs you: a red square, what's wrong, and the button that sees to it under it. */
-.adm-need-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.adm-need-list li { display: grid; grid-template-columns: 8px minmax(0, 1fr) 32px; align-items: start; gap: 8px 10px; padding: 12px 6px 12px 14px; border-radius: 14px; background: var(--danger-soft); }
-.adm-need-list li > i { width: 8px; height: 8px; margin-top: 6px; background: var(--danger); }
-.adm-need-list li > span { min-width: 0; font: var(--ui-w) 13px/1.45 var(--ui); overflow-wrap: anywhere; }
-.adm-need-list .btn { grid-column: 2; grid-row: 2; justify-self: start; background: var(--canvas); }
-.adm-need-list .btn.adm-need-x { grid-column: 3; grid-row: 1; width: 32px; margin-top: -6px; padding: 0; background: none; }
 
 /* Dots, as in a book's progress. */
 .adm-dots { display: flex; flex-wrap: wrap; gap: 3px; }
@@ -263,10 +252,9 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-drop { display: grid; justify-items: start; gap: 10px; padding: 20px; border-radius: 16px; border: 1.5px dashed var(--dash); transition: border-color 140ms ease, background-color 140ms ease; }
 .adm-drop.is-over { border-color: var(--ink); background: var(--accent-soft); }
 
-/* Less room: one column, and the side panel over the part while open. */
+/* Less room: one column. */
 @media (max-width: 1099px) {
   .adm-two { grid-template-columns: minmax(0, 1fr); }
-  .adm-side { position: absolute; inset: 0 auto 0 0; z-index: 5; width: min(300px, 100%); }
   .adm-glance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {

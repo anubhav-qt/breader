@@ -35,6 +35,8 @@ export interface SavedShelf {
   /** The AniList series among these walk ids (al:<id>) not on the shelf yet, put on it when a site has them. */
   fill(ids: Iterable<string>, kept: Kept): Promise<number>;
   size(): Promise<number>;
+  /** The i-th series saved, in the order saved. */
+  at(i: number): Promise<SavedSeries | undefined>;
   /**
    * The kinds the shelf knows for these site series of no known kind, by their ids: one saved as a
    * copy of a series of a kind, else one going by the whole name of saved series of one kind.
@@ -140,12 +142,15 @@ export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
   const index = new NameIndex<SavedSeries>();
   let count = 0;
   let offset = 0;
+  /** Every series saved, in the order saved. */
+  const order: SavedSeries[] = [];
   /** Each saved copy's series' known kind, by the copy's id. */
   const copyKinds = new Map<string, MangaKind>();
 
   /** A series on the shelf from now on: found by searches, and its copies' kind known. */
   function shelve(id: string, series: SavedSeries): void {
     index.add(id, namedOf(series), count);
+    order.push(series);
     count += 1;
     const kind = kindOfSeries(series);
     if (kind === null) return;
@@ -335,6 +340,11 @@ export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
     async size() {
       await load();
       return count;
+    },
+
+    async at(i) {
+      await load();
+      return order[i];
     },
 
     async kinds(items) {

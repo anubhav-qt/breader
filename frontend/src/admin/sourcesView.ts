@@ -1,14 +1,34 @@
 import type { ExtensionAdminRow, ExtensionState } from '@breader/shared/extensions';
-import type { TrackerAskRow } from '@breader/shared/trackers';
 import { ago } from './format';
 
-/* What the Sources part shows: each list, its count, the head tick, a source's facts, and the trackers readers asked for. */
+/*
+ * What the Sources part shows: each list, its count, the head tick, a source's facts, and the
+ * trackers and languages readers asked for by name.
+ */
 
 /** The lists of readers' sources. */
 export type SourceShow = 'pick' | 'approved' | 'off' | 'refused' | 'store';
 
-/** Every list in the Sources part: the sources', and the trackers readers asked for. */
-export type Show = SourceShow | 'trackers';
+/** The lists of names readers asked for: trackers (Connect Trackers) and languages (Sources' Request a Language). */
+export type AskShow = 'trackers' | 'languages';
+
+/** Every list in the Sources part: the sources', and the names readers asked for. */
+export type Show = SourceShow | AskShow;
+
+/** A list of names readers asked for. */
+export function isAskShow(show: Show): show is AskShow {
+  return show === 'trackers' || show === 'languages';
+}
+
+/** A name readers asked for: a tracker or a language, as the admin page lists it. */
+export interface AskedName {
+  /** Its name, as the first library to ask typed it. */
+  name: string;
+  key: string;
+  libraries: number;
+  first: string;
+  last: string;
+}
 
 export type TickState = 'true' | 'false' | 'mixed';
 
@@ -59,8 +79,8 @@ export function tickedOf(keys: string[], ticked: ReadonlySet<string>): TickState
   return 'mixed';
 }
 
-/** The asked-for trackers whose name has the words typed; null while they're still coming. */
-export function shownAsks(asks: TrackerAskRow[] | null, find: string): TrackerAskRow[] | null {
+/** The names asked for that have the words typed; null while they're still coming. */
+export function shownAsks(asks: AskedName[] | null, find: string): AskedName[] | null {
   if (!asks) return null;
   const words = find.trim().toLowerCase();
   if (!words) return asks;
@@ -68,7 +88,7 @@ export function shownAsks(asks: TrackerAskRow[] | null, find: string): TrackerAs
 }
 
 /** How many libraries asked, and when, in one line. */
-export function askFactsOf(r: TrackerAskRow): string {
+export function askFactsOf(r: AskedName): string {
   let who = `Asked by ${r.libraries} libraries`;
   if (r.libraries === 1) who = 'Asked by 1 library';
   const facts = [who, `first ${ago(r.first)}`];

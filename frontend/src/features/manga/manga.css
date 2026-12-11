@@ -88,6 +88,17 @@
 .srcs-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .srcs-adult { flex: none; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--danger); }
 .srcs-asked .at-name { color: var(--ink-2); }
+.srcs-defaults { display: grid; gap: 2px; margin-bottom: 8px; padding: 10px 0 4px; border-radius: 14px; background: var(--fill); }
+.srcs-defaults-name { margin: 0 10px 4px; font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); }
+.srcs-defaults .at-row:hover { background: var(--canvas); }
+.srcs-defaults .at-icon { background: var(--canvas); }
+/* One for a language not picked: never asked, its tick a little dimmed. */
+.srcs-grey .at-box { opacity: 0.4; }
+/* The last one ticked, which can't be unticked: its line goes under its name, and nothing else moves. */
+.srcs-last { row-gap: 4px; }
+.srcs-last .at-box, .srcs-last[aria-checked="true"] .at-box { background: var(--danger); box-shadow: none; }
+/* Under the name only: never under the icon or the box. */
+.srcs-last-said { grid-column: 2; grid-row: 2; font: var(--ui-w) 11.5px/1.35 var(--ui); color: var(--danger); }
 .srcs-wait { display: grid; place-items: center; padding: 28px 0; }
 .srcs-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .srcs-failed .at-error { margin: 0; }
@@ -360,4 +371,18 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
+}
+/* The languages over the list (LanguagePick), in the library's dropdown look (gallery/groups.css). */
+.srcs-top { margin: 0 0 8px; }
+.srcs-langs .groups-drop { font: var(--ui-w-strong) 14px/1 var(--ui); }
+/* One column as wide as the menu: the Request field would otherwise widen it past the edge. */
+.srcs-langs-menu { width: 300px; max-width: calc(100vw - 64px); grid-template-columns: minmax(0, 1fr); }
+.srcs-langs-list { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
+.srcs-lang-asked { color: var(--ink-2); }
+.srcs-langs-menu .rq-ask { margin-top: 4px; }
+/* The smallest phones: the menu out to the window's edges, the field and its button a little smaller. */
+@media (max-width: 359px) {
+  .srcs-langs-menu { max-width: calc(100vw - 44px); }
+  .srcs-langs-menu .at-new input { padding: 0 10px; font-size: 13px; }
+  .srcs-langs-menu .at-new .btn { padding: 0 12px; font-size: 13px; }
 }

@@ -15,7 +15,7 @@ import { hintText, readyText } from '../../ai/words';
 import { useRound } from '../../design/round';
 import type { Paragraph, Sentence } from '../narration';
 import type { Asleep } from '../sleep';
-import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, VOICES } from './icons';
+import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES, VOICES } from './icons';
 import { SpeakerChip } from './Cast';
 import { useGiveFocusBack, useTakeFocus } from './dropFocus';
 import { ChapterLabel, CloseDots, Digits, DotIcon, Typed } from './parts';
@@ -169,6 +169,11 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
           {search && (
             <button type="button" className={`i3-side i3-icon${panel === 'find' ? ' is-open' : ''}`} onClick={() => toggle('find')} aria-label="Search the book" aria-expanded={panel === 'find'} aria-haspopup="dialog" data-tip="Find words in the book">
               <DotIcon rows={SEARCH} />
+            </button>
+          )}
+          {manga?.coloured && (
+            <button type="button" className={`i3-side i3-icon i3-coloured${manga.coloured.on ? ' is-open' : ''}`} onClick={manga.coloured.toggle} aria-label="Coloured" aria-pressed={manga.coloured.on} data-tip={manga.coloured.on ? 'Back to the pages as they were' : 'The pages in colour'}>
+              <DotIcon rows={SWATCHES} />
             </button>
           )}
           <button type="button" className={`i3-side i3-aa${panel === 'look' ? ' is-open' : ''}`} onClick={() => toggle('look')} aria-label="Appearance" aria-expanded={panel === 'look'} data-tip={book.kind === 'manga' ? 'Layout, direction and theme' : 'Typeface, size, spacing and theme'}>Aa</button>

@@ -887,6 +887,20 @@ export const libraryExtensions = pgTable(
   (t) => [primaryKey({ columns: [t.libraryId, t.pkg] }), index('library_extensions_pkg_idx').on(t.pkg)],
 );
 
+/**
+ * One of Breader's Default Sources a library turned off (the core, or MangaDex by its name): its
+ * searches don't ask it. No row: on. Not fed.
+ */
+export const librarySourcesOff = pgTable(
+  'library_sources_off',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    pkg: text('pkg').notNull(),
+    offAt: at('off_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.pkg] })],
+);
+
 /** A library asking the owner for an extension not approved yet, with its note. Not fed. */
 export const extensionAsks = pgTable(
   'extension_asks',
@@ -915,6 +929,24 @@ export const trackerAsks = pgTable(
     at: at('at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.libraryId, t.key] }), index('tracker_asks_key_idx').on(t.key)],
+);
+
+/**
+ * A language a reader asked for in Browse's Sources window (Request a Language): any name, kept by its
+ * lower-case form so the same one asked twice counts once. The admin page's Sources part lists them;
+ * Done clears a name for every library. Not fed.
+ */
+export const languageAsks = pgTable(
+  'language_asks',
+  {
+    libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
+    /** The name in lower case, its spaces made one. */
+    key: text('key').notNull(),
+    /** The name as the reader typed it. */
+    name: text('name').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.libraryId, t.key] }), index('language_asks_key_idx').on(t.key)],
 );
 
 /**

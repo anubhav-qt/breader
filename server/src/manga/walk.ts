@@ -43,6 +43,8 @@ const BREATHER = 1_000;
 const REST = 3_600_000;
 /** The first update pass, with no last one to stop at, reads this many series of each Updated list: a day's share. */
 const FIRST_UPDATE = SHARE.latest;
+/** Series saved before their places were kept, filled in at a turn (fill). */
+const FILL_LOT = 5;
 /** A series that couldn't be fetched is tried again this many times, its list resting between, then let go. */
 const TRIES = 3;
 /** An Updated list whose every place is late is asked again this many times in the update pass, so long apart. */
@@ -74,6 +76,8 @@ export interface WalkState {
   at: Partial<Record<WalkKey, Place>>;
   /** The series the last update pass fetched, where the next one stops. */
   updated: string[];
+  /** How many of the shelf's series, in the order saved, have had their places kept (fill). */
+  filled?: number;
 }
 
 /** Where the walk keeps its place and the series it saved. */
@@ -85,7 +89,8 @@ export interface WalkStore {
 }
 
 export interface Turned {
-  key: WalkKey;
+  /** The list walked, or places: series saved before their places were kept, filled in (fill). */
+  key: WalkKey | 'places';
   saved: number;
   failed: number;
 }
@@ -146,6 +151,12 @@ export function pick(state: WalkState, resting: (key: WalkKey) => boolean = () =
 
 /** The ids a site's series goes by, one per place it's in. */
 const idsOf = (card: MangaFound[]) => card.map((f) => f.card.id);
+
+/** Whether a place is 18+, as the shelf tells it (shelf.ts). */
+function isAdult(f: MangaFound): boolean {
+  if (f.kind === 'mangadex') return f.card.rating === 'erotica' || f.card.rating === 'pornographic';
+  return f.card.adult;
+}
 
 /** A series couldn't be fetched: its list rests, and it's tried again later. */
 class TryLater extends Error {}
@@ -304,10 +315,66 @@ export function makeWalk(manga: Manga, opts: WalkOptions): Walk {
     return out;
   }
 
-  /** One page of a list, or one lot of an Updated list. */
+  /**
+   * Series saved before their places were kept (prefetch.ts sheet): a few a turn, in the order saved,
+   * before the walk saves any new one, so every walked series' page reads from its sharpest copy at
+   * once. Null once every one has been.
+   */
+  async function fill(state: WalkState, signal?: AbortSignal): Promise<Turned | null> {
+    if (!opts.shelf) return null;
+    const size = await opts.shelf.size();
+    let at = state.filled ?? 0;
+    if (at >= size) return null;
+    const out: Turned = { key: 'places', saved: 0, failed: 0 };
+    // Those kept already (saved since) are passed over, without counting.
+    let tried = 0;
+    while (at < size && tried < FILL_LOT && !signal?.aborted) {
+      const series = await opts.shelf.at(at);
+      at += 1;
+      if (!series) continue;
+      const r = await fillOne(series);
+      if (r.saved === 0 && r.failed === 0) continue;
+      tried += 1;
+      out.saved += r.saved;
+      out.failed += r.failed;
+      await sleep(breather, signal);
+    }
+    state.filled = at;
+    return out;
+  }
+
+  /** One saved series' places, kept unless they are already. */
+  async function fillOne(series: SavedSeries): Promise<{ saved: number; failed: number }> {
+    try {
+      let found: MangaFound[];
+      let adult: boolean;
+      if (series.al) {
+        adult = series.al.adult;
+        found = await manga.aniFound(series.al.id, LANG, adult);
+      } else {
+        found = series.found;
+        adult = found.some(isAdult);
+      }
+      if (found.length === 0) return { saved: 0, failed: 0 };
+      if (await manga.placesOf(found[0].card.id)) return { saved: 0, failed: 0 };
+      // Its covers keep the time their lists gave them.
+      const r = await sheet(manga, found, null, adult);
+      return { saved: 1, failed: r.failed };
+    } catch (err) {
+      log.debug({ err }, 'a saved series’ places couldn’t be filled in');
+      return { saved: 0, failed: 1 };
+    }
+  }
+
+  /** One page of a list, or one lot of an Updated list; before those, series saved before their places were kept. */
   async function turn(signal?: AbortSignal): Promise<Turned | null> {
     const { state, seen } = await load();
     dayBegins(state);
+    const filled = await fill(state, signal);
+    if (filled) {
+      await opts.store.save(state);
+      return filled;
+    }
     const key = pick(state, rests);
     if (!key) return null;
     let at = state.at[key];

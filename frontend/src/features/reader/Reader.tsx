@@ -3,6 +3,8 @@ import { AnimatePresence } from 'motion/react';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
 import { markTracker, opensAtMark, screenWords, withChaptersRead, type Place } from '../../books/mark';
 import { remoteOf } from '../../books/remote';
+import { setColoured, useColourCopy, useColoured } from '../manga/coloured';
+import { Tint } from './colour/tint';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { paintBars } from '../../lib/bars';
 import { usePageTitle } from '../../lib/pageTitle';
@@ -87,6 +89,16 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const panels = book.kind === 'manga' && panelled(book);
   const strip = book.kind === 'manga' && scrollOnly(book);
   const mangaLook = mangaLookOf(settings, record.id, narrow, panels, strip);
+  // Coloured: the series' colour copy, where it has one, and its pages matched to these as they're read.
+  let readFrom: string | undefined;
+  if (book.kind === 'manga') readFrom = record.url;
+  const colourCopy = useColourCopy(readFrom);
+  const coloured = useColoured(colourCopy);
+  const colourUrl = colourCopy?.url;
+  const tint = useMemo(() => {
+    if (!colourUrl) return null;
+    return new Tint(colourUrl);
+  }, [colourUrl]);
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [lastPanel, setLastPanel] = useState<PanelName>('toc');
   const [loc, setLoc] = useState<Loc | null>(null);
@@ -833,6 +845,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       saver: remoteOf(record.url)?.kind === 'mangadex',
       panels,
       strip,
+      coloured: colourCopy ? { on: coloured, toggle: () => setColoured(colourCopy, !coloured) } : null,
     } : null,
     panel, lastPanel, openPanel, pageW, canRemove: !!onRemove, onBack, onRemove: () => onRemove?.(),
     onGo, onPick, body, closing,
@@ -906,7 +919,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
           {book.kind === 'flow' ? (
             <FlowView ref={view} book={book} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
           ) : book.kind === 'manga' ? (
-            <MangaView ref={view} book={book} layout={mangaLook.layout} dir={mangaLook.dir} width={mangaLook.width} pages={mangaLook.pages} start={start} onLocation={onLocation} onWidth={setPageW} onTap={tapPage} onGrow={onBook} />
+            <MangaView ref={view} book={book} layout={mangaLook.layout} dir={mangaLook.dir} width={mangaLook.width} pages={mangaLook.pages} start={start} onLocation={onLocation} onWidth={setPageW} onTap={tapPage} onGrow={onBook} tint={coloured ? tint : null} />
           ) : (
             <PdfView ref={view} book={book} layout={settings.pdfLayout} trim={settings.pdfMargins !== 'full'} look={settings.pdfOwn?.[record.id]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} />
           )}

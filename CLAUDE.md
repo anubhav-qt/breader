@@ -29,12 +29,10 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   matches `FED` so a copy never serves a stale timeline before reload finishes) and falls back to primary if
   the library is missing or would require a `full` resync, so copy lag never causes a bogus reset.
 - Shared read-only manga catalog JSON routes (`/v1/manga/anilist*`, `/v1/manga/saved*`, `/v1/manga/series/*`,
-  `/v1/manga/source/*`) are listed in `shared/src/public.ts` for a two-step rollout: `isCookieFreePath` stops
-  new browser tabs from sending cookies on GET immediately, while `admin_state.catalogCache` (polled every
-  15s by `watchCatalogCache`, toggled via `POST /admin/catalog-cache` from the Self-Destruct button on the
-  admin Health tab) starts `false` until open tabs refresh (~1 day), then enables wildcard CORS +
-  `public, max-age=...` (`max-age=15` when `Memo` returned an `@unasked` or stale answer via `trackRough` in
-  `lib/cache.ts`; `lib/media.ts` checks explicit media paths) with no redeploy. `NameIndex` (`manga/names.ts`)
+  `/v1/manga/source/*`) are listed in `shared/src/public.ts`: browsers ask with no cookie (`isCookieFreePath`)
+  and the API always answers with wildcard CORS + `public, max-age=...` (`isPublicPath`; `max-age=15` when
+  `Memo` returned an `@unasked` or stale answer via `trackRough` in `lib/cache.ts`; `lib/media.ts` checks
+  explicit media paths). The admin Health tab's Self-Destruct button does nothing (`SelfDestructButton.tsx`). `NameIndex` (`manga/names.ts`)
   uses a Unicode-safe compressed Radix Trie with inline integer entry refs (exact prefix fast path `<= 3` chars,
   pruned Damerau-Levenshtein walk `>= 4` chars). Engine scheduling lives inside `server/src/engine/serve.ts`
   (`/v1/submit`, ADR 0008), with a `/v1/run` fallback in `server/src/engine/index.ts` for older engines without
@@ -85,6 +83,17 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   prefetch the update pass (`manga-update`) fetches again what the sites updated. A Memo answer gone
   from the store but in the archive is given at once and fetched again behind (`lib/cache.ts`).
   Every series it saved that a site has goes on its shelf (`manga/shelf.ts`, `walk/shelf.jsonl`).
+  It keeps each series' places with their copies measured (`manga:v1:places`, 60 days, by every place's id), the series
+  walked before first (`fill`, `walk.ts`). A series' page reads them at once (`/manga/series/:id/places`,
+  `/manga/source/:id/places`, only places the reader's sources would ask, `placesOf`) and shows the best copy before the
+  search ends (`useCopies`' `kept`); a series read from there before every copy was measured moves to the best one from
+  its next chapter (`onBetter`, `setRemoteUrl`).
+- Coloured (`features/manga/coloured.ts`): a series with a copy of an edition in colour (`sharpestColour`) gets a switch on
+  its page, in its ⋯ and four swatches beside Aa in the reader (coloured while on, `SWATCHES`), kept on this device per colour copy (`breader.coloured.v1`; each
+  series' colour copy noted by its places' ids, `breader.colourCopies.v1`). Each grey page fades to the colour copy's page
+  that looks the same, in its chapter of the same number (`reader/colour/`: `match.ts` small grey looks matched in order,
+  `tint.ts`, `pictures.ts` drawn to the grey page's shape, so panels stay put); a page it hasn't got, or one in colour
+  already (a cover, `colourShare`), stays as it is.
 - Browse's search (`features/manga/Browse.tsx`, `findMore.ts`): the 3 closest the walk saved
   (`GET /manga/saved`, fuzzy, `manga/names.ts`: "yunna" finds Yuuna), a whole name alone at first,
   then 3 the sites find live, then Find more (3 and 3 more; a card on PC, a button on phones). The
@@ -141,14 +150,14 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `infra/README.md`, Cloudflare Pages.
 - The admin page (`frontend/src/admin/`, `Admin.tsx`; `/admin.html?demo` on a pretend server): Breader's black only,
   one top bar picking a part (Marker, Health, Accounts, Feedback, Infra, Sources; `?part=`), the part alone in one big
-  rounded panel, and beside it a side panel of what needs the owner (`Needs`), worst first. A part's top stays put and only
-  its list scrolls (`.adm-fill`, `.adm-scroll` in `admin.css`; Health and Accounts only side by side). It starts open from 1100px;
-  narrower it lies over the part, and Esc closes it.
+  rounded panel. Each part's name has a tiny raised mark (`marks.ts`): Marker the books worked on and waiting, Feedback the
+  open ones, Sources those to pick plus trackers asked (99+ at most); a red dot on Health, Accounts or Infra when something's
+  wrong. Feedback and sources lists are asked every minute and after each change here (`lists.ts`). A part's top stays put and
+  only its list scrolls (`.adm-fill`, `.adm-scroll` in `admin.css`; Health and Accounts only side by side).
 - The admin page's Infra part (`frontend/src/admin/Infra.tsx`, `infraView.ts`) maps every server,
   copy and store. Each API server says how it is every 30 s (GCP 2 min, `SEEN_EVERY_S`) in `server_seen` (`server/src/lib/seen.ts`);
   any server reads it back with `feed_copies` and the pool's tables (`server/src/lib/infra.ts`), so
   Azure is never woken to ask. The AWS watcher sends its misses in `x-breader-watch` on each ask.
-  Each sign in the side panel has a close button; it stays closed until a reload.
 - Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
   `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`). Working and
   Done (with the admin's one line) tell the library that sent it, or the browser with no library by
@@ -338,7 +347,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   A 403 on one series (`SeriesRefused`) is kept as sent, like a missing one; only the profile and list break a login.
   A tracker not offered is asked for by name under the sites (`components/Request.tsx`, `POST /v1/trackers/ask`,
   `tracker_asks`, `trackers/asks.ts`) and shows as Requested; the admin page's Sources part lists them under Trackers
-  (libraries, first and last asked), Done clears those ticked, and the side panel counts them (`trackerAsks`). Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings (Sync on turns Auto Sync on, `withSwitch`):
+  (libraries, first and last asked), Done clears those ticked, and Sources' mark counts them (`trackerAsks`). Switches Sync, Auto Sync, Sync all, Sync 18+ are synced settings (Sync on turns Auto Sync on, `withSwitch`):
   Auto Sync sends a series as it's read further (off: Sync now), Sync all adds a series not on the list (off: only those on it).
   A series is kept off them by its own Sync to connected trackers, in its ⋯ and on its page (`edit.track` false, `edit_track`). `trackers/run.ts` (every minute,
   the ThinkPad or `TRACKER_SYNC`) writes each series' chapters and status (`plan.ts`, never lowers a list) by its
@@ -373,15 +382,31 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Home's worker alone (never Azure) checks every approved and off one daily, one a minute, a reader's ask first:
   3 failed in a row turn one off for everyone, so the picker never offers it; one pass brings it back. The owner approves after the trial (`/admin/extensions`, `extensions/admin.ts`).
   The 423 that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,
-  `copyStore`), unless refused or off since. The picker lists them A to Z (`byName`); a series' page reads them first (`extFor`).
-  Azure's API puts only those a library added on its own Suwayomi while awake (`keepWanted`); home's own are marked `core`.
-  A search asks the core and the reader's own approved ones (`ext=` on `/manga/search`, `gateOf`, `extensions/sources.ts`;
-  18+ ones only with 18+ on); any other not core that a reader asked for or that was installed for them is asked for no one else.
+  `copyStore`), unless refused or off since. The picker lists them A to Z (`byName`), those the library ticked first, set as it opens
+  from the fresh list it waits for, so no row moves while it's open (`firstThenByName`, `orderOnce`); a series' page reads them first (`picksFor`).
+  Azure's API puts only those a library added on its own Suwayomi while awake (`keepWanted`); home's own are marked `core`:
+  those put on by hand, and Breader's Default Sources listed in `extensions/defaults.ts`, which home's worker installs while
+  approved (`keepDefaults`, never forcing one off or refused) and takes from readers' if installed for them.
+  A search asks the core and the reader's own approved ones (`ext=` on `/manga/search`, `gateOf`, `extensions/sources.ts`);
+  no source is hidden for 18+, only series marked 18+ while the reader's 18+ is off (`adultGenre`, `manga/suwayomi.ts`);
+  any other not core that a reader asked for or that was installed for them is asked for no one else.
   The walk, prefetch and warm-up ask the core alone. Too many places: a reader's own are cut first (`find.ts`).
-  The picker (`features/manga/SourcesPicker.tsx`, `sources.ts`): Sources in Browse's search box opens every approved one
-  with a tick (18+ ones with 18+ on), Add to's look; a store name typed whole lights Request, and the ask shows as Requested.
-  Browse's search and a series' other copies send the ticked ones; the first search waits for the list, and while the
-  window is open the search keeps the ones it had. The admin page's Sources part (`admin/Sources.tsx`, `sourcesView.ts`):
+  The picker (`features/manga/SourcesPicker.tsx`, `sources.ts`): Sources in Browse's search box opens Breader's Default
+  Sources on top in one group (MangaDex, `MANGADEX_SOURCE`, then the core), ticked until the library turns one off
+  (`library_sources_off`, `/v1/extensions/remove` and `add` take them too), then every approved one with a tick,
+  Add to's look; a store name typed whole lights Request, and the ask shows as Requested. The last one ticked
+  never unticks: its box goes red with one line under
+  its name (`isLastOn`, counting only the sources asked for the languages ticked; the server says `extension_last`,
+  counting every one, a remove holding the library's row). Adding one as its own
+  clears an old off for it. `off=` has no count cap, only `MOST_OFF_LENGTH`.
+  Its language dropdown (`LanguagePick`, `sourceLangs.ts`, kept on this device in `breader.sourceLangs.v1`; before a pick
+  English alone) lists the sources for the languages ticked and every-language ones (`all`); greyed and never asked,
+  the reader's own for another language and the English defaults (`lookOf`); other languages' defaults are hidden.
+  The defaults of a language not ticked go as `off=` (`langsOff`), the reader's own only for one ticked (`ownExtIn`). Request a Language at its foot (`language_asks`,
+  `POST /v1/extensions/ask-language`) shows on the admin page's Sources part, Languages.
+  Browse's search and a series' other copies send the ticked ones (`ext=`) and the defaults off (`off=`, `picksOf`); a
+  search with nothing else left asks MangaDex all the same. The first search waits for the list, and while the
+  window is open the search keeps the picks it had. The admin page's Sources part (`admin/Sources.tsx`, `sourcesView.ts`):
   To pick, Approved, Off, Refused or the whole store, each source's trial step by step, and Try, Approve or Refuse
   for those ticked.
 - Load tests: `infra/load/` (run inside Docker's network): `readers.mjs` for the API,

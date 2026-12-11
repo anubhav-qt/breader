@@ -1,7 +1,7 @@
 import { HOME, servers, type ApiBase } from '../lib/api';
 import { tryOrder } from '../lib/servers';
 import type { FeedbackItem } from '@breader/shared/feedback';
-import type { ExtensionsAdminAnswer } from '@breader/shared/extensions';
+import type { ExtensionsAdminAnswer, LanguageAsksAnswer } from '@breader/shared/extensions';
 import type { TrackerAsksAnswer } from '@breader/shared/trackers';
 import { STEPS, UPLOAD_STEPS, type Admin, type Marker, type Snapshot, type Working } from './types';
 
@@ -257,14 +257,6 @@ export function liveAdmin(token: string): Admin {
     first: (library, id) => fire('POST', '/admin/first', { library, id }),
     runJob: (name) => fire('POST', `/admin/jobs/${encodeURIComponent(name)}/run`, {}),
     jobOn: (name, on) => fire('POST', `/admin/jobs/${encodeURIComponent(name)}/on`, { on }),
-    async catalogCache(on) {
-      try {
-        await send('POST', '/admin/catalog-cache', { on });
-      } catch (e: unknown) {
-        failed(e instanceof Error ? e.message : String(e));
-        throw e;
-      }
-    },
     useFirst: (id) => {
       laptop('POST', `/admin/accounts/${encodeURIComponent(id)}/first`, {}).catch((e: unknown) => failed(e instanceof Error ? e.message : String(e)));
     },
@@ -316,6 +308,12 @@ export function liveAdmin(token: string): Admin {
     },
     async trackerAsksDone(keys) {
       return (await send<{ done: number }>('POST', '/admin/trackers/asks/done', { keys })).done;
+    },
+    async languageAsks() {
+      return (await send<LanguageAsksAnswer>('GET', '/admin/languages/asks')).rows;
+    },
+    async languageAsksDone(keys) {
+      return (await send<{ done: number }>('POST', '/admin/languages/asks/done', { keys })).done;
     },
   };
 }

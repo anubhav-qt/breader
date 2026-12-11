@@ -416,6 +416,22 @@ export interface MangaCopies {
   copies: MangaCopy[];
 }
 
+/** A place a series is in, and its copies there as measured: null when they couldn't be. */
+export interface Placed {
+  found: MangaFound;
+  copies: MangaCopies | null;
+}
+
+/**
+ * Everywhere the walk found a series, each place's copies measured (server manga/prefetch.ts sheet),
+ * kept by each place's id so its page shows the copy to read at once. lang: the language MangaDex's
+ * copies were measured in.
+ */
+export interface SavedPlaces {
+  places: Placed[];
+  lang: string;
+}
+
 /*
  * A series' chapters as Read lays them out (frontend books/remote.ts), here so the laptop keeping a
  * library's manga on its disk ahead of its readers (server manga/keeper.ts) keeps the very uploads

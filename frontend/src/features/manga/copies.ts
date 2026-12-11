@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { namesIn, sameSeries, type MangaCopies, type MangaFound, type MangaGroup } from '@breader/shared/manga';
+import { namesIn, sameSeries, type MangaCopies, type MangaFound, type MangaGroup, type SavedPlaces } from '@breader/shared/manga';
 import { remoteUrl, sourceUrl } from '../../books/remote';
 import { mangadex, sources, type MangaPrefs } from '../../lib/mangadex';
-import { extFor } from './sources';
+import { picksFor } from './sources';
 
 /*
  * A series' copies, for its page (MangaPage.tsx): everywhere it's found, by the same name looked
@@ -63,9 +63,9 @@ async function lookFor(title: string, names: string[], prefs: MangaPrefs): Promi
   if (names.length > 0) only = names;
   const out: MangaFound[] = [];
   let next: string | undefined = undefined;
-  const ext = await extFor(prefs.adult);
+  const picks = await picksFor();
   for (let lot = 0; lot < 3; lot++) {
-    const r = await mangadex.search({ q: title, lang: prefs.lang || undefined, adult: prefs.adult, doujinshi: true, names: only, next, ext });
+    const r = await mangadex.search({ q: title, lang: prefs.lang || undefined, adult: prefs.adult, doujinshi: true, names: only, next, ext: picks.ext, off: picks.off });
     out.push(...r.items);
     if (!r.next) break;
     next = r.next;
@@ -177,14 +177,61 @@ export function alsoOf(places: Place[], read: string): Copy[] {
 /** Their urls, for a series' url (books/remote.ts withAlso). */
 export const alsoUrls = (also: Copy[], lang: string) => also.map((c) => urlOf(c.found, c.group?.id ?? null, lang));
 
+/** Where the walk found the series, kept on the server: only places the reader's sources would ask. */
+export async function keptPlaces(main: { kind: MangaFound['kind']; card: { id: string } }, prefs: MangaPrefs): Promise<SavedPlaces | null> {
+  const picks = await picksFor();
+  const asked = { ...picks, adult: prefs.adult };
+  if (main.kind === 'mangadex') return mangadex.places(main.card.id, asked);
+  return sources.places(main.card.id, asked);
+}
+
+/** The places the walk kept that aren't known yet, and the copies it measured in each, by answerKey. */
+function fromKept(saved: SavedPlaces): { items: MangaFound[]; copies: Map<string, MangaCopies> } {
+  const items: MangaFound[] = [];
+  const copies = new Map<string, MangaCopies>();
+  for (const p of saved.places) {
+    items.push(p.found);
+    if (p.copies) copies.set(answerKey(p.found, saved.lang), p.copies);
+  }
+  return { items, copies };
+}
+
 /**
  * The series' places and their copies, as they're found and measured. settled: the search is done
- * and every place measured, or failed to be. lang: the language MangaDex's copies are in.
+ * and every place measured, or failed to be. kept: the walk's places and copies came first, so the
+ * best copy is known before the search is done; the search and measuring after it put it right.
+ * lang: the language MangaDex's copies are in.
  */
-export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs, lang: string): { places: Place[]; settled: boolean } {
+export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs, lang: string): { places: Place[]; settled: boolean; kept: boolean } {
   const [found, setFound] = useState<MangaFound[]>(() => ofOneSeries(start));
   const [looking, setLooking] = useState(true);
   const [answers, setAnswers] = useState<Map<string, MangaCopies | 'failed'>>(new Map());
+  const [kept, setKept] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    keptPlaces(start[0], prefs).then(
+      (saved) => {
+        if (!live || !saved) return;
+        // Kept from a search in the walk's language: no use to a reader looking in another.
+        if (prefs.lang && prefs.lang !== saved.lang) return;
+        const { items, copies } = fromKept(saved);
+        setFound((known) => withFound(known, items.filter((f) => !known.some((k) => k.card.id === f.card.id))));
+        // What's measured now comes before what was kept.
+        setAnswers((a) => {
+          const next = new Map(a);
+          for (const [key, c] of copies) {
+            if (!next.has(key)) next.set(key, c);
+          }
+          return next;
+        });
+        setKept(true);
+      },
+      () => {},
+    );
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [title, prefs.lang, prefs.adult]);
 
   useEffect(() => {
     let live = true;
@@ -223,18 +270,47 @@ export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs,
     const answer = answers.get(answerKey(f, lang));
     if (answer === undefined) return { found: f, state: 'measuring' };
     if (answer === 'failed') return { found: f, state: 'failed' };
-    const copies = answer.copies.map((c) => {
-      let group: string | null = null;
-      if (c.group) group = c.group.id;
-      return { key: copyKey(f.card.id, group), found: f, group: c.group, chapters: c.chapters, of: answer.chapters, width: c.width };
-    });
-    return { found: f, state: 'ready', copies };
+    return readyPlace(f, answer);
   });
   let settled = !looking;
   for (const p of places) {
     if (p.state === 'measuring') settled = false;
   }
-  return { places, settled };
+  return { places, settled, kept };
+}
+
+/** A place with its copies measured. */
+function readyPlace(f: MangaFound, answer: MangaCopies): Place {
+  const copies = answer.copies.map((c) => {
+    let group: string | null = null;
+    if (c.group) group = c.group.id;
+    return { key: copyKey(f.card.id, group), found: f, group: c.group, chapters: c.chapters, of: answer.chapters, width: c.width };
+  });
+  return { found: f, state: 'ready', copies };
+}
+
+/** The places the walk kept with copies measured, as useCopies has them: MangaDex's only in its language. */
+export function keptAsPlaces(saved: SavedPlaces, lang: string): Place[] {
+  const out: Place[] = [];
+  for (const p of saved.places) {
+    if (!p.copies) continue;
+    if (p.found.kind === 'mangadex' && saved.lang !== lang) continue;
+    out.push(readyPlace(p.found, p.copies));
+  }
+  return out;
+}
+
+/** The colour copy: the sharpest copy of an edition (Color) measured, or null when there's none. */
+export function sharpestColour(places: Place[]): Copy | null {
+  let best: Copy | null = null;
+  for (const p of places) {
+    if (p.state !== 'ready' || !p.found.edition) continue;
+    for (const c of p.copies) {
+      if (c.width === null) continue;
+      if (!best || sharper(c, best)) best = c;
+    }
+  }
+  return best;
 }
 
 /** Where a place's copies are kept in answers: MangaDex's by language. */

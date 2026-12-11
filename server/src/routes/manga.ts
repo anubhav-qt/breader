@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, isPublicPath, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, PUBLIC_CATALOG_OPEN, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
+import { AniListAboutQuery, AniListFindQuery, AniListFoundQuery, AniListId, AniListKeptQuery, AniListQuery, AniListSearchQuery, isPublicPath, MANGA_KINDS, MangaChaptersQuery, MangaCoverQuery, MangaId, MangaPageQuery, MangaPlacesQuery, MangaSearchQuery, MalIdsQuery, MangaSeriesQuery, SavedNamesQuery, SavedQuery, SourceId, TrackerName, TrackerUser, type AniListKept, type AniListPage, type MalCards, type MangaKind, type MangaSearchEvent, type MangaState, type SavedName, type SavedPage, type TrackerList } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { trackRough } from '../lib/cache.ts';
 import { ApiError, parse } from '../lib/errors.ts';
@@ -78,11 +78,12 @@ export function mangaRoutes(deps: Deps) {
     });
   });
 
-  /** Shared catalog JSON: public once admin catalogCache is on, shortened to ROUGH_KEPT while rough. */
+  /** Shared catalog JSON: public when its path is listed (shared/src/public.ts), shortened to ROUGH_KEPT while rough. */
   async function publicJson<T>(c: Context<AppEnv>, maxAge: number, load: () => Promise<T> | T) {
     const { value, rough } = await trackRough(async () => load());
     const ttl = rough ? Math.min(maxAge, ROUGH_KEPT) : maxAge;
-    const scope = isPublicPath(c.req.path, c.var.catalogOpen ?? PUBLIC_CATALOG_OPEN) ? 'public' : 'private';
+    let scope = 'private';
+    if (isPublicPath(c.req.path)) scope = 'public';
     c.header('Cache-Control', `${scope}, max-age=${ttl}`);
     return c.json(value);
   }
@@ -101,6 +102,13 @@ export function mangaRoutes(deps: Deps) {
   r.get('/manga/series/:id/copies', async (c) => {
     const { lang } = parse(MangaChaptersQuery, c.req.query());
     return publicJson(c, 3600, () => manga!.copies(id(c), lang));
+  });
+
+  // Everywhere the walk found it and each place's copies, so its page reads from the sharpest at once.
+  r.get('/manga/series/:id/places', async (c) => {
+    const q = parse(MangaPlacesQuery, c.req.query());
+    const picks = { ext: q.ext, off: q.off };
+    return publicJson(c, 600, async () => ({ saved: await manga!.placesOf(id(c), picks) }));
   });
 
   // A page each second or two, and a chapter or a few at once when they're kept to read offline.
@@ -231,6 +239,12 @@ export function mangaRoutes(deps: Deps) {
 
   r.get('/manga/source/:id/copies', async (c) => {
     return publicJson(c, 3600, () => manga!.copies(sourceId(c), ''));
+  });
+
+  r.get('/manga/source/:id/places', async (c) => {
+    const q = parse(MangaPlacesQuery, c.req.query());
+    const picks = { ext: q.ext, off: q.off };
+    return publicJson(c, 600, async () => ({ saved: await manga!.placesOf(sourceId(c), picks) }));
   });
 
   r.get('/manga/source/:id/cover', async (c) => {

@@ -16,7 +16,7 @@ import { markAdult } from './jobs/adult.ts';
 import { checkLangs, imageSampler } from './jobs/langs.ts';
 import { checkAdultBooks } from './jobs/adultBooks.ts';
 import { due, recordError, recordOk } from './jobs/runs.ts';
-import { asJob, readAdminState, runKind, takeCommands, watchCatalogCache } from './lib/admin.ts';
+import { asJob, readAdminState, runKind, takeCommands } from './lib/admin.ts';
 import { Archive } from './lib/archive.ts';
 import { r2Answers } from './lib/answers.ts';
 import { archiveTo, connectRedis, memoryRoom, near, type Redis, type Store } from './lib/cache.ts';
@@ -171,8 +171,7 @@ const bookFiles = {
 };
 // AniList and MyAnimeList, for readers who connect their lists (trackers/).
 const trackers = makeTrackerSites(env);
-const catalogCache = watchCatalogCache(primary.pool);
-const deps = { bookFiles, catalogCache, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
@@ -638,7 +637,6 @@ const stop = () => {
   for (const halt of stopping) halt();
   clearInterval(commands);
   stopActivity();
-  catalogCache.stop();
   archive?.close();
   shelf?.close?.();
   seen.stop();

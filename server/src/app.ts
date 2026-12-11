@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
-import { isPublicPath, PUBLIC_CATALOG_OPEN } from '@breader/shared';
+import { isPublicPath } from '@breader/shared';
 import type { AppEnv, Deps } from './context.ts';
 import { noteWrite, onlyPrimary } from './db/reads.ts';
 import { isRedis } from './lib/cache.ts';
@@ -39,7 +39,7 @@ function isWrite(c: Context<AppEnv>): boolean {
 function isPublicRead(c: Context<AppEnv>): boolean {
   const method = c.req.method;
   if (method !== 'GET' && method !== 'HEAD') return false;
-  return isPublicPath(c.req.path, c.var.catalogOpen ?? PUBLIC_CATALOG_OPEN);
+  return isPublicPath(c.req.path);
 }
 
 export function makeApp(deps: Deps) {
@@ -50,7 +50,6 @@ export function makeApp(deps: Deps) {
   app.use('*', async (c, next) => {
     c.set('ip', clientIp(c, deps.env.CLIENT_IP_HEADER));
     c.set('redis', sharedRedis);
-    c.set('catalogOpen', deps.catalogCache ? deps.catalogCache.get() : PUBLIC_CATALOG_OPEN);
     const start = performance.now();
     await next();
     const ms = Math.round(performance.now() - start);

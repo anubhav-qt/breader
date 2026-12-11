@@ -1,8 +1,8 @@
-import type { MangaFound, MangaSearchResult } from '@breader/shared';
+import type { MangaFound, MangaSearchResult, SavedPlaces } from '@breader/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshly, Memo, MemoryStore } from '../src/lib/cache.ts';
 import type { Manga } from '../src/manga/index.ts';
-import { prefetch, untilPrefetch } from '../src/manga/prefetch.ts';
+import { prefetch, sheet, untilPrefetch } from '../src/manga/prefetch.ts';
 import { modelMissed, modelsOff, withoutModels } from '../src/lib/unasked.ts';
 
 afterEach(() => {
@@ -210,6 +210,8 @@ describe('the daily prefetch', () => {
     aniFound: async () => [],
     aniFoundKept: async () => ({}),
     mal: null,
+      keepPlaces: vi.fn((_saved: SavedPlaces) => {}),
+      placesOf: async () => null,
     } satisfies Manga;
     return { manga, asked };
   }
@@ -285,6 +287,31 @@ describe('the daily prefetch', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('keeps everywhere a sheet found the series, each place’s copies, by each place’s id', async () => {
+    const { manga } = fakeManga();
+    const copies = { chapters: 3, copies: [{ group: null, chapters: 3, width: 900, height: 1300 }] };
+    manga.copies.mockImplementation(async (id: string) => {
+      if (id === 'sw:2') throw new Error('down');
+      return copies as never;
+    });
+    await sheet(manga, [sw('sw:1', 'Alpha')], null);
+    expect(manga.keepPlaces).toHaveBeenCalledTimes(1);
+    const saved = manga.keepPlaces.mock.calls[0][0];
+    expect(saved.lang).toBe('en');
+    // Another series the search brought (Other) isn't one of its places.
+    expect(saved.places.map((p) => p.found.card.id)).toEqual(['sw:1', 'sw:2']);
+    // A place whose copies couldn't be measured is kept without them.
+    expect(saved.places.map((p) => p.copies)).toEqual([copies, null]);
+  });
+
+  it('keeps no places when the search for them failed, and leaves covers’ time alone with none given', async () => {
+    const { manga, asked } = fakeManga();
+    manga.search.mockRejectedValue(new Error('down'));
+    await sheet(manga, [sw('sw:1', 'Alpha')], null);
+    expect(manga.keepPlaces).not.toHaveBeenCalled();
+    expect(asked.filter((a) => a.startsWith('for '))).toEqual([]);
   });
 
   it('carries on past what fails, and stops when told', async () => {

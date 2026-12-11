@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExtensionAdminRow, ExtensionState } from '@breader/shared/extensions';
 import type { TrackerAskRow } from '@breader/shared/trackers';
 import { ago } from './format';
-import { askFactsOf, countOf, factsOf, shownAsks, shownRows, tickedOf } from './sourcesView';
+import { askFactsOf, countOf, factsOf, isAskShow, shownAsks, shownRows, tickedOf } from './sourcesView';
 
 /* The Sources part's lists, counts, ticks and one-line facts. */
 
@@ -100,6 +100,15 @@ describe('shownAsks', () => {
     expect(shownAsks(asks, '  KIT ')?.map((r) => r.name)).toEqual(['Kitsu']);
     expect(shownAsks(asks, 'updates')?.map((r) => r.name)).toEqual(['MangaUpdates']);
     expect(shownAsks(asks, '%$#')).toEqual([]);
+  });
+});
+
+describe('isAskShow', () => {
+  it('is the lists of names readers asked for, trackers and languages, and no list of sources', () => {
+    expect(isAskShow('trackers')).toBe(true);
+    expect(isAskShow('languages')).toBe(true);
+    expect(isAskShow('pick')).toBe(false);
+    expect(isAskShow('store')).toBe(false);
   });
 });
 

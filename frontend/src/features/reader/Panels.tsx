@@ -178,6 +178,8 @@ export interface MangaControls {
   panels: boolean;
   /** It only scrolls (settings.ts scrollOnly), so there is no layout to pick. */
   strip: boolean;
+  /** Coloured, where the series has a colour copy (features/manga/coloured.ts); else null. */
+  coloured: { on: boolean; toggle: () => void } | null;
 }
 
 export function Segmented<T extends string | number>({ label, value, options, onChange, bare = false }: {

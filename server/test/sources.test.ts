@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
-import { namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
+import { MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
 import { describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
@@ -1306,7 +1306,7 @@ describe('a reader’s own sources', () => {
   const LATE = 'eu.kanade.tachiyomi.extension.en.latenight';
   const FLAME = 'eu.kanade.tachiyomi.extension.en.flamecomics';
   /** Asura Scans is the core; Manga Demon and Late Night (18+) are approved for readers; Flame Comics was asked for and failed. */
-  const forReaders: ReaderSources = { readerOnly: new Set([DEMON, LATE, FLAME]), approved: new Set([DEMON, LATE]), adult: new Set([LATE]) };
+  const forReaders: ReaderSources = { readerOnly: new Set([DEMON, LATE, FLAME]), approved: new Set([DEMON, LATE]) };
 
   async function withOwn(readerSources: () => Promise<ReaderSources> = async () => forReaders) {
     const made = await setup(['Omniscient Dex'], undefined, {}, undefined, { readerSources });
@@ -1342,10 +1342,10 @@ describe('a reader’s own sources', () => {
     expect(searched(sw.calls.slice(before))).toEqual([]);
   });
 
-  it('asks an 18+ source of theirs only with 18+ on', async () => {
+  it('asks a source of theirs the store marks 18+ with 18+ off too: only 18+ series hide', async () => {
     const { b } = await withOwn();
     const off = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${LATE}`);
-    expect(shown(off.body)).not.toContain('Late Night: Omniscient Night');
+    expect(shown(off.body)).toContain('Late Night: Omniscient Night');
     const on = await b.get(`/v1/manga/search?q=omniscient&lang=en&adult=1&ext=${LATE}`);
     expect(shown(on.body)).toContain('Late Night: Omniscient Night');
   });
@@ -1356,6 +1356,65 @@ describe('a reader’s own sources', () => {
     expect(shown(mine.body)).toContain('Manga Demon: Omniscient Demon');
     const theirs = await b.get('/v1/manga/search?lang=en');
     expect(shown(theirs.body).filter((t) => t.startsWith('Manga Demon'))).toEqual([]);
+  });
+
+  it('leaves out the defaults a reader turned off, MangaDex too, and only for them', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON}&off=mangadex,${ASURA}`);
+    expect(r.status).toBe(200);
+    expect(shown(r.body)).toEqual(['Manga Demon: Omniscient Demon']);
+    expect(searched(sw.calls)).toEqual(['22']);
+    const other = await b.get('/v1/manga/search?q=omniscient&lang=en');
+    expect(shown(other.body).sort()).toEqual(['Asura Scans: Omniscient Reader', 'MangaDex: Omniscient Dex']);
+  });
+
+  it('gives where the walk found a series, only the places the reader’s sources would ask', async () => {
+    const { b, manga } = await withOwn();
+    const place = (kind: 'mangadex' | 'source', id: string, source: string) => {
+      const card = { id, title: 'Omniscient', cover: null, status: null, adult: false, side: false, kind: 'manhwa' };
+      return { found: { kind, source, card, keys: [], stems: [], people: [], edition: null } as unknown as MangaFound, copies: null };
+    };
+    const dex = 'a1c7c817-4e59-43b7-9365-09675a149a6f';
+    const asura = seriesId('11', '/omniscient');
+    const demon = seriesId('22', '/omniscient');
+    manga.keepPlaces({ lang: 'en', places: [place('mangadex', dex, 'MangaDex'), place('source', asura, 'Asura Scans'), place('source', demon, 'Manga Demon')] });
+    const ids = (r: { body: { saved: { places: Array<{ found: MangaFound }> } } }) => r.body.saved.places.map((p) => p.found.card.id);
+    // A reader who added none: the core and MangaDex, never another reader's own source.
+    expect(ids(await b.get(`/v1/manga/source/${asura}/places`))).toEqual([dex, asura]);
+    expect(ids(await b.get(`/v1/manga/series/${dex}/places?ext=${DEMON}`))).toEqual([dex, asura, demon]);
+    expect(ids(await b.get(`/v1/manga/source/${demon}/places?ext=${DEMON}&off=mangadex,${ASURA}`))).toEqual([demon]);
+    const never = await b.get(`/v1/manga/source/${seriesId('11', '/never')}/places`);
+    expect(never.status).toBe(200);
+    expect(never.body.saved).toBeNull();
+  });
+
+  it('never leaves a reader’s own source out by its being off', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&ext=${DEMON}&off=${DEMON}`);
+    expect(shown(r.body)).toContain('Manga Demon: Omniscient Demon');
+    expect(searched(sw.calls)).toEqual(['11', '22']);
+  });
+
+  it('asks MangaDex all the same when every other source is off', async () => {
+    const { b, sw } = await withOwn();
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&off=mangadex,${ASURA}`);
+    expect(shown(r.body)).toEqual(['MangaDex: Omniscient Dex']);
+    expect(searched(sw.calls)).toEqual([]);
+  });
+
+  it('refuses an off list that isn’t sources, or longer than an address has room for', async () => {
+    const { b } = await withOwn();
+    expect((await b.get('/v1/manga/search?q=x&off=dex')).status).toBe(400);
+    const long = Array.from({ length: 250 }, (_, i) => `eu.kanade.tachiyomi.extension.en.s${i}`).join(',');
+    expect(long.length).toBeGreaterThan(MOST_OFF_LENGTH);
+    expect((await b.get(`/v1/manga/search?q=x&off=${long}`)).status).toBe(400);
+  });
+
+  it('takes many defaults off, more than a library’s own most', async () => {
+    const { b } = await withOwn();
+    const many = Array.from({ length: 100 }, (_, i) => `eu.kanade.tachiyomi.extension.en.s${i}`);
+    const r = await b.get(`/v1/manga/search?q=omniscient&lang=en&off=${[...many, ASURA].join(',')}`);
+    expect(r.status).toBe(200);
   });
 
   it('sees a source of theirs put on Suwayomi since its list was kept, fetching it again once a minute at most', async () => {
@@ -1412,7 +1471,7 @@ describe('a reader’s own sources', () => {
 
   it('keeps a reader’s own sources from pushing out the rest when there are too many places', async () => {
     // The core named last, and this reader's 30, each a site in two languages: 61 places with MangaDex.
-    const many: ReaderSources = { readerOnly: new Set(), approved: new Set(), adult: new Set() };
+    const many: ReaderSources = { readerOnly: new Set(), approved: new Set() };
     const { b, sw } = await withOwn(async () => many);
     sw.state.sources = [{ id: '11', name: 'Zeta Core', lang: 'en', isNsfw: false, supportsLatest: true }];
     sw.state.pkgs = new Map([['11', ASURA]]);

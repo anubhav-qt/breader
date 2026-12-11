@@ -1,4 +1,4 @@
-import { knownKind, MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
+import { knownKind, MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type SavedPlaces, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
 import { api, ApiError, mangaUrl, OfflineError } from './api';
 import { cloudChapters, cloudPage, cloudPages } from './cloud';
 import { readLocal, writeLocal } from './store';
@@ -43,6 +43,8 @@ export interface MangaSearch {
   next?: string;
   /** The library's own sources to ask too (features/manga/sources.ts); the core alone without. */
   ext?: string[];
+  /** Breader's Default Sources the library turned off. */
+  off?: string[];
 }
 
 /** The kinds as a search asks for them, or nothing when it's every kind. */
@@ -60,7 +62,7 @@ const query = (q: Record<string, string | number | undefined>) => {
 };
 
 const searchPath = (s: MangaSearch, stream = false) =>
-  `/v1/manga/search${query({ q: s.q?.trim(), lang: s.lang, sort: s.sort, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, doujinshi: s.doujinshi ? 1 : undefined, kinds: kindsOf(s.kinds), names: s.names?.join(','), ext: s.ext?.join(','), next: s.next, stream: stream ? 1 : undefined })}`;
+  `/v1/manga/search${query({ q: s.q?.trim(), lang: s.lang, sort: s.sort, adult: s.adult ? 1 : undefined, adultOnly: s.adultOnly ? 1 : undefined, doujinshi: s.doujinshi ? 1 : undefined, kinds: kindsOf(s.kinds), names: s.names?.join(','), ext: s.ext?.join(','), off: s.off?.join(','), next: s.next, stream: stream ? 1 : undefined })}`;
 
 /** A streamed search's events, as the server sends them (routes/manga.ts). */
 async function* eventsOf(res: Response): AsyncGenerator<MangaSearchEvent> {
@@ -78,6 +80,22 @@ async function* eventsOf(res: Response): AsyncGenerator<MangaSearchEvent> {
       if (data) yield JSON.parse(data) as MangaSearchEvent;
     }
   }
+}
+
+/** The reader's sources, as a search sends them, and their 18+: only places a search of theirs would ask. */
+export interface PlacesPicks {
+  ext?: string[];
+  off?: string[];
+  adult: boolean;
+}
+
+/** Where the walk found a series, as kept: a quick answer, so it waits 10 s at most. */
+async function placesAt(path: string, picks: PlacesPicks): Promise<SavedPlaces | null> {
+  let adult: number | undefined = undefined;
+  if (picks.adult) adult = 1;
+  const url = `${path}${query({ adult, ext: picks.ext?.join(','), off: picks.off?.join(',') })}`;
+  const answer = await api.manga.get<{ saved: SavedPlaces | null }>(url, 10_000);
+  return answer.saved;
 }
 
 export const mangadex = {
@@ -100,6 +118,8 @@ export const mangadex = {
   chapters: (id: string, lang: string) => ask(() => api.manga.get<MangaChapters>(`/v1/manga/series/${id}/chapters?lang=${lang}`, 60_000)),
   /** Its copies in a language, each group's pages measured: a few pages fetched the first time. */
   copies: (id: string, lang: string) => ask(() => api.manga.get<MangaCopies>(`/v1/manga/series/${id}/copies?lang=${lang}`, 90_000)),
+  /** Everywhere the walk found it and each place's copies, null when it hasn't: kept, so it answers at once. */
+  places: (id: string, picks: PlacesPicks) => ask(() => placesAt(`/v1/manga/series/${id}/places`, picks)),
   /** A page's picture, from R2 when it's there (lib/cloud.ts); the data saver's copy is smaller, and the server's alone. */
   async page(chapterId: string, n: number, saver: boolean): Promise<Blob> {
     if (!saver) {
@@ -175,6 +195,8 @@ export const sources = {
   },
   /** Its copies, each group's pages measured: a few pages fetched the first time. */
   copies: (id: string) => ask(() => api.manga.get<MangaCopies>(`/v1/manga/source/${id}/copies`, 90_000)),
+  /** Everywhere the walk found it and each place's copies, null when it hasn't. */
+  places: (id: string, picks: PlacesPicks) => ask(() => placesAt(`/v1/manga/source/${id}/places`, picks)),
   /** How many pages a chapter has: R2's count when it holds it, or Suwayomi learns it from its source. */
   async pages(chapterId: string): Promise<number> {
     const kept = await cloudPages(chapterId);

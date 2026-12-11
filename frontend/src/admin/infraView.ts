@@ -180,7 +180,7 @@ export function infraNeeds(infra: Infra): Array<{ key: string; text: string }> {
   const r2 = r2View(infra.r2);
   if (r2.bad) out.push({ key: 'infra-r2', text: 'R2 near its free limit' });
   for (const c of infra.copies) {
-    // The ThinkPad's own copy is in the status already (Admin.tsx, needsOf).
+    // The ThinkPad's own copy is in the status already, and dots Health (marks.ts).
     if (c.where === 'home') continue;
     const v = copyView(c);
     if (v.bad) out.push({ key: `infra-copy-${c.name}`, text: `${copyOwner(c)} ${v.now.toLowerCase()}` });

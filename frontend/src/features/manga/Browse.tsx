@@ -11,7 +11,8 @@ import { primeFound, useAniFound } from './aniPick';
 import { endOf, liveWanted, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
-import { ownExt, readSources, useSources } from './sources';
+import { ownExt, picksOf, readSources, useSources, type Picks } from './sources';
+import { pickedLangs, useKeptLangs } from './sourceLangs';
 import { SourcesButton, SourcesWindow } from './SourcesPicker';
 import './manga.css';
 import { Ring } from '../../components/Ring';
@@ -194,22 +195,29 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
   const kinds = shownKinds(prefs.kinds);
 
-  // The library's own sources, asked too. A search waits for the list the first time; while the
-  // Sources window is open it keeps the ones it had, and searches again as it closes.
+  // The library's own sources, asked too, and the defaults it turned off or for a language not picked,
+  // not asked. A search waits for the list the first time; while the Sources window is open it keeps
+  // the picks it had, and searches again as it closes.
   const sources = useSources();
+  const keptLangs = useKeptLangs();
   const [picking, setPicking] = useState(false);
-  const [heldExt, setHeldExt] = useState<string | null>(null);
+  const [heldPicks, setHeldPicks] = useState<Picks | null>(null);
   let ownNow: string[] = [];
-  if (sources.state === 'ready') ownNow = ownExt(sources.list, prefs.adult);
-  const ext = heldExt ?? ownNow.join(',');
+  let picksLive: Picks = {};
+  if (sources.state === 'ready') {
+    ownNow = ownExt(sources.list);
+    picksLive = picksOf(sources.list, pickedLangs(keptLangs));
+  }
+  const picks = heldPicks ?? picksLive;
+  const picksKey = JSON.stringify(picks);
   const sourcesRead = sources.state !== 'loading';
   const openSources = () => {
-    setHeldExt(ownNow.join(','));
+    setHeldPicks(picksLive);
     setPicking(true);
   };
   const closeSources = () => {
     setPicking(false);
-    setHeldExt(null);
+    setHeldPicks(null);
   };
   useEffect(() => {
     if (!hidden) void readSources();
@@ -219,7 +227,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const aniSort: AniListSort | null = !q && isAni(prefs.sort) ? prefs.sort : null;
   let sort: MangaSort = prefs.sort === 'trending' ? 'popular' : prefs.sort;
   if (q) sort = 'relevance';
-  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, ext });
+  const askKey = JSON.stringify({ q, lang: prefs.lang, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, picks: picksKey });
   const aniKey = JSON.stringify({ sort: aniSort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const aniPage = (page: number) => anilist.list({ sort: aniSort ?? 'popular', page, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   const shelfKey = shelfKeyOf(q, prefs.lang, prefs.adult, prefs.adultOnly, kinds);
@@ -254,9 +262,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
    * read here show, and a slow place shows with the next lot, so a lot can be short or even empty.
    */
   const searchOf = (next: string | null) => {
-    let own: string[] | undefined = undefined;
-    if (ext !== '') own = ext.split(',');
-    return { q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, next: next ?? undefined, ext: own };
+    return { q, lang: prefs.lang || undefined, sort, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds, next: next ?? undefined, ext: picks.ext, off: picks.off };
   };
   const fetchLot = async (next: string | null): Promise<Lot> => {
     const r = await mangadex.search(searchOf(next));
@@ -797,7 +803,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
       {createPortal(
         <AnimatePresence>
-          {picking && <SourcesWindow key="sources" adult={prefs.adult} onLibrary={onLibrary} onClose={closeSources} />}
+          {picking && <SourcesWindow key="sources" onLibrary={onLibrary} onClose={closeSources} />}
           {asking18 && (
             <Modal title="Show 18+ series" onClose={() => onAsking18(false)} width={420}>
               <div className="rm">

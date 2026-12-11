@@ -159,6 +159,8 @@ interface Shelf {
 export interface Suwayomi {
   /** A place for each source a search looks in; gate: which extensions it may ask, every one without. */
   places(w: Wanted, gate?: SourceGate): Promise<Place[]>;
+  /** Whether a series' site may be asked through gate, by its id: false for one not on this Suwayomi. */
+  mayAskFor(id: string, gate: SourceGate): Promise<boolean>;
   series(id: string, adult: boolean): Promise<SourceSeries>;
   /** What a series' site says of it, for the kind guess (guess.ts), 18+ or not. */
   said(id: string): Promise<Said>;
@@ -914,12 +916,12 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     return source.extension?.pkgName ?? '';
   }
 
-  /** A source may be asked: every one without a gate, else the core and the reader's own. */
+  /** A source may be asked: every one without a gate, else the core the reader has on and their own. */
   function mayAsk(source: RawSource, gate: SourceGate | undefined): boolean {
     if (!gate) return true;
     const pkg = pkgOf(source);
-    if (!gate.readerOnly.has(pkg)) return true;
-    return gate.own.has(pkg);
+    if (gate.readerOnly.has(pkg)) return gate.own.has(pkg);
+    return !gate.off.has(pkg);
   }
 
   /** The sources a browse asks: those quick enough, or when not one is, the quickest. */
@@ -1082,6 +1084,14 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       } finally {
         warming = false;
       }
+    },
+
+    async mayAskFor(id, gate) {
+      const m = SOURCE_REF.exec(id);
+      if (!m) return false;
+      const source = (await sources()).find((s) => s.id === m[1]);
+      if (!source) return false;
+      return mayAsk(source, gate);
     },
 
     async series(id, adult) {

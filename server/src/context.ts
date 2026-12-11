@@ -54,8 +54,6 @@ export interface Deps {
   bookFiles?: { poke(): void } | null;
   /** AniList, MyAnimeList and MangaBaka as a reader's login sees them (trackers/sites.ts): each where this server has its client's secret. Missing in tests that don't use them. */
   trackerSites?: Sites;
-  /** Shared admin switch turning on wildcard CORS and `public` caching for manga catalog JSON. */
-  catalogCache?: { get(): boolean; set(on: boolean): void } | null;
 }
 
 export type LibraryRow = typeof libraries.$inferSelect;
@@ -72,7 +70,5 @@ export type AppEnv = {
     read: Source;
     /** Shared Redis instance when configured (used by rateLimit across clustered API copies). */
     redis?: Redis | null;
-    /** Snapshot of the catalog edge-cache switch for this request (so CORS and Cache-Control match). */
-    catalogOpen?: boolean;
   };
 };

@@ -55,13 +55,29 @@ export interface ExtensionCard {
   adult: boolean;
 }
 
-/** What GET /v1/extensions answers: what the reader may add, what they have, and what they asked for. */
+/**
+ * MangaDex, asked through its own API, not an extension: one of Breader's Default Sources all the
+ * same, turned off and on by this name.
+ */
+export const MANGADEX_SOURCE = 'mangadex';
+export const MANGADEX_CARD: ExtensionCard = { pkg: MANGADEX_SOURCE, name: 'MangaDex', lang: 'all', adult: false };
+
+/**
+ * What GET /v1/extensions answers: Breader's Default Sources and those this library turned off,
+ * what the reader may add, what they have, and what they asked for.
+ */
 export interface ExtensionsAnswer {
+  /** Breader's Default Sources: MangaDex, then the core A to Z. On unless in off. */
+  core: ExtensionCard[];
+  /** Of the core, those this library turned off. */
+  off: string[];
   approved: ExtensionCard[];
   /** Package names this library added. */
   mine: string[];
   /** What this library asked for, still waiting. */
   asked: ExtensionCard[];
+  /** Languages this library asked for by name, still waiting. */
+  askedLangs: string[];
 }
 
 /** What GET /v1/extensions/store answers: every other extension a reader may ask for. */
@@ -88,8 +104,11 @@ export interface ExtensionsAdminAnswer {
 
 export const ExtensionPkg = z.string().max(300).regex(EXTENSION_PKG, 'Not an extension');
 
-/** A reader adds or drops one. */
-export const ExtensionPick = z.object({ pkg: ExtensionPkg });
+/** A source a reader may pick: an extension, or MangaDex. */
+export const SourcePkg = z.union([z.literal(MANGADEX_SOURCE), ExtensionPkg]);
+
+/** A reader adds or drops one: their own, or one of Breader's Default Sources. */
+export const ExtensionPick = z.object({ pkg: SourcePkg });
 /** A reader asks for one not approved. */
 export const ExtensionAsk = z.object({ pkg: ExtensionPkg, note: z.string().trim().max(MOST_ASK_NOTE).default('') });
 /** The admin page acts on some at once. */
@@ -105,3 +124,41 @@ export const ExtensionList = z
   .transform((v) => [...new Set(v.split(','))])
   .refine((pkgs) => pkgs.length <= MOST_EXTENSIONS, `At most ${MOST_EXTENSIONS}`)
   .refine((pkgs) => pkgs.every((p) => EXTENSION_PKG.test(p)), 'Not extensions');
+
+/** The longest off= list: every default but one may be off, so no count, only an address's room. */
+export const MOST_OFF_LENGTH = 8000;
+
+/** Breader's Default Sources a library turned off, as manga's routes take them: off=mangadex,pkg1. */
+export const SourceOffList = z
+  .string()
+  .max(MOST_OFF_LENGTH)
+  .transform((v) => [...new Set(v.split(','))])
+  .refine((pkgs) => pkgs.every((p) => p === MANGADEX_SOURCE || EXTENSION_PKG.test(p)), 'Not sources');
+
+/** The most characters in a language's name a reader asks for. */
+export const MOST_LANGUAGE_NAME = 60;
+
+/** A language asked for by name (Request a Language): its spaces made one, so the same name typed twice is one ask. */
+export const LanguageAsk = z.object({
+  name: z.string().transform((s) => s.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(MOST_LANGUAGE_NAME)),
+});
+
+/** The key an asked language is kept by: the same name in any case is one ask. */
+export const languageAskKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** A language readers asked for, as the admin page shows it. */
+export interface LanguageAskRow {
+  /** Its name, as the first library to ask typed it. */
+  name: string;
+  key: string;
+  libraries: number;
+  first: string;
+  last: string;
+}
+
+export interface LanguageAsksAnswer {
+  rows: LanguageAskRow[];
+}
+
+/** The owner marks some done: each is cleared for every library that asked. */
+export const LanguageAsksDone = z.object({ keys: z.array(z.string().min(1).max(MOST_LANGUAGE_NAME)).min(1).max(500) });

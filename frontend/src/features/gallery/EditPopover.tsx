@@ -19,6 +19,7 @@ import { LanguageField } from './LanguageField';
 import { BookAiSwitch } from '../ai/AiStatus';
 import { useAiProgress, type AiProgress } from '../ai/progress';
 import { setFirstBook, useFirstBook } from '../ai/first';
+import { setColoured, useColourCopy, useColoured } from '../manga/coloured';
 
 interface Props {
   book: ShelfItem;
@@ -94,6 +95,8 @@ function genreEdit(b: ShelfItem, genres: string): BookEdit | undefined {
  */
 export function EditPopover({ book, seriesNames, noSeries = false, anchor, others = [], onChange, onChangeOther, onRemove, libraries = [], onAddTo, onFinish, onChapters, onCheck, canFirst = false, onClose }: Props) {
   const unsure = useImportMark(book.id).unsure;
+  const colourCopy = useColourCopy(book.url);
+  const coloured = useColoured(colourCopy);
   const ref = useRef<HTMLDivElement>(null);
   // Followed once here, for the AI switch and the one under it; a manga has no AI.
   const progress = useAiProgress(book.id, !!book.ai && book.format !== 'CBZ');
@@ -339,6 +342,13 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
         <div className="ep-share">
           <span className="ep-label" id="ep-track">Sync to connected trackers</span>
           <button type="button" className="switch" role="switch" aria-checked={book.tracked} aria-labelledby="ep-track" onClick={() => onChange({ track: !book.tracked })} />
+        </div>
+      )}
+      {/* A series with a copy in colour reads from it here, on this device (features/manga/coloured.ts). */}
+      {colourCopy && (
+        <div className="ep-share">
+          <span className="ep-label" id="ep-colour">Coloured</span>
+          <button type="button" className="switch" role="switch" aria-checked={coloured} aria-labelledby="ep-colour" onClick={() => setColoured(colourCopy, !coloured)} />
         </div>
       )}
       {onAddTo && (

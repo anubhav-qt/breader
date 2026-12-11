@@ -42,17 +42,17 @@ export function PartDots({ parts, tone }: { parts: PartState[]; tone: string }) 
   );
 }
 
-/** Pill buttons in a row, one of them picked, like Personal and Shared. */
+/** Pill buttons in a row, one of them picked, like Personal and Shared; `name` is what a screen reader says, when not the label's words. */
 export function Seg<T extends string>({ value, options, onChange, label }: {
   value: T;
-  options: Array<{ v: T; label: ReactNode }>;
+  options: Array<{ v: T; label: ReactNode; name?: string }>;
   onChange: (v: T) => void;
   label: string;
 }) {
   return (
     <div className="adm-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o.v} type="button" role="radio" aria-checked={value === o.v} onClick={() => onChange(o.v)}>
+        <button key={o.v} type="button" role="radio" aria-checked={value === o.v} aria-label={o.name} onClick={() => onChange(o.v)}>
           {o.label}
         </button>
       ))}

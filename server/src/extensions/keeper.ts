@@ -4,16 +4,19 @@ import type { Db } from '../db/client.ts';
 import { extensions, libraryExtensions } from '../db/schema.ts';
 import { log } from '../log.ts';
 import type { ExtensionsClient } from './client.ts';
+import { DEFAULT_SOURCES } from './defaults.ts';
 import { runTrial } from './trial.ts';
 import { WORKED_2026_12_05 } from './worked.ts';
 
 /*
  * Readers' own extensions, kept by home's worker (worker.ts):
  * - copyStore, once a day: the store's list into `extensions`, a new one as `new`, and each that
- *   worked in the trial of 2026-12-05 (worked.ts) approved, while still new or passed.
- * - keepInstalled, every minute: every approved extension is installed on home's Suwayomi ahead,
- *   so a reader's tick works at once; one no longer approved (off or refused) goes. Only those
- *   installed here for readers (`installed_at`) are ever removed: the core is a person's choice,
+ *   worked in the trial of 2026-12-05 (worked.ts) and each of Breader's Default Sources (defaults.ts)
+ *   approved, while still new or passed.
+ * - keepInstalled, every minute: Breader's Default Sources (defaults.ts) go on home's Suwayomi as
+ *   the core, then every approved extension is installed ahead, so a reader's tick works at once;
+ *   one no longer approved (off or refused) goes. Only those installed here for readers
+ *   (`installed_at`) are ever removed: the core is the owner's choice, by hand or in defaults.ts,
  *   and marked so (`core`).
  * - keepWanted, every minute on the fallback (api.ts): Azure's Suwayomi starts empty but for the
  *   core at each wake, so it puts in every approved extension a library added, and removes none.
@@ -31,11 +34,14 @@ const CHECK_EVERY_MS = 24 * 3_600_000;
 /** The states a worked one is approved from: never one the owner refused or a check turned off. */
 const APPROVABLE: ExtensionState[] = ['new', 'passed'];
 
+/** Approved as the store is copied: those that worked on 2026-12-05, and Breader's Default Sources. */
+const APPROVED_AHEAD: readonly string[] = [...new Set([...WORKED_2026_12_05, ...DEFAULT_SOURCES])];
+
 /**
- * Copies the store's list, and approves those that worked (worked.ts). Says how many extensions
- * it has and how many it approved.
+ * Copies the store's list, and approves those that worked (worked.ts) and the defaults (defaults.ts).
+ * Says how many extensions it has and how many it approved.
  */
-export async function copyStore(db: Db, home: ExtensionsClient, worked: readonly string[] = WORKED_2026_12_05): Promise<{ listed: number; approved: number }> {
+export async function copyStore(db: Db, home: ExtensionsClient, worked: readonly string[] = APPROVED_AHEAD): Promise<{ listed: number; approved: number }> {
   const store = await home.list();
   const rows = store.map((x) => ({ pkg: x.pkgName, name: x.name, lang: x.lang, adult: x.isNsfw, listed: true }));
   for (let i = 0; i < rows.length; i += ROWS_AT_ONCE) {
@@ -85,19 +91,29 @@ async function approvedPkgs(db: Db): Promise<Set<string>> {
   return new Set(rows.map((r) => r.pkg));
 }
 
-/** Installs every approved extension, and removes those installed for readers no longer approved. Says what changed. */
-export async function keepInstalled(db: Db, home: ExtensionsClient, now = new Date()): Promise<{ installed: string[]; removed: string[] }> {
+/**
+ * Installs Breader's Default Sources and every approved extension, and removes those installed for
+ * readers no longer approved. Says what changed.
+ */
+export async function keepInstalled(
+  db: Db,
+  home: ExtensionsClient,
+  now = new Date(),
+  defaults: readonly string[] = DEFAULT_SOURCES,
+): Promise<{ installed: string[]; removed: string[] }> {
   const store = await home.list();
   const onHome = new Set(store.filter((x) => x.isInstalled).map((x) => x.pkgName));
+  const installed = await keepDefaults(db, home, onHome, defaults);
   await markCore(db, onHome);
   const approved = await approvedPkgs(db);
   const ours = await db.select({ pkg: extensions.pkg }).from(extensions).where(isNotNull(extensions.installedAt));
-  const installed: string[] = [];
   const removed: string[] = [];
 
   for (const pkg of approved) {
     // There already: installed here before, or one of the core.
     if (onHome.has(pkg)) continue;
+    // A default that failed to go on: keepDefaults tries it again next run.
+    if (defaults.includes(pkg)) continue;
     // Marked first, so one put on before a crash is never taken for the core.
     await db.update(extensions).set({ installedAt: now }).where(eq(extensions.pkg, pkg));
     try {
@@ -121,6 +137,35 @@ export async function keepInstalled(db: Db, home: ExtensionsClient, now = new Da
   }
   if (installed.length > 0 || removed.length > 0) log.info({ installed: installed.length, removed }, 'readers’ extensions changed');
   return { installed, removed };
+}
+
+/**
+ * Puts each of Breader's Default Sources that's approved on home's Suwayomi, and takes one there for
+ * readers as the core (`installed_at` cleared), so markCore marks it. Adds each it put on to onHome.
+ * One that fails stays as it was and is tried again next run. Says which it put on.
+ */
+async function keepDefaults(db: Db, home: ExtensionsClient, onHome: Set<string>, defaults: readonly string[]): Promise<string[]> {
+  if (defaults.length === 0) return [];
+  const rows = await db
+    .select({ pkg: extensions.pkg, installedAt: extensions.installedAt })
+    .from(extensions)
+    .where(and(inArray(extensions.pkg, [...defaults]), eq(extensions.state, 'approved')));
+  const installed: string[] = [];
+  for (const row of rows) {
+    if (!onHome.has(row.pkg)) {
+      try {
+        await home.install(row.pkg);
+      } catch (err) {
+        log.warn({ err, pkg: row.pkg }, 'a default source couldn’t be installed');
+        continue;
+      }
+      onHome.add(row.pkg);
+      installed.push(row.pkg);
+    }
+    // On home as the core: one put on for readers before is theirs no more.
+    if (row.installedAt) await db.update(extensions).set({ installedAt: null }).where(eq(extensions.pkg, row.pkg));
+  }
+  return installed;
 }
 
 /**

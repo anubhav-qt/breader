@@ -3,7 +3,7 @@ import type { FeedbackItem } from '@breader/shared/feedback';
 import type { Stage, StagePick } from '@breader/shared/admin';
 import type { Infra } from '@breader/shared/infra';
 import type { MarkerHealth } from '@breader/shared/health';
-import type { ExtensionAdminRow } from '@breader/shared/extensions';
+import type { ExtensionAdminRow, LanguageAskRow } from '@breader/shared/extensions';
 import type { TrackerAskRow } from '@breader/shared/trackers';
 
 export type { Stage, StagePick };
@@ -240,8 +240,8 @@ export interface Status {
   files: { byStatus: Array<{ status: string; files: number; bytes: number; unused: number }>; freeBytes: number };
   /** Tracker names readers asked for and not yet marked Done; missing from an older server. */
   trackerAsks?: number | null;
-  /** Shared manga catalog edge caching switch; missing from an older server. */
-  catalogCache?: boolean;
+  /** Languages readers asked for by name and not yet marked Done; missing from an older server. */
+  languageAsks?: number | null;
   jobs: Job[];
 }
 
@@ -284,7 +284,6 @@ export interface Admin {
   first: (library: string, id: string | null) => void;
   runJob: (name: string) => void;
   jobOn: (name: string, on: boolean) => void;
-  catalogCache: (on: boolean) => Promise<void>;
   /** An account used before the others, or no more. */
   useFirst: (id: string) => void;
   removeAccount: (id: string) => Promise<void>;
@@ -304,6 +303,10 @@ export interface Admin {
   trackerAsks: () => Promise<TrackerAskRow[]>;
   /** Some names marked Done, for every library that asked; how many asks went. */
   trackerAsksDone: (keys: string[]) => Promise<number>;
+  /** Languages readers asked for by name (Request a Language), a row a name, asked most first. */
+  languageAsks: () => Promise<LanguageAskRow[]>;
+  /** Some names marked Done, for every library that asked; how many asks went. */
+  languageAsksDone: (keys: string[]) => Promise<number>;
 }
 
 export type SourceAct = 'trial' | 'approve' | 'refuse';

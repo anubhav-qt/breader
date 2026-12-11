@@ -1,4 +1,4 @@
-import { MANGA_KINDS, namesIn, sameSeries, type MangaChapter, type MangaFound, type MangaKind, type MangaSort } from '@breader/shared';
+import { MANGA_KINDS, namesIn, sameSeries, type MangaChapter, type MangaCopies, type MangaFound, type MangaKind, type MangaSort, type Placed } from '@breader/shared';
 import { freshly } from '../lib/cache.ts';
 import { withoutModels } from '../lib/unasked.ts';
 import { log } from '../log.ts';
@@ -77,11 +77,11 @@ async function list(manga: Manga, sort: MangaSort, kinds: MangaKind[], signal?: 
 
 
 /**
- * What a series' sheet asks for, its covers kept for freshFor (covers.ts); adult: as an 18+ reader's
+ * What a series' sheet asks for, its covers kept for freshFor (covers.ts; null: as long as they are); adult: as an 18+ reader's
  * sheet asks (the manga walk's 18+ lists). Returns how many places it's in, how many of the asks failed,
  * and whether the series itself was found (ok).
  */
-export async function sheet(manga: Manga, card: MangaFound[], freshFor: number, adult = false): Promise<{ places: number; failed: number; ok: boolean }> {
+export async function sheet(manga: Manga, card: MangaFound[], freshFor: number | null, adult = false): Promise<{ places: number; failed: number; ok: boolean }> {
   let failed = 0;
   const step = async (what: () => Promise<unknown>) => {
     try {
@@ -100,10 +100,12 @@ export async function sheet(manga: Manga, card: MangaFound[], freshFor: number, 
   const places = [...card];
   const names = namesIn(card);
   let next: string | undefined = undefined;
+  let searched = false;
   for (let lot = 0; lot < PLACE_LOTS; lot++) {
     let r;
     try {
       r = await manga.search({ q: main.card.title, lang: LANG, adult, doujinshi: true, names: names.length > 0 ? names : undefined, next });
+      searched = true;
     } catch (err) {
       failed += 1;
       log.debug({ err }, 'a prefetch step failed');
@@ -117,15 +119,19 @@ export async function sheet(manga: Manga, card: MangaFound[], freshFor: number, 
     next = r.next;
   }
 
+  const placed: Placed[] = [];
   for (const f of places) {
     const id = f.card.id;
-    await step(() => manga.coversFor(id, freshFor));
+    let copies: MangaCopies | null = null;
+    if (freshFor !== null) await step(() => manga.coversFor(id, freshFor));
     // A cover's every width is made at once (covers.ts).
     if (f.kind === 'mangadex') {
       const file = f.card.cover;
       if (file) await step(() => manga.cover(id, file, '512', COVER_EARLY));
       await step(() => manga.chapters(id, LANG));
-      await step(() => manga.copies(id, LANG));
+      await step(async () => {
+        copies = await manga.copies(id, LANG);
+      });
     } else {
       if (f.card.cover) await step(() => manga.sourceCover(id, '512', COVER_EARLY));
       let chapters: MangaChapter[] = [];
@@ -134,7 +140,18 @@ export async function sheet(manga: Manga, card: MangaFound[], freshFor: number, 
       });
       // Read from the start, the reader opens on the first two chapters' pages, counted here first.
       for (const c of chapters.slice(0, 2)) await step(() => manga.sourcePages(c.id));
-      await step(() => manga.copies(id, ''));
+      await step(async () => {
+        copies = await manga.copies(id, '');
+      });
+    }
+    placed.push({ found: f, copies });
+  }
+  // Kept for its page to read from at once (GET /manga/series/:id/places): only once a search found where else it is.
+  if (searched) {
+    try {
+      manga.keepPlaces({ places: placed, lang: LANG });
+    } catch (err) {
+      log.debug({ err }, 'a series’ places couldn’t be kept');
     }
   }
   return { places: places.length, failed, ok };

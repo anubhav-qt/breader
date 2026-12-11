@@ -18,8 +18,6 @@ export interface ReaderSources {
   readerOnly: Set<string>;
   /** Approved extensions: the only ones a reader's list may add. */
   approved: Set<string>;
-  /** Of the approved, those marked 18+: asked only with 18+ on. */
-  adult: Set<string>;
 }
 
 /** How long what's read is kept: a new approval or install shows within a minute. */
@@ -31,15 +29,10 @@ async function read(db: Db): Promise<ReaderSources> {
     .select({ pkg: extensions.pkg })
     .from(extensions)
     .where(and(eq(extensions.core, false), or(ne(extensions.state, 'new'), isNotNull(extensions.installedAt))));
-  const approved = await db.select({ pkg: extensions.pkg, adult: extensions.adult }).from(extensions).where(eq(extensions.state, 'approved'));
-  const adult = new Set<string>();
-  for (const row of approved) {
-    if (row.adult) adult.add(row.pkg);
-  }
+  const approved = await db.select({ pkg: extensions.pkg }).from(extensions).where(eq(extensions.state, 'approved'));
   return {
     readerOnly: new Set(forReaders.map((r) => r.pkg)),
     approved: new Set(approved.map((r) => r.pkg)),
-    adult,
   };
 }
 
@@ -80,28 +73,29 @@ export interface SourceGate {
   readerOnly: Set<string>;
   /** The reader's own: asked for them. */
   own: Set<string>;
+  /** Of Breader's Default Sources, those the reader turned off: not asked for them. */
+  off: Set<string>;
 }
 
 /**
- * Of the extensions a reader sends, those a search may ask: the approved ones, and of those the
- * 18+ ones only with 18+ on.
+ * Of the extensions a reader sends, those a search may ask: the approved ones. One the store marks
+ * 18+ is asked with 18+ off too: only its series marked 18+ are left out (adultGenre, suwayomi.ts).
  */
-export function readersOwn(sent: string[] | undefined, sources: ReaderSources, adult: boolean): Set<string> {
+export function readersOwn(sent: string[] | undefined, sources: ReaderSources): Set<string> {
   const out = new Set<string>();
   for (const pkg of sent ?? []) {
     if (!sources.approved.has(pkg)) continue;
-    if (sources.adult.has(pkg) && !adult) continue;
     out.add(pkg);
   }
   return out;
 }
 
-/** What a search may ask: the core, and of the rest only the reader's own. */
-export function gateOf(sources: ReaderSources, sent: string[] | undefined, adult: boolean): SourceGate {
-  return { readerOnly: sources.readerOnly, own: readersOwn(sent, sources, adult) };
+/** What a search may ask: the core but those turned off, and of the rest only the reader's own. */
+export function gateOf(sources: ReaderSources, sent: string[] | undefined, off: string[] = []): SourceGate {
+  return { readerOnly: sources.readerOnly, own: readersOwn(sent, sources), off: new Set(off) };
 }
 
 /** What may be asked with no reader: the core alone (the walk, the prefetch, the warm-up). */
 export function coreOnly(sources: ReaderSources): SourceGate {
-  return { readerOnly: sources.readerOnly, own: new Set() };
+  return { readerOnly: sources.readerOnly, own: new Set(), off: new Set() };
 }

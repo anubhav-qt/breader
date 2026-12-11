@@ -21,7 +21,8 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
 
 ## The idea
 
-- A few sources stay everyone's, as now (the core).
+- A few sources stay everyone's, as now (the core): the picker shows them with MangaDex as Breader's Default
+  Sources, ticked; a library may turn any off (`library_sources_off`), but keeps at least one source on that isn't 18+.
 - A reader adds more from an approved list, for their library only. Others never see or ask them.
 - Anything not on the list, the reader asks for; the ask shows on the admin page.
 - Home keeps every approved one installed ahead, so a tick works at once; one off or refused goes.
@@ -37,7 +38,7 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
   another's results. `copyMemo` is a series' scanlator groups, not other sites; AniList's cards
   (`aniFound`) and the walk's saved lists ask the core alone.
 - The walk, the prefetch and the R2 keeper stay on core sources only.
-- An 18+ extension shows only with 18+ on, like its series.
+- An 18+ extension shows only with 18+ on, like its series (to change: decision 5).
 - Home's worker alone checks every approved and off source once a day on the test Suwayomi (`tryNext`,
   `extensions/keeper.ts`), a reader's ask first. 3 failed checks in a row turn one off for everyone and out
   of the picker; one check passed brings it back. Azure checks nothing.
@@ -63,11 +64,45 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
    Home marks its own extensions `core`; any other approved or installed one is asked only for its readers.
 4. Decided 2026-12-06: Suwayomi 2 GB with a 1 GB heap, the test one 700 MB with 384 MB. An extension that
    keeps failing is taken off for all (3 daily checks in a row).
+5. Decided 2026-12-10: no source is ever hidden whole for 18+. Every approved source can be ticked and
+   searched by every reader; only series marked 18+ hide while the reader's 18+ switch is off, for the
+   defaults and a reader's own alike (`adultGenre`, `manga/suwayomi.ts`). Built 2026-12-10: `readersOwn`
+   (`extensions/sources.ts`) asks 18+ sources whatever the switch, the picker lists them always, and the
+   last one ticked counts them too.
+6. Decided 2026-12-10: Breader's Default Sources for every reader are MangaDex, MangaFire, Weeb Central,
+   Asura Scans, Mangago, MangaHere, Atsumaru, MangaTown and MangaHub (all passed the trial). Breader
+   joins their copies of a series and picks the best, as it does today. Mangakakalot, MangaRaw Club,
+   Manga Ball, MangaRead.org and MangaKatana stay tick only. Built 2026-12-10: the defaults are a list in
+   code (`extensions/defaults.ts`); home's worker installs each approved one and marks it core
+   (`keepDefaults`, `keeper.ts`), and takes one installed for readers as the core. One off or refused is
+   never forced on; a failed install is tried again the next minute. Each other language is asked one at a time.
+7. Decided 2026-12-10: other languages' defaults, all passed the trial. Spanish: InManga. Japanese: RawSakura.
+   Brazilian Portuguese: Mango Toons. Indonesian: Komik Station, Softkomik. Korean: 11toon. Chinese: DM5,
+   Copy Manga. Russian: InkStory, MangaPoisk. Vietnamese: NetTruyen, CuuTruyen. Thai: Tanuki-Manga, Sodsaime.
+   French, Turkish and Arabic get none for now (MangaFire covers French). In `defaults.ts` since 2026-12-10:
+   home's next store copy approves them (`copyStore`), and its worker installs them as the core.
+8. Decided 2026-12-10: the Sources window filters by language with a dropdown in the library's style
+   ("English" and a caret), one or more languages ticked (mock A).
+   The languages picked decide which sources a search asks, and what the window lists; MangaDex and MangaFire
+   are always asked. Every language's defaults stay ticked as Breader's default. Owner, 2026-12-11: a source for
+   a language not picked is never asked but is shown greyed (its tick dimmed, still ticks and unticks) when it's
+   the reader's own (or was as the window opened) or an English default; other languages' defaults are hidden
+   (`lookOf`, `shownOf`, `ownExtIn` in `sources.ts`). Before a pick, English alone is ticked (never the browser's
+   language). Unticking a language is always allowed. The last one ticked counts only the sources a search asks
+   for the languages picked (`countedOn`); the server, which can't know the pick, counts every one. The pick is kept on this device only. The dropdown lists the
+   languages that have sources, with Request a Language at its foot (`components/Request.tsx`), its asks on
+   the admin page's Sources part. English ticked asks all 9 English defaults; unticked, only MangaDex and
+   MangaFire of them (owner, 2026-12-10). Built 2026-12-10: `LanguagePick` in `SourcesPicker.tsx`, the rules
+   in `sourceLangs.ts` (`breader.sourceLangs.v1`); a search sends a language's defaults not picked as `off=`
+   (`langsOff`, `picksOf`), so the server needs nothing new. A source for every language (store code `all`)
+   is always listed and asked. Asks: `POST /v1/extensions/ask-language` into `language_asks`, one a name per
+   library in any case (`languageAskKey`); the admin page lists them under Languages, Done clears them.
 
 ## Order of the rest (owner, 2026-12-05)
 
 1. Done 2026-12-05 (server): search asks each reader's own sources only (`extensions/sources.ts`, `ext=`). The app sends them with the picker.
 2. Done 2026-12-05: the B picker in Browse (`features/manga/SourcesPicker.tsx`, `sources.ts`).
+   2026-12-10: Breader's Default Sources on top in one group, each one able to be turned off (`off=`).
 3. The admin page redesigned whole, the sources view in it: the owner says what they want first.
 4. Done 2026-12-06, not shipped: Suwayomi's memory cap, the test Suwayomi on (`suwayomi-trial`), the walk's
    archive from 50 GB to 100 GB (`mangaArchiveMb`), and the ThinkPad's updater bringing in `compose.yml`

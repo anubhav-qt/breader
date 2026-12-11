@@ -3,10 +3,11 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { ACCOUNT_KINDS, CatalogCacheOn, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer } from '@breader/shared';
+import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, LanguageAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer, type LanguageAsksAnswer } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { actOn, adminRows } from '../extensions/admin.ts';
 import { askRows, doneAsks } from '../trackers/asks.ts';
+import { doneLanguageAsks, languageAskRows } from '../extensions/langAsks.ts';
 import { ADMIN_JOBS, addCommand, changeAdminState, runKind } from '../lib/admin.ts';
 import { adminHub, inUseOrder } from '../lib/admin-live.ts';
 import { cancelSignIn, cliproxyFor, finishSignIn, listAccounts, putFirst, removeAccount, signInStatus, startSignIn, type Cliproxy } from '../lib/cliproxy.ts';
@@ -194,16 +195,6 @@ export function adminRoutes(deps: Deps) {
     return c.json({ ok: true });
   });
 
-  // Step 2 switch for shared manga catalog edge caching (shared/src/public.ts).
-  r.post('/admin/catalog-cache', control, async (c) => {
-    checkToken(c);
-    const { on } = parse(CatalogCacheOn, await readJson(c));
-    await changeAdminState(pool, (st) => ({ ...st, catalogCache: on }));
-    deps.catalogCache?.set(on);
-    hub.refresh();
-    return c.json({ on });
-  });
-
   // What readers asked for or told us (routes/feedback.ts), the newest first.
   r.get('/admin/feedback', control, async (c) => {
     checkToken(c);
@@ -240,6 +231,18 @@ export function adminRoutes(deps: Deps) {
     checkToken(c);
     const { keys } = parse(TrackerAsksDone, await readJson(c));
     return c.json({ done: await doneAsks(deps.db, keys) });
+  });
+
+  // Languages readers asked for by name (extensions/langAsks.ts), and Done for some.
+  r.get('/admin/languages/asks', control, async (c) => {
+    checkToken(c);
+    return c.json<LanguageAsksAnswer>({ rows: await languageAskRows(deps.db) });
+  });
+
+  r.post('/admin/languages/asks/done', control, async (c) => {
+    checkToken(c);
+    const { keys } = parse(LanguageAsksDone, await readJson(c));
+    return c.json({ done: await doneLanguageAsks(deps.db, keys) });
   });
 
   // Being worked on: the library that sent it is told once, the next time it opens Breader.
