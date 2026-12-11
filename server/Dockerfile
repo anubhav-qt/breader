@@ -48,15 +48,17 @@ RUN cpu=$TARGETARCH && if [ "$cpu" = amd64 ]; then cpu=x64; fi \
   && rm -rf node_modules/onnxruntime-node/script
 
 # The AI accounts' proxy, CLIProxyAPI (server/src/jobs/cliproxy.ts): its static build, for the
-# image's platform, checked against the checksums its release lists.
+# image's platform, checked against the checksums its release lists. curl, not busybox wget:
+# wget tries only GitHub's first address, and a refused one failed the ship (2026-12-11).
 FROM --platform=$BUILDPLATFORM node:24-alpine AS cliproxy
 ARG TARGETARCH
 ARG CLIPROXY=8.0.42
 WORKDIR /cliproxy
+RUN apk add --no-cache curl
 RUN arch=amd64 && sum=fb058791b2957a09542782213fda57eab97b12c5d21560e0a64b8741a0ade4a7 \
   && if [ "$TARGETARCH" = arm64 ]; then arch=aarch64 && sum=f55b785b4f8730b176b09864fc6fcf1411ba32cd5e7b5b338952081bcaa54e87; fi \
   && file="CLIProxyAPI_${CLIPROXY}_linux_${arch}_no-plugin.tar.gz" \
-  && wget -q "https://github.com/router-for-me/CLIProxyAPI/releases/download/v${CLIPROXY}/$file" \
+  && curl -fsSL --connect-timeout 10 -o "$file" "https://github.com/router-for-me/CLIProxyAPI/releases/download/v${CLIPROXY}/$file" \
   && echo "$sum  $file" | sha256sum -c - \
   && tar -xzf "$file" cli-proxy-api
 
