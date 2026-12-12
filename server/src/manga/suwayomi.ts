@@ -10,6 +10,7 @@ import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
 import { namedLike, wantedKind, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { adultGenre, kindGenre, neverGenre, sideGenre, sideTitle, web } from './genres.ts';
 import { guessOf, saidLean, type Said } from './guess.ts';
+import type { Down } from './down.ts';
 import { Busy, Gate, Pace } from './pace.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
 import { Speeds } from './speed.ts';
@@ -70,6 +71,8 @@ const STATUS = new Map<string, SourceCard['status']>([
 
 /** How often the source list may be fetched again for a reader's own source it lacks. */
 const REFETCH_MS = 60_000;
+/** A chapter's page list asked for this lately is as the site has it: a picture failing isn't a moved page. */
+const LISTED_FRESH_MS = 60_000;
 const SOURCES = 'query { sources { nodes { id name lang supportsLatest extension { pkgName } } } }';
 const SEARCH = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title url } } }';
 const SERIES = 'mutation($id: Int!) { fetchManga(input: { id: $id }) { manga { id title url status genre author artist description realUrl source { id name } } } }';
@@ -193,6 +196,8 @@ export interface SuwayomiOptions {
    * pool hasn't it. Full size pages only.
    */
   pooled?: Pooled | null;
+  /** Copies whose pages stopped coming (down.ts): the first picture the site won't send marks its copy, whose pictures then fail at once. */
+  down?: Down | null;
 }
 
 const notFound = () => new ApiError(404, 'manga_not_found', 'That series isn’t there any more.');
@@ -493,6 +498,15 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   const chapterLists = memo<MangaChapter[]>('chapters', 10 * MINUTE, 300, KEPT);
   const verdicts = memo<boolean>('readable', DAY, 20_000, KEPT);
   const pageLists = memo<string[]>('pages', 10 * MINUTE, 2000, PAGES_KEPT);
+  /** When each chapter's page list was last asked of Suwayomi, the latest 2000. */
+  const listedAt = new Map<string, number>();
+  function noteListed(chapterId: string) {
+    listedAt.delete(chapterId);
+    listedAt.set(chapterId, Date.now());
+    if (listedAt.size <= 2000) return;
+    const oldest = listedAt.keys().next().value;
+    if (oldest !== undefined) listedAt.delete(oldest);
+  }
   const shelfMemo = memo<Shelf>('shelf', KEPT, 50);
   /** The shelves, as read or last made: this process is the only one making them. */
   const shelves = new Map<string, Shelf>();
@@ -763,6 +777,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const make = async () => {
       const { chapter, source } = await currentChapterOf(chapterId);
       const r = await ask<{ fetchChapterPages: { pages: string[] } }>(PAGES, { id: chapter }, source);
+      noteListed(chapterId);
       return r.fetchChapterPages.pages.filter((p) => PAGE_PATH.test(p));
     };
     return pageLists.get(chapterId, make, fresh);
@@ -1036,6 +1051,12 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     }
   }
 
+  /** A page from the site, watched for its copy going down (down.ts). */
+  function watched(chapterId: string, n: number, fetch: () => Promise<Picture>): Promise<Picture> {
+    if (!opts.down) return fetch();
+    return opts.down.fetching(chapterId, n, fetch);
+  }
+
   async function coverOf(id: string, width: CoverWidth, early?: number): Promise<Cover> {
     const ref = refOf(id);
     await allowed(ref);
@@ -1121,7 +1142,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
 
     async page(chapterId, n, quiet = false) {
       const ref = await allowedChapter(chapterId);
-      return opts.disk.keep(`sw-page:${chapterId}:${n}`, async () => {
+      return opts.disk.keep(`sw-page:${chapterId}:${n}`, () => watched(chapterId, n, async () => {
         if (opts.pooled) {
           const kept = await opts.pooled(chapterId, n);
           if (kept) return kept;
@@ -1132,12 +1153,15 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
           return await picture(paths[n]);
         } catch (e) {
           if (e instanceof ApiError && e.code === 'manga_busy') throw e;
+          // Its pages listed just now: asking again finds the same, so the site is down, said at once.
+          const listed = listedAt.get(chapterId) ?? 0;
+          if (Date.now() - listed < LISTED_FRESH_MS) throw e;
           // Its pages kept from a while ago, the site may have moved them since: asked again, once.
           const fresh = await pageList(chapterId, true);
           if (n >= fresh.length) throw noPage();
           return picture(fresh[n]);
         }
-      }, quiet);
+      }), quiet);
     },
 
     cover: coverOf,

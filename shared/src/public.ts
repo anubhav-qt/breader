@@ -1,6 +1,6 @@
 /*
  * Answers that are the same for every reader: manga pages, a source chapter's page count, covers,
- * and shared read-only manga catalog JSON (Browse, AniList, saved shelf, series, chapters, copies, places).
+ * and shared read-only manga catalog JSON (Browse, AniList, saved shelf, series, chapters, copies, places, copies down).
  * Anyone may fetch them, with no cookie, and Cloudflare keeps them near the reader (ADR 0001).
  * Its Cache Rule on api.breader.site lists these same paths (infra/README.md).
  */
@@ -22,6 +22,7 @@ const PUBLIC_CATALOG_PATHS: RegExp[] = [
   /^\/v1\/manga\/anilist\/[0-9]+\/found$/,
   /^\/v1\/manga\/saved$/,
   /^\/v1\/manga\/saved\/names$/,
+  /^\/v1\/manga\/down$/,
   /^\/v1\/manga\/series\/[^/]+$/,
   /^\/v1\/manga\/series\/[^/]+\/(?:chapters|copies|places)$/,
   /^\/v1\/manga\/source\/[^/]+$/,

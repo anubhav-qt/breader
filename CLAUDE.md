@@ -88,6 +88,12 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `/manga/source/:id/places`, only places the reader's sources would ask, `placesOf`) and shows the best copy before the
   search ends (`useCopies`' `kept`); a series read from there before every copy was measured moves to the best one from
   its next chapter (`onBetter`, `setRemoteUrl`).
+  A copy whose site won't send its first picture is down for everyone (`manga:v1:down`, `server/src/manga/down.ts`,
+  `GET /manga/down`): its pages fail at once (`manga_down`), and home's copy 0 tries one page an hour till it comes.
+  A dead page whose list was asked within a minute fails at once, never asked twice (`LISTED_FRESH_MS`, `suwayomi.ts`).
+  The app reads the next best copy instead (`readFrom`, `books/down.ts`), from the first failed page on this device:
+  the reader swaps in place, no loader (`SWAP_COPY`, App.tsx), once, with one thin toast naming both (`useCopyDown`).
+  A page that fails shows its loader and is asked again by itself (2 s, doubling to 30 s); readers never get Try again.
 - Coloured (`features/manga/coloured.ts`): a series with a copy of an edition in colour (`sharpestColour`) gets a switch on
   its page, in its ⋯ and four swatches beside Aa in the reader (coloured while on, `SWATCHES`), kept on this device per colour copy (`breader.coloured.v1`; each
   series' colour copy noted by its places' ids, `breader.colourCopies.v1`). Each grey page fades to the colour copy's page

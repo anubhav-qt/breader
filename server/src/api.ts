@@ -97,7 +97,7 @@ const engine = makeEngine(env);
 const speech = engine ? makeSpeech(env, engine, diskOpts) : null;
 // Manga on both: the fallback reads Suwayomi's sources through the one on AWS (SUWAYOMI_URL), or MangaDex alone without it.
 const mangaOn = env.MANGADEX;
-const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light, lookAtPages: !light, disk: diskOpts };
+const mangaOptions: MangaOptions = { dir: env.MANGA_CACHE_DIR, cacheBytes: mangaCacheMb(env) * 1024 * 1024, store: answers, light, lookAtPages: !light, disk: diskOpts, downStore: redis };
 // Everything fetched, kept for good on the laptop (lib/archive.ts).
 const archiveMb = mangaArchiveMb(env);
 let archive: Archive | null = null;
@@ -199,6 +199,13 @@ let warming: NodeJS.Timeout | undefined;
 if (isLeader && manga) {
   void manga.warm();
   warming = setInterval(() => void manga.warm(), 15 * 60_000);
+}
+
+// Copies whose pages stopped coming (manga/down.ts): each tried again an hour after it went down, then each hour.
+let downAt: NodeJS.Timeout | undefined;
+if (isLeader && manga) {
+  const checkDown = () => manga.down.check((chapterId, n) => manga.sourcePage(chapterId, n, true)).catch((err) => log.warn({ err }, 'checking copies down failed'));
+  downAt = setInterval(() => void checkDown(), 5 * 60_000);
 }
 
 // And once a day, at 04:00 in India, the first 50 of each of Browse's lists and everything
@@ -626,6 +633,7 @@ const stop = () => {
   clearInterval(chores);
   clearInterval(egressAt);
   clearInterval(warming);
+  clearInterval(downAt);
   clearTimeout(prefetchAt);
   clearTimeout(keepAt);
   clearTimeout(adultAt);

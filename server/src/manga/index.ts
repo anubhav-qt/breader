@@ -7,6 +7,7 @@ import { log } from '../log.ts';
 import { copiesOf, measure } from './copies.ts';
 import { Covers, type Cover, type CoverWidth } from './covers.ts';
 import type { Archive } from '../lib/archive.ts';
+import { makeDown, type Down } from './down.ts';
 import { Disk, pictureType, type DiskOptions, type Picture, type Pooled } from './disk.ts';
 import { DEADLINE, find, GRACE, wantedKind, type Place, type Wanted } from './find.ts';
 import { copiesOfCard, isCardsSeries } from './anifound.ts';
@@ -56,6 +57,8 @@ export interface Manga {
   /** How many pages a chapter of a source has. */
   sourcePages(chapterId: string): Promise<number>;
   sourcePage(chapterId: string, n: number, quiet?: boolean): Promise<Picture>;
+  /** Copies whose pages stopped coming, tried again each hour (down.ts). */
+  down: Down;
   /** How many full size pages any chapter has, MangaDex's or a source's. */
   chapterPages(chapterId: string): Promise<number>;
   /** Any chapter's full size page, MangaDex's or a source's; quiet: not counted as read (disk.ts). */
@@ -123,6 +126,8 @@ export interface MangaOptions {
   pooled?: Pooled | null;
   /** Shared direct-disk mode when multiple API copies share one folder (ADR 0008). */
   disk?: DiskOptions;
+  /** Where every API copy keeps the copies down (Redis); null: this process alone (down.ts). */
+  downStore?: Store | null;
 }
 
 const off = () => new ApiError(404, 'manga_not_found', 'That source isn’t on, on this server.');
@@ -174,7 +179,8 @@ export function makeManga(opts: MangaOptions): Manga {
   let mal: Mal | null = null;
   if (opts.malClientId) mal = makeMal({ clientId: opts.malClientId, fetch: opts.fetch, pace });
   let suwayomi: Suwayomi | null = null;
-  if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled });
+  const down = makeDown(opts.downStore ?? null);
+  if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled, down });
 
   /** Suwayomi, when this server has one. */
   function onSuwayomi(): Suwayomi {
@@ -559,6 +565,7 @@ export function makeManga(opts: MangaOptions): Manga {
     sourceCover: (id, size, early) => onSuwayomi().cover(id, Number(size) as CoverWidth, early),
     sourcePages: (chapterId) => onSuwayomi().pages(chapterId),
     sourcePage: (chapterId, page, quiet) => onSuwayomi().page(chapterId, page, quiet),
+    down,
     chapterPages: (chapterId) => {
       if (chapterId.startsWith('sw:')) return onSuwayomi().pages(chapterId);
       return dex.pages(chapterId);

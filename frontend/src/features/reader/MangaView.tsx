@@ -11,6 +11,7 @@ import { MangaZoom, type Look } from './MangaZoom';
 import { useNarrowPortrait, type MangaDir, type MangaLayout } from './settings';
 import { WHOLE, shownOf, stepsOf } from './steps';
 import { runTurn } from './turn';
+import { againAfter } from './again';
 import { Ring } from '../../components/Ring';
 import type { Tint } from './colour/tint';
 
@@ -898,14 +899,45 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
   }), [goTo, turn, total, at.page, book]);
 
   /** A page that wouldn't open, asked for again. */
-  const retry = (i: number) => {
+  const retry = useCallback((i: number) => {
     setSrcs((m) => {
       const next = new Map(m);
       next.delete(i);
       return next;
     });
     void pics.retry(i).then((url) => setSrcs((m) => new Map(m).set(i, url)));
-  };
+  }, [pics]);
+
+  // A page that wouldn't open keeps its loader and is asked for again by itself, sooner first: the reader
+  // never retries (a copy that stays down moves the series to the next, books/down.ts).
+  const shownSrcs = useRef(srcs);
+  shownSrcs.current = srcs;
+  const again = useRef(new Map<number, { tries: number; timer: number | null }>());
+  useEffect(() => {
+    const pending = again.current;
+    for (const i of [...pending.keys()]) {
+      if (typeof srcs.get(i) === 'string') pending.delete(i);
+    }
+    for (const [i, src] of srcs) {
+      if (src !== null) continue;
+      const one = pending.get(i) ?? { tries: 0, timer: null };
+      if (one.timer !== null) continue;
+      const delay = againAfter(one.tries);
+      one.tries += 1;
+      one.timer = window.setTimeout(() => {
+        one.timer = null;
+        // Let go of meanwhile (read past, or the chapter left): not asked for.
+        if (shownSrcs.current.get(i) !== null) return;
+        retry(i);
+      }, delay);
+      pending.set(i, one);
+    }
+  }, [srcs, retry]);
+  useEffect(() => () => {
+    for (const one of again.current.values()) {
+      if (one.timer !== null) window.clearTimeout(one.timer);
+    }
+  }, []);
 
   /** The loader and the page’s number, in a page’s box while its picture is on its way. */
   const waiting = (i: number) => (
@@ -920,14 +952,8 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
   const picture = (i: number) => {
     const src = srcs.get(i);
     if (src === undefined) return waiting(i);
-    if (src === null) {
-      return (
-        <span className="mg-broken">
-          <span>{`Page ${i + 1} won’t open`}</span>
-          <button type="button" onClick={(e) => { e.stopPropagation(); retry(i); }}>Try again</button>
-        </span>
-      );
-    }
+    // It wouldn't open: asked for again by itself (above), loading till it comes.
+    if (src === null) return waiting(i);
     const loading = settled.get(i) !== src;
     const colour = tints.get(i);
     let tintClass = 'mg-tint';

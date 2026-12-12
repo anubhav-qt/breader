@@ -216,6 +216,11 @@ export function mangaRoutes(deps: Deps) {
     return c.json({ entries: await manga!.mal.readerList(user) } satisfies TrackerList);
   });
 
+  // The copies whose pages stopped coming: the app reads those series from their next best copy (manga/down.ts).
+  r.get('/manga/down', async (c) => {
+    return publicJson(c, 30, async () => ({ places: await manga!.down.places() }));
+  });
+
   // A series on one of Suwayomi's sources, by its source and address (SourceId).
   r.get('/manga/source/chapter/:id', async (c) => {
     return publicJson(c, 300, async () => ({ pages: await manga!.sourcePages(sourceId(c)) }));

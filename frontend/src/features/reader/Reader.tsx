@@ -6,6 +6,7 @@ import { remoteOf } from '../../books/remote';
 import { setColoured, useColourCopy, useColoured } from '../manga/coloured';
 import { Tint } from './colour/tint';
 import { Toast, type ToastMessage } from '../../components/Toast';
+import { useCopyDown } from './useCopyDown';
 import { paintBars } from '../../lib/bars';
 import { usePageTitle } from '../../lib/pageTitle';
 import { behindMark, chapterTitles, isAway, leave, markOrder, readingOrder, resume, type Visit } from './chapterBack';
@@ -57,6 +58,8 @@ interface Props {
   latest?: ReadState;
   /** On its way back into the library; the page no longer responds. */
   closing?: boolean;
+  /** Still under the book's opening (Reveal): its toasts wait till it's in sight. */
+  covered?: boolean;
   onBack: () => void;
   onSave: (read: ReadState) => void;
   /** Seconds spent reading, counted while the book is on screen and being read. */
@@ -80,7 +83,7 @@ const samePos = (a: Position, b: Position | undefined) => !!b && a.section === b
 
 const MEDIA_KEYS: Record<string, 'play' | 'pause' | 'toggle'> = { MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause' };
 
-export function Reader({ record, title, color, book, initial, latest, closing = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, aiElsewhere = false, onAi, onBook, series }: Props) {
+export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, aiElsewhere = false, onAi, onBook, series }: Props) {
   const [settings, update] = useReaderSettings();
   // Each manga scrolls until a layout is picked for it, and keeps the one picked, for narrow screens
   // apart from wide ones. Only manga from Japan is read a panel at a time, and a manhwa or manhua is
@@ -555,6 +558,8 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     return () => leave(id, leaving.current ? null : visit);
   }, [record.id, visit]);
   const here = useRef<Loc | null>(null);
+  /** Where the reader is, for opening the series again there from another copy (useCopyDown). */
+  const herePos = useRef<Position | null>(null);
   // When the place last saved was read. Opening at the place kept isn't reading there anew, so it
   // keeps its time until the reader moves on, and can't overrule a place read later on another
   // device that's still on its way here. A chapter picked to open at is read there now.
@@ -583,6 +588,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     lastAt.current = l.progress;
     if (moved > 0 && moved <= 1500) wordsRead.current += Math.round(moved);
     const pos = { section: l.section, block: l.block, offset: l.offset };
+    herePos.current = pos;
     const place = { pos, progress: l.progress, line: l.line, screen: l.screen };
     let before = marker.get();
     let mark: ReadMark;
@@ -659,6 +665,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     view.current?.listen.reach({ section: m.pos.section, block: m.pos.block, start: m.pos.offset, end: m.pos.offset, text: '' }, 0);
   }, [marker, behind, book]);
   const names = (i: number) => chapterName(chapterTitles(book, chapters), i);
+  const [copyToast, copyToastDone] = useCopyDown(book, record, herePos);
   const awayToast = useMemo<ToastMessage | null>(() => {
     if (!away) return null;
     // A series from a catalogue keeps its places by chapter: its pages can move between openings.
@@ -928,7 +935,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
           <InstrumentChrome {...chromeProps} />
         </div>
       </div>
-      <Toast className="rd-toast" toast={closing || behind ? null : awayToast} onDone={() => setAway(null)} />
+      <Toast className="rd-toast" toast={closing || behind || covered ? null : (awayToast ?? copyToast)} onDone={awayToast ? () => setAway(null) : copyToastDone} />
       <AnimatePresence>
         {behind && !closing && <ChapterBack here={names(behind.here)} mark={names(behind.mark)} onKeep={keepHere} onBack={backToMark} onClose={() => setBehind(null)} />}
       </AnimatePresence>

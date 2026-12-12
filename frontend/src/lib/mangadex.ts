@@ -195,6 +195,8 @@ export const sources = {
   },
   /** Its copies, each group's pages measured: a few pages fetched the first time. */
   copies: (id: string) => ask(() => api.manga.get<MangaCopies>(`/v1/manga/source/${id}/copies`, 90_000)),
+  /** The copies whose pages stopped coming (server manga/down.ts), by their series' ids. */
+  down: () => ask(() => api.manga.get<{ places: string[] }>('/v1/manga/down', 3_000)),
   /** Everywhere the walk found it and each place's copies, null when it hasn't. */
   places: (id: string, picks: PlacesPicks) => ask(() => placesAt(`/v1/manga/source/${id}/places`, picks)),
   /** How many pages a chapter has: R2's count when it holds it, or Suwayomi learns it from its source. */

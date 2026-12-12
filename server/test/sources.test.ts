@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
 import type { Store } from '../src/lib/cache.ts';
@@ -146,6 +146,8 @@ function fakeSuwayomi() {
     lag: new Map<string, number>(),
     /** Suwayomi itself not answering. */
     down: false,
+    /** Series whose pictures the site won't send, by id: Suwayomi answers 503, as Atsumaru's did. */
+    deadPictures: new Set<number>(),
     perPage: 20,
     /**
      * Whether Suwayomi has every series and chapter already. Without, only those it found, by a
@@ -296,6 +298,7 @@ function fakeSuwayomi() {
     if (m) {
       const s = seriesById(Number(m[1]));
       calls.push({ op: 'picture', source: String(s?.id) });
+      if (s && state.deadPictures.has(s.id)) return new Response('Service Unavailable', { status: 503 });
       const upload = s && s.uploads?.[Number(m[2]) - localOf(s) * 1000];
       if (upload) return new Response(pageOf(upload.width));
       if (s?.tall) return new Response(await sharp({ create: { width: 80, height: 1200, channels: 3, background: { r: 200, g: 40, b: 40 } } }).png().toBuffer());
@@ -772,6 +775,34 @@ describe('a series from a source', () => {
     // Named the old way, by the number the laptop's own Suwayomi had it by, or not an id at all.
     expect((await b.get('/v1/manga/source/sw:7')).status).toBe(400);
     expect((await b.get('/v1/manga/source/sw:abc')).status).toBe(400);
+  });
+
+  it('gives up on a dead page at once when its page list was just asked, and asks a list kept a while again once', async () => {
+    const { b, sw } = await setup();
+    sw.state.series = [
+      { id: 7, source: '11', title: 'Dead now', chapters: [1, 2] },
+      { id: 8, source: '11', title: 'Dead later', chapters: [1, 2] },
+    ];
+    sw.state.deadPictures = new Set([7, 8]);
+    const ops = () => sw.calls.map((c) => c.op).filter((op) => op === 'pages' || op === 'picture');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect((await b.get(`/v1/manga/source/chapter/${cid(8, 8000)}`)).body).toEqual({ pages: 3 });
+      sw.calls.length = 0;
+      // Its list asked just now: the same list again would name the same dead picture.
+      const now = await b.get(`/v1/manga/source/chapter/${cid(7, 7000)}/0`);
+      expect(now.status).toBe(503);
+      expect(now.body.code).toBe('manga_unreachable');
+      expect(ops()).toEqual(['pages', 'picture']);
+      sw.calls.length = 0;
+      // A list kept a while: the site may have moved its pictures, so it's asked again, once.
+      vi.setSystemTime(Date.now() + 61_000);
+      const later = await b.get(`/v1/manga/source/chapter/${cid(8, 8000)}/0`);
+      expect(later.status).toBe(503);
+      expect(ops()).toEqual(['picture', 'pages', 'picture']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads a series another Suwayomi found, taking it in from its site by its address first', async () => {

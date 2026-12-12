@@ -90,6 +90,8 @@ export interface MangaBook {
     page: string | null;
     origin?: MangaKind | null;
     chapters: RemoteChapter[];
+    /** The best copy's name, when it isn't answering and this one is read instead (books/down.ts). */
+    instead?: string;
     prev?: { label: string; at: Position };
     next?: { label: string; at: Position };
   };

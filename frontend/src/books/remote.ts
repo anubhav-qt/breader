@@ -3,12 +3,15 @@ import { ApiError, OfflineError } from '../lib/api';
 import { mangadex, sources } from '../lib/mangadex';
 import { store } from '../lib/store';
 import { WORDS_PER_MANGA_PAGE } from '../lib/format';
+import { downPlaces, pageFailed, readFrom, readingFrom, takeMovedOff } from './down';
 import { numberedBefore } from './mark';
 import type { BookRecord, MangaBook, Position, RemoteChapter, TocItem } from './types';
 
 /* Chapters kept offline (kept.ts) come with a manga's first page, not with the library. */
 const keptHere = () => import('./kept');
 const pageFor = async (chapter: string, n: number) => (await keptHere()).pageFor(chapter, n);
+/** A chapter's page n, as a book asks for it. */
+type PageOf = (c: RemoteChapter, n: number) => Promise<Blob>;
 
 /*
  * A manga read from a catalogue, its chapters one after another in one book, so it scrolls on from
@@ -230,14 +233,14 @@ async function aboutMangaDex(series: string): Promise<About> {
   }
 }
 
-async function openMangaDex(rec: BookRecord, series: string, about: About, picked: MangaChapter[]): Promise<MangaBook> {
+async function openMangaDex(rec: BookRecord, series: string, about: About, picked: MangaChapter[], page: PageOf): Promise<MangaBook> {
   const { chapters, total } = laidOut(picked);
   if (!total) {
     throw new Error(chapters.length
       ? 'Every chapter of this manga in this language is read on its publisher’s own site. The links are in its chapter list.'
       : 'MangaDex has no chapters of this manga in this language yet.');
   }
-  return bookOf(rec, { name: about.name, series, page: about.page, origin: about.origin, chapters }, total, (c, n) => pageFor(c.id, n));
+  return bookOf(rec, { name: about.name, series, page: about.page, origin: about.origin, chapters }, total, page);
 }
 
 /**
@@ -284,7 +287,7 @@ function inARow(counts: number[]): number {
  * A series a few chapters at a time: a source's, or MangaDex's with chapters filled in from one.
  * `id` names it for what's kept offline.
  */
-async function openWindowed(rec: BookRecord, id: string, about: About, picked: MangaChapter[], at?: Position): Promise<MangaBook> {
+async function openWindowed(rec: BookRecord, id: string, about: About, picked: MangaChapter[], page: PageOf, at?: Position, instead?: string): Promise<MangaBook> {
   if (!picked.length) throw new Error('There are no chapters of this series yet.');
 
   // Suwayomi learns a chapter's pages by asking its source, so a few chapters around the place open.
@@ -338,10 +341,11 @@ async function openWindowed(rec: BookRecord, id: string, about: About, picked: M
       page: about.page,
       origin: about.origin,
       chapters,
+      ...(instead ? { instead } : {}),
       ...(before ? { prev: { label: before.label, at: startOf(before) } } : {}),
       ...(after ? { next: { label: after.label, at: startOf(after) } } : {}),
     };
-    const book = bookOf(rec, remote, total, (c, n) => pageFor(c.id, n));
+    const book = bookOf(rec, remote, total, page);
     // Progress and time left go by the whole series, of which only these chapters are open.
     const perChapter = total / Math.max(1, shown.length);
     /**
@@ -413,16 +417,38 @@ export async function wholeSeries(url: string | undefined): Promise<{ key: strin
   return { key: where.key, chapters: laidOut(picked).chapters };
 }
 
+const aboutOf = (w: Remote) => (w.kind === 'mangadex' ? aboutMangaDex(w.series) : aboutSource(w.id));
+
 export async function openRemote(rec: BookRecord, at?: Position): Promise<MangaBook> {
   const where = remoteOf(rec.url);
   if (!where) throw new Error('This manga’s address isn’t one Breader knows.');
+  // While its copy is down, read from the next best (books/down.ts).
+  const { read, instead } = readFrom(where, await downPlaces());
+  readingFrom(where, read);
+  // The copy that's down and named in the toast: its own, or one whose page just failed while reading.
+  let gone: Promise<About> | null = null;
+  const failedIn = takeMovedOff(where.key);
+  if (instead) gone = aboutOf(instead);
+  else if (failedIn) gone = aboutSource(failedIn);
   // The chapters its copy hasn't got, from the next best copies elsewhere, and where it's from, asked alongside.
-  const [list, fills, about] = await Promise.all([listOf(where), fillsOf(where.also), where.kind === 'mangadex' ? aboutMangaDex(where.series) : aboutSource(where.id)]);
-  let picked = filledIn(pickChapters(list, where.group), fills);
-  if (where.kind === 'mangadex') {
+  const [list, fills, about, was] = await Promise.all([listOf(read), fillsOf(read.also), aboutOf(read), gone]);
+  const page: PageOf = async (c, n) => {
+    try {
+      return await pageFor(c.id, n);
+    } catch (e) {
+      void pageFailed(e, c.id, where, read);
+      throw e;
+    }
+  };
+  let picked = filledIn(pickChapters(list, read.group), fills);
+  let book: MangaBook;
+  if (read.kind === 'mangadex' && !picked.some((c) => onSource(c.id))) {
     // Every page counted already, the whole series opens; with a source's chapters, a few at a time.
-    if (!picked.some((c) => onSource(c.id))) return openMangaDex(rec, where.series, about, picked);
-    picked = picked.filter((c) => !c.external);
+    book = await openMangaDex(rec, read.series, about, picked, page);
+  } else {
+    if (read.kind === 'mangadex') picked = picked.filter((c) => !c.external);
+    book = await openWindowed(rec, read.key, about, picked, page, at, was?.name);
   }
-  return openWindowed(rec, where.key, about, picked, at);
+  if (!was || !book.remote || book.remote.instead) return book;
+  return { ...book, remote: { ...book.remote, instead: was.name } };
 }

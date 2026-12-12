@@ -106,7 +106,8 @@ function fakeManga() {
     mal: null,
     keepPlaces: vi.fn(),
     placesOf: vi.fn(async (_id: string): Promise<SavedPlaces | null> => null),
-  } satisfies Manga;
+    down: { fetching: (_c: string, _n: number, f: () => Promise<never>) => f(), places: async () => [], check: async () => {} } as unknown as Manga['down'],
+    } satisfies Manga;
   return { manga, asked };
 }
 

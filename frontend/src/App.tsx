@@ -25,6 +25,7 @@ import { AddWhat } from './features/add/AddWhat';
 import { CATEGORIES, categoryOf, countOf, type Category } from './books/category';
 import { isEmptyFile } from './books/empty';
 import { coverOf, detectFormat, forget, loadRecord, parseSource, titleFromName } from './books/load';
+import { SWAP_COPY } from './books/down';
 import { recordFromBook } from './books/record';
 import { placeChapter, remoteCover, remoteOf, withAlso } from './books/remote';
 import type { BookEdit, BookRecord, LoadedBook, Position, ReadState } from './books/types';
@@ -446,6 +447,8 @@ export default function App() {
   const loadedId = useRef<string | null>(null);
   /** Goes up each time the reader steps back from a book still opening, so that load is dropped when it comes. */
   const openRun = useRef(0);
+  /** Each time the open series moved to another copy in place, so its reader starts afresh there. */
+  const [swaps, setSwaps] = useState(0);
   const toastId = useRef(0);
 
   const say = useCallback((text: string, more?: Omit<ToastMessage, 'id' | 'text'>) => {
@@ -878,6 +881,30 @@ export default function App() {
     window.addEventListener('breader:reopen', onReopen);
     return () => window.removeEventListener('breader:reopen', onReopen);
   }, [route, recordById, startLoad]);
+
+  // The open series' copy stopped answering (books/down.ts): its next best copy loads behind the page,
+  // then takes its place where the reader is, with no loader. If that fails too, it stays as it is.
+  useEffect(() => {
+    const onSwap = (e: Event) => {
+      const pos = (e as CustomEvent<{ pos?: Position }>).detail?.pos;
+      const rec = route.name === 'read' ? recordById.get(route.id) : undefined;
+      if (!pos || !rec) return;
+      const run = openRun.current;
+      forget(rec.id);
+      void loadRecord(rec, pos).then(
+        (book) => {
+          if (run !== openRun.current) return;
+          if (loadedId.current !== rec.id) return;
+          setStartAt({ id: rec.id, pos });
+          setLoaded({ id: rec.id, book });
+          setSwaps((n) => n + 1);
+        },
+        (err) => console.error(err),
+      );
+    };
+    window.addEventListener(SWAP_COPY, onSwap);
+    return () => window.removeEventListener(SWAP_COPY, onSwap);
+  }, [route, recordById]);
 
   /** A series into My manga, read from the copy picked: its cover kept here, its genres from its tags. */
   const addNewSeries = useCallback(async (about: About, url: string, at?: number, found?: ListIds): Promise<BookRecord> => {
@@ -2062,7 +2089,7 @@ export default function App() {
       {shown && shownRec && Reader && (
         <div className={`rd-host${leaving ? ' is-leaving' : ''}`} ref={hostRef}>
           <Reader
-            key={shown.id}
+            key={`${shown.id}:${swaps}`}
             record={shownRec}
             title={lib.edits[shown.id]?.title}
             color={normColor(lib.edits[shown.id]?.color ?? shownRec.color, shownRec.title)}
@@ -2070,6 +2097,7 @@ export default function App() {
             // A chapter picked on its series' page: there, whatever place was kept.
             initial={startAt?.id === shown.id ? { ...(lib.reads[shown.id] ?? { progress: 0, line: '', lastOpened: now }), pos: startAt.pos } : lib.reads[shown.id]}
             latest={lib.reads[shown.id]}
+            covered={!!opening || coverFor === shown.id}
             closing={!!leaving}
             onBack={back}
             onSave={onSave}

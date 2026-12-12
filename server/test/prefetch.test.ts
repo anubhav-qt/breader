@@ -212,6 +212,7 @@ describe('the daily prefetch', () => {
     mal: null,
       keepPlaces: vi.fn((_saved: SavedPlaces) => {}),
       placesOf: async () => null,
+      down: { fetching: (_c: string, _n: number, f: () => Promise<never>) => f(), places: async () => [], check: async () => {} } as unknown as Manga['down'],
     } satisfies Manga;
     return { manga, asked };
   }

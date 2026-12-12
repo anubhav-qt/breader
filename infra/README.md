@@ -622,7 +622,8 @@ ending, and these addresses have none, so one Cache Rule makes them cacheable (A
    ```
    Cache eligibility: **Eligible for cache**. Edge TTL: **Use cache-control header if present,
    bypass cache if not**. Leave the cache key as it is (the query string is part of it, so
-   `?saver=1`, `?size=`, `?lang=`, and `?q=` are kept apart).
+   `?saver=1`, `?size=`, `?lang=`, and `?q=` are kept apart). `/v1/manga/down` (copies down,
+   `max-age=30`) stays out of the rule: a copy back up should be read again within seconds.
 2. Caching › Tiered Cache: on, Smart Tiered Cache Topology (free).
 3. Check: ask `/v1/manga/anilist`, `/v1/manga/saved/names`, and `/v1/manga/series/<id>/chapters`
    twice; the second answer says `cf-cache-status: HIT`, while `/v1/manga/lists/...` and errors stay
