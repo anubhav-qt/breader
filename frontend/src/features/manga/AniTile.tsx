@@ -1,6 +1,7 @@
 import type { AniCard } from '@breader/shared/manga';
 import { IconCheck } from '../../components/icons';
 import { useLabels } from '../../data/labels';
+import { onCoverError } from '../../lib/coverMove';
 import { anilist } from '../../lib/mangadex';
 import { aniMeta } from './aniPick';
 
@@ -23,7 +24,7 @@ export function AniTile({ card, label, have = false, onPick, sizes }: TileProps)
     <button type="button" className="mdx-card" onClick={onPick}>
       <span className="mdx-cover">
         {card.cover ? (
-          <img src={small} srcSet={`${small} 256w, ${big} 512w`} sizes={sizes} alt="" loading="lazy" decoding="async" draggable={false} />
+          <img src={small} srcSet={`${small} 256w, ${big} 512w`} sizes={sizes} alt="" loading="lazy" decoding="async" draggable={false} onError={onCoverError} />
         ) : (
           <span className="mdx-nocover">{card.title}</span>
         )}

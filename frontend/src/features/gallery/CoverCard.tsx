@@ -3,6 +3,7 @@ import { motion, type Transition } from 'motion/react';
 import { useShelfCover } from '../../data/shelf';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
+import { coverErrorOr } from '../../lib/coverMove';
 import { useImportMark } from '../lists/importState';
 import { cardNames, markFor } from './names';
 import { chapterText, progressText } from './text';
@@ -133,7 +134,7 @@ export function CoverCard({ item, enter, words, manga = false, number, stack, op
             decoding="async"
             draggable={false}
             onLoad={() => setLoaded(true)}
-            onError={() => setBroken(true)}
+            onError={coverErrorOr(() => setBroken(true))}
           />
         )}
         {showTitle && (

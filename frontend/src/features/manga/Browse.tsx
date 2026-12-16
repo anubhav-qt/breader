@@ -6,6 +6,7 @@ import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
 import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
+import { onCoverError } from '../../lib/coverMove';
 import { AniTile } from './AniTile';
 import { primeFound, useAniFound } from './aniPick';
 import { endOf, liveWanted, notSaved } from './findMore';
@@ -645,7 +646,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     <button type="button" className="mdx-card" onClick={c.pick}>
       <span className="mdx-cover">
         {c.cover ? (
-          <img src={c.cover.src} srcSet={c.cover.srcSet} sizes={TILE_SIZES} alt="" loading="lazy" decoding="async" draggable={false} />
+          <img src={c.cover.src} srcSet={c.cover.srcSet} sizes={TILE_SIZES} alt="" loading="lazy" decoding="async" draggable={false} onError={onCoverError} />
         ) : (
           <span className="mdx-nocover">{c.title}</span>
         )}

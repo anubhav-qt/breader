@@ -98,6 +98,9 @@ async function placesAt(path: string, picks: PlacesPicks): Promise<SavedPlaces |
   return answer.saved;
 }
 
+/** A MangaDex cover's path on the server, at one of its two sizes. */
+const coverPath = (id: string, file: string, size: 256 | 512) => `/v1/manga/cover/${id}/${encodeURIComponent(file)}?size=${size}`;
+
 export const mangadex = {
   state: () => ask(() => api.manga.get<MangaState>('/v1/manga')),
   search: (s: MangaSearch) => ask(() => api.manga.get<MangaSearchResult>(searchPath(s), 20_000)),
@@ -130,11 +133,12 @@ export const mangadex = {
     if (saver) path += '?saver=1';
     return (await ask(() => api.manga.raw(path, undefined, 45_000))).blob();
   },
-  coverUrl: (id: string, file: string, size: 256 | 512) => mangaUrl(`/v1/manga/cover/${id}/${encodeURIComponent(file)}?size=${size}`),
+  coverUrl: (id: string, file: string, size: 256 | 512) => mangaUrl(coverPath(id, file, size)),
+  /** A cover as a picture, from the next server when the first is away; undefined when none has it. */
   async cover(id: string, file: string, size: 256 | 512): Promise<Blob | undefined> {
     try {
-      const res = await fetch(mangadex.coverUrl(id, file, size));
-      return res.ok ? await res.blob() : undefined;
+      const res = await api.manga.raw(coverPath(id, file, size), undefined);
+      return await res.blob();
     } catch {
       return undefined;
     }
@@ -215,10 +219,10 @@ export const sources = {
   },
   /** A cover's address on the server, from its path in a card (/v1/manga/source/<id>/cover). */
   coverUrl: (path: string) => mangaUrl(path),
+  /** A cover as a picture, from the next server when the first is away; undefined when none has it. */
   async cover(path: string): Promise<Blob | undefined> {
     try {
-      const res = await fetch(sources.coverUrl(path));
-      if (!res.ok) return undefined;
+      const res = await api.manga.raw(path, undefined);
       return await res.blob();
     } catch {
       return undefined;

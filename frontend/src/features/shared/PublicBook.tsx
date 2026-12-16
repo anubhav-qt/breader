@@ -3,6 +3,7 @@ import { genreIds, genreName } from '@breader/shared/genres';
 import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import type { ShelfItem } from '../../data/useLibrary';
+import { coverErrorOr } from '../../lib/coverMove';
 import { duration, minutesFor } from '../../lib/format';
 import { cardNames, markFor } from '../gallery/names';
 import { bookVars } from '../gallery/vars';
@@ -73,7 +74,7 @@ export function PublicBook({ book: b, from, mine, personal, onRead, onAddTo, onC
               </span>
             </span>
           ) : (
-            <img src={b.coverUrl} alt="" draggable={false} onError={() => setBroken(true)} />
+            <img src={b.coverUrl} alt="" draggable={false} onError={coverErrorOr(() => setBroken(true))} />
           )}
         </div>
         <div className="mds-info">

@@ -3,6 +3,7 @@ import { animate, motion, useMotionValue } from 'motion/react';
 import { useShelfCover } from '../../data/shelf';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
+import { coverErrorOr } from '../../lib/coverMove';
 import { useImportMark } from '../lists/importState';
 import { blotsFor, maskFor, radiiFor } from './blots';
 import { inkFor, rgbCss, useCoverColour } from './coverColour';
@@ -285,7 +286,7 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
               <span className="cv-mark">{markFor(n.title, n.vol)}</span>
             </span>
           ) : (
-            <img src={b.coverUrl} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />
+            <img src={b.coverUrl} alt="" draggable={false} decoding="async" onError={coverErrorOr(() => setBroken(true))} />
           )}
         </span>
         <Face eyebrow={eyebrow} title={title} full={n.title} author={n.author} foot={foot} />

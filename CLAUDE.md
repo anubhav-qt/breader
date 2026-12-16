@@ -54,6 +54,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   manga's answers kept in R2 under `answers/` so a restart reads them back (`server/src/lib/answers.ts`).
 - The app knows every server (`VITE_API_SERVERS`, home first), times their `/health` and picks
   (`frontend/src/lib/servers.ts`, `frontend/src/lib/api.ts`); timeouts and gateway errors move to the next.
+  A manga cover that fails to load asks its server once and, if it's away, loads from the next, once a server
+  (`moveCover`, `lib/coverMove.ts`, `nextMangaServer`); a cover fetched as a picture moves on as manga does (`api.manga.raw`).
 - Loaders are Doto dots (`components/dots.ts`): `Ring.tsx` waits (14 to 30 px,
   all rings in one frame), `Reveal.tsx` opens a book: the ring, and once a book that was waited for is in, the
   word "breader" written out before it opens (a quick open skips it). Less motion: still dots. A series' page

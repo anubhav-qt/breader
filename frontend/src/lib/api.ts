@@ -341,6 +341,21 @@ async function manga(path: string, body: unknown, timeout: number): Promise<Resp
 /** An address for a manga picture to load straight from: the server manga is asked of (mangaServer). */
 export const mangaUrl = (path: string) => mangaServer() + path;
 
+/**
+ * After a manga picture from `url` failed to load: the server it came from and the next one to
+ * load it from, when that server is away (a gateway's answer, or none). null when it answered (it
+ * hasn't that picture), when there's no other, or when `url` isn't on one of ours.
+ */
+export async function nextMangaServer(url: string): Promise<{ from: ApiBase; to: ApiBase } | null> {
+  const from = [...SERVERS, ...STANDBY].find((s) => url.startsWith(s + '/'));
+  if (from === undefined) return null;
+  const res = await fetchFrom(from, url.slice(from.length), undefined, TIMEOUT);
+  if (!(await away(res))) return null;
+  const to = nextWithMedia(from);
+  if (to === null) return null;
+  return { from, to };
+}
+
 export const api = {
   /** The home server alone, for the server voice: JSON, or the response itself for its sound. */
   laptop: {

@@ -445,6 +445,53 @@ describe('picking among servers', () => {
     await api.get('/v1/me');
     expect(mangaUrl('/v1/manga/anilist/cover/1?size=256')).toBe(`${EU}/v1/manga/anilist/cover/1?size=256`);
   });
+
+  it('moves a picture that failed to load to the next server only when its own is away', async () => {
+    const { nextMangaServer } = await loadMany(AZ, HOME);
+    down.add(HOME);
+    const cover = `${HOME}/v1/manga/anilist/cover/1?size=256`;
+    expect(await nextMangaServer(cover)).toEqual({ from: HOME, to: AZ });
+    expect(asked.map((a) => a.url)).toEqual([cover]);
+  });
+
+  it('leaves a picture where it is when its server answered', async () => {
+    const { nextMangaServer } = await loadMany('', `${HOME},${EU}`);
+    expect(await nextMangaServer(`${HOME}/v1/manga/anilist/cover/1?size=256`)).toBeNull();
+  });
+
+  it('leaves a picture where it is when there is no other server', async () => {
+    const { nextMangaServer } = await loadMany('', HOME);
+    down.add(HOME);
+    expect(await nextMangaServer(`${HOME}/v1/manga/anilist/cover/1?size=256`)).toBeNull();
+  });
+
+  it('asks nothing for a picture not on one of its servers', async () => {
+    const { nextMangaServer } = await loadMany(AZ, HOME);
+    down.add(HOME);
+    expect(await nextMangaServer('blob:https://app.example/1')).toBeNull();
+    expect(await nextMangaServer(`${HOME}.evil/v1/manga/anilist/cover/1`)).toBeNull();
+    expect(asked).toHaveLength(0);
+  });
+
+  it('never moves a picture to a server that sends JSON alone', async () => {
+    const { nextMangaServer } = await loadMany(AZ, `${HOME},${US}`, US);
+    down.add(HOME);
+    expect(await nextMangaServer(`${HOME}/v1/manga/source/x/cover`)).toEqual({ from: HOME, to: AZ });
+  });
+
+  it('fetches a cover from the next server when home is away', async () => {
+    await loadMany(AZ, HOME);
+    const { sources, mangadex } = await import('./mangadex.ts');
+    down.add(HOME);
+    expect(await sources.cover('/v1/manga/source/x/cover')).toBeInstanceOf(Blob);
+    expect(await mangadex.cover('m1', 'a.jpg', 256)).toBeInstanceOf(Blob);
+    expect(asked.map((a) => a.url)).toEqual([
+      `${HOME}/v1/manga/source/x/cover`,
+      `${AZ}/v1/manga/source/x/cover`,
+      `${HOME}/v1/manga/cover/m1/a.jpg?size=256`,
+      `${AZ}/v1/manga/cover/m1/a.jpg?size=256`,
+    ]);
+  });
 });
 
 describe('reading the answer', () => {
