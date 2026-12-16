@@ -447,30 +447,70 @@ describe('the keeper', () => {
 });
 
 describe('the fallback and the core', () => {
-  it('puts every approved one a library added on Azure’s Suwayomi, and removes none', async () => {
+  it('puts Breader’s defaults then every approved one a library added on Azure’s Suwayomi, and removes none', async () => {
     const { libraryId } = await registered();
+    const defaults = [pkgOf('zdefault'), pkgOf('adefault'), pkgOf('offdefault')];
+    await known('zdefault', 'approved', { core: true });
+    await known('adefault', 'approved');
+    await known('offdefault', 'off');
     await known('wanted', 'approved');
+    await known('picked', 'approved');
+    await known('approved', 'approved');
     await known('there', 'approved');
     await known('refused', 'refused');
     await db.insert(libraryExtensions).values([
       { libraryId, pkg: pkgOf('wanted') },
+      { libraryId, pkg: pkgOf('picked') },
       { libraryId, pkg: pkgOf('there') },
       { libraryId, pkg: pkgOf('refused') },
+      { libraryId, pkg: pkgOf('adefault') },
     ]);
-    const azure = fakeSuwayomi([storeEntry('wanted'), storeEntry('there', { isInstalled: true }), storeEntry('extra', { isInstalled: true })]);
-    expect(await keepWanted(db, azure.client)).toEqual([pkgOf('wanted')]);
-    expect(azure.installed).toEqual(new Set([pkgOf('wanted'), pkgOf('there'), pkgOf('extra')]));
+    const names = ['zdefault', 'adefault', 'offdefault', 'wanted', 'picked', 'approved', 'refused'];
+    const azure = fakeSuwayomi([...names.map((name) => storeEntry(name)), storeEntry('there', { isInstalled: true }), storeEntry('extra', { isInstalled: true })]);
+    const order = ['zdefault', 'adefault', 'picked', 'wanted'].map(pkgOf);
+    expect(await keepWanted(db, azure.client, defaults)).toEqual(order);
+    expect(azure.calls).toEqual(order.map((pkg) => `install ${pkg}`));
+    expect(azure.installed).toEqual(new Set([...order, pkgOf('there'), pkgOf('extra')]));
     // It writes nothing: home keeps the rows.
     expect((await rowOf('wanted')).installedAt).toBeNull();
-    expect(await keepWanted(db, azure.client)).toEqual([]);
+    expect((await rowOf('adefault')).core).toBe(false);
+    expect(await keepWanted(db, azure.client, defaults)).toEqual([]);
   });
 
-  it('asks nothing of Suwayomi when no library added one', async () => {
+  it('puts on Breader’s own default sources when none is passed', async () => {
+    const first = DEFAULT_SOURCES[0];
+    await db.insert(extensions).values({ pkg: first, name: 'first', lang: 'en', state: 'approved' });
+    const azure = fakeSuwayomi([{ ...storeEntry('first'), pkgName: first }]);
+    expect(await keepWanted(db, azure.client)).toEqual([first]);
+  });
+
+  it('goes on past one that fails to go on, and tries it again next time', async () => {
+    await known('broken', 'approved');
+    await known('fine', 'approved');
+    const azure = fakeSuwayomi([storeEntry('broken'), storeEntry('fine')], { [pkgOf('broken')]: { failAt: 'install' } });
+    const defaults = [pkgOf('broken'), pkgOf('fine')];
+    expect(await keepWanted(db, azure.client, defaults)).toEqual([pkgOf('fine')]);
+    expect(azure.installed).toEqual(new Set([pkgOf('fine')]));
+    expect(await keepWanted(db, azure.client, defaults)).toEqual([]);
+    expect(azure.calls.filter((c) => c === `install ${pkgOf('broken')}`)).toHaveLength(2);
+  });
+
+  it('skips one the store no longer lists', async () => {
+    await known('gone', 'approved');
+    await known('kept', 'approved');
+    const azure = fakeSuwayomi([storeEntry('kept')]);
+    expect(await keepWanted(db, azure.client, [pkgOf('gone'), pkgOf('kept')])).toEqual([pkgOf('kept')]);
+    expect(azure.calls).toEqual([`install ${pkgOf('kept')}`]);
+  });
+
+  it('asks nothing of Suwayomi when nothing is wanted', async () => {
+    await known('approved', 'approved');
+    await known('refused', 'refused');
     const azure = fakeSuwayomi();
     azure.client.list = async () => {
       throw new Error('asleep');
     };
-    expect(await keepWanted(db, azure.client)).toEqual([]);
+    expect(await keepWanted(db, azure.client, [pkgOf('refused')])).toEqual([]);
   });
 
   it('marks home’s own extensions core, and asks a reader’s own only for them', async () => {

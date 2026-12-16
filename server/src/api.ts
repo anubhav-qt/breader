@@ -598,8 +598,8 @@ if (isLeader && tidier && sampler) {
   }
 }
 
-// On the fallback, readers' own sources go on its Suwayomi, which starts each wake with the core
-// alone (keepWanted, extensions/keeper.ts): every minute while it's awake.
+// On the fallback, Breader's Default Sources and readers' own go on its Suwayomi, which starts each
+// wake with three (keepWanted, extensions/keeper.ts): every minute while it's awake.
 let wantedAt: NodeJS.Timeout | undefined;
 if (isLeader && manga && light && env.SUWAYOMI_URL) {
   const here = extensionsClient(env.SUWAYOMI_URL);
@@ -610,7 +610,7 @@ if (isLeader && manga && light && env.SUWAYOMI_URL) {
     try {
       await keepWanted(primary.db, here);
     } catch (err) {
-      log.warn({ err }, 'readers’ extensions couldn’t be put on this Suwayomi');
+      log.warn({ err }, 'sources couldn’t be put on this Suwayomi');
     } finally {
       putting = false;
     }

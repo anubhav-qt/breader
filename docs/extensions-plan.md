@@ -59,8 +59,10 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
    window (a sheet from the bottom on phones): every approved source with a tick, and at its foot a
    field "Request a Source" with a Request button, lit once the name typed is a site in the store.
    A requested one shows in the list as Requested. Mockups: https://claude.ai/artifact/GYBqt7uubTStBPExTJe7gJ
-3. Decided 2026-12-05: Azure too. Its Suwayomi starts each wake with the core alone, so its API puts in
-   every approved source a library added, every minute while awake (`keepWanted`), and removes none.
+3. Decided 2026-12-05: Azure too. Its Suwayomi starts each wake with three, so its API puts in
+   Breader's Default Sources, then every approved source a library added, every minute while awake
+   (`keepWanted`), and removes none. The defaults were added 2026-12-16: home away, Azure had only
+   the three its start script puts in.
    Home marks its own extensions `core`; any other approved or installed one is asked only for its readers.
 4. Decided 2026-12-06: Suwayomi 2 GB with a 1 GB heap, the test one 700 MB with 384 MB. An extension that
    keeps failing is taken off for all (3 daily checks in a row).

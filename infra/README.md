@@ -241,7 +241,9 @@ free plan, an answer that hasn't changed isn't written again, and a day stops at
 and 100,000 reads. Only Render writes there; the laptop doesn't.
 
 **Manga sources: Suwayomi.** One more service holds manga for every reader: `suwayomi` runs
-Mihon's extensions, from the Keiyoushi store. The API asks it itself, so a manga search looks in
+Mihon's extensions, from the Keiyoushi store (`EXTENSION_STORES`, its `index.pb`: Keiyoushi took
+`repo.json` away on 2026-12-16, and a Suwayomi that can't fetch its store forgets it at the next
+start). The API asks it itself, so a manga search looks in
 each installed extension as well as MangaDex, the same for everyone; readers never reach it. Its
 web page answers on the laptop only, so from elsewhere it's reached through SSH
 (`ssh -L 4567:localhost:4567 laptop`, then http://localhost:4567).

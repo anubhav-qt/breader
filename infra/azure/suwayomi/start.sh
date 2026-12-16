@@ -6,6 +6,10 @@
 
 EXTENSIONS=${EXTENSIONS_SH:-https://raw.githubusercontent.com/anubhav-qt/breader/dev/infra/aws/extensions.sh}
 
+# The store's address, set here too so a change reaches Azure at its next wake without suwayomi.sh.
+# keiyoushi took repo.json away on 2026-12-16; index.pb is the store itself.
+export EXTENSION_STORES='["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
+
 /home/suwayomi/startup_script.sh &
 server=$!
 

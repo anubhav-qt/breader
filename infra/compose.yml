@@ -19,7 +19,7 @@ x-suwayomi: &suwayomi
   restart: unless-stopped
 
 x-suwayomi-env: &suwayomi-env
-  EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json"]'
+  EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
   WEB_UI_CHANNEL: bundled
   WEB_UI_UPDATE_INTERVAL: "0"
   KCEF_ENABLED: "false"

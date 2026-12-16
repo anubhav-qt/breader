@@ -18,8 +18,9 @@ import { WORKED_2026_12_05 } from './worked.ts';
  *   one no longer approved (off or refused) goes. Only those installed here for readers
  *   (`installed_at`) are ever removed: the core is the owner's choice, by hand or in defaults.ts,
  *   and marked so (`core`).
- * - keepWanted, every minute on the fallback (api.ts): Azure's Suwayomi starts empty but for the
- *   core at each wake, so it puts in every approved extension a library added, and removes none.
+ * - keepWanted, every minute on the fallback (api.ts): Azure's Suwayomi starts with three at each
+ *   wake, so it puts in Breader's Default Sources, then every approved one a library added, and
+ *   removes none.
  * - tryNext, every minute on home's worker only: one queued trial, or else one daily check that's
  *   due, on the test Suwayomi. Every approved extension is checked, added by a library or not, so
  *   the picker never offers a dead one: FAILS_OFF failed checks in a row turn it off for everyone.
@@ -72,14 +73,23 @@ async function approveWorked(db: Db, worked: readonly string[]): Promise<number>
   return changed.length;
 }
 
-/** The approved extensions some library added. */
-async function wantedPkgs(db: Db): Promise<Set<string>> {
-  const rows = await db
+/**
+ * What the fallback's Suwayomi needs, each approved: Breader's Default Sources first, in their
+ * order, then those a library added, A to Z.
+ */
+async function fallbackPkgs(db: Db, defaults: readonly string[]): Promise<string[]> {
+  const approved = await db
+    .select({ pkg: extensions.pkg })
+    .from(extensions)
+    .where(eq(extensions.state, 'approved'));
+  const isApproved = new Set(approved.map((r) => r.pkg));
+  const firsts = defaults.filter((pkg) => isApproved.has(pkg));
+  const added = await db
     .selectDistinct({ pkg: libraryExtensions.pkg })
     .from(libraryExtensions)
-    .innerJoin(extensions, eq(extensions.pkg, libraryExtensions.pkg))
-    .where(eq(extensions.state, 'approved'));
-  return new Set(rows.map((r) => r.pkg));
+    .orderBy(libraryExtensions.pkg);
+  const rest = added.map((r) => r.pkg).filter((pkg) => isApproved.has(pkg) && !firsts.includes(pkg));
+  return [...firsts, ...rest];
 }
 
 /** The approved extensions, but the core: each one a reader may add. */
@@ -188,23 +198,29 @@ async function markCore(db: Db, onHome: Set<string>) {
   await db.update(extensions).set({ core: false }).where(eq(extensions.core, true));
 }
 
-/** Puts every approved extension a library added on this Suwayomi: the fallback's. Says which. */
-export async function keepWanted(db: Db, here: ExtensionsClient): Promise<string[]> {
-  const wanted = await wantedPkgs(db);
-  if (wanted.size === 0) return [];
+/**
+ * Puts Breader's Default Sources and every approved one a library added on this Suwayomi: the
+ * fallback's. Says which.
+ */
+export async function keepWanted(db: Db, here: ExtensionsClient, defaults: readonly string[] = DEFAULT_SOURCES): Promise<string[]> {
+  const wanted = await fallbackPkgs(db, defaults);
+  if (wanted.length === 0) return [];
   const store = await here.list();
+  const listed = new Set(store.map((x) => x.pkgName));
   const there = new Set(store.filter((x) => x.isInstalled).map((x) => x.pkgName));
   const installed: string[] = [];
   for (const pkg of wanted) {
+    // Gone from the store: home keeps its copy, but there's none to put on here.
+    if (!listed.has(pkg)) continue;
     if (there.has(pkg)) continue;
     try {
       await here.install(pkg);
       installed.push(pkg);
     } catch (err) {
-      log.warn({ err, pkg }, 'a reader’s extension couldn’t be put on this Suwayomi');
+      log.warn({ err, pkg }, 'a source couldn’t be put on this Suwayomi');
     }
   }
-  if (installed.length > 0) log.info({ installed }, 'readers’ extensions put on this Suwayomi');
+  if (installed.length > 0) log.info({ installed }, 'sources put on this Suwayomi');
   return installed;
 }
 

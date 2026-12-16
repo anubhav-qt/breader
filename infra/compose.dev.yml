@@ -47,7 +47,7 @@ services:
   suwayomi:
     image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366
     environment:
-      EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json"]'
+      EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
       WEB_UI_CHANNEL: bundled
       WEB_UI_UPDATE_INTERVAL: "0"
       KCEF_ENABLED: "false"

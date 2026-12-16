@@ -48,7 +48,7 @@ jq -n --arg location "$LOCATION" --arg env "$ENV_ID" --arg image "$IMAGE" --arg 
         command: ["tini", "-g", "--", "sh", "-c", $start],
         resources: { cpu: 0.75, memory: "1.5Gi" },
         env: [
-          { name: "EXTENSION_STORES", value: "[\"https://raw.githubusercontent.com/keiyoushi/extensions/repo/repo.json\"]" },
+          { name: "EXTENSION_STORES", value: "[\"https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb\"]" },
           { name: "EXTENSIONS_SH", value: $extensions },
           { name: "WEB_UI_CHANNEL", value: "bundled" },
           { name: "WEB_UI_UPDATE_INTERVAL", value: "0" },

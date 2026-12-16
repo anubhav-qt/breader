@@ -395,7 +395,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   The 423 that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,
   `copyStore`), unless refused or off since. The picker lists them A to Z (`byName`), those the library ticked first, set as it opens
   from the fresh list it waits for, so no row moves while it's open (`firstThenByName`, `orderOnce`); a series' page reads them first (`picksFor`).
-  Azure's API puts only those a library added on its own Suwayomi while awake (`keepWanted`); home's own are marked `core`:
+  Azure's API puts Breader's Default Sources, then those a library added, on its own Suwayomi while awake (`keepWanted`);
+  every Suwayomi reads the store at `index.pb` (keiyoushi took `repo.json` away on 2026-12-16); home's own are marked `core`:
   those put on by hand, and Breader's Default Sources listed in `extensions/defaults.ts`, which home's worker installs while
   approved (`keepDefaults`, never forcing one off or refused) and takes from readers' if installed for them.
   A search asks the core and the reader's own approved ones (`ext=` on `/manga/search`, `gateOf`, `extensions/sources.ts`);
