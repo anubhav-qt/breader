@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { PASSAGE_WORDS, paragraphsOf, PLACES, passages, SKIP_WORDS } from '../sample.ts';
 
 /*
@@ -67,4 +69,52 @@ test('a real book’s passages, parsed as the reader parses it', async () => {
   assert.equal(out.length, 1 + PLACES);
   for (const p of out) assert.equal(p.split(' ').length, PASSAGE_WORDS);
   assert.ok(!out[0].includes('Project Gutenberg'), 'skipped what comes before the story');
+});
+
+/** A PDF of one line a page. */
+function pdfOf(pages: string[]): Buffer {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const kids: string[] = [];
+  for (const line of pages) {
+    const drawn = `BT /F1 11 Tf 50 700 Td (${line}) Tj ET`;
+    objects.push(`<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`);
+    const contents = objects.length;
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contents} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`);
+    kids.push(`${objects.length} 0 R`);
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((body, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const table = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const at of offsets) out += `${String(at).padStart(10, '0')} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF`;
+  return Buffer.from(out, 'latin1');
+}
+
+/** The sampler as the server runs it (server/src/jobs/langs.ts): the book on stdin, in an image with no canvas package. */
+function sampled(book: Buffer, format: string) {
+  const noCanvas = new URL('./no-canvas.mjs', import.meta.url).href;
+  const cli = fileURLToPath(new URL('../cli/sample.ts', import.meta.url));
+  return spawnSync(process.execPath, ['--import', 'tsx', '--import', noCanvas, cli, format], { input: book, encoding: 'utf8' });
+}
+
+test('a PDF’s passages are all the sampler says on stdout, its warnings kept off it', () => {
+  const run = sampled(pdfOf(['La vieille maison dormait.', 'La pluie tombait sur la ville.']), 'PDF');
+  assert.equal(run.status, 0, run.stderr);
+  const { passages: out } = JSON.parse(run.stdout) as { passages: string[] };
+  assert.ok(out.join(' ').includes('La pluie tombait sur la ville.'), run.stdout);
+  // pdf.js did warn, as it does in the image: they can still be read there.
+  assert.match(run.stderr, /Warning: .*canvas/);
+});
+
+test('a book the sampler can’t read fails, with why on stderr and nothing on stdout', () => {
+  const run = sampled(Buffer.from('not a pdf'), 'PDF');
+  assert.equal(run.status, 1);
+  assert.equal(run.stdout, '');
+  assert.match(run.stderr, /Invalid PDF/);
 });

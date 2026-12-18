@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
 import { markTracker, opensAtMark, screenWords, withChaptersRead, type Place } from '../../books/mark';
@@ -35,7 +35,7 @@ import { castInSeries } from './voice/cast';
 import { useServerSeat } from './serverPanels';
 import { checkDevice } from './able';
 import { refreshSpeech } from './voice/server';
-import { mayReadOnServer, setVoicePrefs, spokenWpm, stepPace, stepRate, useVoicePrefs, voicePrefs } from './voice/prefs';
+import { mayReadOnServer, setCanLight, setVoicePrefs, spokenWpm, stepPace, stepRate, useVoicePrefs, voicePrefs } from './voice/prefs';
 import { useLoadState } from './voice/speaker';
 import { SIZE_MAX, SIZE_MIN, TWO_COLORS, mangaLookOf, panelled, scrollOnly, useNarrow, useReaderSettings, withMangaLook, type ThemeName } from './settings';
 import { flash, readBook, type Found } from './search';
@@ -122,6 +122,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   // A headset's press carries on from Immersive's light, which comes later.
   const lightAt = useRef<() => Sentence | undefined>(() => undefined);
   // What an AI made of the book, if the reader let one read along: Revisit's notes, 2 voices' marks (ai.ts).
+  // A PDF's pages are drawn, so its words can't light up: it reads in Normal (voice/prefs.ts).
+  useLayoutEffect(() => {
+    if (!closing) setCanLight(book.kind === 'flow');
+  }, [closing, book.kind]);
   const aiStatus = useAiStatus(record.id, ai);
   const loadNotes = useCallback(() => loadRevisit(record.id), [record.id]);
   const marks = useVoiceMarks(record.id, aiStatus);

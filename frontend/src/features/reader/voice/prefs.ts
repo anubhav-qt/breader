@@ -124,13 +124,40 @@ let prefs: VoicePrefs = {
 writeLocal(KEY, prefs);
 const subs = new Set<() => void>();
 
-export function setVoicePrefs(patch: Partial<VoicePrefs>) {
-  prefs = { ...prefs, ...patch };
-  writeLocal(KEY, prefs);
+/** Whether the open book's words can light up. A PDF's can't, so it reads in Normal whatever is picked. */
+let canLight = true;
+/** The choices as the open book reads with them: the ones kept, or in Normal where its words can't light up. */
+let inUse = prefs;
+
+/** Normal, with as many voices as the mode picked has. */
+function inNormal(p: VoicePrefs): VoicePrefs {
+  return { ...p, mode: 'normal', count: { ...p.count, normal: p.count[p.mode] } };
+}
+
+function changed() {
+  inUse = canLight ? prefs : inNormal(prefs);
   subs.forEach((s) => s());
 }
 
-export const voicePrefs = () => prefs;
+export function setVoicePrefs(patch: Partial<VoicePrefs>) {
+  prefs = { ...prefs, ...patch };
+  writeLocal(KEY, prefs);
+  changed();
+}
+
+/** Says whether the book just opened has words that can light up. The mode picked stays kept for the next that does. */
+export function setCanLight(can: boolean) {
+  if (can === canLight) return;
+  canLight = can;
+  changed();
+}
+
+export const voicePrefs = () => inUse;
+
+/** 1 voice or 2, kept for the mode picked. */
+export function setVoiceCount(n: 1 | 2) {
+  setVoicePrefs({ count: { ...prefs.count, [prefs.mode]: n } });
+}
 
 /** A step slower or faster. */
 export const stepPace = (dir: 1 | -1) => setVoicePrefs({ pace: Math.max(PACE.min, Math.min(PACE.max, prefs.pace + dir * PACE.step)) });
@@ -149,7 +176,7 @@ export function stepRate(dir: 1 | -1) {
 }
 export const useVoicePrefs = () => useSyncExternalStore(
   (f) => { subs.add(f); return () => { subs.delete(f); }; },
-  () => prefs,
+  () => inUse,
 );
 
 /**

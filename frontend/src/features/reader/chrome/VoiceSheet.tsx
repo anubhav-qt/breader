@@ -9,7 +9,7 @@ import type { Lang } from '@breader/shared/voices';
 import { ENGINE, readerVoices, type Mode, type VoiceInfo } from '../voice/catalog';
 import { unlockMusic } from '../music';
 import { checkDevice, useAble } from '../able';
-import { handheld, mayReadOnServer, MUSIC_VOLUME, PACE, pairFor, pickSide, pickVoice, RATES, readsOnServer, setVoicePrefs, sideOf, stepMusic, stepPace, useVoicePrefs, voiceFor, voicePrefs } from '../voice/prefs';
+import { handheld, mayReadOnServer, MUSIC_VOLUME, PACE, pairFor, pickSide, pickVoice, RATES, readsOnServer, setVoiceCount, setVoicePrefs, sideOf, stepMusic, stepPace, useVoicePrefs, voiceFor, voicePrefs } from '../voice/prefs';
 import { refreshSpeech, serverHas, useSpeech } from '../voice/server';
 import { missingAll, playSample, stopSample, useLoadState } from '../voice/speaker';
 import { SheetAi } from '../../ai/AiStatus';
@@ -66,8 +66,8 @@ interface Props {
   /** Absent where the browser can't run a voice. */
   onStart?: () => void;
   onStop?: () => void;
-  /** The book's words can light up without a voice (not a PDF's). */
-  canPace: boolean;
+  /** The book's words can light up (not a PDF's): without it, Normal is the only mode and goes unsaid. */
+  canLight: boolean;
   /** 2 voices for this book: ready, soon (an AI will read it), or off (its AI switch is off). */
   two: 'ready' | 'soon' | 'off';
   /** Background music for this book: ready, soon (an AI will score it), or off (its AI switch is off). */
@@ -89,7 +89,7 @@ interface Props {
   onLanguage?: () => void;
 }
 
-export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi, aiElsewhere, ai, bookId, castReady, lang, byHand, onLanguage }: Props) {
+export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onAi, aiElsewhere, ai, bookId, castReady, lang, byHand, onLanguage }: Props) {
   const prefs = useVoicePrefs();
   const round = useRound();
   const cast = useCast();
@@ -156,12 +156,12 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
     if (n === 'cast') {
       if (!castReady) { setWaiting('cast'); return; }
       setCastOn(true);
-      if (two === 'ready') setVoicePrefs({ count: { ...prefs.count, [mode]: 2 } });
+      if (two === 'ready') setVoiceCount(2);
       return;
     }
     if (n === 2 && two !== 'ready') { setWaiting('two'); return; }
     setCastOn(false);
-    setVoicePrefs({ count: { ...prefs.count, [mode]: n } });
+    setVoiceCount(n);
   };
   let count: Count = 1;
   if (two === 'ready') count = prefs.count[mode];
@@ -191,10 +191,10 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
     return (
       <div className="pnl vs">
         <div className="pnl-h">Read aloud</div>
-        <Segmented label="Mode" value={mode} onChange={setMode} options={MODES} />
+        {canLight && <Segmented label="Mode" value={mode} onChange={setMode} options={MODES} />}
         <p className="p-note vs-about">{NO_VOICES}</p>
-        {canPace && pace}
-        {canPace && music === 'ready' && <Music />}
+        {pace}
+        {pace && music === 'ready' && <Music canLight />}
       </div>
     );
   }
@@ -209,7 +209,12 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
   const faces = <VoiceFaces voices={grid} lit={lit} onPick={pickAndHear} />;
   const loading = load.key !== null;
   // The steps, numbered as there are: Mode, the language the reader gave, Voices, then speed and music.
-  let next = 2;
+  let next = 1;
+  let modeN = 0;
+  if (canLight) {
+    modeN = next;
+    next++;
+  }
   let langN = 0;
   if (byHand) {
     langN = next;
@@ -227,9 +232,11 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
     <div className="pnl vs" ref={onRoot}>
       <div className="pnl-h">Read aloud</div>
       <SheetAi p={ai} book={bookId} elsewhere={aiElsewhere} onAi={onAi} />
-      <Step n={1} title="Mode">
-        <Segmented bare label="Mode" value={mode} onChange={setMode} options={MODES} />
-      </Step>
+      {canLight && (
+        <Step n={modeN} title="Mode">
+          <Segmented bare label="Mode" value={mode} onChange={setMode} options={MODES} />
+        </Step>
+      )}
       {byHand && (
         <Step n={langN} title="Language">
           <div className="ctl tgrow">
@@ -262,7 +269,7 @@ export function VoiceSheet({ playing, onStart, onStop, canPace, two, music, onAi
         {mode === 'immersive' ? <Pace bare /> : <Segmented bare label="Speed" value={prefs.rate} onChange={(r) => setVoicePrefs({ rate: r })} options={RATES.map((r) => ({ v: r, label: `${r}×` }))} />}
       </Step>
       <Step n={musicN} title="Music">
-        <Music onLocked={musicLocked} />
+        <Music canLight={canLight} onLocked={musicLocked} />
       </Step>
       <div className="vs-foot">
         {loading ? (
@@ -398,8 +405,10 @@ function OnServer() {
  * Background music: on or off, and how loud, apart from the voice. A book whose music isn't made
  * yet has the switch looking off, and a tap on it says why (onLocked), as 2 voices does.
  */
-function Music({ onLocked }: { onLocked?: () => void }) {
+function Music({ canLight, onLocked }: { canLight: boolean; onLocked?: () => void }) {
   const { music, musicVolume } = useVoicePrefs();
+  let label = 'Background music while it reads aloud';
+  if (canLight) label = 'Background music while it reads aloud or lights up';
   const toggle = () => {
     setVoicePrefs({ music: !music });
     // Turned on while it reads, the music starts from this tap.
@@ -409,7 +418,7 @@ function Music({ onLocked }: { onLocked?: () => void }) {
     return (
       <div className="ctl tgrow">
         <span className="clbl">Background music</span>
-        <button type="button" className="tg is-muted" role="switch" aria-checked={false} aria-label="Background music while it reads aloud or lights up" onClick={onLocked} />
+        <button type="button" className="tg is-muted" role="switch" aria-checked={false} aria-label={label} onClick={onLocked} />
       </div>
     );
   }
@@ -417,7 +426,7 @@ function Music({ onLocked }: { onLocked?: () => void }) {
     <>
       <div className="ctl tgrow">
         <span className="clbl">Background music</span>
-        <button type="button" className="tg" role="switch" aria-checked={music} aria-label="Background music while it reads aloud or lights up" onClick={toggle} />
+        <button type="button" className="tg" role="switch" aria-checked={music} aria-label={label} onClick={toggle} />
       </div>
       <div className="ctl">
         <div className="clbl">Music volume</div>

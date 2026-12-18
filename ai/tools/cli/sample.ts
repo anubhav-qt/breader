@@ -1,3 +1,4 @@
+import { Console } from 'node:console';
 import { main, type Format } from '../lib.ts';
 import { paragraphsOf, passages } from '../sample.ts';
 
@@ -8,6 +9,9 @@ import { paragraphsOf, passages } from '../sample.ts';
  * The server runs it for each book file (server/src/jobs/langs.ts), a process of its own, so the
  * reader's parsers run on jsdom (extract.ts) away from the API.
  */
+
+// stdout is for the answer alone: pdf.js prints its warnings there, and one line of them spoils the JSON.
+globalThis.console = new Console(process.stderr);
 
 const FORMATS: Format[] = ['EPUB', 'PDF', 'TXT', 'MD', 'Text'];
 

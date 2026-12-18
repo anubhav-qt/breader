@@ -216,7 +216,8 @@ export function imageSampler(script = join(process.cwd(), 'ai/dist/sample.js')):
       child.on('error', reject);
       child.on('close', (code) => {
         if (code !== 0) {
-          reject(new Error(`The sampler stopped (${code}): ${Buffer.concat(err).toString().trim().slice(0, 300)}`));
+          // Why it stopped comes last, after any warnings.
+          reject(new Error(`The sampler stopped (${code}): ${Buffer.concat(err).toString().trim().slice(-300)}`));
           return;
         }
         try {

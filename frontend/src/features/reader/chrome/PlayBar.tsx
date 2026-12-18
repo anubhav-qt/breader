@@ -109,7 +109,7 @@ export function PlayBar({ book, narration, immersion, transport, panel, body, mu
   const main = mainAction(narration, immersion);
   const bits: Bits = { main, loading, lit: load.loaded / Math.max(1, load.total), transport, going };
   const voices = (
-    <VoicesButton open={panel === 'voice'} dot={design === 'C' && !seen} onClick={() => toggle('voice')} />
+    <VoicesButton open={panel === 'voice'} canImmerse={canImmerse} dot={design === 'C' && !seen} onClick={() => toggle('voice')} />
   );
   // How fast, on the right, wherever there's something to play.
   const speed = main && <Speed />;
@@ -329,16 +329,22 @@ function Speed() {
   );
 }
 
-function VoicesButton({ open, dot, onClick }: { open: boolean; dot: boolean; onClick: () => void }) {
+function VoicesButton({ open, canImmerse, dot, onClick }: { open: boolean; canImmerse: boolean; dot: boolean; onClick: () => void }) {
+  let name = 'Voices';
+  let tip = 'Voices and speed';
+  if (canImmerse) {
+    name = 'Voices and modes';
+    tip = 'Voices, speed and Immersive';
+  }
   return (
     <button
       type="button"
       className={`pl-icon pl-voices${open ? ' is-open' : ''}${dot ? ' has-dot' : ''}`}
       onClick={onClick}
-      aria-label="Voices and modes"
+      aria-label={name}
       aria-expanded={open}
       aria-haspopup="dialog"
-      data-tip="Voices, speed and Immersive"
+      data-tip={tip}
     >
       <DotIcon rows={VOICES} />
     </button>

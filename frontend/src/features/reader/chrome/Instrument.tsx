@@ -4,7 +4,7 @@ import { minutesFor } from '../../../lib/format';
 import { springs } from '../../../lib/springs';
 import { chapterAtFraction, chapterName, pad2, type Chapter } from '../chapters';
 import { paceLevel } from '../pacing';
-import { SHORTCUTS, namesOf, useBindings } from '../../keys/bindings';
+import { SHORTCUTS, namesOf, useBindings, type Shortcut } from '../../keys/bindings';
 import { AppearancePanel, ContentsPanel } from '../Panels';
 import { PACE, setVoicePrefs, stepPace, useVoicePrefs } from '../voice/prefs';
 import { useCast } from '../voice/cast';
@@ -49,6 +49,12 @@ const DROP_NAMES: Record<PanelName, string> = {
   keys: 'Keys',
   ai: 'AI reading along',
 };
+
+/** A PDF's words can't light up, so its voices have no modes. */
+function dropName(panel: PanelName, canLight: boolean): string {
+  if (panel === 'voice' && !canLight) return 'Voices';
+  return DROP_NAMES[panel];
+}
 
 /**
  * The reader's controls. Doto leads: the page's margins are readouts. The line above the text names the
@@ -255,7 +261,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
             className={`i3-drop is-${panel}${up ? ' is-up' : ''}`}
             data-panel
             role="dialog"
-            aria-label={DROP_NAMES[panel]}
+            aria-label={dropName(panel, book.kind === 'flow')}
             initial={{ clipPath: up ? UP_CLOSED : DROP_CLOSED, y: up ? 6 : -6 }}
             animate={{ clipPath: up ? UP_OPEN : DROP_OPEN, y: 0 }}
             exit={{ clipPath: up ? UP_CLOSED : DROP_CLOSED, y: up ? 6 : -6 }}
@@ -266,7 +272,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
               {panel === 'toc' ? (
                 <ContentsPanel book={book} title={title} loc={loc} canRemove={canRemove} onGo={(it) => { openPanel(null); onGo(it); }} onRemove={onRemove} />
               ) : panel === 'voice' && (narration || immersion) ? (
-                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canPace={!!immersion} two={two} music={music} onAi={letAi} aiElsewhere={aiElsewhere} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
+                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canLight={book.kind === 'flow'} two={two} music={music} onAi={letAi} aiElsewhere={aiElsewhere} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
               ) : panel === 'sleep' && sleep ? (
                 <SleepPanel asked={sleep.asked} chapters={chapters} playing={!!narration?.playing} onBack={sleep.back} onAwake={sleep.awake} />
               ) : panel === 'find' && search ? (
@@ -276,7 +282,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
               ) : panel === 'ai' ? (
                 <AiPanel p={aiProgress} book={bookId} />
               ) : panel === 'keys' ? (
-                <KeysPanel />
+                <KeysPanel canLight={book.kind === 'flow'} />
               ) : panel === 'paras' && immersion ? (
                 <ParagraphsPanel list={immersion.paragraphs} now={immersion.nowAt} onPick={(p) => { openPanel(null); immersion.pick(p); }} />
               ) : (
@@ -363,9 +369,10 @@ function SleepPanel({ asked, chapters, playing, onBack, onAwake }: { asked: Asle
 /** A book's keys, as the reader has them (Settings, Keyboard shortcuts). */
 const BOOK_GROUPS = new Set(['pages', 'play', 'book']);
 
-function KeysPanel() {
+export function KeysPanel({ canLight }: { canLight: boolean }) {
   const bindings = useBindings();
-  const rows = SHORTCUTS.filter((s) => BOOK_GROUPS.has(s.group)).map((s) => ({ s, keys: namesOf(bindings, s.id) }));
+  const works = (s: Shortcut) => BOOK_GROUPS.has(s.group) && (canLight || s.id !== 'light');
+  const rows = SHORTCUTS.filter(works).map((s) => ({ s, keys: namesOf(bindings, s.id) }));
   return (
     <div className="pnl">
       <div className="pnl-h">Keys</div>

@@ -276,6 +276,11 @@ describe('the image’s sampler', () => {
     await expect(garbled(Buffer.from('x'), 'EPUB')).rejects.toThrow();
   });
 
+  it('says why the script failed, however many warnings came first', async () => {
+    const warns = script('warns', `process.stderr.write('Warning: no canvas. '.repeat(50) + 'Not a book.'); process.exit(1);`);
+    await expect(warns(Buffer.from('x'), 'PDF')).rejects.toThrow('Not a book.');
+  });
+
   it('stops when asked to', async () => {
     const stuck = script('stuck', `setInterval(() => {}, 1000);`);
     const stop = new AbortController();

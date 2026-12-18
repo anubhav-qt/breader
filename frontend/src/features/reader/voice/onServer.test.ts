@@ -5,6 +5,7 @@ import { voiceByKey } from './catalog';
  * Where reading aloud happens (prefs.ts readsOnServer): a phone has a switch, on to start with;
  * anything else reads on the server only when it can't keep up.
  * Each language has its own voice picked, and its own pair for 2 voices.
+ * A book whose words can't light up reads in Normal.
  */
 
 // Whether this device keeps up, and which voices the server has: each test sets them.
@@ -29,6 +30,70 @@ const reset = () => {
   device.here = true;
   device.lacks.clear();
 };
+
+describe('a book whose words can’t light up (a PDF)', () => {
+  beforeEach(reset);
+
+  it('reads in Normal, at Normal’s speed, though Immersive is picked', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'immersive', rate: 1.25, pace: 600 });
+    expect(m.rateOf(m.voicePrefs())).toBe(2);
+    m.setCanLight(false);
+    expect(m.voicePrefs().mode).toBe('normal');
+    expect(m.rateOf(m.voicePrefs())).toBe(1.25);
+  });
+
+  it('stays in Normal as other choices change', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'immersive' });
+    m.setCanLight(false);
+    m.setVoicePrefs({ rate: 1.5 });
+    expect(m.voicePrefs().mode).toBe('normal');
+    expect(m.voicePrefs().rate).toBe(1.5);
+  });
+
+  it('leaves Immersive picked for the next book, on this visit and the next', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'immersive' });
+    m.setCanLight(false);
+    m.setVoicePrefs({ rate: 1.5 });
+    m.setCanLight(true);
+    expect(m.voicePrefs().mode).toBe('immersive');
+    const again = await load();
+    expect(again.voicePrefs().mode).toBe('immersive');
+  });
+
+  it('reads with as many voices as were picked in Immersive', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'immersive' });
+    m.setVoiceCount(2);
+    m.setCanLight(false);
+    expect(m.voicePrefs().count.normal).toBe(2);
+    // Normal's own count is as it was.
+    m.setCanLight(true);
+    expect(m.voicePrefs().count).toEqual({ normal: 1, immersive: 2 });
+  });
+
+  it('takes a new count, kept for the mode picked', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'immersive' });
+    m.setVoiceCount(2);
+    m.setCanLight(false);
+    m.setVoiceCount(1);
+    expect(m.voicePrefs().count.normal).toBe(1);
+    m.setVoiceCount(2);
+    expect(m.voicePrefs().count.normal).toBe(2);
+    m.setCanLight(true);
+    expect(m.voicePrefs().count).toEqual({ normal: 1, immersive: 2 });
+  });
+
+  it('keeps Normal’s count where Normal is picked', async () => {
+    const m = await load();
+    m.setVoicePrefs({ mode: 'normal', count: { normal: 1, immersive: 2 } });
+    m.setCanLight(false);
+    expect(m.voicePrefs().count.normal).toBe(1);
+  });
+});
 
 describe('read on server', () => {
   beforeEach(reset);

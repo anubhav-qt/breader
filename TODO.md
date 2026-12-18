@@ -1,5 +1,12 @@
 # Breader: to do later
 
+## Immersive on PDFs, properly (soon, asked by the owner 2026-12-18)
+A PDF's page is drawn as a picture, so nothing can dim or light up; its reader hides Immersive for now (`setCanLight`, `voice/prefs.ts`).
+- [ ] Know where each sentence and word sits on the drawn page (pdf.js's text positions, through the trim in `pdfCrop.ts`).
+- [ ] Dim the page and light the words over it, in every theme, in Pages and Scroll, with a voice and at the reader's own pace.
+- [ ] Begin from a tapped sentence, numbered paragraphs, and a stop at pictures, as other books have. A scan with no words stays without it.
+- [ ] Then show it again: the play bar's Immersive, the voice sheet's Mode, and their labels (`canImmerse`, `canLight`).
+
 ## Scalability plan (`docs/plan.md`, prepared 2026-12-07)
 - [x] Opt 1: Collapse `POST /v1/sync/push` hot path (`read.put`, `time.put`, simple `edit.put`) plus session check into `sync_push_batch` PLpgSQL function (1 Mumbai trip) with TS fallback for other types and parity tests (ADR 0007). (Load test `infra/load/inside.sh` not run yet; `breader-manga` test stack not running.)
 - [x] Opt 2 (step 1 of 2): Add shared manga catalog JSON routes to `shared/src/public.ts` (`isCookieFreePath` omits browser cookies on GET while `PUBLIC_CATALOG_OPEN = false` keeps exact-origin CORS and `private` caching for already-open tabs), add `trackRough` 15s rough TTL, narrow `isMedia` in `server/src/lib/media.ts`, add tests, and update Cloudflare Cache Rule docs in `infra/README.md`.

@@ -407,7 +407,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
           </div>
         </>
       )}
-      {kind !== 'manga' && (
+      {kind === 'flow' && (
         <div className="ctl tgrow">
           <span className="clbl">Always hide the voice bar</span>
           <button type="button" className="tg" role="switch" aria-checked={barHidden} aria-label="Always hide the voice bar in focus" onClick={() => setBarHidden(!barHidden)} />

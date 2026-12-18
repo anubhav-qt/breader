@@ -134,11 +134,13 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   English is Phonon 31M: 37 voices, the list shows 25 readers, the 12 character voices are for the AI cast.
   French, German, Spanish and Portuguese are Phonon 40m, a model each, 65 readers (ADR 0006,
   `docs/adr/0006-book-languages.md`). A book reads in its own language's voices: the `ai-langs` job
-  (`server/src/jobs/langs.ts`) tells it from a few passages into `library_items.lang`; play waits for it
+  (`server/src/jobs/langs.ts`) tells it from a few passages (`ai/tools/cli/sample.ts`, its stdout the JSON answer alone)
+  into `library_items.lang`; play waits for it
   (`voice/lang.ts`); another language gets the browser's own voice if it has one (`voice/browser.ts`).
   When it can't be told (`und`: both models unreachable, `ModelsOffline` in `lib/tidier.ts`, or no
   words), the app asks the reader, kept on that device (`chrome/AskLanguage.tsx`); they change it in
   Read aloud's Language step or the book's ⋯ (`langByHand`, `gallery/LanguageField.tsx`).
+  A PDF reads in Normal only and its reader never names Immersive (its pages are drawn: `setCanLight`, `voice/prefs.ts`; TODO.md).
   Every voice choice is kept per language (`voice/prefs.ts`). Models come from R2 `breader-models`
   (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
