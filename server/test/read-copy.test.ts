@@ -172,9 +172,12 @@ describe('reading from a copy', () => {
   it('lets the next server feed once the feeder stops', async () => {
     feeding.abort();
     await fed;
-    const next = await holdFeed(copy.pool);
-    expect(next).not.toBeNull();
-    next!.release(true);
+    // Postgres frees the lock a moment after its connection closes, so one ask can come too soon.
+    await until(async () => {
+      const next = await holdFeed(copy.pool);
+      next?.release(true);
+      return next !== null;
+    });
   });
 
   it('handles brdr_wrote after push, multi-device copy lag without bogus full resync, and real backup restore', async () => {

@@ -238,8 +238,9 @@ describe('saying and reading back, in Supabase', () => {
   it('counts a copy behind by its oldest unread change', async () => {
     // A new library is a fed change (FED_TABLES), so change_log has one to leave unread.
     await registered();
+    // By the table's own numbers: a bare txid is the text picked here, where 999 comes after 1000.
     const { rows } = await primary.pool.query<{ txid: string; id: string; age: number }>(
-      'SELECT txid::text, id::text, extract(epoch FROM now() - at)::int AS age FROM change_log ORDER BY txid DESC, id DESC LIMIT 1',
+      'SELECT txid::text, id::text, extract(epoch FROM now() - at)::int AS age FROM change_log ORDER BY change_log.txid DESC, change_log.id DESC LIMIT 1',
     );
     const last = rows[0];
     await primary.pool.query(`INSERT INTO feed_copies (name, ack_txid, ack_id, ack_at) VALUES ($1, $2, $3, now())`, [COPY, last.txid, last.id]);
