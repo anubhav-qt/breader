@@ -389,7 +389,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Readers' own manga sources (extensions, branch `feat/extensions`, plan `docs/extensions-plan.md`): a library adds
   only approved ones (`routes/extensions.ts`, at most 30) or asks for another. Home's worker copies the store daily,
   keeps every approved one installed ahead (~120 MB for all) and removes one off or refused at once (`keepInstalled`,
-  `extensions/keeper.ts`), so a tick works at once: a reader's own source missing from the kept source list fetches
+  `extensions/keeper.ts`; a run that changes nothing still ends an earlier failure, `recordWell`), so a tick works at once: a reader's own source missing from the kept source list fetches
   it again, once a minute at most (`sourcesFor`, `manga/suwayomi.ts`). It tries asked-for ones on a
   small test Suwayomi (`suwayomi-trial` in `infra/compose.yml`, 700 MB, no port; `SUWAYOMI_TRIAL_URL`, `trial.ts`: each
   step under 30 s, a search by a title's first 3 words), none while it doesn't answer (`answers`, `tryNext`); a new one fetches the store's list at its

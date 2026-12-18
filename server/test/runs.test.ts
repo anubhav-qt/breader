@@ -2,7 +2,7 @@ import { ADMIN_DEFAULTS } from '@breader/shared';
 import { MARKER_BEAT, MARKER_PROCESS, MARKER_STOP } from '@breader/shared/health';
 import { describe, expect, it } from 'vitest';
 import { healthOf, jobRows, jobsOf } from '../src/lib/admin-live.ts';
-import { recordError, recordLive, recordOk } from '../src/jobs/runs.ts';
+import { recordError, recordLive, recordOk, recordWell } from '../src/jobs/runs.ts';
 import { primary } from './helpers.ts';
 
 /*
@@ -23,6 +23,30 @@ describe('job_runs', () => {
     expect((await detailOf('test-ok')).detail).toEqual({ text: 'end �' });
     await recordError(pool, 'test-error', new Error(`bad \ud83d and \u0000 here`));
     expect((await detailOf('test-error')).last_error).toBe('bad � and  here');
+  });
+
+  it('a clean run with nothing to say ends a failure, and changes nothing else', async () => {
+    const runOf = async (name: string) => (await pool.query('SELECT last_ok_at, last_error_at, detail FROM job_runs WHERE name = $1', [name])).rows[0];
+    await recordOk(pool, 'test-well', { installed: 2 });
+    const worked = await runOf('test-well');
+    // Not failing: left as it was.
+    await recordWell(pool, 'test-well');
+    expect(await runOf('test-well')).toEqual(worked);
+    // Failed since: it works again, and still says what it last did.
+    await recordError(pool, 'test-well', new Error('fetch failed'));
+    await pool.query(`UPDATE job_runs SET last_ok_at = now() - interval '2 minutes', last_error_at = now() - interval '1 minute' WHERE name = 'test-well'`);
+    await recordWell(pool, 'test-well');
+    const well = await runOf('test-well');
+    expect(well.last_ok_at.getTime()).toBeGreaterThan(well.last_error_at.getTime());
+    expect(well.detail).toEqual({ installed: 2 });
+    // Failed at its first run, so it never worked before.
+    await recordError(pool, 'test-well-first', new Error('fetch failed'));
+    await recordWell(pool, 'test-well-first');
+    expect((await runOf('test-well-first')).last_ok_at).not.toBeNull();
+    // Another job's failure is its own.
+    await recordError(pool, 'test-well-other', new Error('fetch failed'));
+    await recordWell(pool, 'test-well');
+    expect((await runOf('test-well-other')).last_ok_at).toBeNull();
   });
 
   it('the marker\'s heartbeat, process and last stop are its health, not jobs', async () => {

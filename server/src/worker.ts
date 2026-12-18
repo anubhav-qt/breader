@@ -14,7 +14,7 @@ import { MARKER_PROCESS } from '@breader/shared/health';
 import { startMarker, type MarkerHandle } from './jobs/marker.ts';
 import { repairStorage } from './jobs/repair.ts';
 import { updateYtDlp } from './jobs/ytdlp.ts';
-import { due, recordError, recordLive, recordOk } from './jobs/runs.ts';
+import { due, recordError, recordLive, recordOk, recordWell } from './jobs/runs.ts';
 import { asJob, runKind, takeCommands, WORKER_JOBS } from './lib/admin.ts';
 import { report, startReporting } from './lib/report.ts';
 import { makeStorage } from './lib/storage.ts';
@@ -168,7 +168,11 @@ if (env.SUWAYOMI_URL) {
   // Readers' own sources (extensions/keeper.ts): every approved one installed ahead, removed once it isn't.
   const readers = job('reader-extensions', async () => {
     const changed = await keepInstalled(primary.db, home);
-    if (changed.installed.length === 0 && changed.removed.length === 0) return null;
+    if (changed.installed.length === 0 && changed.removed.length === 0) {
+      // Nothing to change is a good run too: one failure before it no longer shows as failing.
+      await recordWell(primary.pool, 'reader-extensions');
+      return null;
+    }
     // The first run puts on hundreds: counted, not listed.
     return { installed: changed.installed.length, removed: changed.removed };
   });
