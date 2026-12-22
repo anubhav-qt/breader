@@ -222,6 +222,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   It shows its first 5 words and an ellipsis (`firstWords`); the pointer's hint and screen readers get the whole name.
 - Places: each has an address (`lib/route.ts`, `lib/useRoute.ts`): `#/shared`, `#/public`, `#/public/<short id>`, `#/browse`,
   `#/manga/<id>`, `#/read/<id>`; Personal has none. Back steps through them, and each history entry keeps the shelf it was on (`Kept`).
+  A reload keeps the library Shared shows, for that tab alone (`data/shownLibrary.ts`); a new tab opens at the default.
 - Small buttons under a finger are grown to 44px, unseen, in `styles/touch.css`: a new small button goes in its list.
 - Covers: outside Recent, every book and manga is the same cover card (`gallery/CoverCard.tsx`):
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers

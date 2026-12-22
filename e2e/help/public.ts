@@ -2,10 +2,26 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { API, WEB } from '../stack/places.ts';
 
+/** Someone else's request, each from an address of their own: the server lets one address share only a few libraries an hour. */
+function someoneElse(): Record<string, string> {
+  const part = () => Math.floor(Math.random() * 254) + 1;
+  return { origin: WEB, 'cf-connecting-ip': `10.${part()}.${part()}.${part()}` };
+}
+
+/** A library someone made only to share, by its name; gives its key. */
+export async function sharedLibrary(page: Page, name: string): Promise<string> {
+  const made = await page.context().request.post(`${API}/v1/shared/create`, { headers: someoneElse(), data: { name } });
+  if (!made.ok()) throw new Error(await made.text());
+  const { key } = await made.json() as { key: string };
+  // The reader comes as a new browser.
+  await page.context().clearCookies();
+  return key;
+}
+
 /** A library of someone else's in Public, with these series in it; gives its short id, as its address has it. */
 export async function publicLibrary(page: Page, name: string, titles: string[]): Promise<string> {
   const request = page.context().request;
-  const headers = { origin: WEB };
+  const headers = someoneElse();
   const ask = async (path: string, data: unknown) => {
     const answer = await request.post(`${API}${path}`, { headers, data });
     if (!answer.ok()) throw new Error(await answer.text());

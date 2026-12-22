@@ -6,6 +6,7 @@ import { remoteCover, remoteOf } from '../books/remote';
 import { feedName } from '../features/shared/facts';
 import type { BookRecord } from '../books/types';
 import { readSetting, writeSetting } from '../features/reader/settings';
+import { keepShown, readShown } from './shownLibrary';
 import { api, ApiError, OfflineError } from '../lib/api';
 import { cutText } from '../lib/cutText';
 import { keepTrying } from '../lib/keepTrying';
@@ -120,11 +121,17 @@ const ownNameNow = () => {
 
 const savedAtStart = savedNow();
 const defaultAtStart = defaultNow(savedAtStart);
+/** The library this tab showed before a reload, while it's still in the list, or the default. */
+const showingAtStart = (): Showing => {
+  const shown = readShown();
+  if (shown === 'own') return 'own';
+  return savedAtStart.find((l) => libraryOf(l.token) === shown)?.token ?? defaultAtStart;
+};
 let shared: Shared = {
   saved: savedAtStart,
   libs: {},
   covers: {},
-  showing: defaultAtStart,
+  showing: showingAtStart(),
   byDefault: defaultAtStart,
   ownName: ownNameNow(),
   feed: { libraries: [], state: 'loading' },
@@ -284,14 +291,26 @@ async function warm(token: string) {
   void refreshLibrary(token);
 }
 
+/** Keeps what the tab shows through a reload. A tab at the default keeps nothing, so it follows the default. */
+function keepShowing() {
+  const { showing, byDefault } = shared;
+  if (showing === byDefault) {
+    keepShown(null);
+  } else {
+    keepShown(showing === 'own' ? 'own' : libraryOf(showing));
+  }
+}
+
 const keepSaved = (saved: SavedLibrary[]) => {
   writeSetting(SAVED, saved);
   set({ saved, byDefault: defaultNow(saved) });
+  keepShowing();
 };
 
-/** Shows one library in the tab, until the next visit opens at the default again. */
+/** Shows one library in the tab, through reloads. A new visit opens at the default again. */
 export function showLibrary(which: Showing) {
   set({ showing: which });
+  keepShowing();
   if (which !== 'own') void warm(which);
 }
 
@@ -301,6 +320,7 @@ export function setDefaultLibrary(which: Showing) {
   const { showing } = shared;
   writeSetting(DEFAULT, which === 'own' ? 'own' : libraryOf(which));
   set({ byDefault: defaultNow(shared.saved), showing });
+  keepShowing();
 }
 
 /**
@@ -646,6 +666,7 @@ function start() {
     const kept = shared.showing !== shared.byDefault && (shared.showing === 'own' || saved.some((l) => l.token === shared.showing));
     const showing = kept ? shared.showing : byDefault;
     set({ saved, byDefault, ownName: ownNameNow(), showing });
+    keepShowing();
   });
   // Every library in the list, so its books can be opened and fetched from wherever the reader is.
   for (const l of shared.saved) void warm(l.token);

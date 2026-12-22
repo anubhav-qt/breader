@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '../help/test.ts';
 import { makeSeries, pretendManga } from '../help/manga.ts';
-import { publicLibrary } from '../help/public.ts';
+import { publicLibrary, sharedLibrary } from '../help/public.ts';
 import { WEB } from '../stack/places.ts';
 
 /* Each of the app's places has an address, so Back, a reload and a link find it. */
@@ -59,4 +59,24 @@ test('a public library opens from its address in a new browser, on the shelf its
   // One that isn't there shows Public.
   await page.goto('/#/public/nosuch');
   await expect(page.getByRole('searchbox', { name: 'Search public libraries' })).toBeVisible();
+});
+
+test('Shared stays on its library through a reload, and a new tab opens at the first', async ({ page, context }) => {
+  const keys = [await sharedLibrary(page, 'First Shelf'), await sharedLibrary(page, 'Second Shelf')];
+  await page.goto('/#/shared');
+  await page.getByRole('button', { name: 'Open someone’s library' }).click();
+  await page.getByRole('textbox').last().fill(keys[0]);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'First Shelf' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('textbox').last().fill(keys[1]);
+  await page.keyboard.press('Enter');
+  const second = page.getByRole('heading', { name: 'Second Shelf' });
+  await expect(second).toBeVisible();
+
+  await page.reload();
+  await expect(second).toBeVisible();
+
+  const tabToo = await context.newPage();
+  await tabToo.goto('/#/shared');
+  await expect(tabToo.getByRole('heading', { name: 'First Shelf' })).toBeVisible();
 });

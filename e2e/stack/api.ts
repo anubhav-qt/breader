@@ -36,6 +36,8 @@ const env: NodeJS.ProcessEnv = {
   MANGA_CACHE_DIR: path.join(data, 'manga'),
   MANGA_ARCHIVE_DIR: path.join(data, 'manga/archive'),
   MANGADEX: 'false',
+  // Each pretend reader may say an address of their own (help/public.ts).
+  CLIENT_IP_HEADER: 'cf-connecting-ip',
 };
 
 async function freshDatabase() {
