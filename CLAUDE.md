@@ -176,7 +176,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - The admin page's Infra part (`frontend/src/admin/Infra.tsx`, `infraView.ts`) maps every server,
   copy and store. Each API server says how it is every 30 s (GCP 2 min, `SEEN_EVERY_S`) in `server_seen` (`server/src/lib/seen.ts`);
   any server reads it back with `feed_copies` and the pool's tables (`server/src/lib/infra.ts`), so
-  Azure is never woken to ask. The AWS watcher sends its misses in `x-breader-watch` on each ask.
+  Azure is never woken to ask. The AWS watcher sends its misses in `x-breader-watch` on each ask, believed only with `WATCH_KEY` where set.
 - Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
   `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`). Working and
   Done (with the admin's one line) tell the library that sent it, or the browser with no library by

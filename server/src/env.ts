@@ -68,6 +68,11 @@ const Env = z.object({
   /** Opens /admin, the status page. The page is off without it. */
   ADMIN_TOKEN: z.string().min(32).optional(),
   /**
+   * What the AWS watcher says it is with (infra/aws/watch.sh, the same in its .env): only an ask with it
+   * is noted as the watcher's. Unset, any ask that says so is, as before there was one.
+   */
+  WATCH_KEY: z.string().min(16).optional(),
+  /**
    * The worker's CLIProxyAPI, for the AI accounts on the admin page (lib/cliproxy.ts). Defaults to
    * the worker on the compose network, http://worker:8327.
    */

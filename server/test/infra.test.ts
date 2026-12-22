@@ -304,4 +304,17 @@ describe('the watcher’s ask in /health', () => {
     expect((await app.request('/health')).status).toBe(200);
     expect(heard).toEqual([12]);
   });
+
+  it('is believed only with the watcher’s key, once this server has one', async () => {
+    const heard: number[] = [];
+    const key = 'a-key-the-watcher-has';
+    const app = makeApp({ ...deps, env: { ...env, WATCH_KEY: key }, seen: { heardWatcher: (n: number) => heard.push(n) } });
+    const ask = (headers: Record<string, string>) => app.request('/health', { headers });
+    expect((await ask({ 'x-breader-watch': '99' })).status).toBe(200);
+    await ask({ 'x-breader-watch': '98', 'x-breader-watch-key': 'a-key-the-watcher-had' });
+    await ask({ 'x-breader-watch': '97', 'x-breader-watch-key': `${key}-and-more` });
+    expect(heard).toEqual([]);
+    await ask({ 'x-breader-watch': '3', 'x-breader-watch-key': key });
+    expect(heard).toEqual([3]);
+  });
 });

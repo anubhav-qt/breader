@@ -62,7 +62,8 @@ behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{ne
 ## Who a limit counts
 
 `callerOf` (`server/src/lib/network.ts`): an IPv4 address, or an IPv6 one's /64, as a home moves about in it. `makeCount` (`lib/http.ts`) keeps
-the counts in Redis, so all copies of the API share them, logins too (`auth.ts`); in the process when Redis is away.
+the counts in Redis, so all copies of the API share them, logins too (`auth.ts`); in the process when Redis is away. The AWS watcher's count is
+believed only with `WATCH_KEY`, once a server has one. `/v1/uploads` takes books and covers alone.
 
 ## A silent database
 

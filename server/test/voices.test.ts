@@ -1,7 +1,8 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { KOKORO_PACK_BYTES } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
+import { blobs } from '../src/db/schema.ts';
 import { cleanFiles, purgeTombstones } from '../src/jobs/cleanup.ts';
 import { browser, deps, mirror, primary, push, registered } from './helpers.ts';
 
@@ -9,14 +10,22 @@ const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const q = (sql: string, params: unknown[] = []) => primary.pool.query(sql, params);
 type Reader = Awaited<ReturnType<typeof registered>>['b'];
 
-async function upload(b: Reader, body: Buffer, mime: string, kind: 'voice' | 'sample' | 'book') {
-  const ask = await b.post('/v1/uploads', { sha256: sha(body), size: body.length, mime, kind });
-  expect(ask.status).toBe(200);
-  if (ask.body.status === 'upload') {
-    await fetch(ask.body.upload.url, { method: 'PUT', headers: ask.body.upload.headers, body });
-    await b.post(`/v1/uploads/${ask.body.fileId}/complete`);
-  }
-  return ask.body.fileId as string;
+/** A voice's file as one uploaded before 2026-11-28, when voices could still be, left it. */
+async function kept(b: Reader, body: Buffer, mime: string, kind: 'voice' | 'sample') {
+  const { library } = (await b.get('/v1/me')).body;
+  const id = randomUUID();
+  await primary.db.insert(blobs).values({
+    id,
+    sha256: sha(body),
+    size: body.length,
+    mime,
+    kind,
+    r2Key: `lib/${library.id}/${sha(body)}`,
+    ownerLibraryId: library.id,
+    status: 'ready',
+    readyAt: new Date(),
+  });
+  return id;
 }
 
 const vid = () => `v${Math.random().toString(16).slice(2, 18)}`;
@@ -30,7 +39,7 @@ const pack = () => {
 /** A library with one Kokoro voice, public or not. */
 async function owner(isPublic = true) {
   const { b, libraryId } = await registered();
-  const voice = { id: vid(), name: `Mum ${Math.random().toString(36).slice(2, 6)}`, engine: 'kokoro', lang: 'en-gb', fileId: await upload(b, pack(), 'application/octet-stream', 'voice'), public: isPublic };
+  const voice = { id: vid(), name: `Mum ${Math.random().toString(36).slice(2, 6)}`, engine: 'kokoro', lang: 'en-gb', fileId: await kept(b, pack(), 'application/octet-stream', 'voice'), public: isPublic };
   const res = await b.post('/v1/sync/push', push('o', { type: 'voice.put', voice }));
   expect(res.body.rejected).toEqual([]);
   return { b, libraryId, voice };
@@ -60,12 +69,12 @@ describe('voices', () => {
       name: 'Dad',
       engine: 'piper',
       lang: 'en-us',
-      fileId: await upload(b, Buffer.from(`onnx ${Math.random()}`), 'application/octet-stream', 'voice'),
-      configId: await upload(b, Buffer.from(`{"audio":${Math.random()}}`), 'application/json', 'voice'),
-      sampleId: await upload(b, Buffer.from(`RIFF ${Math.random()}`), 'audio/wav', 'sample'),
+      fileId: await kept(b, Buffer.from(`onnx ${Math.random()}`), 'application/octet-stream', 'voice'),
+      configId: await kept(b, Buffer.from(`{"audio":${Math.random()}}`), 'application/json', 'voice'),
+      sampleId: await kept(b, Buffer.from(`RIFF ${Math.random()}`), 'audio/wav', 'sample'),
       public: false,
     };
-    const kokoro = { id: vid(), name: 'Gran', engine: 'kokoro', lang: 'en', fileId: await upload(b, pack(), 'application/octet-stream', 'voice'), public: true };
+    const kokoro = { id: vid(), name: 'Gran', engine: 'kokoro', lang: 'en', fileId: await kept(b, pack(), 'application/octet-stream', 'voice'), public: true };
     const res = await b.post('/v1/sync/push', push('p', { type: 'voice.put', voice: piper }, { type: 'voice.put', voice: kokoro }));
     expect(res.body.rejected).toEqual([]);
     const mine = await listed(b);
@@ -75,15 +84,26 @@ describe('voices', () => {
     expect((await b.get(`/v1/files/${piper.fileId}/link`)).status).toBe(200);
   });
 
+  it('takes no new voice files', async () => {
+    const { b } = await registered();
+    const body = pack();
+    for (const kind of ['voice', 'sample']) {
+      for (const mime of ['application/octet-stream', 'audio/wav', 'application/epub+zip']) {
+        const ask = await b.post('/v1/uploads', { sha256: sha(body), size: body.length, mime, kind });
+        expect(ask.status).toBe(400);
+        expect(ask.body.upload).toBeUndefined();
+      }
+    }
+  });
+
   it('turns away packs that are the wrong size, Piper voices without settings, and borrowed files', async () => {
     const { b } = await registered();
-    const small = await upload(b, Buffer.from(`not a pack ${Math.random()}`), 'application/octet-stream', 'voice');
+    const small = await kept(b, Buffer.from(`not a pack ${Math.random()}`), 'application/octet-stream', 'voice');
     const bad = await b.post('/v1/sync/push', push('b', { type: 'voice.put', voice: { id: vid(), name: 'X', engine: 'kokoro', lang: 'en-us', fileId: small, public: false } }));
     expect(bad.body.rejected[0].code).toBe('bad_voice');
     const bare = await b.post('/v1/sync/push', push('b', { type: 'voice.put', voice: { id: vid(), name: 'X', engine: 'piper', lang: 'en-us', fileId: small, public: false } }));
     expect(bare.body.rejected[0].code).toBe('bad_voice');
-    const book = await upload(b, Buffer.from(`book ${Math.random()}`), 'application/octet-stream', 'voice');
-    expect((await b.post('/v1/uploads', { sha256: sha(Buffer.from('x')), size: 1, mime: 'image/png', kind: 'voice' })).body.code).toBe('bad_type');
+    const book = await kept(b, Buffer.from(`book ${Math.random()}`), 'application/octet-stream', 'voice');
 
     // Someone else's pack, or someone else's voice id, can't be taken.
     const other = await owner();

@@ -642,8 +642,7 @@ export const UploadRequest = z.object({
   sha256: Sha256,
   size: z.number().int().positive(),
   mime: z.string().max(100),
-  /** voice: a voice's model, pack or settings. sample: a line said in it. */
-  kind: z.enum(['book', 'cover', 'voice', 'sample']),
+  kind: z.enum(['book', 'cover']),
   libraryId: Holding,
 });
 export type UploadRequest = z.infer<typeof UploadRequest>;

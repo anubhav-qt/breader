@@ -552,7 +552,9 @@ never on the ThinkPad, so Modal works only while the ThinkPad is away. It's woke
 **The infra map.** The status page's Infra tab draws every server, copy and store, and how each
 is doing. Each API server writes how it is to `server_seen` in Supabase every 30 s, so any server
 can draw the map and nobody wakes Azure to ask. The AWS watcher's asks carry its count of misses
-(`x-breader-watch`), and the server that hears them notes it. After a change to `watch.sh`, pull it
+(`x-breader-watch`), and the server that hears them notes it. With `WATCH_KEY` set, a server believes
+only an ask that shows it: put it in `infra/aws/.env` on the AWS machine first (`openssl rand -hex 24`), then
+in each server's `.env`. After a change to `watch.sh`, pull it
 on the AWS machine: `git -C ~/breader pull --ff-only`. R2 shows only where `POOL_MEMBERS` names it first.
 
 ### Suwayomi on AWS for Render
@@ -791,7 +793,8 @@ a minute after a crash. It gives every book whose AI switch is on its voice mark
 notes, through NVIDIA's free API (`ai/procedure.md` › The marker). Its NVIDIA key comes in the
 image, sealed with `ADMIN_TOKEN` (`ai/nvidia-key.enc`), so there's nothing to set up here; after
 a new NVIDIA key or a new `ADMIN_TOKEN`, run `npm --prefix ai run seal` on a machine with both and
-commit the file. Without a key that opens, it stays off and the status page says why. It keeps the
+commit the file. If `ADMIN_TOKEN` ever leaks, a new one isn't enough: git keeps the files sealed with the
+old one, so make a new NVIDIA key and new keys for the trackers' apps (`server/trackers-keys.enc`) too. Without a key that opens, it stays off and the status page says why. It keeps the
 books it reads, and what it makes from them, under `ai/` in the `files` volume, never anywhere
 else. It shows on the status page as "AI marker", which also says when NVIDIA refuses the key.
 Each step, model call and digest piece is in the worker's log with its time, and anything that

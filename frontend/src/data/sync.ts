@@ -632,14 +632,6 @@ async function uploadBlob(blob: Blob, mime: string, kind: UploadRequest['kind'])
 /** Whether this browser's library has a key, and so a place on the server for files. */
 export const hasKey = () => !!host?.snapshot().key;
 
-/** Stores one of this library's files that isn't a book (a voice, a voice's sample). Returns its id. */
-export async function storeFile(blob: Blob, mime: string, kind: 'voice' | 'sample'): Promise<string> {
-  if (!hasKey()) throw new Error('Uploading needs a library key. Make one in the library first.');
-  // A library that just got its key is registered by its first sync.
-  if (!(await read()).registered) await flush();
-  return uploadBlob(blob, mime, kind);
-}
-
 let unsentQueued = false;
 
 /**

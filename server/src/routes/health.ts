@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import type pg from 'pg';
 import type { AppEnv, Deps } from '../context.ts';
@@ -19,6 +20,14 @@ async function seconds(pool: pg.Pool, sql: string): Promise<{ seconds: number | 
   }
 }
 
+/** Whether an ask shows the watcher's key, or there's none to show. */
+function fromWatcher(given: string | undefined, key: string | undefined): boolean {
+  if (!key) return true;
+  const got = Buffer.from(given ?? '');
+  const want = Buffer.from(key);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
 export function healthRoutes(deps: Deps) {
   const { env, pool, engine, egress, busy, seen, redis } = deps;
   const copy = deps.copy ?? deps.mirror;
@@ -29,12 +38,12 @@ export function healthRoutes(deps: Deps) {
    * laptop, how busy its engines are (ADR 0002): engines up, workers busy of all, jobs waiting, short of memory.
    * Where set, the busy sign (lib/busy.ts) and this month's egress (lib/egress.ts): the app chooses
    * another server while either says so. And whether it sends JSON alone (JSON_ONLY).
-   * The AWS watcher (infra/aws/watch.sh) asks with x-breader-watch, its misses in a row; this
-   * server notes when, for the admin page's infra map (lib/seen.ts).
+   * The AWS watcher (infra/aws/watch.sh) asks with x-breader-watch, its misses in a row, and its
+   * key (WATCH_KEY), as anyone may ask; this server notes when, for the admin page's infra map (lib/seen.ts).
    */
   r.get('/health', (c) => {
     const missed = watchHeader(c.req.header('x-breader-watch'));
-    if (missed !== null) seen?.heardWatcher(missed);
+    if (missed !== null && fromWatcher(c.req.header('x-breader-watch-key'), env.WATCH_KEY)) seen?.heardWatcher(missed);
     const s = engine?.stats();
     const up = s?.engines.filter((e) => e.up) ?? [];
     const engineBusy = s && {

@@ -113,7 +113,7 @@ How to see it worked:
 - [ ] Next release: drop the `comments` and `commenters` tables (a migration), take them out of `FED_TABLES` and `server/src/db/schema.ts`. Nothing reads or writes them since the comments feature went.
 
 ## Phonon, the one voice (ADR 0005)
-- [ ] Next release: remove the voice upload routes (`server/src/routes/voices.ts`, `routes/files.ts`'s voice kind, `sync/apply.ts`'s voice checks), `ListedVoice`/`VoiceEngine` and `KOKORO_PACK_BYTES` in `shared`, and later the old voice columns.
+- [ ] Next release: remove what's left of uploaded voices (`server/src/routes/voices.ts`, `sync/apply.ts`'s voice checks; `/uploads` takes no voice any more), `ListedVoice`/`VoiceEngine` and `KOKORO_PACK_BYTES` in `shared`, and later the old voice columns.
 - [ ] Phonon's speed on the ThinkPad (x86) and on a real phone, against the 8.5x measured on the Mac (`PER_POINT`, `features/audiobook/speed.ts`).
 - [ ] Hindi and Japanese: Phonon has no model; those books read only in the browser's own voice (ADR 0006).
 
