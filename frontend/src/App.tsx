@@ -1117,7 +1117,7 @@ export default function App() {
     if (route.name !== 'read') return;
     const rec = recordById.get(route.id);
     if (rec?.source === 'placeholder') lib.saveRead(route.id, { ...(lib.reads[route.id] ?? { progress: rec.progress, line: rec.line }), lastOpened: read.lastOpened });
-    else lib.saveRead(route.id, read);
+    else lib.saveReading(route.id, read);
   }, [route, recordById, lib]);
 
   /* Removing a book takes it out of every view at once, with a few seconds to undo. */

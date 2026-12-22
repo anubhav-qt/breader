@@ -149,10 +149,16 @@ export const startOf = (c: Pick<RemoteChapter, 'number' | 'first'>): Position =>
 
 
 /** The chapter a place names, by its number: or, gone, the next one after it. */
-function chapterAt<T extends Pick<RemoteChapter, 'number'>>(chapters: T[], pos: Position): T | undefined {
+function chapterAt<T extends Pick<RemoteChapter, 'number'>>(chapters: T[], pos: Pick<Position, 'block'>): T | undefined {
   if (pos.block < PER) return undefined;
   const key = Math.floor(pos.block / PER) - 1;
   return chapters.find((x) => x.number !== null && keyed(x.number) === key) ?? chapters.find((x) => x.number !== null && keyed(x.number) > key);
+}
+
+/** The page a place is at in chapter `c`: its first when the place names one that's gone from before it. */
+function pageIn(c: RemoteChapter, block: number): number {
+  if (c.number === null || keyed(c.number) !== Math.floor(block / PER) - 1) return 0;
+  return block % PER;
 }
 
 /** The book over chapters laid out: the pages of those with any, and its places by chapter. */
@@ -201,8 +207,13 @@ function bookOf(rec: BookRecord, remote: NonNullable<MangaBook['remote']>, total
     locate: (pos: Position) => {
       const c = chapterAt(hosted, pos);
       // In the chapter the place names, at its page; past it (that one's gone), at the start of the next.
-      if (c) return c.first + (keyed(c.number!) === Math.floor(pos.block / PER) - 1 ? Math.min(pos.block % PER, c.pages - 1) : 0);
+      if (c) return c.first + Math.min(pageIn(c, pos.block), c.pages - 1);
       return Math.max(0, Math.min(total - 1, pos.section));
+    },
+    progressAt: (block: number) => {
+      const c = chapterAt(hosted, { block });
+      if (!c) return 1;
+      return (c.first + Math.min(pageIn(c, block), c.pages)) / total;
     },
     readBefore: (pos: Position) => {
       if (hosted.length === 0) return undefined;
@@ -358,14 +369,24 @@ async function openWindowed(rec: BookRecord, id: string, about: About, picked: M
       if (!n) return null;
       return build(to + n, [...counts, ...next.slice(0, n)]);
     };
+    /** How far through the whole series page `page` of a chapter is; of one not open, its start. */
+    const shareOf = (c: RemoteChapter, page: number) => {
+      let within = 0;
+      if (c.pages > 0) within = Math.max(0, Math.min(1, page / c.pages));
+      return Math.min(0.9999, (chapters.indexOf(c) + within) / chapters.length);
+    };
     return {
       ...book,
       words: Math.round(all.length * perChapter * WORDS_PER_MANGA_PAGE),
       progressOf: (exact, end) => {
         if (end && !after) return 1;
         const c = shown.filter((x) => x.first <= exact).pop() ?? shown[0];
-        const i = chapters.indexOf(c);
-        return Math.min(0.9999, (i + Math.max(0, Math.min(1, (exact - c.first) / c.pages))) / chapters.length);
+        return shareOf(c, exact - c.first);
+      },
+      progressAt: (block) => {
+        const c = chapterAt(chapters, { block });
+        if (!c) return 1;
+        return shareOf(c, pageIn(c, block));
       },
       ...(after ? { more } : {}),
     };

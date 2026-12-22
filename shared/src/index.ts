@@ -10,6 +10,7 @@ export * from './keys.ts';
 export * from './limits.ts';
 export * from './manga.ts';
 export * from './manga-queries.ts';
+export * from './marks.ts';
 export * from './music.ts';
 export * from './news.ts';
 export * from './protocol.ts';

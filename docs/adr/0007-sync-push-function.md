@@ -26,3 +26,4 @@ Add a PLpgSQL function `sync_push_batch(library_id, session_epoch, client_id, mu
 
 - Easier: reading saves drop from about 12 Mumbai round trips to 1, freeing pooled connections under high reader concurrency while keeping instant key revocation.
 - Harder: `read.put`, `time.put`, and simple `edit.put` rules live in both PLpgSQL (via migration) and TypeScript (`server/src/sync/apply.ts` for mixed batches), so schema changes to those tables must update both and pass parity tests.
+- Since 2026-12-22 which mark is later is one SQL function, `mark_later` (`0056_series_marks.sql`), that both paths call. A manga series goes by its chapter, not its share. The app's copy of the rule is `shared/src/marks.ts`; `server/test/marks.test.ts` keeps the two alike.

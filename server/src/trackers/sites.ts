@@ -48,6 +48,13 @@ export class SiteAway extends Error {
   }
 }
 
+/** Too many calls just now, the site says or Breader's own pace does: nothing to do with what was asked. */
+export class SiteBusy extends SiteAway {
+  constructor(tracker: SyncTracker) {
+    super(tracker, 'too many calls');
+  }
+}
+
 /** The site has no series by that id. */
 export class NoSuchSeries extends Error {
   constructor(tracker: SyncTracker, id: number) {
@@ -109,7 +116,7 @@ async function paced(tracker: SyncTracker, pace: Pace): Promise<void> {
   try {
     await pace.take();
   } catch {
-    throw new SiteAway(tracker, 'too many calls');
+    throw new SiteBusy(tracker);
   }
 }
 
@@ -173,7 +180,7 @@ export function makeAniListSite(opts: SiteOptions): AniListSite {
       let until = 30_000;
       if (wait > 0) until = Math.min(MINUTE, wait);
       pace.hold(Date.now() + until);
-      throw new SiteAway('anilist', 'too many calls');
+      throw new SiteBusy('anilist');
     }
     const body = (await res.json().catch(() => null)) as { data?: T; errors?: Array<{ status?: number; message?: string }> } | null;
     const errors = body?.errors ?? [];
@@ -280,7 +287,7 @@ export function makeMalSite(opts: SiteOptions): Site {
     if (id !== undefined && res.status === 404) throw new NoSuchSeries('mal', id);
     if (res.status === 429) {
       pace.hold(Date.now() + 30_000);
-      throw new SiteAway('mal', 'too many calls');
+      throw new SiteBusy('mal');
     }
     if (!res.ok) throw new SiteAway('mal', `answered ${res.status}`);
     return res.json().catch(() => null);
@@ -517,7 +524,7 @@ export function makeMangaBakaSite(opts: SiteOptions): MangaBakaSite {
       const wait = Number(res.headers.get('retry-after')) * 1000;
       if (wait > 0) until = Math.min(MINUTE, wait);
       pace.hold(Date.now() + until);
-      throw new SiteAway('mangabaka', 'too many calls');
+      throw new SiteBusy('mangabaka');
     }
     if (!res.ok) throw new SiteAway('mangabaka', `answered ${res.status}`);
     return res.json().catch(() => null);

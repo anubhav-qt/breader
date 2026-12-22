@@ -47,6 +47,7 @@ import { PANEL_ROUND } from './panels/round.ts';
 import { makeSpeech } from './speech/index.ts';
 import { makeTrackerSites, trackerIds } from './trackers/index.ts';
 import { withSealedKeys } from './trackers/sealedKeys.ts';
+import { Rests } from './trackers/rests.ts';
 import { runTrackers, type TrackerRun } from './trackers/run.ts';
 
 startReporting('api');
@@ -413,7 +414,7 @@ if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
 // on the ThinkPad, or where TRACKER_SYNC says. A lock keeps two servers from running at once.
 let trackersAt: NodeJS.Timeout | undefined;
 if (isLeader && Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(env))) {
-  const run: TrackerRun = { pool: primary.pool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null };
+  const run: TrackerRun = { pool: primary.pool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null, rests: new Rests() };
   if (manga) run.ids = trackerIds(manga, trackers.anilist);
   let syncing = false;
   const turn = async (now = false) => {

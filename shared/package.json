@@ -19,6 +19,7 @@
     "./limits": "./src/limits.ts",
     "./manga": "./src/manga.ts",
     "./manga-queries": "./src/manga-queries.ts",
+    "./marks": "./src/marks.ts",
     "./music": "./src/music.ts",
     "./news": "./src/news.ts",
     "./panels": "./src/panels.ts",

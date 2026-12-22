@@ -2,12 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react';
 import type { Edit, Mutation, NewMutation, PullResponse } from '@breader/shared/protocol';
 import type { ListStatus } from '@breader/shared/manga';
 import { forget } from '../books/load';
-import { laterMark } from '../books/mark';
+import { finishedMark, laterMark, type MarkPlace } from '../books/mark';
 import { remoteOf } from '../books/remote';
 import { report } from '../lib/report';
 import { clearLocal, store } from '../lib/store';
 import { onNews, tell, withData } from '../lib/tabs';
-import type { BookEdit, BookRecord, ReadMark, ReadState } from '../books/types';
+import type { BookEdit, BookRecord, ReadState } from '../books/types';
 import { normColor, pickColor } from './colors';
 import { sampleRecords, shownCover, withCoverKept } from './library';
 import { newId, newLibraryKey } from '../lib/key';
@@ -15,7 +15,7 @@ import { countLocked } from './readTime';
 import { queueSharedAdd, sendSharedAdds } from './sharedAdds';
 import { shelfCover } from './shelf';
 import { KEYS_STORE } from '../features/keys/store';
-import { finishedStatus } from '../features/lists/place';
+import { finishedStatus, readOnStatus } from '../features/lists/place';
 import { adopt, editFromWire, enterAccount, fromWire, queueLocked, startSync, toWire, type LibraryData, type SyncHost } from './sync';
 
 export interface ShelfItem extends BookRecord {
@@ -227,6 +227,9 @@ export const editToWire = (patch: BookEdit): Edit => ({
   ...('track' in patch ? { track: patch.track === false ? false : null } : {}),
 });
 
+/** Whether a book is a manga series read from a catalogue, whose mark goes by its chapters (shared marks.ts). */
+const isSeries = (r: BookRecord) => r.source === 'remote';
+
 /** Merges what other browsers did. Changes the server hasn't seen yet (`pending`) win. */
 export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[]): { next: LibraryData; gone: string[] } {
   const pendingIds = (type: Mutation['type']) =>
@@ -288,10 +291,11 @@ export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[
   }
   // The most recent reading session wins. This browser's unsent place is always newer. Words read
   // and the mark only go forward, whichever it is.
+  const series = new Set(records.filter(isSeries).map((r) => r.id));
   for (const { bookId, read } of pull.reads) {
     const local = reads[bookId];
     const wordsRead = Math.max(local?.wordsRead ?? 0, read.wordsRead ?? 0);
-    const mark = laterMark(local?.mark, read.mark);
+    const mark = laterMark(local?.mark, read.mark, series.has(bookId));
     const kept = { wordsRead, ...(mark ? { mark } : {}) };
     if (!local || local.lastOpened < read.lastOpened) reads[bookId] = { ...read, ...kept };
     else if (wordsRead > (local.wordsRead ?? 0) || mark !== local.mark) reads[bookId] = { ...local, ...kept };
@@ -506,7 +510,7 @@ const isOpen = (id: string) => window.location.hash === `#/read/${encodeURICompo
  * its own place. The first made stays, with the later place, the words read and the mark of both,
  * and its card edits over the other's; the other goes. Every device picks the same one.
  */
-function foldCopies() {
+export function foldCopies() {
   const firsts = new Map<string, BookRecord>();
   const order = [...view.records].sort((a, b) => a.addedAt - b.addedAt || (a.id < b.id ? -1 : 1));
   for (const r of order) {
@@ -523,7 +527,7 @@ function foldCopies() {
     if (theirs) {
       let later = theirs;
       if (mine && mine.lastOpened >= theirs.lastOpened) later = mine;
-      const mark = laterMark(mine?.mark, theirs.mark);
+      const mark = laterMark(mine?.mark, theirs.mark, isSeries(keep));
       saveRead(keep.id, { ...later, wordsRead: Math.max(mine?.wordsRead ?? 0, theirs.wordsRead ?? 0), ...(mark ? { mark } : {}) });
     }
     const edit = view.edits[r.id];
@@ -593,8 +597,21 @@ function saveRead(id: string, read: ReadState) {
   void change((d) => ({ reads: { ...d.reads, [id]: read } }), holds(id) ? [{ type: 'read.put', bookId: id, read }] : [], { wait: 400 });
 }
 
+/**
+ * The place and mark as the reader reads on. A paused or dropped series read a chapter further is
+ * being read again, on the reader's lists too.
+ */
+export function saveReading(id: string, read: ReadState) {
+  const was = view.reads[id]?.mark;
+  saveRead(id, read);
+  const rec = view.records.find((r) => r.id === id);
+  if (!rec || !isSeries(rec)) return;
+  const edit = readOnStatus(view.edits[id]?.status, was, read.mark);
+  if (edit !== null) editBook(id, edit);
+}
+
 /** How far books were before they were marked finished here, so taking it back puts them back. */
-const beforeFinished = new Map<string, Omit<ReadMark, 'n'>>();
+const beforeFinished = new Map<string, MarkPlace>();
 
 /**
  * Marks a book read to the end, or takes it back. The mark moves (books/mark.ts), not the place
@@ -603,27 +620,27 @@ const beforeFinished = new Map<string, Omit<ReadMark, 'n'>>();
  * it was marked finished here, or from where it's open, or from the start when that's its end.
  * `card` is what its card shows, for a book never opened here.
  */
-function setFinished(id: string, finished: boolean, card: Pick<ReadState, 'progress' | 'line' | 'lastOpened'>) {
+export function setFinished(id: string, finished: boolean, card: Pick<ReadState, 'progress' | 'line' | 'lastOpened'>) {
   const r: ReadState = view.reads[id] ?? { progress: card.progress, line: card.line, lastOpened: card.lastOpened };
-  const at = { pos: r.pos ?? { section: 0, block: 0, offset: 0 }, progress: r.progress, line: r.line };
-  const n = r.mark?.n ?? 0;
+  const at: MarkPlace = { pos: r.pos ?? { section: 0, block: 0, offset: 0 }, progress: r.progress, line: r.line };
   if (finished) {
     const was = r.mark ?? at;
-    if (was.progress < 1) beforeFinished.set(id, { pos: was.pos, progress: was.progress, line: was.line });
-    saveRead(id, { ...r, mark: { ...at, progress: 1, line: r.mark?.line ?? at.line, ...(n ? { n } : {}) } });
+    if (was.progress < 1) beforeFinished.set(id, was);
+    const rec = view.records.find((x) => x.id === id);
+    saveRead(id, { ...r, mark: finishedMark(r.mark, at, rec !== undefined && isSeries(rec)) });
     finishOnLists(id, true);
     return;
   }
   const back = beforeFinished.get(id) ?? (at.progress < 1 ? at : { pos: { section: 0, block: 0, offset: 0 }, progress: 0, line: '' });
   beforeFinished.delete(id);
-  saveRead(id, { ...r, mark: { ...back, n: n + 1 } });
+  saveRead(id, { ...r, mark: { ...back, n: (r.mark?.n ?? 0) + 1 } });
   finishOnLists(id, false);
 }
 
 /** A series marked finished, or taken back, says so on the reader's lists. Books have no list. */
 function finishOnLists(id: string, finished: boolean) {
   const rec = view.records.find((x) => x.id === id);
-  if (!rec || rec.source !== 'remote') return;
+  if (!rec || !isSeries(rec)) return;
   const edit = finishedStatus(view.edits[id]?.status, finished);
   if (edit !== null) editBook(id, edit);
 }
@@ -735,7 +752,7 @@ export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
     started ??= start().then(sendWaitingAdds);
   }, []);
   const state = useSyncExternalStore(subscribe, getView);
-  return { ...state, nextColor, addBook, addRemote, queueTrackers, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
+  return { ...state, nextColor, addBook, addRemote, queueTrackers, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, saveReading, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
 }
 
 export type Library = ReturnType<typeof useLibrary>;

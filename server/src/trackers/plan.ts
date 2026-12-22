@@ -1,4 +1,4 @@
-import { placeChapter, type ListStatus } from '@breader/shared';
+import type { ListStatus } from '@breader/shared';
 import type { Spot } from './sites.ts';
 
 /*
@@ -7,41 +7,22 @@ import type { Spot } from './sites.ts';
  * list is never set back: a site that has more read keeps it.
  */
 
-/** A reading state's mark as it's kept: {pos, progress}, and chapters read when it's in an extra. */
-interface Mark {
-  pos?: { block?: number } | null;
-  progress?: number;
-  chapters?: number;
-}
-
-/** The chapters an extra's mark says were read before it; 0 when it says none. */
-function readBefore(m: Mark): number {
-  const n = m.chapters;
-  if (typeof n !== 'number' || !Number.isFinite(n)) return 0;
-  return Math.max(0, Math.floor(n));
-}
-
-/**
- * Chapters read, by the mark: those before the one it's in, or that one too once the series is read
- * to its end (progress 1). Chapter 10.5 counts 10 read. A chapter with no number (an extra) counts
- * the numbered ones read before it, as the app says in the mark; 0 when there's no mark.
- */
-export function chaptersRead(mark: unknown): number {
-  if (!mark || typeof mark !== 'object') return 0;
-  const m = mark as Mark;
-  const block = m.pos?.block;
-  if (typeof block !== 'number') return readBefore(m);
-  const chapter = placeChapter({ block });
-  if (chapter === null) return readBefore(m);
-  let read = Math.ceil(chapter) - 1;
-  if ((m.progress ?? 0) >= 1) read = Math.floor(chapter);
-  return Math.max(0, read);
+/** How far one list is with a series: what was last sent to it, or its own entry. */
+export interface Heard {
+  read: number;
+  status: ListStatus;
 }
 
 /** What was last sent to one list for a series. */
-export interface Sent {
-  read: number;
-  status: ListStatus;
+export interface Sent extends Heard {
+  /** The Sync now it was last looked at for: its link's asked_at, in milliseconds. */
+  asked?: number;
+}
+
+/** How far the list itself says the reader is, for a list nothing was sent to yet; null when the series isn't on it. */
+export function heardOn(spot: Spot): Heard | null {
+  if (spot.entry === null) return null;
+  return { read: spot.entry.progress, status: spot.entry.status };
 }
 
 /**
@@ -49,7 +30,7 @@ export interface Sent {
  * once a chapter is read. A paused or dropped series read further since the list last heard is
  * being read again.
  */
-export function statusOf(edit: ListStatus | null, read: number, last: Sent | null): ListStatus {
+export function statusOf(edit: ListStatus | null, read: number, last: Heard | null): ListStatus {
   if (edit === 'completed') return 'completed';
   if (read === 0) return edit ?? 'planning';
   if (edit === null || edit === 'planning' || edit === 'reading') return 'reading';

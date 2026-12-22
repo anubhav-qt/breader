@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
-import { markTracker, opensAtMark, screenWords, withChaptersRead, type Place } from '../../books/mark';
+import { markTracker, opensAtMark, screenWords, seriesLayout, withChaptersRead, type MarkPlace } from '../../books/mark';
 import { remoteOf } from '../../books/remote';
 import { setColoured, useColourCopy, useColoured } from '../manga/coloured';
 import { Tint } from './colour/tint';
@@ -544,8 +544,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const lastAt = useRef<number | null>(null);
   // The mark: how far the reader has really read, wherever the book is open (mark.ts). A place saved
   // before there were marks is taken as one.
+  const bookNow = useRef(book);
+  bookNow.current = book;
   const [marker] = useState(() =>
-    markTracker(initial?.mark ?? (initial ? { pos: initial.pos ?? { section: 0, block: 0, offset: 0 }, progress: initial.progress, line: initial.line } : undefined), book.words),
+    markTracker(initial?.mark ?? (initial ? { pos: initial.pos ?? { section: 0, block: 0, offset: 0 }, progress: initial.progress, line: initial.line } : undefined), book.words, seriesLayout(() => bookNow.current)),
   );
   /** Opened well past the mark: the way back to it, offered until taken, closed, or not needed. */
   const [away, setAway] = useState<ReadMark | null>(null);
@@ -593,23 +595,23 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     if (moved > 0 && moved <= 1500) wordsRead.current += Math.round(moved);
     const pos = { section: l.section, block: l.block, offset: l.offset };
     herePos.current = pos;
-    const place = { pos, progress: l.progress, line: l.line, screen: l.screen };
+    const place = { ...withChaptersRead({ pos, progress: l.progress, line: l.line }, book), screen: l.screen };
     let before = marker.get();
     let mark: ReadMark;
     if (first && atMark.current) {
-      mark = marker.set(place);
+      mark = marker.open(place);
       before = mark;
     } else {
-      mark = marker.step(place);
+      mark = marker.step(place, Date.now(), first && picked.current);
     }
     atMark.current = false;
     let lastOpened = Date.now();
     if (first && savedAt.current && !picked.current) lastOpened = savedAt.current;
     picked.current = false;
     savedAt.current = lastOpened;
-    onSave({ pos, progress: l.progress, line: l.line, lastOpened, words: book.words, wordsRead: wordsRead.current, mark: withChaptersRead(mark, book) });
+    onSave({ pos, progress: l.progress, line: l.line, lastOpened, words: book.words, wordsRead: wordsRead.current, mark });
     const screen = screenWords(l.screen);
-    const ahead = (l.progress - mark.progress) * book.words;
+    const ahead = marker.ahead(l.progress);
     const asks = askedAt(l, mark);
     if (asks) {
       setAway(null);
@@ -637,13 +639,13 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     setAway(null);
   }, [away]);
   /** Moves the mark to this page, the way `move` says, and saves it. */
-  const markHere = useCallback((move: (p: Omit<Place, 'screen'>) => ReadMark) => {
+  const markHere = useCallback((move: (p: MarkPlace) => ReadMark) => {
     const l = here.current;
     if (!l) return;
     const pos = { section: l.section, block: l.block, offset: l.offset };
-    const mark = move({ pos, progress: l.progress, line: l.line });
+    const mark = move(withChaptersRead({ pos, progress: l.progress, line: l.line }, book));
     savedAt.current = Date.now();
-    onSave({ pos, progress: l.progress, line: l.line, lastOpened: savedAt.current, words: book.words, wordsRead: wordsRead.current, mark: withChaptersRead(mark, book) });
+    onSave({ pos, progress: l.progress, line: l.line, lastOpened: savedAt.current, words: book.words, wordsRead: wordsRead.current, mark });
   }, [onSave, book]);
   /** Read up to here after all: the mark comes to this page. */
   const stayHere = useCallback(() => {

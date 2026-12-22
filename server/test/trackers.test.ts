@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { AniCard, ListStatus, SyncTracker } from '@breader/shared';
+import { chaptersRead, type AniCard, type ListStatus, type SyncTracker } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
+import { ApiError } from '../src/lib/errors.ts';
 import { returnsHome } from '../src/routes/trackers.ts';
 import { idIn, idsOf, sameName, type IdHands } from '../src/trackers/ids.ts';
 import { bakaEntries } from '../src/trackers/bakaList.ts';
 import { accessFor, keepLink, workingLink } from '../src/trackers/links.ts';
-import { chaptersRead, statusOf, writeFor } from '../src/trackers/plan.ts';
+import { heardOn, statusOf, writeFor } from '../src/trackers/plan.ts';
+import { Rests } from '../src/trackers/rests.ts';
 import { renewDue, runTrackers } from '../src/trackers/run.ts';
-import { bakaChapters, makeAniListSite, makeMalSite, makeMangaBakaSite, NoSuchSeries, SeriesRefused, SiteAway, TokenGone, type BakaListed, type Entry, type MangaBakaSite, type Site, type Tokens } from '../src/trackers/sites.ts';
+import { bakaChapters, makeAniListSite, makeMalSite, makeMangaBakaSite, NoSuchSeries, SeriesRefused, SiteAway, SiteBusy, TokenGone, type BakaListed, type Entry, type MangaBakaSite, type Site, type Tokens } from '../src/trackers/sites.ts';
 import { book, browser, deps, env, primary, push } from './helpers.ts';
 
 /*
@@ -45,6 +47,13 @@ describe('what a list is sent', () => {
   });
 
   const spot = (entry: Entry | null, of: number | null = null) => ({ entry, of });
+
+  it('goes by the list itself where nothing was sent to it yet', () => {
+    const heard = heardOn(spot({ progress: 3, status: 'paused', rereading: false }));
+    expect(statusOf('paused', 4, heard)).toBe('reading');
+    expect(statusOf('dropped', 3, heard)).toBe('dropped');
+    expect(statusOf('paused', 4, heardOn(spot(null)))).toBe('paused');
+  });
 
   it('adds a missing series only with Sync all', () => {
     expect(writeFor(3, 'reading', spot(null), false)).toBeNull();
@@ -206,11 +215,15 @@ describe('AniList as a login sees it', () => {
     await expect(site.spot('tok', 5)).rejects.toBeInstanceOf(TokenGone);
     reply = answer({ errors: [{ status: 401, message: 'Unauthorized.' }] }, 401);
     await expect(site.viewer('tok')).rejects.toBeInstanceOf(TokenGone);
+    reply = answer({}, 500);
+    const down = await site.spot('tok', 5).catch((err: unknown) => err);
+    expect(down).toBeInstanceOf(SiteAway);
+    expect(down).not.toBeInstanceOf(SiteBusy);
     reply = answer({}, 429, { 'retry-after': '60' });
-    await expect(site.spot('tok', 5)).rejects.toBeInstanceOf(SiteAway);
+    await expect(site.spot('tok', 5)).rejects.toBeInstanceOf(SiteBusy);
     // Held for the rest of the minute it asked: no call goes out meanwhile.
     const before = f.calls.length;
-    await expect(site.spot('tok', 5)).rejects.toBeInstanceOf(SiteAway);
+    await expect(site.spot('tok', 5)).rejects.toBeInstanceOf(SiteBusy);
     expect(f.calls.length).toBe(before);
   });
 
@@ -274,6 +287,8 @@ describe('MyAnimeList as a login sees it', () => {
     await expect(site.spot('a1', 2)).rejects.toBeInstanceOf(SiteAway);
     status = 400;
     await expect(site.renew('r1')).rejects.toBeInstanceOf(TokenGone);
+    status = 429;
+    await expect(site.spot('a1', 2)).rejects.toBeInstanceOf(SiteBusy);
   });
 });
 
@@ -494,7 +509,7 @@ describe('MangaBaka as a login sees it', () => {
     await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
     status = 429;
     headers = { 'retry-after': '10' };
-    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteAway);
+    await expect(site.save('a1', 9, 1, 'reading', false)).rejects.toBeInstanceOf(SiteBusy);
   });
 
   it('calls no more while a 429 holds it, up to a minute', async () => {
@@ -1003,9 +1018,12 @@ describe('series an import found', () => {
   });
 });
 
-/** Runs the sync once over every library with these sites, finding no ids unless given hands. */
-async function run(sites: { anilist: Site; mal: Site; mangabaka?: MangaBakaSite }, ids: IdHands | null = null, now = Date.now()) {
-  const result = await runTrackers({ pool: primary.pool, pepper: env.KEY_PEPPER, sites, ids, now: () => now }, new AbortController().signal);
+/**
+ * Runs the sync once over every library with these sites, finding no ids unless given hands. `rests`
+ * is what the runs before remember of lookups that failed; nothing unless given.
+ */
+async function run(sites: { anilist: Site; mal: Site; mangabaka?: MangaBakaSite }, ids: IdHands | null = null, now = Date.now(), rests = new Rests()) {
+  const result = await runTrackers({ pool: primary.pool, pepper: env.KEY_PEPPER, sites, ids, rests, now: () => now }, new AbortController().signal);
   expect(result).not.toBeNull();
   return result!;
 }
@@ -1334,6 +1352,454 @@ describe('keeping the lists where the reader is', () => {
     expect(r.mal.renewed()).toBeGreaterThan(before);
     const { rows } = await primary.pool.query('SELECT expires_at FROM tracker_links WHERE library_id = $1', [r.libraryId]);
     expect(rows[0].expires_at.getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('a big list', () => {
+  /** A reader with AniList connected and `n` series read, their ids known. */
+  async function bigList(n: number, trackers: Record<string, boolean>) {
+    const r = await reader();
+    const code = randomUUID();
+    await connect(r.b, 'anilist', code);
+    const many = Array.from({ length: n }, () => series());
+    const puts = many.map((book) => ({ type: 'book.put', book }));
+    const reads = many.map((book) => readTo(book.id, 3));
+    await r.b.post('/v1/sync/push', push(r.libraryId, ...puts, prefs(trackers), ...reads));
+    const first = Math.floor(Math.random() * 1e8);
+    const ids = many.map((_, i) => first + i);
+    await r.b.post('/v1/trackers/series', { series: many.map((book, i) => ({ bookId: book.id, anilist: ids[i], mal: null, sure: true, listed: book.title })) });
+    const access = `access-${code}`;
+    const looks = () => r.anilist.spots.filter((x) => x.access === access).map((x) => x.id);
+    const askedAt = async () => (await primary.pool.query<{ asked_at: Date | null }>('SELECT asked_at FROM tracker_links WHERE library_id = $1', [r.libraryId])).rows[0].asked_at;
+    return { ...r, many, ids, access, looks, askedAt };
+  }
+
+  /** AniList as it paces its callers: this many looks a run, then busy till the next. */
+  function pacedSites(r: { anilist: Site; mal: Site }, access: string, perRun: number) {
+    let left = perRun;
+    const anilist: Site = {
+      ...r.anilist,
+      async spot(token, id) {
+        if (token === access) {
+          if (left === 0) throw new SiteAway('anilist', 'busy');
+          left -= 1;
+        }
+        return r.anilist.spot(token, id);
+      },
+    };
+    const nextRun = () => {
+      left = perRun;
+    };
+    return { sites: { anilist, mal: r.mal }, nextRun };
+  }
+
+  it.each([{ auto: true }, { auto: false }])('is looked at whole by one Sync now, each run going on where the last stopped ($auto)', async ({ auto }) => {
+    const r = await bigList(50, { sync: true, auto, all: true });
+    const paced = pacedSites(r, r.access, 20);
+    if (auto) {
+      // Everything sent already: Sync now looks at each once more.
+      for (let i = 0; i < 3; i += 1) {
+        paced.nextRun();
+        await run(paced.sites);
+      }
+      expect(new Set(r.looks()).size).toBe(50);
+      r.anilist.spots.length = 0;
+    }
+    await r.b.post('/v1/trackers/sync-now');
+    for (let i = 0; i < 3; i += 1) {
+      expect(await r.askedAt()).not.toBeNull();
+      paced.nextRun();
+      await run(paced.sites);
+    }
+    expect(r.looks()).toHaveLength(50);
+    expect(new Set(r.looks())).toEqual(new Set(r.ids));
+    expect(await r.askedAt()).toBeNull();
+    // Asked for again, it's all looked at again.
+    await r.b.post('/v1/trackers/sync-now');
+    paced.nextRun();
+    await run(paced.sites);
+    expect(r.looks()).toHaveLength(70);
+  });
+
+  it('is looked at from the start when Sync now is asked again, as Sync all turned on does', async () => {
+    const r = await bigList(4, { sync: true, auto: false, all: false });
+    const paced = pacedSites(r, r.access, 3);
+    await r.b.post('/v1/trackers/sync-now');
+    await run(paced.sites);
+    // Three looked at and left off a list they aren't on.
+    expect(r.looks()).toHaveLength(3);
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toEqual([]);
+    await r.b.post('/v1/sync/push', push(r.libraryId, prefs({ sync: true, auto: false, all: true })));
+    await r.b.post('/v1/trackers/sync-now');
+    for (let i = 0; i < 2; i += 1) {
+      paced.nextRun();
+      await run(paced.sites);
+    }
+    expect(new Set(r.anilist.saved.filter((x) => x.access === r.access).map((x) => x.id))).toEqual(new Set(r.ids));
+    expect(await r.askedAt()).toBeNull();
+  });
+
+  it('sends a series read on during Sync now though it was looked at already', async () => {
+    const r = await bigList(3, { sync: true, auto: false, all: true });
+    const paced = pacedSites(r, r.access, 2);
+    await r.b.post('/v1/trackers/sync-now');
+    await run(paced.sites);
+    const [done] = r.looks();
+    const at = r.ids.indexOf(done);
+    await r.b.post('/v1/sync/push', push(r.libraryId, readTo(r.many[at].id, 9)));
+    paced.nextRun();
+    await run(paced.sites);
+    expect(r.anilist.lists.get(r.access)!.get(done)!.progress).toBe(8);
+    expect(await r.askedAt()).toBeNull();
+  });
+
+  it('with Auto Sync off, goes only to the sites still to finish Sync now', async () => {
+    const r = await syncing({ sync: true, auto: false, all: true });
+    await connect(r.b, 'mal', `m${r.anilistId}`);
+    r.anilist.fail.spot = new SiteAway('anilist', 'busy');
+    await r.b.post('/v1/trackers/sync-now');
+    await run(r);
+    const toMal = () => r.mal.saved.filter((x) => x.id === r.anilistId + 1).map((x) => x.progress);
+    expect(toMal()).toEqual([5]);
+    // MyAnimeList is done; AniList still waits, and a chapter read since goes to it alone.
+    await r.b.post('/v1/sync/push', push(r.libraryId, readTo(r.s.id, 9)));
+    r.anilist.fail.spot = null;
+    await run(r);
+    expect(toMal()).toEqual([5]);
+    expect(r.anilist.saved.filter((x) => x.access === r.access).map((x) => x.progress)).toEqual([8]);
+  });
+});
+
+describe('a series one list always fails', () => {
+  const MINUTE = 60_000;
+
+  it('doesn’t keep the series after it from their list, and holds up Sync now only a while', async () => {
+    const r = await reader();
+    const code = randomUUID();
+    await connect(r.b, 'anilist', code);
+    const access = `access-${code}`;
+    const bad = series();
+    const good = series();
+    const read = (bookId: string, lastOpened: number) => ({ type: 'read.put', bookId, read: { progress: 0.03, line: '', lastOpened, mark: at(3, 0.03) } });
+    await r.b.post('/v1/sync/push', push(r.libraryId,
+      { type: 'book.put', book: bad },
+      { type: 'book.put', book: good },
+      prefs({ sync: true, auto: false, all: true }),
+      read(bad.id, Date.now()),
+      read(good.id, Date.now() - MINUTE),
+    ));
+    const badId = Math.floor(Math.random() * 1e8);
+    await r.b.post('/v1/trackers/series', {
+      series: [bad, good].map((book, i) => ({ bookId: book.id, anilist: badId + i, mal: null, sure: true, listed: book.title })),
+    });
+    let tries = 0;
+    const anilist: Site = {
+      ...r.anilist,
+      async spot(token, id) {
+        if (id !== badId) return r.anilist.spot(token, id);
+        tries += 1;
+        throw new SiteAway('anilist', 'answered 500');
+      },
+    };
+    await r.b.post('/v1/trackers/sync-now');
+    const start = Date.now() + MINUTE;
+    const rests = new Rests();
+    const sites = { anilist, mal: r.mal };
+    const sent = () => r.anilist.saved.filter((x) => x.access === access).map((x) => x.id);
+    await run(sites, null, start, rests);
+    expect(sent()).toEqual([]);
+    await run(sites, null, start + MINUTE, rests);
+    expect(sent()).toEqual([badId + 1]);
+    const asked = async () => (await r.b.get('/v1/trackers')).body.asked as boolean;
+    expect(await asked()).toBe(true);
+    let minutes = 2;
+    while (minutes < 30 && (await asked())) {
+      await run(sites, null, start + minutes * MINUTE, rests);
+      minutes += 1;
+    }
+    expect(await asked()).toBe(false);
+    expect(tries).toBe(3);
+    // The login still works, and a new Sync now tries the series again at once.
+    await r.b.post('/v1/trackers/sync-now');
+    await run({ anilist: r.anilist, mal: r.mal }, null, Date.now() + 2 * MINUTE, new Rests());
+    expect(sent()).toContain(badId);
+  });
+
+  it('starts its rests over once the list answers for it', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const rests = new Rests();
+    const start = Date.now();
+    const looks = () => r.anilist.spots.filter((x) => x.access === r.access).length;
+    const at = async (minute: number, fails: boolean) => {
+      r.anilist.fail.spot = fails ? new SiteAway('anilist', 'answered 500') : null;
+      const before = looks();
+      await run(r, null, start + minute * MINUTE, rests);
+      return looks() - before;
+    };
+    // Fails twice, so it rests 2 minutes, then 4, and is answered.
+    expect(await at(0, true)).toBe(1);
+    expect(await at(2, true)).toBe(1);
+    expect(await at(5, false)).toBe(0);
+    expect(await at(6, false)).toBe(1);
+    // Read further and failing again: 2 minutes.
+    await r.b.post('/v1/sync/push', push(r.libraryId, readTo(r.s.id, 9)));
+    expect(await at(10, true)).toBe(1);
+    expect(await at(12, false)).toBe(1);
+    expect(r.anilist.lists.get(r.access)!.get(r.anilistId)!.progress).toBe(8);
+  });
+
+  it('isn’t put aside for a site only too busy to be asked', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const rests = new Rests();
+    const start = Date.now();
+    r.anilist.fail.spot = new SiteBusy('anilist');
+    for (let i = 0; i < 4; i += 1) await run(r, null, start + i * MINUTE, rests);
+    r.anilist.fail.spot = null;
+    await run(r, null, start + 4 * MINUTE, rests);
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toHaveLength(1);
+  });
+});
+
+describe('a login connected again', () => {
+  const paused = (bookId: string) => ({ type: 'edit.put', bookId, edit: { status: 'paused' } });
+
+  it('gets a paused series read past its list as being read', async () => {
+    const r = await syncing({ sync: true, auto: true, all: false }, 6);
+    r.anilist.lists.set(r.access, new Map([[r.anilistId, { progress: 5, status: 'paused', rereading: false }]]));
+    await r.b.post('/v1/sync/push', push(r.libraryId, paused(r.s.id)));
+    await run(r);
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toEqual([]);
+    // Disconnected, read on, connected again: what was sent before is forgotten, the list is not.
+    await r.b.del('/v1/trackers/anilist');
+    await r.b.post('/v1/sync/push', push(r.libraryId, readTo(r.s.id, 9)));
+    await connect(r.b, 'anilist', r.access.slice('access-'.length));
+    await run(r);
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toEqual([{ access: r.access, id: r.anilistId, progress: 8, status: 'reading', rereading: false }]);
+    // Later runs leave it so.
+    await run(r);
+    await run(r);
+    expect(r.anilist.lists.get(r.access)!.get(r.anilistId)).toEqual({ progress: 8, status: 'reading', rereading: false });
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toHaveLength(1);
+  });
+
+  it('keeps a paused series paused where the list is as far, and one not on it yet', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true }, 6);
+    r.anilist.lists.set(r.access, new Map([[r.anilistId, { progress: 5, status: 'paused', rereading: false }]]));
+    const other = series();
+    await r.b.post('/v1/sync/push', push(r.libraryId, { type: 'book.put', book: other }, readTo(other.id, 4), paused(r.s.id), paused(other.id)));
+    await r.b.post('/v1/trackers/series', { series: [{ bookId: other.id, anilist: r.anilistId + 3, mal: null, sure: true, listed: other.title }] });
+    await run(r);
+    expect(r.anilist.saved.filter((x) => x.access === r.access)).toEqual([{ access: r.access, id: r.anilistId + 3, progress: 3, status: 'paused', rereading: false }]);
+  });
+
+  it('isn’t broken by the old token failing after it', async () => {
+    const r = await syncing({ sync: true, auto: true, all: true });
+    const fresh = randomUUID();
+    const anilist: Site = {
+      ...r.anilist,
+      async spot(token, id) {
+        if (token !== r.access) return r.anilist.spot(token, id);
+        // The reader connects again while the run still holds the old token.
+        await connect(r.b, 'anilist', fresh);
+        throw new TokenGone('anilist');
+      },
+    };
+    await run({ anilist, mal: r.mal });
+    expect((await r.b.get('/v1/trackers')).body.links).toEqual([{ tracker: 'anilist', user: `user-${fresh}`, broken: false }]);
+    await run({ anilist, mal: r.mal });
+    expect(r.anilist.saved.filter((x) => x.access === `access-${fresh}`).map((x) => x.progress)).toEqual([5]);
+  });
+});
+
+describe('a series that can’t be looked up', () => {
+  const MINUTE = 60_000;
+  /** Taken out of the runs of the tests after this one, which share the database. */
+  const retire = (libraryId: string) => primary.pool.query('UPDATE libraries SET retired_at = now() WHERE id = $1', [libraryId]);
+
+  it('rests longer each time it fails, an hour at most, and starts over once it’s answered', () => {
+    const rests = new Rests();
+    let now = 0;
+    expect(rests.resting('a', now)).toBe(false);
+    const waits: number[] = [];
+    for (let i = 0; i < 8; i += 1) {
+      rests.failed('a', now);
+      const from = now;
+      while (rests.resting('a', now)) now += MINUTE;
+      waits.push((now - from) / MINUTE);
+    }
+    expect(waits).toEqual([2, 4, 8, 16, 32, 60, 60, 60]);
+    expect(rests.resting('b', now)).toBe(false);
+    rests.answered('a');
+    rests.failed('a', now);
+    expect(rests.resting('a', now + 2 * MINUTE - 1)).toBe(true);
+    expect(rests.resting('a', now + 2 * MINUTE)).toBe(false);
+  });
+
+  it('holds up a Sync now for three tries, and is tried again at once by a new one', () => {
+    const rests = new Rests();
+    expect(rests.givenUp('a', 10)).toBe(false);
+    rests.failed('a', 11);
+    rests.failed('a', 12);
+    expect(rests.givenUp('a', 10)).toBe(false);
+    rests.failed('a', 13);
+    expect(rests.givenUp('a', 10)).toBe(true);
+    expect(rests.givenUp('a', null)).toBe(true);
+    expect(rests.resting('a', 14, 10)).toBe(true);
+    // Sync now pressed since: tried again whatever it rests, and waited for till it is.
+    expect(rests.resting('a', 21, 20)).toBe(false);
+    expect(rests.givenUp('a', 20)).toBe(false);
+    rests.failed('a', 21);
+    expect(rests.givenUp('a', 20)).toBe(true);
+  });
+
+  it('never keeps the others from their turn, nor Sync now from ending', async () => {
+    const r = await reader();
+    await connect(r.b, 'anilist', `a-${r.libraryId}`);
+    // More than one run's lookups, all read later than the one that can be found.
+    const good = series();
+    const bad = Array.from({ length: 12 }, () => series());
+    const refused = new Set(bad.map((b) => b.title));
+    const read = (bookId: string, lastOpened: number) => ({ type: 'read.put', bookId, read: { progress: 0.03, line: '', lastOpened, mark: at(3, 0.03) } });
+    await r.b.post('/v1/sync/push', push(r.libraryId,
+      { type: 'book.put', book: good },
+      ...bad.map((book) => ({ type: 'book.put', book })),
+      prefs({ sync: true, auto: false, all: true }),
+      read(good.id, Date.now() - 60_000),
+      ...bad.map((book) => read(book.id, Date.now())),
+    ));
+    await r.b.post('/v1/trackers/sync-now');
+    const tried = new Map<string, number>();
+    const goodId = Math.floor(Math.random() * 1e8);
+    const hands: IdHands = {
+      async mangadexLinks() {
+        return [];
+      },
+      async findByName(title) {
+        tried.set(title, (tried.get(title) ?? 0) + 1);
+        if (refused.has(title)) throw new Error('refused');
+        if (title === good.title) return { id: goodId, names: [title] };
+        return null;
+      },
+      async malIdOf() {
+        return null;
+      },
+    };
+    const rests = new Rests();
+    // Well after Sync now was asked, whatever the database's clock says.
+    const start = Date.now() + MINUTE;
+    const sent = () => r.anilist.saved.filter((x) => x.access === `access-a-${r.libraryId}`).map((x) => x.id);
+    const askedAt = async () => (await primary.pool.query<{ asked_at: Date | null }>('SELECT asked_at FROM tracker_links WHERE library_id = $1', [r.libraryId])).rows[0].asked_at;
+    let minutes = 0;
+    while (minutes < 10 && sent().length === 0) {
+      await run(r, hands, start + minutes * MINUTE, rests);
+      minutes += 1;
+    }
+    expect(sent()).toEqual([goodId]);
+    // Tried a few times each, then Sync now ends without them; with Auto Sync off nothing more is asked.
+    while (minutes < 30 && (await askedAt()) !== null) {
+      await run(r, hands, start + minutes * MINUTE, rests);
+      minutes += 1;
+    }
+    expect(await askedAt()).toBeNull();
+    for (const b of bad) expect(tried.get(b.title), b.title).toBe(3);
+    await retire(r.libraryId);
+  });
+
+  it('is looked for again in a week when it’s gone, and starts its rests over once it’s answered', async () => {
+    const r = await reader();
+    await connect(r.b, 'anilist', `a-${r.libraryId}`);
+    const s = series();
+    await r.b.post('/v1/sync/push', push(r.libraryId, { type: 'book.put', book: s }, prefs({ sync: true, auto: true, all: true }), readTo(s.id, 3)));
+    let answer: Error = new Error('odd');
+    let looks = 0;
+    const hands: IdHands = {
+      async mangadexLinks() {
+        return [];
+      },
+      async findByName(title) {
+        if (title !== s.title) return null;
+        looks += 1;
+        throw answer;
+      },
+      async malIdOf() {
+        return null;
+      },
+    };
+    const rests = new Rests();
+    const start = Date.now() + MINUTE;
+    const at = async (minute: number, next: Error) => {
+      answer = next;
+      const before = looks;
+      await run(r, hands, start + minute * MINUTE, rests);
+      return looks - before;
+    };
+    const gone = new ApiError(404, 'manga_not_found', 'Gone.');
+    const WEEK = 7 * 24 * 60 + 1;
+    expect(await at(0, new Error('odd'))).toBe(1);
+    expect(await at(2, new Error('odd'))).toBe(1);
+    expect(await at(6, gone)).toBe(1);
+    expect(await at(30, gone)).toBe(0);
+    expect(await at(60 * 24, gone)).toBe(0);
+    // A week on it's looked for once more, and a failure rests 2 minutes again.
+    expect(await at(WEEK, new Error('odd'))).toBe(1);
+    expect(await at(WEEK + 1, gone)).toBe(0);
+    expect(await at(WEEK + 2, gone)).toBe(1);
+    await retire(r.libraryId);
+  });
+
+  it('doesn’t hold back the MyAnimeList and MangaBaka ids of others either', async () => {
+    const r = await reader();
+    await connect(r.b, 'mal', `m-${r.libraryId}`);
+    await connect(r.b, 'mangabaka', `b-${r.libraryId}`);
+    const good = series();
+    const bad = Array.from({ length: 12 }, () => series());
+    const goodId = Math.floor(Math.random() * 1e8);
+    const badIds = new Set(bad.map((_, i) => goodId + 10 + i));
+    const read = (bookId: string, lastOpened: number) => ({ type: 'read.put', bookId, read: { progress: 0.03, line: '', lastOpened, mark: at(3, 0.03) } });
+    await r.b.post('/v1/sync/push', push(r.libraryId,
+      { type: 'book.put', book: good },
+      ...bad.map((book) => ({ type: 'book.put', book })),
+      prefs({ sync: true, auto: true, all: true }),
+      read(good.id, Date.now() - 60_000),
+      ...bad.map((book) => read(book.id, Date.now())),
+    ));
+    await r.b.post('/v1/trackers/series', {
+      series: [
+        { bookId: good.id, anilist: goodId, mal: null, sure: true, listed: good.title },
+        ...bad.map((book, i) => ({ bookId: book.id, anilist: goodId + 10 + i, mal: null, sure: true, listed: book.title })),
+      ],
+    });
+    const hands: IdHands = {
+      async mangadexLinks() {
+        return [];
+      },
+      async findByName() {
+        return null;
+      },
+      async malIdOf(id) {
+        if (badIds.has(id)) throw new Error('refused');
+        return id + 1;
+      },
+    };
+    const looked = r.mangabaka.idOf;
+    const mangabaka = {
+      ...r.mangabaka,
+      async idOf(anilist: number | null, mal: number | null) {
+        if (anilist !== null && badIds.has(anilist)) throw new Error('refused');
+        await looked(anilist, mal);
+        return (anilist ?? 0) + 2;
+      },
+    };
+    const rests = new Rests();
+    const start = Date.now();
+    const toMal = () => r.mal.saved.filter((x) => x.access === `access-m-${r.libraryId}`).map((x) => x.id);
+    const toBaka = () => r.mangabaka.saved.filter((x) => x.access === `access-b-${r.libraryId}`).map((x) => x.id);
+    for (let minutes = 0; minutes < 12; minutes += 1) {
+      await run({ anilist: r.anilist, mal: r.mal, mangabaka }, hands, start + minutes * MINUTE, rests);
+    }
+    expect(toMal()).toEqual([goodId + 1]);
+    expect(toBaka()).toEqual([goodId + 2]);
+    await retire(r.libraryId);
   });
 });
 

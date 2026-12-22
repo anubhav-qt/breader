@@ -81,9 +81,13 @@ export async function dropLink(pool: pg.Pool, pepper: string, libraryId: string,
   return unseal(rows[0].refresh_sealed, pepper);
 }
 
-/** Nothing more is sent until the reader connects again. */
-export async function breakLink(pool: pg.Pool, link: Pick<Link, 'libraryId' | 'tracker'>): Promise<void> {
-  await pool.query('UPDATE tracker_links SET broken_at = now() WHERE library_id = $1 AND tracker = $2', [link.libraryId, link.tracker]);
+/** Nothing more is sent until the reader connects again. A login connected anew since this link was read isn't the one refused: it stays. */
+export async function breakLink(pool: pg.Pool, link: Pick<Link, 'libraryId' | 'tracker' | 'accessSealed'>): Promise<void> {
+  await pool.query('UPDATE tracker_links SET broken_at = now() WHERE library_id = $1 AND tracker = $2 AND access_sealed = $3', [
+    link.libraryId,
+    link.tracker,
+    link.accessSealed,
+  ]);
 }
 
 /**

@@ -105,6 +105,11 @@ export interface MangaBook {
   /** How far through the whole series a place in the pages open is, for one opened a few chapters at a time. */
   progressOf?(exact: number, end: boolean): number;
   /**
+   * How far through a series from a catalogue a place is, by its block, as the series is now:
+   * chapters are added to it, and its copies have more or fewer. 1 past its last chapter.
+   */
+  progressAt?(block: number): number;
+  /**
    * A place's block, and the page a place is at, for a book whose pages move as chapters are added
    * or change: a remote one keeps its places by chapter (books/remote.ts).
    */
@@ -203,7 +208,7 @@ export interface ReadState {
   words?: number;
   /** Words read so far: pages turned forward, not jumps. Only grows. */
   wordsRead?: number;
-  /** How far the reader has really read, whatever page the book is open at (reader/mark.ts). */
+  /** How far the reader has really read, whatever page the book is open at (books/mark.ts). */
   mark?: ReadMark;
 }
 

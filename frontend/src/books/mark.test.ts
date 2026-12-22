@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numberedBefore, opensAtMark, withChaptersRead } from './mark';
+import { markTracker, numberedBefore, opensAtMark, withChaptersRead } from './mark';
 import type { LoadedBook, Position, ReadState } from './types';
 
 const at = (section: number) => ({ section, block: 0, offset: 0 });
@@ -62,5 +62,19 @@ describe('a manga’s mark in a chapter with no number', () => {
   it('says nothing for a book', () => {
     const book = { kind: 'flow' } as unknown as LoadedBook;
     expect(withChaptersRead({ ...mark, chapters: 4 }, book)).toEqual(mark);
+  });
+});
+
+describe('a book that opens on its last words', () => {
+  const words = 10_000;
+  const end = { pos: at(9), progress: 1, line: 'The end', screen: 300 };
+  const markAt = (progress: number) => ({ pos: at(8), progress, line: '' });
+
+  it('is finished when the mark was on that screen', () => {
+    expect(markTracker(markAt(0.95), words).step(end, 0).progress).toBe(1);
+  });
+
+  it('isn’t when the mark was pages before', () => {
+    expect(markTracker(markAt(0.9), words).step(end, 0).progress).toBe(0.9);
   });
 });

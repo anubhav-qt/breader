@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLACE_PER, placeChapter, placeKey } from '@breader/shared/manga';
 import type { ReadState } from '../../books/types';
-import { finishedStatus, furtherOf, linksTo, readOf } from './place';
+import { finishedStatus, furtherOf, linksTo, readOf, readOnStatus } from './place';
 
 const NOW = 1_700_000_000_000;
 
@@ -120,5 +120,30 @@ describe('marking a series finished, on the lists', () => {
     expect(finishedStatus('completed', false)).toEqual({ status: undefined });
     expect(finishedStatus('paused', false)).toBeNull();
     expect(finishedStatus(undefined, false)).toBeNull();
+  });
+});
+
+describe('a series put aside, then read on', () => {
+  const at = (chapter: number, progress = 0.5) => ({ pos: { block: (placeKey(chapter) + 1) * PLACE_PER + 4 }, progress });
+
+  it('is being read once a chapter more is finished', () => {
+    for (const status of ['paused', 'dropped', 'planning'] as const) {
+      expect(readOnStatus(status, at(10), at(11))).toEqual({ status: 'reading' });
+      expect(readOnStatus(status, at(10), at(10, 1))).toEqual({ status: 'reading' });
+      expect(readOnStatus(status, undefined, at(2))).toEqual({ status: 'reading' });
+    }
+  });
+
+  it('stays put while its chapter isn’t finished, or it’s read again from before', () => {
+    expect(readOnStatus('paused', at(10), at(10))).toBeNull();
+    expect(readOnStatus('paused', undefined, at(1))).toBeNull();
+    expect(readOnStatus('paused', at(48), { ...at(5), n: 1 })).toBeNull();
+    expect(readOnStatus('paused', { ...at(5), n: 1 }, { ...at(6), n: 1 })).toEqual({ status: 'reading' });
+  });
+
+  it('leaves one being read, completed or on no list as it is', () => {
+    expect(readOnStatus('reading', at(10), at(11))).toBeNull();
+    expect(readOnStatus('completed', at(10), at(11))).toBeNull();
+    expect(readOnStatus(undefined, at(10), at(11))).toBeNull();
   });
 });

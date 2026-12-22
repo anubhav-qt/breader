@@ -1,4 +1,5 @@
 import { PLACE_PER, placeChapter, placeKey, type ListEntry, type ListStatus, type MangaLink, type Tracker } from '@breader/shared/manga';
+import { chaptersRead, type MarkLike } from '@breader/shared/marks';
 import type { SyncTracker } from '@breader/shared/trackers';
 import type { ReadState } from '../../books/types';
 
@@ -96,4 +97,17 @@ export function finishedStatus(status: ListStatus | undefined, finished: boolean
   }
   if (status === 'completed') return { status: undefined };
   return null;
+}
+
+/** Where a series sits while it isn't being read. */
+const PUT_ASIDE: ReadonlySet<ListStatus> = new Set<ListStatus>(['planning', 'paused', 'dropped']);
+
+/**
+ * A series put aside (paused, dropped or planned) and read on is being read: once the mark has
+ * finished a chapter more than it had, as the lists count them. Null: its status stays as it is.
+ */
+export function readOnStatus(status: ListStatus | undefined, was: MarkLike | undefined, now: MarkLike | undefined): { status: ListStatus } | null {
+  if (status === undefined || !PUT_ASIDE.has(status)) return null;
+  if (chaptersRead(now) <= chaptersRead(was)) return null;
+  return { status: 'reading' };
 }

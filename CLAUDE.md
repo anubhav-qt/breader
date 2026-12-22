@@ -23,11 +23,16 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   every 5 minutes; GCP's too) pulls each new image and fast-forwards its checkout to the image's commit (`follow`),
   so `compose.yml` changes arrive by themselves; `infra/update.test.sh` tests it.
 - Sync hot paths: `POST /v1/sync/push` folds session validation and `read.put`, `time.put`, and simple
-  `edit.put` (without `ai`) into one `sync_push_batch` PLpgSQL call (`0052_sync_push_batch.sql`, ADR 0007);
+  `edit.put` (without `ai`) into one `sync_push_batch` PLpgSQL call (last written in `0056_series_marks.sql`, ADR 0007);
   other mutation types keep using the TypeScript transaction. `GET /v1/sync/pull` reads from `c.var.read`
   (`sync_meta` is fed via `0053_sync_meta_feed.sql`; `db/reads.ts` stays on primary until `mirror_state.fed`
   matches `FED` so a copy never serves a stale timeline before reload finishes) and falls back to primary if
   the library is missing or would require a `full` resync, so copy lag never causes a bogus reset.
+- How far a reader has really read (`reading_states.mark`) only goes forward, by one rule written twice: `shared/src/marks.ts`
+  for the app, `mark_later` in SQL (`0056_series_marks.sql`) for both push paths, kept alike by `server/test/marks.test.ts`.
+  A book goes by its share read. A manga series goes by its chapter and page (`placeInSeries`), never its share: a chapter
+  that comes out makes the same place a smaller share. A series' mark left behind by that before 2026-12-22 catches up
+  as it's next opened (`outgrown`, `books/mark.ts`). Mark as finished on a series is a later reading (`finishedMark`).
 - Shared read-only manga catalog JSON routes (`/v1/manga/anilist*`, `/v1/manga/saved*`, `/v1/manga/series/*`,
   `/v1/manga/source/*`) are listed in `shared/src/public.ts`: browsers ask with no cookie (`isCookieFreePath`)
   and the API always answers with wildcard CORS + `public, max-age=...` (`isPublicPath`; `max-age=15` when
@@ -366,7 +371,12 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   Auto Sync sends a series as it's read further (off: Sync now), Sync all adds a series not on the list (off: only those on it).
   A series is kept off them by its own Sync to connected trackers, in its ⋯ and on its page (`edit.track` false, `edit_track`). `trackers/run.ts` (every minute,
   the ThinkPad or `TRACKER_SYNC`) writes each series' chapters and status (`plan.ts`, never lowers a list) by its
-  ids in `tracker_series` (from the import, else `ids.ts`). One found by name alone is unsure (dashed) and never
+  ids in `tracker_series` (from the import, else `ids.ts`). Sync now looks at every series once, over as many runs as a
+  site's pace takes (each series' `sent` says the ask it was looked at for, `asked`). A series a site fails for rests,
+  2 minutes doubling to an hour, so the others get their turn, and holds up Sync now 3 tries at most (`Rests`, `rests.ts`);
+  a site only too busy (`SiteBusy`) rests nothing. With nothing sent yet (a new login), the list's own entry stands in (`heardOn`).
+  A paused, dropped or planned series is set to reading once a chapter more is read (`readOnStatus`, `lists/place.ts`).
+  One found by name alone is unsure (dashed) and never
   syncs until Check (`CheckList.tsx`, `PickSeries.tsx`, `POST /v1/trackers/checked`). A login the site takes back
   is marked broken until the reader connects again; its chain button drops it. A series an import found and a
   Check ride the sync's outbox with their books (`tracker.put`, `tracker.checked`, `sync/apply.ts`); the unsure list

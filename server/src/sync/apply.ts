@@ -67,6 +67,11 @@ function newCoverWaits(cover: SQL) {
 
 const item = (libraryId: string, bookId: string) => and(eq(libraryItems.libraryId, libraryId), eq(libraryItems.bookId, bookId));
 
+/** Whether a book is a manga series read from a catalogue: its mark goes by the chapter (shared/src/marks.ts). */
+function isSeries(libraryId: string, bookId: string) {
+  return sql`EXISTS (SELECT 1 FROM ${libraryItems} WHERE ${item(libraryId, bookId)} AND ${libraryItems.source} = 'remote')`;
+}
+
 /** A series on a source named the old way, by its number on the laptop's own Suwayomi (sw:42), not by its site and address. */
 const OLD_SOURCE_ID = /(^|\|)sw:\d+(#|\||$)/;
 
@@ -258,9 +263,9 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
           .set({ wordsRead: m.read.wordsRead, rev })
           .where(and(eq(readingStates.libraryId, libraryId), eq(readingStates.bookId, m.bookId), sql`${readingStates.wordsRead} < ${m.read.wordsRead}`));
       }
-      // So does the mark: a later reading of the book, or further into this one.
+      // So does the mark: a later reading of the book, or further into this one (shared/src/marks.ts).
       if (m.read.mark) {
-        const { n = 0, progress } = m.read.mark;
+        const mark = sql`${JSON.stringify(m.read.mark)}::jsonb`;
         await tx
           .update(readingStates)
           .set({ mark: m.read.mark, rev })
@@ -268,7 +273,7 @@ export async function applyMutation(tx: Tx, libraryId: string, rev: number, m: M
             and(
               eq(readingStates.libraryId, libraryId),
               eq(readingStates.bookId, m.bookId),
-              sql`(${readingStates.mark} is null or (coalesce((${readingStates.mark}->>'n')::int, 0), (${readingStates.mark}->>'progress')::float8) < (${n}::int, ${progress}::float8))`,
+              sql`mark_later(${mark}, ${readingStates.mark}, ${isSeries(libraryId, m.bookId)})`,
             ),
           );
       }
