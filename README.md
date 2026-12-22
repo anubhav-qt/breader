@@ -22,7 +22,7 @@ Open [breader.site](https://breader.site), add a book, read. Nothing to install,
 
 No ads, no subscriptions, nothing locked away. If it earns a place in your reading, a way to buy me a white monster may appear here one day. Open source under the [MIT License](LICENSE); running your own copy is in [infra/README.md](infra/README.md).
 
-Reading aloud uses Gradium's Phonon models, unchanged: [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) for English (Apache-2.0), and Phonon 40m for [French](https://huggingface.co/gradium/phonon-40m-fr), [German](https://huggingface.co/gradium/phonon-40m-de), [Spanish](https://huggingface.co/gradium/phonon-40m-es) and [Portuguese](https://huggingface.co/gradium/phonon-40m-pt), by Gradium, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Their voices are [Phonon Voices](https://huggingface.co/gradium/phonon-voices) (Apache-2.0).
+Reading aloud uses Gradium's Phonon models, unchanged: [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) for English (Apache-2.0), and Phonon 40m for [French](https://huggingface.co/gradium/phonon-40m-fr), [German](https://huggingface.co/gradium/phonon-40m-de), [Spanish](https://huggingface.co/gradium/phonon-40m-es) and [Portuguese](https://huggingface.co/gradium/phonon-40m-pt), by Gradium, under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Their voices are [Phonon Voices](https://huggingface.co/gradium/phonon-voices) (Apache-2.0). Everything else others made is in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Contributing
 
