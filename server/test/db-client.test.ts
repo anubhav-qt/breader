@@ -21,3 +21,12 @@ describe('a database connection in use', () => {
     await pool.end();
   });
 });
+
+describe('the tables', () => {
+  it('are each closed to anyone but the server, as Supabase’s Data API would open them', async () => {
+    const { rows } = await primary.pool.query<{ relname: string }>(
+      `SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace AND NOT relrowsecurity ORDER BY relname`,
+    );
+    expect(rows.map((r) => r.relname)).toEqual([]);
+  });
+});
