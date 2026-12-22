@@ -23,6 +23,8 @@ export interface Deps {
   pool: pg.Pool;
   /** The laptop's own copy, fed by its worker; null on other servers. */
   mirror: { db: Db; pool: pg.Pool } | null;
+  /** This server's read copy of any Postgres (COPY_URL, mirror/copy.ts); null or missing without one. */
+  copy?: { db: Db; pool: pg.Pool } | null;
   storage: Storage;
   /** Accounts (auth.ts). */
   auth: Auth;

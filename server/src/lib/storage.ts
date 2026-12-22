@@ -14,6 +14,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Readable } from 'node:stream';
 import type { Env } from '../env.ts';
 import { log } from '../log.ts';
+import { STORE_LIMITS, STORE_QUICK_MS } from './storeLimits.ts';
 
 const UPLOAD_TTL = 15 * 60;
 const DOWNLOAD_TTL = 10 * 60;
@@ -38,6 +39,7 @@ export function makeStorage(env: Env) {
     // Newer SDKs add CRC32 checksums to every request, which breaks signed links on S3-compatible stores.
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
+    requestHandler: STORE_LIMITS,
   };
   const s3 = new S3Client({ ...base, endpoint: env.S3_ENDPOINT });
   // Signed links carry the host they were signed for, so sign with the address browsers use.
@@ -68,7 +70,9 @@ export function makeStorage(env: Env) {
     /** Size and SHA-256 (hex) of a stored object, or null when it isn't there. */
     async head(key: string, bucket = Bucket): Promise<{ size: number; sha256: string | null } | null> {
       try {
-        const r = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key, ChecksumMode: 'ENABLED' }));
+        const r = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: key, ChecksumMode: 'ENABLED' }), {
+          abortSignal: AbortSignal.timeout(STORE_QUICK_MS),
+        });
         return {
           size: r.ContentLength ?? 0,
           sha256: r.ChecksumSHA256 ? Buffer.from(r.ChecksumSHA256, 'base64').toString('hex') : null,

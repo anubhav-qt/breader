@@ -3,7 +3,11 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import { log } from '../log.ts';
 import { parseClean } from './cleanText.ts';
+import { isLostConnection } from './lostConnection.ts';
 import { report } from './report.ts';
+
+/** What an answer says when this server can't reach its database: the app asks another server (frontend lib/api.ts). */
+export const DATABASE_AWAY = 'database_away';
 
 /** An error the reader can act on. The message is shown in the app as written. */
 export class ApiError extends Error {
@@ -53,6 +57,11 @@ export function neverKept(c: Context) {
 export function onError(err: Error, c: Context) {
   neverKept(c);
   if (err instanceof ApiError) return c.json({ code: err.code, message: err.message }, err.status);
+  // The app asks the next server, which may still reach the database.
+  if (isLostConnection(err)) {
+    log.warn({ err, path: c.req.path, method: c.req.method }, 'the database didn’t answer a request');
+    return c.json({ code: DATABASE_AWAY, message: 'Breader’s library can’t be reached just now.' }, 503);
+  }
   log.error({ err, path: c.req.path, method: c.req.method }, 'request failed');
   report(err, { method: c.req.method, path: c.req.routePath });
   return c.json({ code: 'server_error', message: 'Something went wrong on the server. Try again in a moment.' }, 500);

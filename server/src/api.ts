@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { makeApp } from './app.ts';
 import { makeAuth } from './auth.ts';
-import { connectMirror, connectPrimary } from './db/client.ts';
+import { connectMirror, connectPrimary, patient, SLOW_MS } from './db/client.ts';
 import { migrationsBeside } from './db/migrations.ts';
 import { makeReads } from './db/reads.ts';
 import { extensionsClient } from './extensions/client.ts';
@@ -172,14 +172,14 @@ const bookFiles = {
 };
 // AniList and MyAnimeList, for readers who connect their lists (trackers/).
 const trackers = makeTrackerSites(env);
-const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, copy, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
 // readers get this round's (panels/kept.ts). Not done, the old ones are only served a while longer.
 if (isLeader) {
   try {
-    const moved = await archiveOlder(primary.pool, PANEL_ROUND);
+    const moved = await archiveOlder(patient(primary.pool, SLOW_MS), PANEL_ROUND);
     if (moved > 0) log.info({ moved, round: PANEL_ROUND }, 'archived pages’ panels from earlier rounds');
   } catch (err) {
     log.warn({ err }, 'couldn’t archive pages’ panels from earlier rounds');
@@ -190,9 +190,12 @@ const server = serve({ fetch: makeApp(deps).fetch, port: env.PORT, hostname: '0.
   log.info({ port: info.port, role: env.ROLE, copy: role.index, leader: isLeader, release: env.RELEASE }, 'api listening'),
 );
 
+// What runs behind readers may wait longer for the database than a request may.
+const jobPool = patient(primary.pool);
+const jobCopy = mirror ? patient(mirror.pool) : jobPool;
 // Only copy 0 runs periodic background chores; follower copies serve HTTP only (ADR 0008).
 const chores = isLeader
-  ? setInterval(() => void pruneStaleFeed(primary.pool).catch((err) => log.warn({ err }, 'feed prune failed')), 3_600_000)
+  ? setInterval(() => void pruneStaleFeed(jobPool).catch((err) => log.warn({ err }, 'feed prune failed')), 3_600_000)
   : undefined;
 
 // Browse's lists are shelved ahead of readers (manga/suwayomi.ts), and again every 15 minutes.
@@ -257,15 +260,15 @@ if (isLeader && manga && !light) {
     running = true;
     dailyRunning = true;
     try {
-      const r = await asJob(primary.pool, 'manga-prefetch', () => prefetch(manga, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'manga-prefetch', () => prefetch(manga, prefetching.signal), { evenIfOff: now });
       if (r) {
         log.info(r, 'prefetched Browse’s first screens');
-        if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-prefetch', r);
+        if (!prefetching.signal.aborted) await recordOk(jobPool, 'manga-prefetch', r);
       }
     } catch (err) {
       log.error({ err }, 'manga prefetch failed');
       report(err, { job: 'manga-prefetch' });
-      await recordError(primary.pool, 'manga-prefetch', err).catch(() => {});
+      await recordError(jobPool, 'manga-prefetch', err).catch(() => {});
     }
     try {
       if (walk && !prefetching.signal.aborted) await updatePass(walk, now);
@@ -279,7 +282,7 @@ if (isLeader && manga && !light) {
   };
   daily();
   const soon = setTimeout(() => {
-    void due(primary.pool, 'manga-prefetch', 1).then((yes) => { if (yes) void run(); }, (err) => log.warn({ err }, 'manga prefetch check failed'));
+    void due(jobPool, 'manga-prefetch', 1).then((yes) => { if (yes) void run(); }, (err) => log.warn({ err }, 'manga prefetch check failed'));
   }, 5 * 60_000);
   prefetching.signal.addEventListener('abort', () => clearTimeout(soon));
   runNow[runKind('manga-prefetch')] = () => void run(true);
@@ -288,14 +291,14 @@ if (isLeader && manga && !light) {
 /** The walk's daily update pass, after the prefetch (manga/walk.ts). */
 async function updatePass(w: Walk, now: boolean) {
   try {
-    const r = await asJob(primary.pool, 'manga-update', () => w.update(prefetching.signal), { evenIfOff: now });
+    const r = await asJob(jobPool, 'manga-update', () => w.update(prefetching.signal), { evenIfOff: now });
     if (!r) return;
     log.info(r, 'fetched again the series the sites updated');
-    if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-update', r);
+    if (!prefetching.signal.aborted) await recordOk(jobPool, 'manga-update', r);
   } catch (err) {
     log.error({ err }, 'the manga update pass failed');
     report(err, { job: 'manga-update' });
-    await recordError(primary.pool, 'manga-update', err).catch(() => {});
+    await recordError(jobPool, 'manga-update', err).catch(() => {});
   }
 }
 
@@ -309,24 +312,24 @@ if (walk) {
   const turn = async () => {
     try {
       if (!walkQuiet()) return 30_000;
-      const r = await asJob(primary.pool, 'manga-walk', () => w.turn(prefetching.signal));
+      const r = await asJob(jobPool, 'manga-walk', () => w.turn(prefetching.signal));
       // Switched off on the admin page.
       if (r === null) {
-        const off = await readAdminState(primary.pool).then((s) => s.jobsOff.includes('manga-walk'), () => false);
+        const off = await readAdminState(jobPool).then((s) => s.jobsOff.includes('manga-walk'), () => false);
         if (off) return 5 * 60_000;
         // Every list walked to its end: only the update pass is left.
         return 60 * 60_000;
       }
       failed += r.failed;
       const today = await w.today();
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-walk', { ...today, failed, hours: Math.round((Date.now() - started) / 3_600_000) });
+      if (!prefetching.signal.aborted) await recordOk(jobPool, 'manga-walk', { ...today, failed, hours: Math.round((Date.now() - started) / 3_600_000) });
       // Nothing saved (a page all saved before, or every site late): a moment before the next.
       if (r.saved === 0) return 5_000;
       return 0;
     } catch (err) {
       log.error({ err }, 'the manga walk failed');
       report(err, { job: 'manga-walk' });
-      await recordError(primary.pool, 'manga-walk', err).catch(() => {});
+      await recordError(jobPool, 'manga-walk', err).catch(() => {});
       return 5 * 60_000;
     }
   };
@@ -347,20 +350,20 @@ if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
   // Readers' next chapters in the storage pool (ADR 0003, ADR 0004), when it's set.
   let cloud: Cloud | undefined;
   if (storagePool) cloud = makeCloud({ pool: storagePool, manga });
-  const keeper = makeKeeper(manga, mirror?.pool ?? primary.pool, undefined, cloud);
+  const keeper = makeKeeper(manga, jobCopy, undefined, cloud);
   let keeping = false;
   const turn = async (now = false) => {
     if (keeping) return;
     keeping = true;
     try {
-      const r = await asJob(primary.pool, 'manga-keep', () => keeper.run(prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'manga-keep', () => keeper.run(prefetching.signal), { evenIfOff: now });
       if (!r) return;
       log.info(r, 'kept libraries’ manga on disk');
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-keep', r);
+      if (!prefetching.signal.aborted) await recordOk(jobPool, 'manga-keep', r);
     } catch (err) {
       log.error({ err }, 'keeping libraries’ manga failed');
       report(err, { job: 'manga-keep' });
-      await recordError(primary.pool, 'manga-keep', err).catch(() => {});
+      await recordError(jobPool, 'manga-keep', err).catch(() => {});
     } finally {
       keeping = false;
     }
@@ -383,15 +386,15 @@ if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
     if (marking) return false;
     marking = true;
     try {
-      const r = await asJob(primary.pool, 'manga-adult', () => markAdult(primary.pool, manga, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'manga-adult', () => markAdult(jobPool, manga, prefetching.signal), { evenIfOff: now });
       if (!r) return false;
       if (r.asked || r.books) log.info(r, 'marked which library manga are 18+');
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'manga-adult', r);
+      if (!prefetching.signal.aborted) await recordOk(jobPool, 'manga-adult', r);
       return r.more;
     } catch (err) {
       log.error({ err }, 'marking 18+ manga failed');
       report(err, { job: 'manga-adult' });
-      await recordError(primary.pool, 'manga-adult', err).catch(() => {});
+      await recordError(jobPool, 'manga-adult', err).catch(() => {});
       return false;
     } finally {
       marking = false;
@@ -414,20 +417,20 @@ if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
 // on the ThinkPad, or where TRACKER_SYNC says. A lock keeps two servers from running at once.
 let trackersAt: NodeJS.Timeout | undefined;
 if (isLeader && Object.keys(trackers.sites).length > 0 && (env.TRACKER_SYNC ?? onThinkPad(env))) {
-  const run: TrackerRun = { pool: primary.pool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null, rests: new Rests() };
+  const run: TrackerRun = { pool: jobPool, pepper: env.KEY_PEPPER, sites: trackers.sites, ids: null, rests: new Rests() };
   if (manga) run.ids = trackerIds(manga, trackers.anilist);
   let syncing = false;
   const turn = async (now = false) => {
     if (syncing) return;
     syncing = true;
     try {
-      const r = await asJob(primary.pool, 'trackers', () => runTrackers(run, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'trackers', () => runTrackers(run, prefetching.signal), { evenIfOff: now });
       if (r && (r.sent || r.found)) log.info(r, 'sent readers’ manga to their lists');
-      if (r && !prefetching.signal.aborted) await recordOk(primary.pool, 'trackers', r);
+      if (r && !prefetching.signal.aborted) await recordOk(jobPool, 'trackers', r);
     } catch (err) {
       log.error({ err }, 'sending readers’ manga to their lists failed');
       report(err, { job: 'trackers' });
-      await recordError(primary.pool, 'trackers', err).catch(() => {});
+      await recordError(jobPool, 'trackers', err).catch(() => {});
     } finally {
       syncing = false;
     }
@@ -450,14 +453,14 @@ if (isLeader && tidier) {
     if (filling) return;
     filling = true;
     try {
-      const r = await asJob(primary.pool, 'ai-fill', () => fillBlanks(primary.pool, tidier, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'ai-fill', () => fillBlanks(jobPool, tidier, prefetching.signal), { evenIfOff: now });
       if (!r) return;
       if (r.asked || r.books) log.info(r, 'NVIDIA filled in what books left blank');
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'ai-fill', r);
+      if (!prefetching.signal.aborted) await recordOk(jobPool, 'ai-fill', r);
     } catch (err) {
       log.error({ err }, 'filling in books failed');
       report(err, { job: 'ai-fill' });
-      await recordError(primary.pool, 'ai-fill', err).catch(() => {});
+      await recordError(jobPool, 'ai-fill', err).catch(() => {});
     } finally {
       filling = false;
     }
@@ -480,15 +483,15 @@ if (isLeader && tidier) {
     if (checking) return false;
     checking = true;
     try {
-      const r = await asJob(primary.pool, 'ai-covers', () => checkCovers(primary.pool, tidier, storage, prefetching.signal), { evenIfOff: now });
+      const r = await asJob(jobPool, 'ai-covers', () => checkCovers(jobPool, tidier, storage, prefetching.signal), { evenIfOff: now });
       if (!r) return false;
       if (r.asked || r.books) log.info(r, 'the model checked books’ covers');
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, 'ai-covers', r);
+      if (!prefetching.signal.aborted) await recordOk(jobPool, 'ai-covers', r);
       return r.more;
     } catch (err) {
       log.error({ err }, 'checking covers failed');
       report(err, { job: 'ai-covers' });
-      await recordError(primary.pool, 'ai-covers', err).catch(() => {});
+      await recordError(jobPool, 'ai-covers', err).catch(() => {});
       return false;
     } finally {
       checking = false;
@@ -522,15 +525,15 @@ function bookFileJob(kind: 'ai-langs' | 'ai-adult', what: string, run: () => Pro
     if (checking) return false;
     checking = true;
     try {
-      const r = await asJob(primary.pool, kind, run, { evenIfOff: now });
+      const r = await asJob(jobPool, kind, run, { evenIfOff: now });
       if (!r) return false;
       if (r.asked || r.books) log.info(r, `the model told ${what}`);
-      if (!prefetching.signal.aborted) await recordOk(primary.pool, kind, r);
+      if (!prefetching.signal.aborted) await recordOk(jobPool, kind, r);
       return r.more;
     } catch (err) {
       log.error({ err }, `telling ${what} failed`);
       report(err, { job: kind });
-      await recordError(primary.pool, kind, err).catch(() => {});
+      await recordError(jobPool, kind, err).catch(() => {});
       return false;
     } finally {
       checking = false;
@@ -578,8 +581,8 @@ function bookFileJob(kind: 'ai-langs' | 'ai-adult', what: string, run: () => Pro
 const sampler = isLeader ? imageSampler() : null;
 if (isLeader && tidier && !sampler) log.warn('the sampler (ai/dist/sample.js) isn’t in this build, so books’ languages and 18+ aren’t asked');
 if (isLeader && tidier && sampler) {
-  const langsPoke = bookFileJob('ai-langs', 'books’ languages', () => checkLangs(primary.pool, tidier, storage, sampler, prefetching.signal));
-  const adultPoke = bookFileJob('ai-adult', 'which books are 18+', () => checkAdultBooks(primary.pool, tidier, storage, sampler, prefetching.signal));
+  const langsPoke = bookFileJob('ai-langs', 'books’ languages', () => checkLangs(jobPool, tidier, storage, sampler, prefetching.signal));
+  const adultPoke = bookFileJob('ai-adult', 'which books are 18+', () => checkAdultBooks(jobPool, tidier, storage, sampler, prefetching.signal));
   bookFiles.poke = () => {
     langsPoke();
     adultPoke();
@@ -622,7 +625,7 @@ if (isLeader && manga && light && env.SUWAYOMI_URL) {
 // Run now, from the admin page.
 if (isLeader && Object.keys(runNow).length) {
   commands = setInterval(() => {
-    void takeCommands(primary.pool, Object.keys(runNow)).then(
+    void takeCommands(jobPool, Object.keys(runNow)).then(
       (cs) => { for (const c of cs) runNow[c.kind]?.(); },
       (err) => log.warn({ err }, 'admin commands check failed'),
     );

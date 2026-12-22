@@ -1,12 +1,27 @@
 import { Hono } from 'hono';
+import type pg from 'pg';
 import type { AppEnv, Deps } from '../context.ts';
+import { isRedis } from '../lib/cache.ts';
 import { watchHeader } from '../lib/seen.ts';
+import { keptFor, within } from '../lib/within.ts';
 
-const within = <T>(p: Promise<T>, ms: number) =>
-  Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+/** How long /ready's answer stands, and how long it waits for each it asks. */
+const READY_FOR = 5000;
+const READY_WAIT = 2000;
+
+/** What a database answers to a question for seconds (`s`), or that it's down. */
+async function seconds(pool: pg.Pool, sql: string): Promise<{ seconds: number | null } | 'down'> {
+  try {
+    const { rows } = await within(pool.query<{ s: number | null }>(sql), READY_WAIT);
+    return { seconds: rows[0]?.s ?? null };
+  } catch {
+    return 'down';
+  }
+}
 
 export function healthRoutes(deps: Deps) {
-  const { env, pool, mirror, engine, egress, busy, seen } = deps;
+  const { env, pool, engine, egress, busy, seen, redis } = deps;
+  const copy = deps.copy ?? deps.mirror;
   const r = new Hono<AppEnv>();
 
   /**
@@ -38,27 +53,33 @@ export function healthRoutes(deps: Deps) {
     return c.json(out);
   });
 
-  /** For monitors: Supabase reachable, and how current the laptop's copy is. */
-  r.get('/ready', async (c) => {
-    const out: Record<string, unknown> = { role: env.ROLE, release: env.RELEASE };
-    let ok = true;
-    try {
-      const { rows } = await within(pool.query<{ ack: number | null }>('select extract(epoch from now() - ack_at)::int as ack from feed_state where id = 1'), 2000);
+  /**
+   * For monitors: whether Supabase, this server's copy and Redis answer, and how current the copy is.
+   * Red only without Supabase, as readers still read without the others. Anyone may ask, so what was
+   * found stands for READY_FOR.
+   */
+  const ready = keptFor(READY_FOR, async () => {
+    const [ack, lag, redisUp] = await Promise.all([
+      seconds(pool, 'SELECT extract(epoch FROM now() - ack_at)::int AS s FROM feed_state WHERE id = 1'),
+      copy ? seconds(copy.pool, 'SELECT extract(epoch FROM now() - updated_at)::int AS s FROM mirror_state WHERE id = 1') : null,
+      isRedis(redis) ? within(redis.up(), READY_WAIT).catch(() => false) : null,
+    ]);
+    const ok = ack !== 'down';
+    const out: Record<string, unknown> = { ok, role: env.ROLE, release: env.RELEASE };
+    if (ack === 'down') out.primary = 'down';
+    else {
       out.primary = 'up';
-      out.mirrorAckSecondsAgo = rows[0]?.ack ?? null;
-    } catch {
-      ok = false;
-      out.primary = 'down';
+      out.mirrorAckSecondsAgo = ack.seconds;
     }
-    if (mirror) {
-      try {
-        const { rows } = await within(mirror.pool.query<{ lag: number }>('select extract(epoch from now() - updated_at)::int as lag from mirror_state where id = 1'), 2000);
-        out.mirror = { lagSeconds: rows[0]?.lag ?? null };
-      } catch {
-        out.mirror = 'down';
-      }
-    }
-    return c.json({ ok, ...out }, ok ? 200 : 503);
+    if (lag === 'down') out.mirror = 'down';
+    else if (lag) out.mirror = { lagSeconds: lag.seconds };
+    if (redisUp !== null) out.redis = redisUp ? 'up' : 'down';
+    return out;
+  });
+
+  r.get('/ready', async (c) => {
+    const out = await ready();
+    return c.json(out, out.ok ? 200 : 503);
   });
 
   return r;

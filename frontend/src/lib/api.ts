@@ -276,10 +276,14 @@ async function fetchFrom(base: ApiBase, path: string, body: unknown, timeout: nu
   }
 }
 
-/** A gateway's answer, or none: that copy of the server is away, rather than saying something itself. */
+/** What a server says when it can't reach its database (server lib/errors.ts): another may still. */
+const DATABASE_AWAY = 'database_away';
+
+/** A gateway's answer, none, or its database out of reach: that copy of the server is away, rather than saying something itself. */
 async function away(res: Response): Promise<boolean> {
-  if (!LAPTOP_GATEWAY.has(res.status)) return false;
+  if (!LAPTOP_GATEWAY.has(res.status) && res.status !== 503) return false;
   const data = await res.clone().json().catch(() => null);
+  if (res.status === 503) return data?.code === DATABASE_AWAY;
   return !data?.code;
 }
 

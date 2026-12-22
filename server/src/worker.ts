@@ -1,4 +1,4 @@
-import { connectMirror, connectPrimary } from './db/client.ts';
+import { connectMirror, connectPrimary, JOB_MS, patient, SLOW_MS } from './db/client.ts';
 import { migrationsBeside } from './db/migrations.ts';
 import { loadEnv } from './env.ts';
 import { backupIfDue, type Backup } from './jobs/backup.ts';
@@ -38,9 +38,12 @@ import { makeFileMirror } from './mirror/files.ts';
  */
 startReporting('worker');
 const env = loadEnv();
-const primary = connectPrimary(env, 2);
-const mirror = connectMirror(env, 3);
+const primary = connectPrimary(env, 2, JOB_MS);
+const mirror = connectMirror(env, 3, JOB_MS);
 if (!mirror) throw new Error('The worker needs MIRROR_URL (the laptop’s copy).');
+// Clean-up, the storage check and the restore test go through whole tables.
+const slowPrimary = patient(primary.pool, SLOW_MS);
+const slowMirror = patient(mirror.pool, SLOW_MS);
 const storage = makeStorage(env);
 
 // Every read copy (COPY_URLS), fed from here while this machine holds the lease; a standby on GCP
@@ -122,11 +125,11 @@ const job = (name: string, fn: (now: boolean) => Promise<object | null>) => asyn
 
 /** The restore test, with a connection to Supabase of its own: it's held throughout, and the lease must never wait for one. */
 async function testRestore(backups: Backup[] = []) {
-  const own = connectPrimary(env, 1);
+  const own = connectPrimary(env, 1, SLOW_MS);
   try {
     return await restoreDrill({
       mirrorUrl: env.MIRROR_URL!,
-      mirror: mirror!.pool,
+      mirror: slowMirror,
       primary: own.pool,
       primaryUrl: primaryToolUrl(env),
       storage,
@@ -148,11 +151,11 @@ const backup = job('backup', async (now) => {
   return { made: made.map((b) => ({ name: b.name, size: b.size, uploaded: b.uploaded })) };
 });
 
-const cleanUpJob = job('clean-up', () => cleanUp(primary.pool, storage));
+const cleanUpJob = job('clean-up', () => cleanUp(slowPrimary, storage));
 
 await checkLease();
 every(30_000, 'lease', checkLease);
-await files.scan(mirror.pool).catch((err) => log.warn({ err }, 'file scan failed'));
+await files.scan(slowMirror).catch((err) => log.warn({ err }, 'file scan failed'));
 const done = feed.run(stop.signal);
 every(10 * 60_000, 'feed prune', async () => {
   if (leading) await pruneReadFeed(primary.pool);
@@ -161,7 +164,7 @@ void every(60 * 60_000, 'clean-up', cleanUpJob)();
 if (env.BACKUP_RECIPIENT) void every(10 * 60_000, 'backup', backup)();
 else log.warn('BACKUP_RECIPIENT is not set, so nightly backups are off');
 // Once a day, a few minutes after start so a restart loop doesn't list R2 over and over.
-const repair = job('storage-check', () => repairStorage({ mirror: mirror.pool, primary: primary.pool, storage, filesDir: env.FILES_DIR }));
+const repair = job('storage-check', () => repairStorage({ mirror: slowMirror, primary: primary.pool, storage, filesDir: env.FILES_DIR }));
 // The restore test by itself, from the admin page: fresh dumps restored, without a backup to check.
 const drill = job('restore-drill', () => testRestore());
 every(24 * 3_600_000, 'storage check', repair);

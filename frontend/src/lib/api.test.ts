@@ -85,6 +85,8 @@ describe('picking among servers', () => {
   let noMedia: Set<string>;
   /** Servers with no manga at all (GCP): its routes answer manga_off. */
   let noManga: Set<string>;
+  /** Servers that are up and can't reach their database. */
+  let noDatabase: Set<string>;
   let clock: number;
 
   async function loadMany(standby = '', servers = `${HOME},${EU},${US}`, jsonOnly = '') {
@@ -103,6 +105,7 @@ describe('picking among servers', () => {
       if (down.has(base)) return new Response(null, { status: 530 });
       const json = { 'content-type': 'application/json' };
       if (url.endsWith('/health') && health.has(base)) return new Response(JSON.stringify(health.get(base)), { status: 200, headers: json });
+      if (noDatabase.has(base)) return new Response(JSON.stringify({ code: 'database_away' }), { status: 503, headers: json });
       if (url.includes('/v1/manga/') && noMedia.has(base)) return new Response(JSON.stringify({ code: 'media_elsewhere' }), { status: 503, headers: json });
       if (url.includes('/v1/manga/') && noManga.has(base)) return new Response(JSON.stringify({ code: 'manga_off' }), { status: 503, headers: json });
       return new Response('{}', { status: 200, headers: json });
@@ -116,6 +119,7 @@ describe('picking among servers', () => {
     health = new Map();
     noMedia = new Set();
     noManga = new Set();
+    noDatabase = new Set();
     clock = 0;
   });
 
@@ -172,6 +176,33 @@ describe('picking among servers', () => {
     asked = [];
     await api.get('/v1/me');
     expect(asked.map((a) => a.url)).toEqual([`${EU}/v1/me`]);
+  });
+
+  it('moves to the next server when the one in use can’t reach its database', async () => {
+    const { api } = await loadMany();
+    noDatabase.add(HOME);
+    await api.get('/v1/me');
+    await api.laptop.get('/v1/speech/voices');
+    asked = [];
+    await api.manga.get('/v1/manga/search?q=x');
+    expect(api.via).toBe(EU);
+    noDatabase.add(EU);
+    noDatabase.delete(HOME);
+    asked = [];
+    await api.manga.get('/v1/manga/search?q=x');
+    expect(asked.map((a) => new URL(a.url).origin)).toEqual([EU, HOME]);
+    // It still sends manga once its database is back.
+    noDatabase.clear();
+    asked = [];
+    await api.manga.get('/v1/manga/search?q=x');
+    expect(asked.map((a) => new URL(a.url).origin)).toEqual([EU]);
+  });
+
+  it('sends the voice to the next server when home can’t reach its database', async () => {
+    const { api } = await loadMany();
+    noDatabase.add(HOME);
+    await api.laptop.get('/v1/speech/voices');
+    expect(asked.map((a) => new URL(a.url).origin)).toEqual([HOME, EU]);
   });
 
   it('says offline when the one in use and the next are both down', async () => {

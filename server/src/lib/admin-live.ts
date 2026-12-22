@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { ADMIN_DEFAULTS, LIMITS, MARKER_TASKS, nextFirst, queueKey, type AdminState, type AiAccount, type MarkerTask } from '@breader/shared';
 import type { Deps } from '../context.ts';
+import { LINK } from '../db/client.ts';
 import { databaseTls } from '../db/tls.ts';
 import { log } from '../log.ts';
 import { addCommand, readAdminState } from './admin.ts';
@@ -299,6 +300,9 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
       connectionString: url,
       ssl: databaseTls(url, env.PRIMARY_SSL === 'require'),
       application_name: 'breader-admin-listen',
+      // Quiet for hours, so a link that's gone is noticed, and made again.
+      ...LINK,
+      connectionTimeoutMillis: 5_000,
     });
     const lost = () => {
       if (listener !== client) return;

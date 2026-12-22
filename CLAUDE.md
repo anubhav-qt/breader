@@ -351,6 +351,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - Books are unpacked only by `books/archive.ts` (limits); the marker opens each in its own process (`ai/tools/cli/open.ts`). A file the parsers import from outside `books/` also goes in `server/Dockerfile` and `.dockerignore`.
 - An address from outside is asked only through `manga/address.ts` (series) or `ai/tools/publicweb.ts` (the AI's pages).
 - Each Suwayomi is on its own network behind a relay; each service lists the settings it gets (`infra/compose.yml`); going back: `infra/ship.sh rollback <commit>`.
+- A request waits 15 s for a database at most (`REQUEST_MS`), a job uses `patient()` (`db/client.ts`); `database_away` moves the app to the next server.
 
 ## In progress
 

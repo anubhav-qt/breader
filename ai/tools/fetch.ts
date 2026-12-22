@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { STORE_LIMITS } from '../../server/src/lib/storeLimits.ts';
 import type { AiFile } from '../../shared/src/ai.ts';
 import { prodEnv } from './env.ts';
 import { current } from './jobs.ts';
@@ -36,6 +37,7 @@ export function fileStore() {
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
+    requestHandler: STORE_LIMITS,
   });
   return { s3, bucket: env.S3_BUCKET };
 }

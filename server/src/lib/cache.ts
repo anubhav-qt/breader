@@ -35,6 +35,8 @@ export interface Store {
 export interface Redis extends Store {
   /** Runs an atomic Lua script; keys are prefixed with `breader:`. Returns null when Redis is away. */
   eval(script: string, keys: string[], args: string[]): Promise<unknown | null>;
+  /** Whether it answers now. */
+  up(): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -189,6 +191,15 @@ export function connectRedis(url: string): Redis {
       } catch (err) {
         trouble(err);
         return null;
+      }
+    },
+
+    async up() {
+      try {
+        await client.ping();
+        return true;
+      } catch {
+        return false;
       }
     },
 

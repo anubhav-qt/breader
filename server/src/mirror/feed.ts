@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { patient, SLOW_MS } from '../db/client.ts';
 import { FED_TABLES, type FedTable } from '../db/schema.ts';
 import { report } from '../lib/report.ts';
 import { log } from '../log.ts';
@@ -166,8 +167,8 @@ export function makeFeed(primary: pg.Pool, mirror: pg.Pool, hooks: FeedHooks = {
   async function reload() {
     log.info('reloading the copy from Supabase');
     await sendReadersAway();
-    const src = await primary.connect();
-    const dst = await mirror.connect();
+    const src = await patient(primary, SLOW_MS).connect();
+    const dst = await patient(mirror, SLOW_MS).connect();
     try {
       await src.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const { rows } = await src.query<{ xmin: number }>(`SELECT ${XMIN} AS xmin`);

@@ -1,4 +1,4 @@
-import { connectPrimary } from './db/client.ts';
+import { connectPrimary, JOB_MS } from './db/client.ts';
 import { migrationsBeside } from './db/migrations.ts';
 import { loadEnv } from './env.ts';
 import { nearIn } from './lib/egress.ts';
@@ -14,7 +14,7 @@ import { feedEvery, makeStandby } from './mirror/standby.ts';
  */
 startReporting('standby');
 const env = loadEnv();
-const primary = connectPrimary(env, 2);
+const primary = connectPrimary(env, 2, JOB_MS);
 const copies = connectCopies(env);
 if (!copies.length) log.warn('COPY_URLS is empty, so the standby has no copy to feed');
 const folder = migrationsBeside(import.meta.url);

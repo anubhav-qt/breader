@@ -58,3 +58,9 @@ pages through `ai/tools/publicweb.ts` alone: public addresses, checked as it con
 Each Suwayomi is on a network of its own behind a relay, so an extension reaches none of ours. Each service gets only the settings it reads
 (`infra/compose.test.mjs`). `infra/ship.sh rollback <commit> [--dry]` goes back to a commit that was shipped, and `live` fails on a standby over 14 days
 behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{networks,ship,update}.test.sh`.
+
+## A silent database
+
+Every pool has a limit (`REQUEST_MS`, 15 s; `patient()` for jobs, `server/src/db/client.ts`), and file stores one on silence
+(`lib/storeLimits.ts`). A lost database is a 503 `database_away`, and the app moves on to the next server. `/ready` says how Supabase, the copy
+and Redis are. A copy left behind is still read while Supabase is away (`db/reads.ts`).

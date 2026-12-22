@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import type pg from 'pg';
 import type { Env } from '../env.ts';
+import { keptFor, within } from '../lib/within.ts';
 import { log } from '../log.ts';
 import { FED, LOOK } from '../mirror/feed.ts';
 import type { Db } from './client.ts';
@@ -12,7 +13,7 @@ import type { Db } from './client.ts';
  * copy, unless:
  *
  * - the copy is behind: it hasn't caught up with Mumbai for STALE (the feed is down, or stuck
- *   behind a long transaction), or
+ *   behind a long transaction), and Mumbai answers, or
  * - the copy is being loaded afresh, its tables locked (mirror_state.fed), or
  * - this reader wrote something the copy may not have yet: each write leaves a cookie with its time
  *   (WROTE), and until the copy has caught up past it, that reader reads from Mumbai, so they always
@@ -33,6 +34,10 @@ export const WROTE = 'brdr_wrote';
 const WROTE_FOR = 300;
 /** A copy that hasn't caught up for this long is behind: everyone reads from Mumbai. */
 export const STALE = 90_000;
+/** How long a request waits to hear how current the copy is, or whether Mumbai is there at all. */
+export const ASK_WAIT = 1000;
+/** How long what Mumbai said, or its silence, is gone by. */
+const THERE_FOR = 5000;
 /** Clocks differ a little between servers and the primary. */
 export const MARGIN = 2000;
 
@@ -40,6 +45,11 @@ export const MARGIN = 2000;
 export function copyWill(now: number, caughtUpAt: number | null, wroteAt: number | null): boolean {
   if (caughtUpAt === null) return false;
   if (now - caughtUpAt > STALE) return false;
+  return hasWrites(caughtUpAt, wroteAt);
+}
+
+/** Whether a copy that caught up then has whatever this reader last wrote. */
+function hasWrites(caughtUpAt: number, wroteAt: number | null): boolean {
   if (wroteAt === null) return true;
   return caughtUpAt > wroteAt + MARGIN;
 }
@@ -105,13 +115,31 @@ export function makeReads(primary: Source, copy: Source | null): Reads {
         return at;
       });
     }
-    return asking;
+    try {
+      return await within(asking, ASK_WAIT);
+    } catch {
+      // Its link is silent: Mumbai for everyone, and the next look asks again.
+      known = { at: null, asked: Date.now() };
+      return null;
+    }
   }
+
+  const primaryAnswers = keptFor(THERE_FOR, async () => {
+    try {
+      await within(primary.pool.query('SELECT 1'), ASK_WAIT);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   return {
     async pick(c) {
       const at = await caughtUpAt();
-      if (copyWill(Date.now(), at, wroteAt(c))) return from;
+      const wrote = wroteAt(c);
+      if (copyWill(Date.now(), at, wrote)) return from;
+      // Behind, but with Mumbai out of reach it's the best there is.
+      if (at !== null && hasWrites(at, wrote) && !(await primaryAnswers())) return from;
       return primary;
     },
   };

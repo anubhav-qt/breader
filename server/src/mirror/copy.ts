@@ -1,6 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
-import { makePool } from '../db/client.ts';
+import { JOB_MS, makePool, patient, REQUEST_MS, SLOW_MS } from '../db/client.ts';
 import type { Db } from '../db/client.ts';
 import { migrateDb } from '../db/migrations.ts';
 import * as schema from '../db/schema.ts';
@@ -40,8 +40,8 @@ export function copyName(url: string): string {
 }
 
 /** A read copy at `url`, named in feed_copies by `name` or by its address. */
-export function connectCopyAt(url: string, ssl: boolean, max: number, name?: string): Copy {
-  const pool = makePool(url, { max, name: 'copy', ssl, replay: true });
+export function connectCopyAt(url: string, ssl: boolean, max: number, name?: string, limitMs = REQUEST_MS): Copy {
+  const pool = makePool(url, { max, name: 'copy', ssl, replay: true, limitMs });
   return { pool, db: drizzle(pool, { schema }), name: name ?? copyName(url), url, ssl };
 }
 
@@ -54,7 +54,7 @@ export function connectCopy(env: Env, max = 4): Copy | null {
 /** Every read copy a feeder of all of them keeps current (COPY_URLS): the ThinkPad's worker, or a standby. */
 export function connectCopies(env: Env): Copy[] {
   const ssl = env.COPY_SSL === 'require';
-  return env.COPY_URLS.map((url) => connectCopyAt(url, ssl, 2));
+  return env.COPY_URLS.map((url) => connectCopyAt(url, ssl, 2, undefined, JOB_MS));
 }
 
 /**
@@ -98,7 +98,8 @@ export async function deferKeys(pool: pg.Pool): Promise<number> {
      FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
      WHERE c.contype = 'f' AND n.nspname = 'public' AND NOT (c.condeferrable AND c.condeferred)`,
   );
-  for (const r of rows) await pool.query(r.sql);
+  // Each waits for whoever is reading its table.
+  for (const r of rows) await patient(pool, SLOW_MS).query(r.sql);
   return rows.length;
 }
 
@@ -139,7 +140,7 @@ async function readyWhenAble(copy: Copy, folder: string, signal: AbortSignal, ag
 export async function runCopy(primary: pg.Pool, copy: Copy, folder: string, signal: AbortSignal, readyAgain = READY_AGAIN) {
   const ready = await readyWhenAble(copy, folder, signal, readyAgain);
   if (!ready) return;
-  const feed = makeFeed(primary, copy.pool, { name: copy.name });
+  const feed = makeFeed(patient(primary), patient(copy.pool), { name: copy.name });
   while (!signal.aborted) {
     let holder: pg.PoolClient | null = null;
     try {

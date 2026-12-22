@@ -64,6 +64,7 @@ const deadRedis: Redis = {
   get: async () => undefined,
   set: async () => {},
   eval: async () => null,
+  up: async () => false,
   close: async () => {},
 };
 

@@ -6,6 +6,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { STORE_LIMITS } from './storeLimits.ts';
 
 /*
  * One bucket on any S3-compatible store (R2, Backblaze B2, Tigris, Fastly), for the storage
@@ -57,6 +58,7 @@ export function makeBucket(cfg: BucketConfig): BucketStore {
     credentials: { accessKeyId: cfg.keyId, secretAccessKey: cfg.secret },
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
+    requestHandler: STORE_LIMITS,
   });
   const Bucket = cfg.bucket;
 

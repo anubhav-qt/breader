@@ -34,7 +34,8 @@ export interface MigrateOptions {
  * Session locks need a session: use the session pooler, not port 6543.
  */
 export async function migrateDb(url: string, name: string, opts: MigrateOptions) {
-  const pool = makePool(url, { max: 2, name: `migrate-${name}`, ssl: opts.ssl, replay: opts.copy });
+  // No limit: a migration takes as long as it takes, and may wait for another machine's to end.
+  const pool = makePool(url, { max: 2, name: `migrate-${name}`, ssl: opts.ssl, replay: opts.copy, limitMs: 0 });
   const lock = await pool.connect();
   try {
     await lock.query(`SELECT pg_advisory_lock(${LOCK})`);
