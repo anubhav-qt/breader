@@ -136,7 +136,6 @@ export const WORKED_2026_12_05: readonly string[] = [
   'eu.kanade.tachiyomi.extension.en.asurascans',
   'eu.kanade.tachiyomi.extension.en.asuratoons',
   'eu.kanade.tachiyomi.extension.en.athreascans',
-  'eu.kanade.tachiyomi.extension.en.atsumaru',
   'eu.kanade.tachiyomi.extension.en.babesource',
   'eu.kanade.tachiyomi.extension.en.baetoon',
   'eu.kanade.tachiyomi.extension.en.bakkin',

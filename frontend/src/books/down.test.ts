@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GONE_SOURCES } from '@breader/shared/extensions';
 import type { Remote } from './remote';
 
 /*
@@ -39,6 +40,8 @@ const dex = (series: string, also: Remote[] = []): Remote => ({ kind: 'mangadex'
 const BEST = 'sw:1:YmVzdA';
 const NEXT = 'sw:2:bmV4dA';
 const LAST = 'sw:3:bGFzdA';
+/** On a source taken away from everyone. */
+const GONE = `sw:${GONE_SOURCES[0].id}:Z29uZQ`;
 
 beforeEach(() => {
   forgetDown();
@@ -84,6 +87,19 @@ describe('reading from a copy that answers', () => {
     expect(read.key).toBe('md-series');
     expect(read.also.map((r) => r.key)).toEqual([LAST]);
     expect(instead).toBeNull();
+  });
+
+  it('reads the next best in place of a copy on a source taken away, with nothing said', () => {
+    const where = source(GONE, [source(NEXT), source(LAST)]);
+    const { read, instead } = readFrom(where, new Set());
+    expect(read.key).toBe(NEXT);
+    expect(read.also.map((r) => r.key)).toEqual([LAST]);
+    expect(instead).toBeNull();
+  });
+
+  it('never fills in from a source taken away, and keeps a series read nowhere else', () => {
+    expect(readFrom(source(BEST, [source(GONE), source(LAST)]), new Set()).read.also.map((r) => r.key)).toEqual([LAST]);
+    expect(readFrom(source(GONE), new Set()).read.key).toBe(GONE);
   });
 
   it('names the copy a source chapter is in', () => {

@@ -14,8 +14,12 @@ asks. Main folders: `server/src/extensions/`, `frontend/src/features/manga/`, `f
   off or refused at once (`keepInstalled`, `extensions/keeper.ts`; a run that changes nothing still ends an earlier
   failure, `recordWell`), so a tick works at once: a reader's own source missing from the kept source list fetches it
   again, once a minute at most (`sourcesFor`, `manga/suwayomi.ts`).
-- The 423 sources that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,
+- The 422 sources left of those that worked in the 2026-12-05 trial are approved as home copies the store (`extensions/worked.ts`,
   `copyStore`), unless refused or off since.
+- A source taken away from everyone goes in `GONE_SOURCES` (`shared/src/extensions.ts`, by package and by source id):
+  home's worker refuses it and takes it off (`dropGone`, `keeper.ts`), what's kept from before names it no more
+  (`keptRight`, `manga/index.ts`; `manga/shelf.ts`), and a series read from it goes on from its next copy with
+  nothing said (`books/down.ts`). Atsumaru since 2026-12-22: its site blocks home's internet address.
 - Azure's API puts Breader's Default Sources, then those a library added, on its own Suwayomi while awake
   (`keepWanted`); every Suwayomi reads the store at `index.pb` (keiyoushi took `repo.json` away on 2026-12-16); home's
   own are marked `core`: those put on by hand, and Breader's Default Sources listed in `extensions/defaults.ts`, which

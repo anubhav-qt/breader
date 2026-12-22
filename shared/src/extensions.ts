@@ -56,6 +56,28 @@ export interface ExtensionCard {
 }
 
 /**
+ * Sources taken away from everyone: each by its package, and by its id as its series name it
+ * (sw:<id>:<address>). Home's worker takes it off (server extensions/keeper.ts), what's kept from
+ * before names it no more, and a series read from it goes on from its next copy.
+ */
+export const GONE_SOURCES = [
+  // Atsumaru: its site has blocked home's internet address since 2026-12-12.
+  { pkg: 'eu.kanade.tachiyomi.extension.en.atsumaru', id: '2327480808438768017' },
+] as const;
+
+/** Whether a series is on a source taken away, by its id. */
+export function isGone(seriesId: string): boolean {
+  return GONE_SOURCES.some((s) => seriesId.startsWith(`sw:${s.id}:`));
+}
+
+/** A remote series' url (its copies, one after another, a | between) without those on a source taken away; as it is when no other is left. */
+export function withoutGoneCopies(url: string): string {
+  const left = url.split('|').filter((copy) => !isGone(copy));
+  if (left.length === 0) return url;
+  return left.join('|');
+}
+
+/**
  * MangaDex, asked through its own API, not an extension: one of Breader's Default Sources all the
  * same, turned off and on by this name.
  */

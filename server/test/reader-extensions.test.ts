@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { EXTENSION_PKG, FAILS_OFF, MOST_EXTENSIONS, type ExtensionAdminRow, type ExtensionsAnswer } from '@breader/shared';
+import { EXTENSION_PKG, FAILS_OFF, GONE_SOURCES, MOST_EXTENSIONS, type ExtensionAdminRow, type ExtensionsAnswer } from '@breader/shared';
 import { extensions, languageAsks, libraryExtensions } from '../src/db/schema.ts';
 import { extensionsClient, type ExtensionsClient, type StoreExtension } from '../src/extensions/client.ts';
 import { DEFAULT_SOURCES } from '../src/extensions/defaults.ts';
@@ -287,9 +287,9 @@ describe('the keeper', () => {
     expect(stateOf(pkgOf('untried'))).toBe('new');
   });
 
-  it('approves the 423 that read through to pictures on 2026-12-05', () => {
-    expect(WORKED_2026_12_05).toHaveLength(423);
-    expect(new Set(WORKED_2026_12_05).size).toBe(423);
+  it('approves the 422 left of those that read through to pictures on 2026-12-05', () => {
+    expect(WORKED_2026_12_05).toHaveLength(422);
+    expect(new Set(WORKED_2026_12_05).size).toBe(422);
   });
 
   it('installs every approved one ahead, added by a library or not, and never one not approved', async () => {
@@ -565,6 +565,29 @@ describe('the fallback and the core', () => {
     expect(home.calls.filter((c) => c === `install ${pkgOf('broken')}`)).toHaveLength(2);
     expect(home.calls.filter((c) => c === `install ${pkgOf('fresh')}`)).toHaveLength(1);
     expect(await rowOf('fresh')).toMatchObject({ core: true });
+  });
+
+  it('takes a source gone for everyone off home, the core or a reader’s, and never puts it back', async () => {
+    await known('blocked', 'approved', { core: true });
+    await known('fine', 'approved', { core: true });
+    const home = fakeSuwayomi([storeEntry('blocked', { isInstalled: true }), storeEntry('fine', { isInstalled: true })]);
+    const gone = [pkgOf('blocked')];
+    expect(await keepInstalled(db, home.client, new Date(), [], gone)).toEqual({ installed: [], removed: gone });
+    expect(home.installed.has(pkgOf('blocked'))).toBe(false);
+    expect(home.installed.has(pkgOf('fine'))).toBe(true);
+    expect(await rowOf('blocked')).toMatchObject({ state: 'refused', core: false, installedAt: null });
+    expect(await rowOf('fine')).toMatchObject({ state: 'approved', core: true });
+    // Next run: nothing more to do, though a list still names it.
+    expect(await keepInstalled(db, home.client, new Date(), gone, gone)).toEqual({ installed: [], removed: [] });
+    const sources = await readerSources(db)();
+    expect(readersOwn(gone, sources)).toEqual(new Set());
+  });
+
+  it('never approves or lists as a default a source gone for everyone', () => {
+    for (const { pkg } of GONE_SOURCES) {
+      expect(DEFAULT_SOURCES).not.toContain(pkg);
+      expect(WORKED_2026_12_05).not.toContain(pkg);
+    }
   });
 
   it('keeps a default that went on before a crash as the core', async () => {

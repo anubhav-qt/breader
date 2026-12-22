@@ -273,16 +273,17 @@ the relay, and neither Suwayomi can reach Redis, the copy, the API, the worker's
 
 Breader's Default Sources are a list in code (`server/src/extensions/defaults.ts`): home's worker
 installs each one that's approved and marks it core within a minute, so no visit is needed. Today:
-MangaFire, Weeb Central, Asura Scans, Mangago, MangaHere, Atsumaru, MangaTown and MangaHub, with MangaDex.
+MangaFire, Weeb Central, Asura Scans, Mangago, MangaHere, MangaTown and MangaHub, with MangaDex.
 To change them, change the list and ship. One taken out of the list stays core until it's uninstalled
-on Suwayomi's page; one turned off or refused is never put back on.
+on Suwayomi's page; one turned off or refused is never put back on. One no reader should have goes in
+`GONE_SOURCES` (`shared/src/extensions.ts`) too, and is taken off by itself: Atsumaru since 2026-12-22,
+as its site has blocked home's internet address since 2026-12-12.
 
 - **MangaFire** (the "all" one) and **Weeb Central**: in a trial each had all ten well-known series
   asked for, pages 1067x1600 or sharper. Between them a series is almost never missing.
 - If one closes for good, **MangaKatana** stands in best (ten of ten too, pages of mixed sizes).
 - Leave out Comick and Mangakakalot (they need a Cloudflare bypass Suwayomi doesn't run here) and
-  Flame Comics (it fails every search). Atsumaru tags series loosely, so some of its copies are
-  hidden as loli; other sites' copies of them still show.
+  Flame Comics (it fails every search).
 
 The worker updates the installed extensions once a day, as a site that moves to a new address is
 mostly mended by its extension's next version (**Manga sources update** on the admin page).

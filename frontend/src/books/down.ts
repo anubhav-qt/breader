@@ -1,5 +1,6 @@
 import { ApiError } from '../lib/api';
 import { sources } from '../lib/mangadex';
+import { isGone } from '@breader/shared/extensions';
 import type { Remote } from './remote';
 
 /*
@@ -69,18 +70,27 @@ export function chapterPlace(chapterId: string): string | null {
   return parts.slice(0, 3).join(':');
 }
 
-const isDown = (r: Remote, down: Set<string>) => r.kind === 'source' && down.has(r.id);
+/** Whether a copy is on a source taken away from everyone, so it never comes back. */
+const isGoneCopy = (r: Remote) => r.kind === 'source' && isGone(r.id);
+
+function isDown(r: Remote, down: Set<string>): boolean {
+  if (isGoneCopy(r)) return true;
+  return r.kind === 'source' && down.has(r.id);
+}
 
 /**
  * Where a series is read from, with the copies down left out: its own copy, or while that's down the
- * next best that isn't (`instead`: the one down). With no other copy up, its own all the same.
+ * next best that isn't (`instead`: the one down, but never one gone for good, as there's no news in
+ * that). With no other copy up, its own all the same.
  */
 export function readFrom(where: Remote, down: Set<string>): { read: Remote; instead: Remote | null } {
   const up = where.also.filter((r) => !isDown(r, down));
   if (!isDown(where, down)) return { read: { ...where, also: up }, instead: null };
   const [next, ...rest] = up;
   if (!next) return { read: where, instead: null };
-  return { read: { ...next, also: rest }, instead: where };
+  const read = { ...next, also: rest };
+  if (isGoneCopy(where)) return { read, instead: null };
+  return { read, instead: where };
 }
 
 /** The copies a series is read from, in turn, to tell one way of reading it from another. */

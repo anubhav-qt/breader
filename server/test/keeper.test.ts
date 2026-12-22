@@ -1,4 +1,4 @@
-import type { MangaChapter } from '@breader/shared';
+import { GONE_SOURCES, type MangaChapter } from '@breader/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Cloud, CloudSeries } from '../src/manga/cloud.ts';
 import type { Manga } from '../src/manga/index.ts';
@@ -104,6 +104,14 @@ describe('keeping libraries’ manga on disk', () => {
     // b's chapter 2 is a's fill-in too, kept once, its three pages through Suwayomi.
     expect(f.read.filter((r) => r.startsWith(`${sw}/2:`))).toHaveLength(3);
     expect(f.read.filter((r) => r.startsWith(`${s}/1-mine:`))).toHaveLength(2);
+  });
+
+  it('reads a series on a source taken away from its next copy', async () => {
+    const gone = `sw:${GONE_SOURCES[0].id}:x`;
+    const next = 'sw:2:x';
+    const f = fakeManga({ [gone]: [chapter(gone, 1)], [next]: [chapter(next, 1)] });
+    await run(makeKeeper(f.manga, poolOf([{ library_id: 'a', url: `${gone}|${next}`, position: null }]), 0));
+    expect(f.chapters()).toEqual([`${next}/1`]);
   });
 
   it('fetches a MangaDex series’ fill-in chapter from the source it came from', async () => {

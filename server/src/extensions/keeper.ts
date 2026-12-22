@@ -1,5 +1,5 @@
-import { FAILS_OFF, type ExtensionState, type TrialResult } from '@breader/shared';
-import { and, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { FAILS_OFF, GONE_SOURCES, type ExtensionState, type TrialResult } from '@breader/shared';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.ts';
 import { extensions, libraryExtensions } from '../db/schema.ts';
 import { log } from '../log.ts';
@@ -13,7 +13,8 @@ import { WORKED_2026_12_05 } from './worked.ts';
  * - copyStore, once a day: the store's list into `extensions`, a new one as `new`, and each that
  *   worked in the trial of 2026-12-05 (worked.ts) and each of Breader's Default Sources (defaults.ts)
  *   approved, while still new or passed.
- * - keepInstalled, every minute: Breader's Default Sources (defaults.ts) go on home's Suwayomi as
+ * - keepInstalled, every minute: a source taken away from everyone (GONE_SOURCES, shared) is refused
+ *   and goes, the core or not; Breader's Default Sources (defaults.ts) go on home's Suwayomi as
  *   the core, then every approved extension is installed ahead, so a reader's tick works at once;
  *   one no longer approved (off or refused) goes. Only those installed here for readers
  *   (`installed_at`) are ever removed: the core is the owner's choice, by hand or in defaults.ts,
@@ -34,6 +35,9 @@ const CHECK_EVERY_MS = 24 * 3_600_000;
 
 /** The states a worked one is approved from: never one the owner refused or a check turned off. */
 const APPROVABLE: ExtensionState[] = ['new', 'passed'];
+
+/** The packages of the sources taken away from everyone. */
+const GONE_PKGS: readonly string[] = GONE_SOURCES.map((s) => s.pkg);
 
 /** Approved as the store is copied: those that worked on 2026-12-05, and Breader's Default Sources. */
 const APPROVED_AHEAD: readonly string[] = [...new Set([...WORKED_2026_12_05, ...DEFAULT_SOURCES])];
@@ -110,14 +114,15 @@ export async function keepInstalled(
   home: ExtensionsClient,
   now = new Date(),
   defaults: readonly string[] = DEFAULT_SOURCES,
+  gone: readonly string[] = GONE_PKGS,
 ): Promise<{ installed: string[]; removed: string[] }> {
   const store = await home.list();
   const onHome = new Set(store.filter((x) => x.isInstalled).map((x) => x.pkgName));
+  const removed = await dropGone(db, home, onHome, gone);
   const installed = await keepDefaults(db, home, onHome, defaults);
   await markCore(db, onHome);
   const approved = await approvedPkgs(db);
   const ours = await db.select({ pkg: extensions.pkg }).from(extensions).where(isNotNull(extensions.installedAt));
-  const removed: string[] = [];
 
   for (const pkg of approved) {
     // There already: installed here before, or one of the core.
@@ -147,6 +152,29 @@ export async function keepInstalled(
   }
   if (installed.length > 0 || removed.length > 0) log.info({ installed: installed.length, removed }, 'readers’ extensions changed');
   return { installed, removed };
+}
+
+/**
+ * Refuses each source taken away from everyone, so no search asks it, and takes it off home's
+ * Suwayomi and out of onHome. One that couldn't be taken off is tried again next run. Says which went.
+ */
+async function dropGone(db: Db, home: ExtensionsClient, onHome: Set<string>, gone: readonly string[]): Promise<string[]> {
+  if (gone.length === 0) return [];
+  await db
+    .update(extensions)
+    .set({ state: 'refused', installedAt: null })
+    .where(and(inArray(extensions.pkg, [...gone]), or(ne(extensions.state, 'refused'), isNotNull(extensions.installedAt))));
+  const removed: string[] = [];
+  for (const pkg of gone) {
+    if (!onHome.delete(pkg)) continue;
+    try {
+      await home.uninstall(pkg);
+      removed.push(pkg);
+    } catch (err) {
+      log.warn({ err, pkg }, 'a source taken away couldn’t be taken off');
+    }
+  }
+  return removed;
 }
 
 /**

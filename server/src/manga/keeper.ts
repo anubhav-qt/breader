@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { filledIn, numberOf, pickChapters, placeChapter, type MangaChapter } from '@breader/shared';
+import { filledIn, numberOf, pickChapters, placeChapter, withoutGoneCopies, type MangaChapter } from '@breader/shared';
 import { log } from '../log.ts';
 import type { Cloud, CloudSeries, CloudTurn } from './cloud.ts';
 import type { Manga } from './index.ts';
@@ -104,7 +104,7 @@ export function makeKeeper(manga: Manga, pool: Pick<pg.Pool, 'query'>, breather 
 
   /** A series' chapters as Read lays them out: its own copy's, those it hasn't got from the copies after the |. */
   async function chaptersOf(url: string): Promise<MangaChapter[]> {
-    const [first, ...rest] = url.split('|');
+    const [first, ...rest] = withoutGoneCopies(url).split('|');
     const own = copyOf(first);
     if (!own) return [];
     const fills = [];
@@ -167,7 +167,7 @@ export function makeKeeper(manga: Manga, pool: Pick<pg.Pool, 'query'>, breather 
     const out: CloudSeries[] = [];
     for (const s of sorted) {
       const chapters = windows.get(s);
-      const own = copyOf(s.url.split('|')[0]);
+      const own = copyOf(withoutGoneCopies(s.url).split('|')[0]);
       if (!chapters || !own) continue;
       let id: string;
       let list = null;

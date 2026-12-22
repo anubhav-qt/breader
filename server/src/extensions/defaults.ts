@@ -2,7 +2,8 @@
  * Breader's Default Sources, besides MangaDex (MANGADEX_SOURCE, read straight from MangaDex): home's
  * worker puts each on its Suwayomi and marks it core (keepInstalled, keeper.ts), so every reader's
  * search asks it. Only while it's approved: one turned off or refused is never forced back on.
- * A source taken out of this list stays core until it's taken off home's Suwayomi.
+ * A source taken out of this list stays core until it's taken off home's Suwayomi: one no reader
+ * should have goes in GONE_SOURCES too (shared), and is taken off by itself.
  */
 
 /** English, picked by the owner on 2026-12-10. */
@@ -12,7 +13,6 @@ const ENGLISH = [
   'eu.kanade.tachiyomi.extension.en.asurascans', // Asura Scans
   'eu.kanade.tachiyomi.extension.en.mangago', // Mangago
   'eu.kanade.tachiyomi.extension.en.mangahere', // MangaHere
-  'eu.kanade.tachiyomi.extension.en.atsumaru', // Atsumaru
   'eu.kanade.tachiyomi.extension.en.mangatown', // MangaTown
   'eu.kanade.tachiyomi.extension.en.mangahubio', // MangaHub
 ] as const;
