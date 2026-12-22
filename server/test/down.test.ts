@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeDown, placeOf, RETRY_MS } from '../src/manga/down.ts';
+import { EngineAway, makeDown, placeOf, RETRY_MS } from '../src/manga/down.ts';
 import { MemoryStore } from '../src/lib/cache.ts';
 import { ApiError } from '../src/lib/errors.ts';
 
@@ -61,6 +61,28 @@ describe('a copy going down', () => {
     expect(await down.places()).toEqual([PLACE]);
   });
 
+  it('never counts Breader’s own Suwayomi being away', async () => {
+    const down = makeDown(new MemoryStore(Infinity), clock().now);
+    await failOnce(down, new EngineAway(503, 'manga_engine_away', 'away'));
+    await failOnce(down, new EngineAway(503, 'manga_unreachable', 'away for long'));
+    expect(await down.places()).toEqual([]);
+  });
+
+  it('forgives the copies marked as Suwayomi was going away, and keeps those down from before', async () => {
+    const c = clock();
+    const store = new MemoryStore(Infinity);
+    const down = makeDown(store, c.now);
+    await failOnce(down);
+    c.pass(60_000);
+    const since = c.now();
+    await failOnce(down, unreachable(), 'sw:111:b3RoZXI:Y2g');
+    expect(await down.places()).toEqual([PLACE, 'sw:111:b3RoZXI']);
+    await down.forgive(since);
+    expect(await down.places()).toEqual([PLACE]);
+    // For every API copy sharing the store.
+    expect(await makeDown(store, c.now).places()).toEqual([PLACE]);
+  });
+
   it('keeps other copies of the same source reading', async () => {
     const down = makeDown(new MemoryStore(Infinity), clock().now);
     await failOnce(down);
@@ -116,6 +138,15 @@ describe('trying a copy down again', () => {
     expect(asked).toEqual([[CHAPTER, 0]]);
     expect(await down.places()).toEqual([]);
     await expect(down.fetching(CHAPTER, 3, async () => 'page')).resolves.toBe('page');
+  });
+
+  it('says nothing of a copy tried while Suwayomi is away: it’s tried at the next check, not an hour on', async () => {
+    const { c, down } = await wentDown();
+    c.pass(RETRY_MS);
+    await down.check(async () => { throw new EngineAway(503, 'manga_engine_away', 'away'); });
+    expect(await down.places()).toEqual([PLACE]);
+    await down.check((chapter, n) => down.fetching(chapter, n, async () => 'page'));
+    expect(await down.places()).toEqual([]);
   });
 
   it('keeps a copy still failing, and tries it again only an hour later', async () => {

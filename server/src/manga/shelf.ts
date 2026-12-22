@@ -1,6 +1,6 @@
 import { appendFile, mkdir, open, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { FIND_STEP, kindIn, knownKind, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
+import { decoded, FIND_STEP, kindIn, knownKind, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
 import { log } from '../log.ts';
 import { MOST_NAMES_SHOWN, NameIndex, type Hit, type Named, type NamesAsk } from './names.ts';
 
@@ -171,6 +171,10 @@ export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
       if (!isSeries(series)) {
         bad += 1;
         continue;
+      }
+      // Saved before sites' HTML codes were read as letters.
+      for (const f of series.found ?? []) {
+        if (typeof f?.card?.title === 'string') f.card.title = decoded(f.card.title);
       }
       const id = idOf(series);
       if (index.has(id)) continue;

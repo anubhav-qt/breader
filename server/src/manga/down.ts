@@ -7,6 +7,10 @@ import type { Store } from '../lib/cache.ts';
  * kept in the shared store so every API copy knows. Its pages then fail at once (`manga_down`), and the app reads the series from its next best
  * copy (frontend books/down.ts). Pages kept on disk still come, as they never ask the site. Home's
  * leader tries one page of each an hour after it went down, then each hour, until it comes back.
+ *
+ * Only a site is down, never a copy for Breader's own Suwayomi being away (EngineAway): restarting, it
+ * would put every copy being read down at once. Those marked just before it was seen away are cleared
+ * once it answers again (forgive, called by suwayomi.ts).
  */
 
 /** A copy down is tried again this long after it went down, or was last tried. */
@@ -27,6 +31,9 @@ export interface DownPlace {
 
 export type DownList = Record<string, DownPlace>;
 
+/** Breader's own Suwayomi didn't answer: no site's fault, so no copy goes down for it. */
+export class EngineAway extends ApiError {}
+
 export interface Down {
   /** A picture fetched from the site, watched: thrown at once while its copy is down. */
   fetching<T>(chapterId: string, n: number, fetch: () => Promise<T>): Promise<T>;
@@ -34,6 +41,8 @@ export interface Down {
   places(): Promise<string[]>;
   /** Tries each copy down that's due once more (try: one page, fetched from the site); clears those that answer. */
   check(attempt: (chapterId: string, n: number) => Promise<unknown>): Promise<void>;
+  /** Clears every copy marked down since then (ms): Suwayomi was going away, not their sites. */
+  forgive(since: number): Promise<void>;
 }
 
 /** The copy a source's chapter is read in: sw:<source>:<address>:<chapter> → sw:<source>:<address>. Null for others. */
@@ -45,8 +54,9 @@ export function placeOf(chapterId: string): string | null {
 }
 
 /** Whether a failure says the site didn't send the picture (not our own pacing, not a page that isn't there). */
-function siteFailed(e: unknown): boolean {
+export function siteFailed(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
+  if (e instanceof EngineAway) return false;
   if (e.code === 'manga_unreachable') return true;
   if (e.code === 'manga_source_down') return true;
   return false;
@@ -127,8 +137,9 @@ export function makeDown(store: Store | null, now = () => Date.now()): Down {
         try {
           await attempt(d.chapter, d.n);
           back = true;
-        } catch {
-          back = false;
+        } catch (e) {
+          // Suwayomi is away, so nothing was learnt of any site: all of them wait for the next check.
+          if (e instanceof EngineAway) return;
         } finally {
           trying.delete(place);
         }
@@ -140,6 +151,14 @@ export function makeDown(store: Store | null, now = () => Date.now()): Down {
         if (!latest[place]) continue;
         await write({ ...latest, [place]: { ...latest[place], tried: now() } });
       }
+    },
+
+    async forgive(since) {
+      const current = await read(true);
+      const marked = Object.entries(current);
+      const left = marked.filter(([, d]) => d.since < since);
+      if (left.length === marked.length) return;
+      await write(Object.fromEntries(left));
     },
   };
 }

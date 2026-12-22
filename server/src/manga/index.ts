@@ -16,6 +16,7 @@ import { makeMal, type Mal } from './mal.ts';
 import { makeLooks, type Looks } from './looks.ts';
 import { makeMangaDex } from './mangadex.ts';
 import type { Curate, Tab } from './curate.ts';
+import type { NamesAsk } from './names.ts';
 import type { Same } from './same.ts';
 import type { SavedShelf } from './shelf.ts';
 import { makeSuwayomi, type Suwayomi } from './suwayomi.ts';
@@ -109,7 +110,7 @@ export interface MangaOptions {
    */
   readerSources?: (() => Promise<ReaderSources>) | null;
   /** The kinds the walk's shelf knows for site series that never name theirs (shelf.ts), where there's a shelf. */
-  saved?: Pick<SavedShelf, 'kinds'> | null;
+  saved?: (Pick<SavedShelf, 'kinds'> & Partial<Pick<SavedShelf, 'names'>>) | null;
   /** Where every page and cover is kept for good, behind the cache (lib/archive.ts). */
   archive?: Archive | null;
   /**
@@ -128,6 +129,8 @@ export interface MangaOptions {
   disk?: DiskOptions;
   /** Where every API copy keeps the copies down (Redis); null: this process alone (down.ts). */
   downStore?: Store | null;
+  /** How often Suwayomi is asked whether it's back, once it's away (suwayomi.ts). Tests go faster. */
+  askBackEvery?: number;
 }
 
 const off = () => new ApiError(404, 'manga_not_found', 'That source isn’t on, on this server.');
@@ -169,6 +172,9 @@ function oldNone(kept: { value: MangaFound[]; at: number | null } | undefined): 
   return Date.now() - kept.at > ANI_NONE_FOR;
 }
 
+/** The most close names a search that finds nothing gives. */
+const MOST_CLOSEST = 3;
+
 export function makeManga(opts: MangaOptions): Manga {
   const disk = new Disk(opts.dir, opts.cacheBytes, pictureType, opts.archive?.pages ?? null, opts.disk);
   const store = opts.store ?? null;
@@ -180,7 +186,7 @@ export function makeManga(opts: MangaOptions): Manga {
   if (opts.malClientId) mal = makeMal({ clientId: opts.malClientId, fetch: opts.fetch, pace });
   let suwayomi: Suwayomi | null = null;
   const down = makeDown(opts.downStore ?? null);
-  if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled, down });
+  if (opts.suwayomi) suwayomi = makeSuwayomi({ url: opts.suwayomi, disk, covers, fetch: opts.fetch, pace, store, browseWithin: opts.browseWithin, pooled: opts.pooled, down, askBackEvery: opts.askBackEvery });
 
   /** Suwayomi, when this server has one. */
   function onSuwayomi(): Suwayomi {
@@ -422,6 +428,29 @@ export function makeManga(opts: MangaOptions): Manga {
     });
   }
 
+  /** The names closest to one nothing goes by: of the series the walk saved, then of AniList's lists seen. */
+  async function closestTo(ask: NamesAsk, lang?: string): Promise<string[]> {
+    const titles: string[] = [];
+    if (opts.saved?.names) {
+      try {
+        titles.push(...(await opts.saved.names(ask, lang)).map((n) => n.title));
+      } catch (err) {
+        log.warn({ err }, 'the closest saved names were not found');
+      }
+    }
+    titles.push(...anilist.names(ask).map((card) => card.title));
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const title of titles) {
+      const key = title.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(title);
+      if (out.length === MOST_CLOSEST) break;
+    }
+    return out;
+  }
+
   /** A search's series with their kinds as known (known()), then those of a kind not asked for left out. */
   async function kinded(items: MangaFound[], w: Wanted): Promise<MangaFound[]> {
     const out = await known(items);
@@ -536,6 +565,10 @@ export function makeManga(opts: MangaOptions): Manga {
       items = await kinded(items, w);
       const result: MangaSearchResult = { ...lot, items };
       if (unlisted) result.short = true;
+      if (w.q && !q.next && items.length === 0) {
+        const closest = await closestTo({ q: w.q, adult: w.adult, adultOnly: !!w.adultOnly, kinds }, q.lang);
+        if (closest.length > 0) result.closest = closest;
+      }
       return result;
     },
 

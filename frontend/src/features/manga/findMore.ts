@@ -17,6 +17,13 @@ export function notSaved<T extends { found: MangaFound[] }>(live: T[], saved: Ma
   return live.filter((c) => !saved.some((s) => c.found.some((f) => sameSeries(s, f))));
 }
 
+/** What to say when a search shows nothing: that a source didn't answer, rather than that there's none. lang: its name. */
+export function nothingBy(q: string, lang: string | null, short: boolean): string {
+  if (short) return `Some sources didn’t answer. Nothing by “${q}” so far.`;
+  if (lang) return `Nothing goes by “${q}” in ${lang}.`;
+  return `Nothing goes by “${q}”.`;
+}
+
 /** What's known of a search's two halves, to tell what to show at its end. */
 export interface Ends {
   /** The saved page asked for hasn't come yet. */

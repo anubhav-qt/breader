@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { gzipSync } from 'node:zlib';
-import { MANGA_PAGE, namesOf, type MangaChapter, type MangaChapters, type SourceCard, type SourceSeries } from '@breader/shared';
+import { decoded, MANGA_PAGE, namesOf, type MangaChapter, type MangaChapters, type SourceCard, type SourceSeries } from '@breader/shared';
 import { freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import type { SourceGate } from '../extensions/sources.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -11,8 +11,10 @@ import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
 import { namedLike, wantedKind, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { adultGenre, kindGenre, neverGenre, sideGenre, sideTitle, web } from './genres.ts';
 import { guessOf, saidLean, type Said } from './guess.ts';
-import type { Down } from './down.ts';
+import { EngineAway, siteFailed, type Down } from './down.ts';
 import { Busy, Gate, Pace } from './pace.ts';
+import { plain } from './plain.ts';
+import { unbatched } from './ranges.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
 import { Speeds } from './speed.ts';
 
@@ -72,6 +74,14 @@ const STATUS = new Map<string, SourceCard['status']>([
 
 /** How often the source list may be fetched again for a reader's own source it lacks. */
 const REFETCH_MS = 60_000;
+/** While Suwayomi is away, it's asked this often whether it's back. */
+const BACK_MS = 5_000;
+/** How long it may take to say it's well: it asks no site, so slower than this it isn't. */
+const WELL_MS = 5_000;
+/** Copies marked down this long before Suwayomi was seen away are its doing too: it goes slowly, its last pictures failing first. */
+const GOING_MS = 2 * MINUTE;
+/** Away this long, it's no restart: the app is told as for a site, and reads the series from another copy meanwhile. */
+const RESTART_MS = 3 * MINUTE;
 /** A chapter's page list asked for this lately is as the site has it: a picture failing isn't a moved page. */
 const LISTED_FRESH_MS = 60_000;
 const SOURCES = 'query { sources { nodes { id name lang supportsLatest extension { pkgName } } } }';
@@ -200,6 +210,8 @@ export interface SuwayomiOptions {
   pooled?: Pooled | null;
   /** Copies whose pages stopped coming (down.ts): the first picture the site won't send marks its copy, whose pictures then fail at once. */
   down?: Down | null;
+  /** How often Suwayomi is asked whether it's back (BACK_MS). Tests go faster. */
+  askBackEvery?: number;
 }
 
 const notFound = () => new ApiError(404, 'manga_not_found', 'That series isn’t there any more.');
@@ -226,6 +238,16 @@ export function suwayomiAddress(url: string): { base: string; login: Record<stri
   return { base: u.toString().replace(/\/+$/, ''), login };
 }
 
+/** A call given up on for taking too long, rather than refused or cut off. */
+function tooSlow(err: unknown): boolean {
+  return err instanceof Error && err.name === 'TimeoutError';
+}
+
+/** The sources that are sites. */
+function sitesOf(sources: RawSource[]): RawSource[] {
+  return sources.filter((s) => s.id !== LOCAL);
+}
+
 /** What Suwayomi said went wrong, without the trace that follows. */
 function firstLine(message: string | undefined): string {
   const line = String(message ?? '').split(/\r?\n/)[0];
@@ -237,7 +259,7 @@ function encoded(address: string): string {
   return Buffer.from(address, 'utf8').toString('base64url');
 }
 
-function decoded(part: string): string {
+function address(part: string): string {
   return Buffer.from(part, 'base64url').toString('utf8');
 }
 
@@ -268,8 +290,8 @@ function refOf(id: string): SourceRef {
   const m = SOURCE_REF.exec(id);
   if (!m) throw notFound();
   let chapter: string | null = null;
-  if (m[3]) chapter = decoded(m[3]);
-  const url = decoded(m[2]);
+  if (m[3]) chapter = address(m[3]);
+  const url = address(m[2]);
   return { source: m[1], url, series: seriesId(m[1], url), chapter };
 }
 
@@ -309,6 +331,11 @@ export function backupOf(source: string, url: string): Buffer {
   return gzipSync(bytesField(1, series));
 }
 
+/** Its name, its HTML codes as letters ("Boner&#8217;s Ark"). */
+function titleOf(m: Pick<RawSeries, 'title'>): string {
+  return decoded(m.title).trim() || 'Untitled';
+}
+
 function cardOf(m: RawSeries, source: string): SourceCard {
   let status: SourceCard['status'] = null;
   const known = STATUS.get(m.status);
@@ -316,7 +343,7 @@ function cardOf(m: RawSeries, source: string): SourceCard {
   const id = seriesId(source, m.url);
   const card: SourceCard = {
     id,
-    title: m.title.trim() || 'Untitled',
+    title: titleOf(m),
     cover: `/v1/manga/source/${id}/cover`,
     status,
     adult: adultGenre(m.genre),
@@ -347,11 +374,6 @@ function people(m: RawSeries): string[] {
   return out;
 }
 
-function about(m: RawSeries): string {
-  const text = (m.description ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
-  return text.trim().slice(0, 6000);
-}
-
 /**
  * A chapter's name without the number it starts with, which the reader shows already: "Ch. 4 - Message"
  * is "Message", and "Chapter 4" is no title at all. A name that's only its number is none, and so
@@ -372,7 +394,7 @@ export function chapterTitle(name: string, n: number): string | null {
 }
 
 /** A chapter of a series, by the series' id. */
-function chapterOf(c: RawChapter, series: string): MangaChapter {
+function chapterOf(c: RawChapter & { holds: [number, number] | null }, series: string): MangaChapter {
   let chapter: string | null = null;
   if (c.chapterNumber >= 0) chapter = String(c.chapterNumber);
   const groups = [];
@@ -380,8 +402,12 @@ function chapterOf(c: RawChapter, series: string): MangaChapter {
   if (by) groups.push({ id: by, name: by });
   let at = Number(c.uploadDate);
   if (!Number.isFinite(at)) at = 0;
+  let title = chapterTitle(decoded(c.name), c.chapterNumber);
+  if (c.holds) title = decoded(c.name).trim();
   // Its pages are counted once it's opened (/v1/manga/source/chapter/:id).
-  return { id: chapterId(series, c.url), chapter, volume: null, title: chapterTitle(c.name, c.chapterNumber), pages: 0, external: null, groups, at };
+  const out: MangaChapter = { id: chapterId(series, c.url), chapter, volume: null, title, pages: 0, external: null, groups, at };
+  if (c.holds) out.holds = c.holds;
+  return out;
 }
 
 /** A tag in brackets at the start of a title ("(1r0n) f2"), a scanlator's mark more than a title. */
@@ -458,7 +484,7 @@ function worthGoingOn(listed: Array<{ title: string }>, w: Wanted): boolean {
   if (!w.q) return true;
   if (w.names) return true;
   for (const x of listed) {
-    if (namedLike(w.q, namesOf([x.title]).keys)) return true;
+    if (namedLike(w.q, namesOf([titleOf(x)]).keys)) return true;
   }
   return false;
 }
@@ -531,6 +557,67 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     return pace;
   }
 
+  /** Since when Suwayomi itself hasn't answered; null while it does. */
+  let awaySince: number | null = null;
+
+  /** Suwayomi itself didn't answer: watched for from now on, till it's back. */
+  function engineAway(): EngineAway {
+    const now = Date.now();
+    if (awaySince === null) {
+      awaySince = now;
+      void waitForIt(now);
+    }
+    let code = 'manga_engine_away';
+    if (now - awaySince > RESTART_MS) code = 'manga_unreachable';
+    return new EngineAway(503, code, 'Breader can’t reach that source just now. Try again in a minute.');
+  }
+
+  /** Asks Suwayomi every few seconds until it answers, then clears the copies marked down as it went away. */
+  async function waitForIt(since: number): Promise<void> {
+    let back = false;
+    while (!back) {
+      await new Promise<void>((done) => setTimeout(done, opts.askBackEvery ?? BACK_MS).unref());
+      back = await isWell();
+    }
+    awaySince = null;
+    log.info({ seconds: Math.round((Date.now() - since) / 1000) }, 'Suwayomi answers again');
+    await opts.down?.forgive(since - GOING_MS);
+  }
+
+  let asking: Promise<boolean> | null = null;
+  /** Whether Suwayomi is up and has its sources, asked once for however many want to know at once. */
+  function isWell(): Promise<boolean> {
+    if (!asking) {
+      asking = askWell().finally(() => { asking = null; });
+    }
+    return asking;
+  }
+
+  async function askWell(): Promise<boolean> {
+    try {
+      const res = await fetchFn(`${base}/api/graphql`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', ...login },
+        body: JSON.stringify({ query: SOURCES, variables: {} }),
+        signal: AbortSignal.timeout(WELL_MS),
+      });
+      const body = (await res.json()) as Reply<{ sources: { nodes: RawSource[] } }>;
+      return sitesOf(body.data?.sources.nodes ?? []).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * What a page failed of: its site, unless Suwayomi isn't well either. It answers 503 for both, and
+   * its own slowness looks like a site's.
+   */
+  async function blamed(e: unknown): Promise<unknown> {
+    if (!siteFailed(e)) return e;
+    if (await isWell()) return e;
+    return engineAway();
+  }
+
   /** A GraphQL call, taking a turn from the source it asks of, when it asks one. */
   async function ask<T>(query: string, variables: Record<string, unknown>, source: string | null): Promise<T> {
     if (source !== null) {
@@ -553,7 +640,9 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       body = (await res.json()) as Reply<T>;
     } catch (err) {
       log.warn({ err }, 'Suwayomi didn’t answer');
-      throw unreachable();
+      // Too slow over a site's answer is the site's slowness; anything else is Suwayomi's own.
+      if (source !== null && tooSlow(err)) throw unreachable();
+      throw engineAway();
     }
     const error = body?.errors?.[0];
     if (error) {
@@ -566,15 +655,15 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       log.warn({ source, said }, 'a Suwayomi source refused');
       throw refused();
     }
-    if (!body?.data) throw unreachable();
+    if (!body?.data) throw engineAway();
     return body.data;
   }
 
   async function fetchSources(): Promise<RawSource[]> {
     const r = await ask<{ sources: { nodes: RawSource[] } }>(SOURCES, {}, null);
-    const sites = r.sources.nodes.filter((s) => s.id !== LOCAL);
+    const sites = sitesOf(r.sources.nodes);
     // None yet, as while it starts: not kept, and a search without them says it's short.
-    if (sites.length === 0) throw unreachable();
+    if (sites.length === 0) throw engineAway();
     return sites;
   }
 
@@ -769,7 +858,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const list = await chapterLists.get(ref.series, async () => {
       const local = await currentSeriesOf(ref);
       const r = await ask<{ fetchChapters: { chapters: RawChapter[] } }>(CHAPTERS, { id: local }, ref.source);
-      const raw = [...r.fetchChapters.chapters].sort(byNumber);
+      const raw = unbatched(r.fetchChapters.chapters).sort(byNumber);
       return raw.map((c) => chapterOf(c, ref.series));
     });
     // Out of the keeping, so lists kept before are cleaned too.
@@ -830,10 +919,10 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const m = await rawSeries(ref);
     if (neverGenre(m.genre)) return null;
     const card = cardOf(m, source.id);
-    if (!wants(card, [m.title], w)) return null;
+    if (!wants(card, [card.title], w)) return null;
     const ok = await readable(ref, m);
     if (!ok) return null;
-    return { item: { kind: 'source', source: source.name, card }, names: [m.title], people: people(m) };
+    return { item: { kind: 'source', source: source.name, card }, names: [card.title], people: people(m) };
   }
 
   /** A series a source lists, when it can be shown at all, whoever asks. */
@@ -843,7 +932,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const m = await rawSeries(ref);
     if (neverGenre(m.genre)) return null;
     if (!(await readable(ref, m))) return null;
-    return { card: cardOf(m, source), names: [m.title], people: people(m) };
+    return { card: cardOf(m, source), names: [titleOf(m)], people: people(m) };
   }
 
   async function shelfOf(source: string, list: List): Promise<Shelf | null> {
@@ -1017,7 +1106,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const listed = await searchPage(source, w, page);
     const some = listed.mangas.slice(seen, seen + MANGA_PAGE);
     // Looking for one series' copies, only those of its name are checked.
-    const named = some.filter((x) => wantedName([x.title], w));
+    const named = some.filter((x) => wantedName([titleOf(x)], w));
     let failed: unknown = null;
     const each = await Promise.all(
       named.map((x) =>
@@ -1052,6 +1141,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
           if (res.ok) data = new Uint8Array(await res.arrayBuffer());
         } catch (err) {
           log.warn({ err }, 'Suwayomi didn’t send a picture');
+          if (!tooSlow(err)) throw engineAway();
         }
         if (!data) throw unreachable();
         const type = pictureType(data);
@@ -1067,7 +1157,13 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   /** A page from the site, watched for its copy going down (down.ts). */
   function watched(chapterId: string, n: number, fetch: () => Promise<Picture>): Promise<Picture> {
     if (!opts.down) return fetch();
-    return opts.down.fetching(chapterId, n, fetch);
+    return opts.down.fetching(chapterId, n, async () => {
+      try {
+        return await fetch();
+      } catch (e) {
+        throw await blamed(e);
+      }
+    });
   }
 
   async function coverOf(id: string, width: CoverWidth, early?: number): Promise<Cover> {
@@ -1135,7 +1231,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       if (card.adult && !adult) throw adultOnly();
       let source = 'Suwayomi';
       if (m.source) source = m.source.name;
-      return { ...card, source, authors: people(m), description: about(m), genres: m.genre, link: web(m.realUrl) };
+      return { ...card, source, authors: people(m), description: plain(m.description ?? ''), genres: m.genre, link: web(m.realUrl) };
     },
 
     async said(id) {

@@ -64,3 +64,10 @@ behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{ne
 Every pool has a limit (`REQUEST_MS`, 15 s; `patient()` for jobs, `server/src/db/client.ts`), and file stores one on silence
 (`lib/storeLimits.ts`). A lost database is a 503 `database_away`, and the app moves on to the next server. `/ready` says how Supabase, the copy
 and Redis are. A copy left behind is still read while Supabase is away (`db/reads.ts`).
+
+## Manga read right
+
+Suwayomi itself being away is never blamed on a copy (`EngineAway`, `server/src/manga/down.ts`). An entry of several chapters
+("Ch.1-7 (Batch)") is read as such (`manga/ranges.ts`, `holds` on `MangaChapter`): at its first chapter, or as an extra when its chapters are there
+too. Descriptions go through `manga/plain.ts`, names through `decoded` (`shared/src/entities.ts`). A search says when a source didn't answer
+(`short`) and gives up to 3 near names when it finds nothing (`closest`).

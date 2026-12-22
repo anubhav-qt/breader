@@ -9,13 +9,25 @@ import type { MangaCard, MangaChapter } from '@breader/shared';
 /** An ongoing series still shows while its newest chapters, up to this many, aren't here yet. */
 const SPARE = 2;
 
+/** The whole numbers a chapter is, or is part of: every one of those it holds, when it's several. */
+function numbersOf(c: MangaChapter): number[] {
+  if (c.holds) {
+    const [from, to] = c.holds;
+    const out: number[] = [];
+    for (let n = Math.floor(from); n <= to; n++) out.push(n);
+    return out;
+  }
+  if (c.chapter === null) return [];
+  const n = Math.floor(Number(c.chapter));
+  if (!Number.isFinite(n)) return [];
+  return [n];
+}
+
 /** The first chapter from 1 that none of these is, or is part of. */
 export function firstMissing(chapters: MangaChapter[]): number {
   const have = new Set<number>();
   for (const c of chapters) {
-    if (c.chapter === null) continue;
-    const n = Math.floor(Number(c.chapter));
-    if (Number.isFinite(n)) have.add(n);
+    for (const n of numbersOf(c)) have.add(n);
   }
   let n = 1;
   while (have.has(n)) n++;
@@ -26,9 +38,7 @@ export function firstMissing(chapters: MangaChapter[]): number {
 export function highest(chapters: MangaChapter[]): number {
   let top = 0;
   for (const c of chapters) {
-    if (c.chapter === null) continue;
-    const n = Math.floor(Number(c.chapter));
-    if (n > top) top = n;
+    for (const n of numbersOf(c)) top = Math.max(top, n);
   }
   return top;
 }

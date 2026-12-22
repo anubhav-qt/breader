@@ -101,6 +101,11 @@ async function placesAt(path: string, picks: PlacesPicks): Promise<SavedPlaces |
 /** A MangaDex cover's path on the server, at one of its two sizes. */
 const coverPath = (id: string, file: string, size: 256 | 512) => `/v1/manga/cover/${id}/${encodeURIComponent(file)}?size=${size}`;
 
+/** A streamed search's last word as the lot it is. */
+function lotOf(e: Extract<MangaSearchEvent, { kind: 'lot' }>): MangaSearchResult {
+  return { items: e.items, next: e.next, short: e.short, closest: e.closest };
+}
+
 export const mangadex = {
   state: () => ask(() => api.manga.get<MangaState>('/v1/manga')),
   search: (s: MangaSearch) => ask(() => api.manga.get<MangaSearchResult>(searchPath(s), 20_000)),
@@ -111,7 +116,7 @@ export const mangadex = {
     if (!res.body || !res.headers.get('content-type')?.includes('text/event-stream')) return res.json() as Promise<MangaSearchResult>;
     for await (const e of eventsOf(res)) {
       if (e.kind === 'some') onSome(e.items);
-      else if (e.kind === 'lot') return { items: e.items, next: e.next };
+      else if (e.kind === 'lot') return lotOf(e);
       else throw new ApiError(e.status, e.code, e.message);
     }
     throw new ApiError(503, 'manga_cut', 'The search was cut off. Try again.');

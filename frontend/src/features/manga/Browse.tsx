@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
-import { ANILIST_SORTS, FIND_STEP, MANGA_KINDS, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSort, type SavedSeries } from '@breader/shared/manga';
+import { ANILIST_SORTS, FIND_STEP, MANGA_KINDS, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSort, type SavedSeries } from '@breader/shared/manga';
 import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
@@ -9,7 +9,7 @@ import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type Browse
 import { onCoverError } from '../../lib/coverMove';
 import { AniTile } from './AniTile';
 import { primeFound, useAniFound } from './aniPick';
-import { endOf, liveWanted, notSaved } from './findMore';
+import { endOf, liveWanted, nothingBy, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
 import { ownExt, picksOf, readSources, useSources, type Picks } from './sources';
@@ -74,15 +74,16 @@ function shownKinds(saved: MangaKind[]): MangaKind[] {
 /**
  * ask: the search these are for (askKey), so a lot asked for by an earlier one is never added.
  * next: where the next lot starts, as the server said, or null once every place is done. coming:
- * the first lot is still coming in, a place at a time.
+ * the first lot is still coming in, a place at a time. short: a source didn't answer. closest: the
+ * names nearest one nothing goes by.
  */
 type Found =
   | { state: 'loading' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; ask: string; items: MangaFound[]; next: string | null; coming?: boolean };
+  | { state: 'ready'; ask: string; items: MangaFound[]; next: string | null; coming?: boolean; short?: boolean; closest?: string[] };
 
 /** What one lot found, and where the one after it starts. */
-type Lot = { items: MangaFound[]; next: string | null };
+type Lot = MangaSearchResult;
 
 /** How long a lot that got nowhere, every place late, waits before it's asked for again. */
 const STILL_MS = 5_000;
@@ -304,20 +305,20 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     scroller.current?.scrollTo({ top: 0 });
     // The first lot shows as each place brings its series, not once the slowest has. Over one
     // shown from before, what's new joins quietly, and the next lot is still where it had got to.
-    const add = (items: MangaFound[], next: string | null, coming: boolean) => {
+    const add = ({ items, next, short, closest }: Lot, coming: boolean) => {
       if (!live) return;
       setFound((f) => {
         if (had && f.state === 'ready' && f.ask === ask) return { ...f, items: joined(f.items, items, q) };
         let shown: MangaFound[] = [];
         if (f.state === 'ready' && f.ask === ask) shown = f.items;
-        return { state: 'ready', ask, items: joined(shown, items, q), next, coming };
+        return { state: 'ready', ask, items: joined(shown, items, q), next, coming, short, closest };
       });
     };
-    mangadex.searchAsItComes(searchOf(null), (items) => add(items, null, true)).then(
+    mangadex.searchAsItComes(searchOf(null), (items) => add({ items, next: null }, true)).then(
       (r) => {
         const l = lots.get(ask);
         if (l) l.at = Date.now();
-        add(r.items, r.next, false);
+        add(r, false);
       },
       (e) => {
         // One shown from before stays, rather than going to an error.
@@ -517,7 +518,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           if (f.state !== 'ready' || f.ask !== ask || f.next !== at) return f;
           const seen = new Set(f.items.map((x) => x.card.id));
           const fresh = r.items.filter((x) => !seen.has(x.card.id));
-          return { state: 'ready', ask, items: [...f.items, ...fresh], next: r.next };
+          return { ...f, items: [...f.items, ...fresh], next: r.next, short: f.short || r.short };
         });
       },
       () => {
@@ -623,12 +624,14 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, hidden, askKey, liveAll.length, wanted]);
 
-  let nothing = '';
-  if (q) {
-    nothing = `Nothing goes by “${q}”`;
-    if (prefs.lang) nothing += ` in ${langName(prefs.lang)}`;
-    nothing += '.';
-  }
+  let lang: string | null = null;
+  if (prefs.lang) lang = langName(prefs.lang);
+  const nothing = nothingBy(q, lang, !!ready?.short);
+  const closest = ready?.closest ?? [];
+  const searchFor = (name: string) => {
+    setText(name);
+    setQ(name);
+  };
 
   const ghosts = (n: number) => (
     <div className="mdx-grid" aria-busy="true">
@@ -715,7 +718,17 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     } else if (tiles.length === 0 && shelfNow?.failed) {
       body = failed(shelfNow.failed, retryShelf);
     } else if (tiles.length === 0 && searchEnd === 'none') {
-      body = <div className="mdx-note"><p>{nothing}</p></div>;
+      body = (
+        <div className="mdx-note">
+          <p>{nothing}</p>
+          {closest.length > 0 && (
+            <div className="mdx-close" role="group" aria-label="Did you mean">
+              <span>Did you mean</span>
+              {closest.map((name) => <button key={name} type="button" className="btn btn-quiet" translate="no" onClick={() => searchFor(name)}>{name}</button>)}
+            </div>
+          )}
+        </div>
+      );
     } else {
       body = (
         <>

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
 import type { Store } from '../src/lib/cache.ts';
@@ -114,6 +114,8 @@ interface SwSeries {
   genre?: string[];
   /** Its chapters' numbers: 1, 2 and 3 when left out. */
   chapters?: number[];
+  /** Its chapters as named by its site, each with the number Suwayomi read off it. */
+  named?: Array<{ name: string; n: number }>;
   /** Its uploads instead, each by a group, its pages this wide. */
   uploads?: Array<{ n: number; by: string; width: number }>;
   /** What its site says of it, for the kind guess: a writer and a few words when left out. */
@@ -144,8 +146,14 @@ function fakeSuwayomi() {
     loose: new Set<string>(),
     /** Sources whose site takes this long (ms) over every call. */
     lag: new Map<string, number>(),
-    /** Suwayomi itself not answering. */
+    /** Suwayomi itself not answering: a gateway's 502 for it. */
     down: false,
+    /** Suwayomi's own address refused, or cut off, as while it restarts. */
+    refused: false,
+    /** Every picture taking longer than it's waited for. */
+    slowPictures: false,
+    /** Every picture answered 503, whatever its site is up to. */
+    noPictures: false,
     /** Series whose pictures the site won't send, by id: Suwayomi answers 503, as Atsumaru's did. */
     deadPictures: new Set<number>(),
     perPage: 20,
@@ -244,7 +252,7 @@ function fakeSuwayomi() {
         let scanlator: string | null = null;
         if (s.uploads) scanlator = s.uploads[c.i].by;
         else if (c.i === 0) scanlator = 'Some Scans';
-        return { id: c.id, url: c.url, name: `Chapter ${c.n}`, chapterNumber: c.n, scanlator, uploadDate: '1700000000000', sourceOrder: c.i + 1 };
+        return { id: c.id, url: c.url, name: s.named?.[c.i].name ?? `Chapter ${c.n}`, chapterNumber: c.n, scanlator, uploadDate: '1700000000000', sourceOrder: c.i + 1 };
       });
       return { data: { fetchChapters: { chapters } } };
     }
@@ -267,6 +275,8 @@ function fakeSuwayomi() {
   }
 
   async function answer(url: URL, init: RequestInit) {
+    if (state.slowPictures && url.pathname.includes('/page/')) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    if (state.refused) throw new TypeError('fetch failed');
     if (state.down) return new Response('Bad Gateway', { status: 502 });
     // A backup to take a series in from: it's taken in when its site has it.
     if (url.pathname === '/api/graphql' && init.body instanceof FormData) {
@@ -298,7 +308,7 @@ function fakeSuwayomi() {
     if (m) {
       const s = seriesById(Number(m[1]));
       calls.push({ op: 'picture', source: String(s?.id) });
-      if (s && state.deadPictures.has(s.id)) return new Response('Service Unavailable', { status: 503 });
+      if (state.noPictures || (s && state.deadPictures.has(s.id))) return new Response('Service Unavailable', { status: 503 });
       const upload = s && s.uploads?.[Number(m[2]) - localOf(s) * 1000];
       if (upload) return new Response(pageOf(upload.width));
       if (s?.tall) return new Response(await sharp({ create: { width: 80, height: 1200, channels: 3, background: { r: 200, g: 40, b: 40 } } }).png().toBuffer());
@@ -707,6 +717,70 @@ describe('one search everywhere', () => {
   });
 });
 
+describe('what a site writes oddly', () => {
+  it('reads an entry of several chapters in its place, and a site’s HTML codes as letters', async () => {
+    const { b, sw } = await setup();
+    const named = [{ name: 'Vol.2 Chapter 8', n: 8 }, { name: 'Vol.1 Ch.1-7 : Official Translation (Batch)', n: 1.7 }, { name: 'Chapter 8.5 - Tom &amp; Ann', n: 8.5 }];
+    sw.state.series = [{ id: 7, source: '11', title: 'Boner&#8217;s Ark', chapters: named.map((x) => x.n), named, said: { author: null, artist: null, description: '**Year:** 1968 · **Views:** 1,200\nA captain and his &quot;ark&quot;.' } }];
+    const page = await b.get(`/v1/manga/source/${sid(7)}`);
+    expect(page.body.title).toBe('Boner’s Ark');
+    expect(page.body.description).toBe('A captain and his "ark".');
+    const list = await b.get(`/v1/manga/source/${sid(7)}/chapters`);
+    const got = list.body.chapters.map((c: { chapter: string | null; title: string | null }) => [c.chapter, c.title]);
+    expect(got).toEqual([['1', 'Vol.1 Ch.1-7 : Official Translation (Batch)'], ['8', null], ['8.5', 'Tom & Ann']]);
+    const found = await b.get(`/v1/manga/search?q=ark`);
+    expect(found.body.items.map((f: MangaFound) => f.card.title)).toContain('Boner’s Ark');
+  });
+});
+
+describe('a search nothing goes by', () => {
+  const ani = (id: number, title: string, adult = false): AniCard => ({ id, title, names: [title], cover: true, kind: 'manga', format: 'Manga', status: 'ongoing', year: 2020, adult });
+  let shelfDir = '';
+  beforeEach(async () => { shelfDir = await mkdtemp(join(tmpdir(), 'breader-closest-')); });
+  afterEach(async () => { await rm(shelfDir, { recursive: true, force: true }); });
+
+  it('gives the 3 closest names, by the reader’s 18+, and none once something is found', async () => {
+    const shelf = makeShelf(join(shelfDir, 'shelf.jsonl'));
+    const { b, sw } = await setup([], undefined, {}, undefined, { saved: shelf });
+    sw.state.series = [{ id: 1, source: '11', title: 'Quiet Blade' }];
+    await shelf.add({ al: ani(1, 'Yuuna Springs') });
+    await shelf.add({ al: ani(2, 'Yuuna Night', true) });
+    await shelf.add({ al: ani(9, 'Quiet Life') });
+    const few = await b.get('/v1/manga/search?q=yunna');
+    expect(few.body.items).toEqual([]);
+    expect(few.body.closest).toEqual(['Yuuna Springs']);
+    for (const id of [3, 4, 5]) await shelf.add({ al: ani(id, `Yuuna ${id}`) });
+    expect((await b.get('/v1/manga/search?q=yunna')).body.closest).toHaveLength(3);
+    expect((await b.get('/v1/manga/search?q=yunna&adultOnly=1')).body.closest).toEqual(['Yuuna Night']);
+    expect((await b.get('/v1/manga/search?q=quiet')).body).not.toHaveProperty('closest');
+    expect((await b.get('/v1/manga/search?q=zzzqqq')).body).not.toHaveProperty('closest');
+    const streamed = await b.get('/v1/manga/search?q=yunna&stream=1');
+    expect(streamed.body).toContain('"closest":["Yuuna');
+  });
+
+  it('gives each name once, however it’s written', async () => {
+    const names = ['Yuuna', 'YUUNA', 'Yona'].map((title, i) => ({ id: `al:${i}`, title }));
+    const { b } = await setup([], undefined, {}, undefined, { saved: { kinds: async () => new Map(), names: async () => names } });
+    expect((await b.get('/v1/manga/search?q=yunna')).body.closest).toEqual(['Yuuna', 'Yona']);
+  });
+
+  it('still answers when the shelf can’t be read', async () => {
+    const saved = { kinds: async () => new Map(), names: async () => { throw new Error('disk'); } };
+    const { b } = await setup([], undefined, {}, undefined, { saved });
+    const r = await b.get('/v1/manga/search?q=yunna');
+    expect(r.status).toBe(200);
+    expect(r.body).not.toHaveProperty('closest');
+  });
+
+  it('says a streamed search was short too', async () => {
+    const { b, sw } = await setup();
+    sw.state.sources = [];
+    const plain = await b.get('/v1/manga/search?q=yunna');
+    expect(plain.body.short).toBe(true);
+    expect((await b.get('/v1/manga/search?q=yunna&stream=1')).body).toContain('"short":true');
+  });
+});
+
 describe('a series from a source', () => {
   it('opens a Suwayomi series, its chapters and pages, pages for signed-in readers only and kept', async () => {
     const { b, app, sw } = await setup();
@@ -860,6 +934,107 @@ describe('a series from a source', () => {
     expect(named('thumbnail')).toEqual(['7', '8']);
     const other = await b.get(`/v1/manga/source/${sid(8)}/chapters`);
     expect(other.body.chapters.map((c: { chapter: string }) => c.chapter)).toEqual(['5', '6', '7', '8']);
+  });
+});
+
+describe('a copy whose page fails', () => {
+  const page = (series: number, n = 0) => `/v1/manga/source/chapter/${cid(series, series * 1000)}/${n}`;
+
+  /** Two series on Suwayomi, each with a page read already, so a page of either asks for its picture alone. */
+  async function reading() {
+    const made = await setup([], undefined, {}, undefined, { askBackEvery: 10 });
+    made.sw.state.series = [{ id: 7, source: '11', title: 'One' }, { id: 8, source: '11', title: 'Two' }];
+    expect((await made.b.get(page(7))).status).toBe(200);
+    expect((await made.b.get(page(8))).status).toBe(200);
+    return made;
+  }
+
+  it('is down for everyone when its site won’t send it and Suwayomi is well', async () => {
+    const { b, sw, manga } = await reading();
+    sw.state.deadPictures.add(7);
+    expect((await b.get(page(7, 1))).body.code).toBe('manga_unreachable');
+    expect(await manga.down.places()).toEqual([sid(7)]);
+    expect((await b.get(page(7, 2))).body.code).toBe('manga_down');
+  });
+
+  it('is never down for Suwayomi itself refusing, answering 502 or having no sources yet, and reads once it’s back', async () => {
+    const { b, sw, manga } = await reading();
+    const all = sw.state.sources;
+    const troubles = [
+      { goes: () => { sw.state.refused = true; }, back: () => { sw.state.refused = false; } },
+      { goes: () => { sw.state.down = true; }, back: () => { sw.state.down = false; } },
+      {
+        goes: () => { sw.state.noPictures = true; sw.state.sources = all.slice(0, 1); },
+        back: () => { sw.state.noPictures = false; sw.state.sources = all; },
+      },
+    ];
+    for (const { goes, back } of troubles) {
+      goes();
+      const r = await b.get(page(7, 1));
+      expect(r.status).toBe(503);
+      expect(r.body.code).toBe('manga_engine_away');
+      expect(await manga.down.places()).toEqual([]);
+      back();
+    }
+    expect((await b.get(page(7, 1))).status).toBe(200);
+  });
+
+  it('counts a page that took too long only while Suwayomi is well', async () => {
+    const { b, sw, manga } = await reading();
+    sw.state.slowPictures = true;
+    sw.state.down = true;
+    expect((await b.get(page(7, 1))).body.code).toBe('manga_engine_away');
+    expect(await manga.down.places()).toEqual([]);
+    sw.state.down = false;
+    expect((await b.get(page(7, 1))).body.code).toBe('manga_unreachable');
+    expect(await manga.down.places()).toEqual([sid(7)]);
+  });
+
+  it('comes back by itself as Suwayomi answers again, when it was marked just before Suwayomi went', async () => {
+    const { b, sw, manga } = await reading();
+    // Shutting down: its pictures fail first, while it still says it's well.
+    sw.state.noPictures = true;
+    expect((await b.get(page(7, 1))).status).toBe(503);
+    expect(await manga.down.places()).toEqual([sid(7)]);
+    sw.state.refused = true;
+    expect((await b.get(page(8, 1))).body.code).toBe('manga_engine_away');
+    await new Promise((done) => setTimeout(done, 50));
+    expect(await manga.down.places()).toEqual([sid(7)]);
+    sw.state.refused = false;
+    sw.state.noPictures = false;
+    await vi.waitFor(async () => expect(await manga.down.places()).toEqual([]));
+    expect((await b.get(page(7, 1))).status).toBe(200);
+  });
+
+  it('keeps a copy down from well before Suwayomi went away', async () => {
+    const { b, sw, manga } = await reading();
+    sw.state.deadPictures.add(7);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await b.get(page(7, 1));
+      vi.setSystemTime(Date.now() + 10 * MIN);
+      sw.state.refused = true;
+      await b.get(page(8, 1));
+      sw.state.refused = false;
+      await new Promise((done) => setTimeout(done, 60));
+      expect(await manga.down.places()).toEqual([sid(7)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says it’s out of reach, as a site is, once Suwayomi has been away for long, so the app reads another copy', async () => {
+    const { b, sw, manga } = await reading();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      sw.state.refused = true;
+      expect((await b.get(page(7, 1))).body.code).toBe('manga_engine_away');
+      vi.setSystemTime(Date.now() + 4 * MIN);
+      expect((await b.get(page(7, 1))).body.code).toBe('manga_unreachable');
+      expect(await manga.down.places()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

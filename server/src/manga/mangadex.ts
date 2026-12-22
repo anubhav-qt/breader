@@ -21,6 +21,7 @@ import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
 import { WARM, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
 import { web } from './genres.ts';
 import { Busy, Gate, Pace } from './pace.ts';
+import { plain } from './plain.ts';
 import { caughtUp, firstMissing, highest } from './readable.ts';
 
 /*
@@ -211,25 +212,6 @@ function pick(text: Record<string, string> | undefined, lang = 'en'): string | u
 const rels = (x: { relationships?: Rel[] }, type: string) => (x.relationships ?? []).filter((r) => r.type === type);
 const names = (x: { relationships?: Rel[] }, type: string) =>
   [...new Set(rels(x, type).map((r) => String(r.attributes?.name ?? '').trim()).filter(Boolean))];
-
-/** Markdown and BBCode, as MangaDex's descriptions are written, to plain text. */
-export function plain(s: string): string {
-  return s
-    .replace(/\r\n?/g, '\n')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[\/?[a-z*]+(=[^\]]*)?\]/gi, '')
-    .replace(/(\*\*|__|~~)(.+?)\1/g, '$2')
-    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/gm, '$1$2')
-    .replace(/^[ \t]*#+[ \t]*/gm, '')
-    .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, '’')
-    .replace(/&amp;/g, '&')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, 6000);
-}
 
 const LINKS: Record<string, { kind: MangaLink['kind']; label: string; url: (v: string) => string }> = {
   engtl: { kind: 'official', label: 'Official English', url: (v) => v },

@@ -181,6 +181,9 @@
 @keyframes mdx-wait { from { opacity: 0.5; } to { opacity: 1; } }
 .mdx-note { display: grid; justify-items: center; gap: 16px; padding: 72px 16px; text-align: center; }
 .mdx-note p { margin: 0; max-width: 460px; font-family: var(--read); font-size: 25px; line-height: 1.12; color: var(--ink-2); }
+/* The names closest to one nothing goes by. */
+.mdx-close { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 560px; font: var(--ui-w) 13px/1.3 var(--ui); color: var(--ink-2); }
+.mdx-close .btn { max-width: 100%; height: auto; min-height: 36px; white-space: normal; overflow-wrap: anywhere; }
 /* How an AniList card is related to the series whose page it is on. */
 .mdx-rel { font: var(--ui-w-strong) 11px/1 var(--ui); letter-spacing: 0.02em; color: var(--accent); }
 .mdx-end { display: grid; place-items: center; min-height: 72px; }

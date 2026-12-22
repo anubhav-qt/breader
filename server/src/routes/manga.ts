@@ -65,7 +65,7 @@ export function mangaRoutes(deps: Deps) {
       try {
         const lot = await manga!.search(q, (items) => { sent = sent.then(() => send({ kind: 'some', items })); });
         await sent;
-        await send({ kind: 'lot', items: lot.items, next: lot.next });
+        await send({ kind: 'lot', ...lot });
       } catch (err) {
         await sent.catch(() => {});
         if (err instanceof ApiError) {

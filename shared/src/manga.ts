@@ -6,6 +6,8 @@
  * and a MangaDex series' official releases are linked from it.
  */
 
+import { decoded } from './entities.ts';
+
 export const MANGA_SORTS = ['relevance', 'popular', 'latest', 'new', 'rated'] as const;
 export type MangaSort = (typeof MANGA_SORTS)[number];
 
@@ -126,6 +128,8 @@ export interface MangaChapter {
   groups: MangaGroup[];
   /** When it went up, in ms. */
   at: number;
+  /** The first and last chapter in it, when it's several in one ("Ch.1-7 (Batch)"). */
+  holds?: [number, number];
 }
 
 /** A series on one of Breader's Suwayomi sources, as a search lists it. */
@@ -189,11 +193,13 @@ const EDITION = /[\s([{:.\-\u2013\u2014]*\b(?:official\s+)?(?:digital\s+)?(?:ful
  */
 export function seriesName(title: string): { key: string; edition: string | null } {
   let edition: string | null = null;
-  let name = title;
-  const named = EDITION.exec(title);
+  // One kept from before its HTML codes were read goes by the same name as one kept since.
+  const whole = decoded(title);
+  let name = whole;
+  const named = EDITION.exec(whole);
   if (named && named.index > 0) {
     edition = 'Color';
-    name = title.slice(0, named.index);
+    name = whole.slice(0, named.index);
   }
   let bare = name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   bare = bare.replace(/^\s*the\s+/, '');
@@ -380,6 +386,8 @@ export interface MangaSearchResult {
   next: string | null;
   /** A place failed or was late, so not every site was asked: what's missing may be there. */
   short?: true;
+  /** Nothing goes by what was searched for: the names closest to it, of the series known here (3 at most). */
+  closest?: string[];
 }
 
 /**
@@ -388,7 +396,7 @@ export interface MangaSearchResult {
  */
 export type MangaSearchEvent =
   | { kind: 'some'; items: MangaFound[] }
-  | { kind: 'lot'; items: MangaFound[]; next: string | null }
+  | ({ kind: 'lot' } & MangaSearchResult)
   | { kind: 'error'; status: number; code: string; message: string };
 
 export interface MangaChapters {

@@ -328,3 +328,13 @@ describe('the shelf through the API', () => {
     expect((await none.get('/v1/manga/saved/names?q=yuuna')).body).toEqual({ items: [] });
   });
 });
+
+describe('a name saved with a site’s HTML codes', () => {
+  it('is read as its letters, after a restart too', async () => {
+    await mkdir(join(dir, 'walk'), { recursive: true });
+    await writeFile(file, `${JSON.stringify({ found: [site('sw:a:1', 'Boner&#8217;s Ark')] })}\n`);
+    const shelf = makeShelf(file);
+    const names = await shelf.names({ q: 'boners ark', ...EVERY });
+    expect(names.map((n) => n.title)).toEqual(['Boner’s Ark']);
+  });
+});

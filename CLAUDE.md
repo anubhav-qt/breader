@@ -352,6 +352,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - An address from outside is asked only through `manga/address.ts` (series) or `ai/tools/publicweb.ts` (the AI's pages).
 - Each Suwayomi is on its own network behind a relay; each service lists the settings it gets (`infra/compose.yml`); going back: `infra/ship.sh rollback <commit>`.
 - A request waits 15 s for a database at most (`REQUEST_MS`), a job uses `patient()` (`db/client.ts`); `database_away` moves the app to the next server.
+- A batch entry ("Ch.1-7") counts as all its chapters (`manga/ranges.ts`); a search says `short` (a source didn't answer) and `closest` (near names).
 
 ## In progress
 

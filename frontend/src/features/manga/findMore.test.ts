@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MangaFound } from '@breader/shared/manga';
-import { endOf, liveWanted, notSaved, type Ends } from './findMore';
+import { endOf, liveWanted, nothingBy, notSaved, type Ends } from './findMore';
 
 const found = (id: string, title: string): MangaFound =>
   ({ kind: 'source', source: 'Asura', card: { id, title, cover: null, status: null, adult: false, side: false, kind: 'manga' }, keys: [title.toLowerCase().replace(/\W/g, '')], stems: [], people: [], edition: null }) as MangaFound;
@@ -12,6 +12,14 @@ describe('how many live series a search shows', () => {
 
   it('shows none with a whole name at first, then three each Find more', () => {
     expect([0, 1, 2].map((s) => liveWanted(s, true))).toEqual([0, 3, 6]);
+  });
+});
+
+describe('what a search that shows nothing says', () => {
+  it('says a source didn’t answer, else that nothing goes by it, in the language asked for', () => {
+    expect(nothingBy('chainsw man', 'English', true)).toBe('Some sources didn’t answer. Nothing by “chainsw man” so far.');
+    expect(nothingBy('chainsw man', 'English', false)).toBe('Nothing goes by “chainsw man” in English.');
+    expect(nothingBy('chainsw man', null, false)).toBe('Nothing goes by “chainsw man”.');
   });
 });
 
