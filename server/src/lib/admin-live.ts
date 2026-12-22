@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { ADMIN_DEFAULTS, LIMITS, MARKER_TASKS, nextFirst, queueKey, type AdminState, type AiAccount, type MarkerTask } from '@breader/shared';
 import type { Deps } from '../context.ts';
+import { databaseTls } from '../db/tls.ts';
 import { log } from '../log.ts';
 import { addCommand, readAdminState } from './admin.ts';
 import { cliproxyFor, listAccounts } from './cliproxy.ts';
@@ -292,10 +293,11 @@ export function adminHub(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>) {
   };
 
   const listen = async () => {
+    // The transaction pooler takes LISTEN and then never passes a notification on.
+    const url = env.PRIMARY_SESSION_URL ?? env.PRIMARY_URL;
     const client = new pg.Client({
-      // The transaction pooler takes LISTEN and then never passes a notification on.
-      connectionString: env.PRIMARY_SESSION_URL ?? env.PRIMARY_URL,
-      ssl: env.PRIMARY_SSL === 'require' ? { rejectUnauthorized: false } : undefined,
+      connectionString: url,
+      ssl: databaseTls(url, env.PRIMARY_SSL === 'require'),
       application_name: 'breader-admin-listen',
     });
     const lost = () => {

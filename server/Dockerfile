@@ -96,6 +96,8 @@ COPY --from=build /app/ai/dist ./ai/dist
 COPY ai/procedure.md ai/nvidia-key.enc ./ai/
 # Breader's AniList and MyAnimeList app keys, sealed the same way (src/trackers/sealedKeys.ts).
 COPY server/trackers-keys.enc ./
+# What says a database is really Supabase's (src/db/tls.ts), once its certificate is there.
+COPY server/certs ./certs
 COPY --from=build /app/ai/node_modules ./ai/node_modules
 COPY --from=build /app/node_modules/pdfjs-dist/package.json ./node_modules/pdfjs-dist/
 COPY --from=build /app/node_modules/pdfjs-dist/legacy/build/pdf.mjs /app/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs ./node_modules/pdfjs-dist/legacy/build/

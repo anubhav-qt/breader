@@ -7,47 +7,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 /*
- * The harness's view of the web, without the web: which addresses are kept out, what the reader
+ * The harness's view of the web, without the web: what the reader
  * view makes of a small page, how Codex's and SearXNG's answers read to the model, and
  * where a search goes.
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
-const { isPrivate, pageText, responsesAnswer, searxAnswer, webSearch } = await import('../web.ts');
-
-test('addresses on this machine, the local network or link-local are private', () => {
-  for (const a of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.10', '169.254.169.254', '0.0.0.0', '224.0.0.1']) {
-    assert.equal(isPrivate(a), true, a);
-  }
-  for (const a of ['8.8.8.8', '1.1.1.1', '172.15.0.1', '172.32.0.1', '192.169.0.1']) {
-    assert.equal(isPrivate(a), false, a);
-  }
-});
-
-test('carrier-grade NAT, which Tailscale uses, is private', () => {
-  assert.equal(isPrivate('100.64.0.1'), true);
-  assert.equal(isPrivate('100.127.255.254'), true);
-  assert.equal(isPrivate('100.63.0.1'), false);
-  assert.equal(isPrivate('100.128.0.1'), false);
-});
-
-test('IPv6: loopback, unique local, link-local and multicast are private, the rest public', () => {
-  for (const a of ['::', '::1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'febf::1', 'ff02::1']) {
-    assert.equal(isPrivate(a), true, a);
-  }
-  assert.equal(isPrivate('2001:4860:4860::8888'), false);
-});
-
-test('an IPv4 address written as IPv6 is judged as IPv4', () => {
-  assert.equal(isPrivate('::ffff:127.0.0.1'), true);
-  assert.equal(isPrivate('::ffff:192.168.0.1'), true);
-  assert.equal(isPrivate('::ffff:8.8.8.8'), false);
-});
-
-test('anything that isn’t an address counts as private', () => {
-  assert.equal(isPrivate('localhost'), true);
-  assert.equal(isPrivate(''), true);
-});
+const { pageText, responsesAnswer, searxAnswer, webSearch } = await import('../web.ts');
 
 test('a page reads as its article, without the menus around it', () => {
   const para = 'The second season was announced at the end of the first, with the same studio and most of the same staff returning for it. '.repeat(4);

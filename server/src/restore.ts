@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs';
 import pg from 'pg';
+import { databaseTls } from './db/tls.ts';
 import { localTools, primaryToolUrl } from './jobs/pgTools.ts';
 import { restorePrimary } from './jobs/restorePrimary.ts';
 import { log } from './log.ts';
@@ -14,7 +15,7 @@ const file = process.argv[2];
 if (!PRIMARY_URL || !file) throw new Error('Usage: PRIMARY_URL=… node dist/restore.js breader-primary.dump');
 const ssl = PRIMARY_SSL === 'require';
 
-const client = new pg.Client({ connectionString: PRIMARY_URL, ssl: ssl ? { rejectUnauthorized: false } : undefined });
+const client = new pg.Client({ connectionString: PRIMARY_URL, ssl: databaseTls(PRIMARY_URL, ssl) });
 await client.connect();
 try {
   const url = primaryToolUrl({ PRIMARY_URL, PRIMARY_SSL: ssl ? 'require' : 'off' });

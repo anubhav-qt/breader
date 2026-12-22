@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { PRIMARY_TABLES } from '../db/kept.ts';
+import { authorityFor, trustNow } from '../db/tls.ts';
 import type { Env } from '../env.ts';
 
 /** How pg_dump and pg_restore are started, and how they reach the databases. */
@@ -26,9 +27,12 @@ export function finished(p: ChildProcess, name: string): Promise<void> {
 }
 
 /** Supabase's address for the tools: a session, as a dump needs one, and encrypted where the server's own connections are. */
-export function primaryToolUrl(env: Pick<Env, 'PRIMARY_URL' | 'PRIMARY_SESSION_URL' | 'PRIMARY_SSL'>): string {
+export function primaryToolUrl(env: Pick<Env, 'PRIMARY_URL' | 'PRIMARY_SESSION_URL' | 'PRIMARY_SSL'>, trust = trustNow()): string {
   const url = new URL(env.PRIMARY_SESSION_URL ?? env.PRIMARY_URL);
-  if (env.PRIMARY_SSL === 'require') url.searchParams.set('sslmode', 'require');
+  if (env.PRIMARY_SSL !== 'require') return url.href;
+  const authority = authorityFor(url.href, trust);
+  url.searchParams.set('sslmode', authority ? 'verify-full' : 'require');
+  if (authority) url.searchParams.set('sslrootcert', authority);
   return url.href;
 }
 

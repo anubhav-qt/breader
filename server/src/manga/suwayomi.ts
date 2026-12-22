@@ -5,6 +5,7 @@ import { freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import type { SourceGate } from '../extensions/sources.ts';
 import { ApiError } from '../lib/errors.ts';
 import { log } from '../log.ts';
+import { namesSite, staysOnSite } from './address.ts';
 import type { Cover, Covers, CoverWidth } from './covers.ts';
 import { pictureType, type Disk, type Picture, type Pooled } from './disk.ts';
 import { namedLike, wantedKind, wantedName, wantedSide, type Found, type Lot, type Place, type Wanted } from './find.ts';
@@ -74,6 +75,7 @@ const REFETCH_MS = 60_000;
 /** A chapter's page list asked for this lately is as the site has it: a picture failing isn't a moved page. */
 const LISTED_FRESH_MS = 60_000;
 const SOURCES = 'query { sources { nodes { id name lang supportsLatest extension { pkgName } } } }';
+const SITES = 'query { sources { nodes { id baseUrl } } }';
 const SEARCH = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title url } } }';
 const SERIES = 'mutation($id: Int!) { fetchManga(input: { id: $id }) { manga { id title url status genre author artist description realUrl source { id name } } } }';
 const CHAPTERS = 'mutation($id: Int!) { fetchChapters(input: { mangaId: $id }) { chapters { id url name chapterNumber scanlator uploadDate sourceOrder } } }';
@@ -654,8 +656,19 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     return m.url === ref.url && String(m.sourceId) === ref.source;
   }
 
-  /** Series taken in one at a time, as Suwayomi restores one backup at a time. */
-  function bring(ref: SourceRef): Promise<void> {
+  /** A source's own site, as Suwayomi has it; null when it can't say. */
+  async function siteOf(source: string): Promise<string | null> {
+    const r = await ask<{ sources: { nodes: Array<{ id: string; baseUrl: string | null }> } }>(SITES, {}, null);
+    return r.sources.nodes.find((s) => String(s.id) === source)?.baseUrl ?? null;
+  }
+
+  /**
+   * Series taken in one at a time, as Suwayomi restores one backup at a time. Never one whose
+   * address leads off its source's site (address.ts): anyone can write an id.
+   */
+  async function bring(ref: SourceRef): Promise<void> {
+    const site = namesSite(ref.url) ? await siteOf(ref.source) : null;
+    if (!staysOnSite(ref.url, site)) throw notFound();
     const run = bringing.then(() => restore(ref));
     bringing = run.catch(() => {});
     return run;

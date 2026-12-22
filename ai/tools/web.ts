@@ -1,11 +1,10 @@
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { Readability } from '@mozilla/readability';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { Type } from '../pi/pi-ai/src/index.ts';
 import { log } from './balancer.ts';
 import { tool, type Brain } from './harness.ts';
 import { accountOf, proxyRoot, setting } from './proxy.ts';
+import { fetchPublic } from './publicweb.ts';
 
 /*
  * The harness's view of the web: a search, and a page read the way Firefox's reader view reads it
@@ -16,8 +15,7 @@ import { accountOf, proxyRoot, setting } from './proxy.ts';
  * Codex, NVIDIA's backup, searches with its own web search through the proxy, which is also the
  * search when SearXNG can't answer.
  *
- * A page is only fetched from the public internet. The worker sits next to the proxy, the
- * database and the API, and a page the model was pointed to by another page shouldn't reach them.
+ * A page is only fetched from the public internet (publicweb.ts).
  */
 
 const SEARCH_TIMEOUT_MS = 90_000;
@@ -25,10 +23,7 @@ const SEARX_TIMEOUT_MS = 30_000;
 /** SearXNG's results shown for a search, the best first. */
 const SEARX_RESULTS = 10;
 const SNIPPET_CHARS = 300;
-const PAGE_TIMEOUT_MS = 20_000;
-const PAGE_BYTES = 3 * 1024 * 1024;
 const PAGE_CHARS = 8000;
-const REDIRECTS = 5;
 const KEPT_PAGES = 40;
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -210,94 +205,6 @@ export async function webSearch(b: Brain, query: string): Promise<string> {
     return responsesAnswer((await res.json()) as Responded);
   }
   throw new Error(`The search failed (${problems.join('; ')}). Try again in a while, or search YouTube directly.`);
-}
-
-function ipv4Private(address: string): boolean {
-  const [a, b] = address.split('.').map(Number);
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  // Carrier-grade NAT, which Tailscale uses too.
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  if (a >= 224) return true;
-  return false;
-}
-
-/** True for an address that isn't on the public internet: this machine, the local network, link-local. */
-export function isPrivate(address: string): boolean {
-  const kind = isIP(address);
-  if (kind === 4) return ipv4Private(address);
-  if (kind !== 6) return true;
-  const a = address.toLowerCase();
-  const mapped = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return ipv4Private(mapped[1]);
-  if (a === '::' || a === '::1') return true;
-  if (/^f[cd]/.test(a)) return true;
-  if (/^fe[89ab]/.test(a)) return true;
-  if (a.startsWith('ff')) return true;
-  return false;
-}
-
-async function checkAddress(url: URL) {
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`Only web pages can be read, not ${url.protocol} addresses.`);
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  let addresses: string[];
-  if (isIP(host)) {
-    addresses = [host];
-  } else {
-    const found = await lookup(host, { all: true }).catch(() => []);
-    addresses = found.map((f) => f.address);
-  }
-  if (!addresses.length) throw new Error(`${url.hostname} doesn't resolve: check the address.`);
-  for (const address of addresses) {
-    if (isPrivate(address)) throw new Error(`${url.hostname} isn't on the public internet, so it can't be read.`);
-  }
-}
-
-/** The body, up to the cap. */
-async function bodyOf(res: Response): Promise<string> {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    size += value.length;
-    if (size >= PAGE_BYTES) {
-      await reader.cancel();
-      break;
-    }
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
-/** Fetches a public page, checking every address it redirects to. */
-async function fetchPublic(address: string): Promise<{ url: string; type: string; text: string }> {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    throw new Error(`${address} isn't a web address.`);
-  }
-  for (let hop = 0; hop <= REDIRECTS; hop++) {
-    await checkAddress(url);
-    const res = await fetch(url, {
-      redirect: 'manual',
-      headers: { 'user-agent': 'Mozilla/5.0 (compatible; Breader/1.0)', accept: 'text/html,text/plain;q=0.9,*/*;q=0.5' },
-      signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
-    });
-    const next = res.headers.get('location');
-    if (res.status >= 300 && res.status < 400 && next) {
-      url = new URL(next, url);
-      continue;
-    }
-    if (!res.ok) throw new Error(`${url.hostname} answered ${res.status}: try another source.`);
-    return { url: url.href, type: res.headers.get('content-type') ?? '', text: await bodyOf(res) };
-  }
-  throw new Error(`${address} redirects too many times: try another source.`);
 }
 
 const tidy = (text: string) => text.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*(\n\s*)+/g, '\n\n').trim();

@@ -46,3 +46,9 @@ Every EPUB and CBZ is unpacked by `frontend/src/books/archive.ts`, counted as it
 book in a process of its own (`ai/tools/cli/open.ts`, 4 GB of heap) with a note on disk (`opening.json`): one that was open twice when the
 marker ended, or failed twice, is set aside until the admin's Try now. A file the app's parsers import from outside `books/` must be in
 `server/Dockerfile`'s COPY and `.dockerignore`.
+
+## Addresses from outside
+
+A series Suwayomi hasn't met is taken in only if its address stays on its source's own site (`server/src/manga/address.ts`). The AI reads web
+pages through `ai/tools/publicweb.ts` alone: public addresses, checked as it connects. Supabase's certificate is checked once
+`server/certs/supabase-ca.crt` is there (`server/src/db/tls.ts`).

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import pg from 'pg';
+import { databaseTls } from '../../server/src/db/tls.ts';
 import { ROOT } from './lib.ts';
 
 /*
@@ -84,8 +85,7 @@ function settings(name: string) {
   const key = env.PRIMARY_SESSION_URL ? 'PRIMARY_SESSION_URL' : 'PRIMARY_URL';
   const config: pg.ClientConfig = {
     connectionString: env[key],
-    // Supabase's pooler presents a certificate for its own domain; the connection is still encrypted.
-    ssl: env.PRIMARY_SSL === 'require' ? { rejectUnauthorized: false } : undefined,
+    ssl: databaseTls(env[key], env.PRIMARY_SSL === 'require'),
     connectionTimeoutMillis: 15_000,
     // A connection the network dropped mid-query gives up instead of waiting for good: a whole
     // book's file is the most a query sends.

@@ -821,6 +821,20 @@ describe('a series from a source', () => {
     expect((await b.get(`/v1/manga/source/${sid(404)}`)).status).toBe(404);
   });
 
+  it('never takes one in whose address leads off its source’s site', async () => {
+    const { b, sw } = await setup();
+    sw.state.sources = sw.state.sources.map((src) => ({ ...src, baseUrl: 'https://site.test' }));
+    for (const address of ['@elsewhere.test/x', '//elsewhere.test/x', 'https://elsewhere.test/x', 'http://api:8787/health']) {
+      const id = seriesId('11', address);
+      expect((await b.get(`/v1/manga/source/${id}`)).status).toBe(404);
+      expect((await b.get(`/v1/manga/source/${id}/cover`)).status).toBe(404);
+    }
+    expect(sw.calls.map((c) => c.op)).not.toContain('restore');
+    // One on the site itself is asked for.
+    await b.get(`/v1/manga/source/${seriesId('11', 'https://site.test/x')}`);
+    expect(sw.calls.map((c) => c.op)).toContain('restore');
+  });
+
   it('reads the same series after its Suwayomi starts afresh and numbers every series again', async () => {
     const { b, app, sw } = await setup();
     sw.state.series = [

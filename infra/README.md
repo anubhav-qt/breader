@@ -61,6 +61,8 @@ Buy the domain at Cloudflare Registrar, so its DNS is already on Cloudflare.
 3. **Connect** shows the connection strings. Put in the password:
    - Transaction pooler (port 6543) → `PRIMARY_URL`
    - Session pooler (port 5432) → `PRIMARY_SESSION_URL`, and `PRIMARY_MIGRATE_URL` in `infra/.env.ship`
+4. Its certificate authority into `server/certs/supabase-ca.crt`, checked as `server/certs/README.md` says,
+   so every server knows the database is really Supabase's. Without it connections are encrypted, not checked.
 
 Both poolers work over IPv4. The direct connection is IPv6-only on the free plan. Free projects
 pause after 7 days without activity; the worker and the monitor on `fb.` keep it active.

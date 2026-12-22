@@ -3,6 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from './schema.ts';
 import type { Env } from '../env.ts';
 import { log } from '../log.ts';
+import { authorityFor, databaseTls } from './tls.ts';
 
 export type Db = NodePgDatabase<typeof schema>;
 
@@ -26,8 +27,7 @@ export function makePool(url: string, opts: PoolOptions) {
   const pool = new pg.Pool({
     connectionString: url,
     max: opts.max ?? 5,
-    // Supabase's pooler presents a certificate for its own domain; the connection is still encrypted.
-    ssl: opts.ssl ? { rejectUnauthorized: false } : undefined,
+    ssl: databaseTls(url, opts.ssl === true),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     application_name: `breader-${opts.name}`,
@@ -50,6 +50,9 @@ export function makePool(url: string, opts: PoolOptions) {
 }
 
 export function connectPrimary(env: Env, max = 5) {
+  if (env.PRIMARY_SSL === 'require' && !authorityFor(env.PRIMARY_URL)) {
+    log.warn('The database’s certificate isn’t checked: its authority’s isn’t here (server/certs/README.md)');
+  }
   const pool = makePool(env.PRIMARY_URL, { ssl: env.PRIMARY_SSL === 'require', max, name: 'primary' });
   return { pool, db: drizzle(pool, { schema }) };
 }
