@@ -351,9 +351,12 @@
   .is-picking .mds-ch { grid-template-columns: 22px 62px minmax(0, 1fr) auto; grid-template-areas: "p n t d" "p n g d"; }
   .is-picking .mds-ch:has(.mds-ch-t:empty) { grid-template-areas: "p n g d"; }
   .mds-pick { grid-area: p; }
-  /* Select is its icon alone here, so the order still fits beside it; its word stays for screen readers. */
-  .mds-select { width: 38px; padding: 0; justify-content: center; }
-  .mds-select span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* The chapters' head in two lines: the count, the place and the language, then Download chapters and the order. */
+  .is-chapters { justify-content: flex-start; gap: 8px; }
+  .is-chapters .mds-ch-tools { display: contents; }
+  .is-chapters .mdx-lang { margin-left: auto; }
+  .is-chapters .mds-order { order: 1; padding: 0 8px; }
+  .is-chapters .mds-select, .mds-select + .mds-order { flex: 1 1 auto; justify-content: center; }
 }
 /* A series' chapters on their way (ChapterSkeleton.tsx): the rows' own grid, soft blocks where the words go. */
 .sk-row { pointer-events: none; }

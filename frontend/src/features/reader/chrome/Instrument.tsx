@@ -144,7 +144,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
       </div>
     );
   } else if (kept) {
-    ask = <span className="i3-say" role="status"><Typed text="Kept." /></span>;
+    ask = <span className="i3-say" role="status"><Typed text="Pace kept." /></span>;
   }
 
   // What the AI has just made, said for a moment; and in the note design, where it is, on opening and as it moves on.

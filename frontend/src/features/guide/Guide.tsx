@@ -76,7 +76,7 @@ export function Guide({ seenAt, initial = '', go, onClose }: Props) {
             type="search"
             value={q}
             onChange={(e) => find(e.target.value)}
-            placeholder="Find what Breader does"
+            placeholder="Search the guide"
             aria-label="Find in the guide"
             spellCheck={false}
             autoComplete="off"
@@ -106,7 +106,7 @@ export function Guide({ seenAt, initial = '', go, onClose }: Props) {
       {!shown.length && <p className="gd-none">Nothing called that. Try another word.</p>}
 
       <div className="gd-tips">
-        <b id="gd-tips">Tips</b>
+        <b id="gd-tips">Show tips</b>
         <button type="button" className="switch" role="switch" aria-checked={kept.tips} aria-labelledby="gd-tips" onClick={() => setTips(!kept.tips)} />
       </div>
       {kept.told.length > 0 && (

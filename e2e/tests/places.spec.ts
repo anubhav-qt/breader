@@ -40,7 +40,7 @@ test('Back and a reload find Shared, Public, a public library and Browse', async
   await expect(tab(page, /^Personal/)).toHaveAttribute('aria-selected', 'true');
 
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByRole('button', { name: 'Manga', exact: true }).click();
+  await page.getByRole('button', { name: 'Browse Manga' }).click();
   await at(page, '#/browse');
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Search manga' })).toBeVisible();

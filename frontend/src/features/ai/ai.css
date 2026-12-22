@@ -83,7 +83,8 @@
 .ai-meter-dots i.is-split { margin-left: 4px; }
 .ai-meter-dots i.is-read { background: var(--ai-mark); }
 .ai-meter-dots i.is-now { background: var(--ai-fg); animation: ai-wait 0.9s steps(2, jump-none) infinite; }
-.ai-meter-names { display: grid; column-gap: 8px; font: var(--ui-w) 9.5px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ai-mu); }
+/* As wide as the dots get, so each name stays under its own. */
+.ai-meter-names { max-width: 264px; display: grid; column-gap: 8px; font: var(--ui-w) 9.5px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ai-mu); }
 .ai-meter-names .is-ready { color: var(--ai-mark); }
 .ai-meter-names .is-making { color: var(--ai-fg); }
 /* All read: a wave runs across the dots, now and again, until the pointer moves and it goes. */

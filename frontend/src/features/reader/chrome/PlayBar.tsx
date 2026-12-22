@@ -529,7 +529,7 @@ function Nudge({ going, onTry }: { going: boolean; onTry: () => void }) {
           transition={springs.snappy}
         >
           <DotIcon rows={LIGHT} />
-          <Typed text="Try Immersive?" />
+          <Typed text="Light up the words as you read?" />
           <button type="button" className="i3-begin" onClick={() => { finish(); onTry(); }}>Try it</button>
           <button type="button" className="pl-nudge-x" onClick={finish} aria-label="Not now">
             <DotIcon rows={CROSS} />

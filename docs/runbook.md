@@ -102,14 +102,14 @@ A count that jumped by itself: `docs/incidents/2026-12-16.md`.
 - **Cloudflare is down:** the app, home and GCP are unreachable together. Devices that have opened Breader before still open it and the books
   they hold. Watch cloudflarestatus.com; there's no way round it.
 - **R2 is slow or away:** books already on a device open, others don't download, uploads wait. Manga pages come from the server instead.
-- **Files are gone from R2:** the worker puts back what's missing once a day; Health › R2 check › Run now does it at once. A whole bucket:
+- **Files are gone from R2:** the worker puts back what's missing once a day; Health › Missing files check › Run now does it at once. A whole bucket:
   `infra/README.md`, R2 is lost.
 - **The app is broken but the servers are fine:** a bad release, above.
 
 ## Suwayomi or a manga site is down
 
 - **One site:** nothing to do. Its copies are marked down, the app reads the next best copy, and home tries one page an hour until it's back.
-  An extension's fix comes with the daily update; Health › Manga extensions › Run now fetches it at once.
+  An extension's fix comes with the daily update; Health › Manga sources update › Run now fetches it at once.
 - **Every site but MangaDex:** home's Suwayomi. `docker compose -f infra/compose.yml ps suwayomi suwayomi-relay`, `logs --tail 100 suwayomi`, then
   `restart suwayomi`. It may use 2 GB, and past that only it restarts.
 - **Sources vanished after a restart:** its store's address has moved, as on 2026-12-16. It's `EXTENSION_STORES` in every compose file,

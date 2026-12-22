@@ -37,8 +37,8 @@ const day = (y: number, m: number, d: number, h = 0) => Date.UTC(y, m - 1, d, h)
 
 export const FEATURES: Feature[] = [
   // Start
-  { id: 'add', group: 'Start', name: 'Add a book', what: 'EPUB, PDF, TXT, Markdown or CBZ. Pick several files to add them together.', where: '+ Add, then Books', go: 'add' },
-  { id: 'paste', group: 'Start', name: 'Paste text', what: 'Paste any text and read it as a book.', where: '+ Add, then Books, then Paste text', go: 'paste' },
+  { id: 'add', group: 'Start', name: 'Add a book', what: 'EPUB, PDF, TXT, Markdown or CBZ. Pick several files to add them together.', where: '+ Add, then Add Books/Manga', go: 'add' },
+  { id: 'paste', group: 'Start', name: 'Paste text', what: 'Paste any text and read it as a book.', where: '+ Add, then Add Books/Manga, then Paste text', go: 'paste' },
   { id: 'drop', group: 'Start', name: 'Drop files in', what: 'Drop book files anywhere on the library to add them.', where: 'The library', mouse: true },
   { id: 'browse', group: 'Start', name: 'Find manga', what: 'Search MangaDex and other sites at once, or look through what’s popular, new or top rated.', where: '+ Add, then Manga', go: 'browse' },
   { id: 'login', group: 'Start', name: 'Log in', what: 'Keeps your books and places on every device. Email or Google.', where: 'Settings, then Log in', go: 'login', also: 'account password backup' },
@@ -85,14 +85,14 @@ export const FEATURES: Feature[] = [
   { id: 'cast', group: 'AI reading along', name: 'Character voices', what: 'Each person in the book gets a voice of their own, yours to change.', where: 'The voices, once the AI has read the book' },
   { id: 'music', group: 'AI reading along', name: 'Music', what: 'Each scene gets music to suit it, while a voice reads or in Immersive.', where: 'The voices, once the AI has read the book' },
   { id: 'revisit', group: 'AI reading along', name: 'Revisit', what: 'Who’s who, where’s where and words to know, from only what you’ve read.', where: 'Revisit, at the bottom left of a book' },
-  { id: 'first', group: 'AI reading along', name: 'Do this one first', what: 'The AI reads this book before your others.', where: 'A book’s ⋯, while its AI is reading' },
+  { id: 'first', group: 'AI reading along', name: 'AI reads this one first', what: 'The AI reads this book before your others.', where: 'A book’s ⋯, while its AI is reading' },
 
   // Audiobooks
   { id: 'audiobook', group: 'Audiobooks', name: 'Make an audiobook', what: 'Any book but a PDF, made on this device while Breader is open, and kept as MP3. Listen while the rest is made.', where: 'The arrow on a book’s card', since: day(2026, 11, 7) },
   { id: 'audiobook-bar', group: 'Audiobooks', name: 'Keep listening', what: 'Close the audiobook and it plays on. Play and pause stay at the top, beside Select.', where: 'The top of the library', keys: ['toggle', 'back5', 'on5', 'back10', 'on10', 'prev', 'next'], since: day(2026, 11, 7) },
 
   // Manga
-  { id: 'import-list', group: 'Manga', name: 'Import list', what: 'Bring in your AniList or MyAnimeList manga list by your user name, or your MangaBaka list once it’s linked: each series, where it is on your list and how far you read. Any it isn’t sure of are dashed, to check.', where: '+ Add, then Lists', since: day(2026, 12, 6) },
+  { id: 'import-list', group: 'Manga', name: 'Import list', what: 'Bring in your AniList or MyAnimeList manga list by your user name, or your MangaBaka list once it’s linked: each series, where it is on your list and how far you read. Any it isn’t sure of are dashed, to check.', where: '+ Add, then Import from Connected Trackers', since: day(2026, 12, 6) },
   { id: 'sync-lists', group: 'Manga', name: 'Sync AniList, MAL and MangaBaka', what: 'Connect your AniList, MyAnimeList or MangaBaka account and your list keeps up as you read: how far you are and where each series sits. Sync all puts the rest of your manga on it too. Missing one? Request a Tracker.', where: 'Settings, then Connect Trackers', since: day(2026, 12, 6) },
   { id: 'sync-one', group: 'Manga', name: 'Keep a series off your lists', what: 'Turn off Sync to connected trackers and that series never goes to AniList or MyAnimeList.', where: 'A series’ ⋯, or its page', since: day(2026, 12, 4) },
   { id: 'own-sources', group: 'Manga', name: 'Your own sources', what: 'Breader’s Default Sources come ticked: untick any you don’t want. Tick more sites to search, for your library alone. Ask for one that isn’t there by its name.', where: 'Find manga, then Sources in the search box', go: 'browse', since: day(2026, 12, 5) },
@@ -104,7 +104,7 @@ export const FEATURES: Feature[] = [
   { id: 'zoom', group: 'Manga', name: 'Zoom', what: 'Tap a panel to bring it close. Tap twice to zoom where you tapped, and drag it about.', where: 'Any manga page' },
   { id: 'direction', group: 'Manga', name: 'Direction', what: 'Left to right (the start) or right to left, one page or two side by side.', where: 'Aa, in a manga' },
   { id: 'offline', group: 'Manga', name: 'Download', what: 'Keep a whole series in this browser to read offline.', where: 'A manga’s ⋯, then Download' },
-  { id: 'offline-chapters', group: 'Manga', name: 'Download chapters', what: 'Pick the chapters to keep in this browser and read offline, one or many at once.', where: 'A series’ page: the arrow beside a chapter, or Select', since: day(2026, 12, 7) },
+  { id: 'offline-chapters', group: 'Manga', name: 'Download chapters', what: 'Pick the chapters to keep in this browser and read offline, one or many at once.', where: 'A series’ page: the arrow beside a chapter, or Download chapters above them', since: day(2026, 12, 7) },
   { id: 'hide-adult', group: 'Manga', name: 'Hide 18+', what: 'Hide 18+ manga in Personal, Shared and Public at once, until you show them again. In Public, a library with any 18+ manga goes too. A series in your library opens either way.', where: 'The 18+ icon at the top right, in Personal, Shared or Public', since: day(2026, 11, 28) },
 
   // Sharing

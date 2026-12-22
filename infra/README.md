@@ -205,7 +205,7 @@ What was asked lately is given straight away for three days, and fetched again b
 once it's old. Once a day at 04:00 in India (and soon after a start, if the last run was over a day
 ago), the API fetches the first 100 series of each of Browse's orders, with every kind on and with
 each kind alone, and everything their sheets ask for: other places, copies, chapters and covers.
-The status page shows it as **Manga prefetch**. Browse's AniList lists (Popular, Trending, Top
+The status page shows it as **Browse lists refresh**. Browse's AniList lists (Popular, Trending, Top
 rated) are warmed every 15 minutes too: the first 20 pages of each (600 series), and 5 of each kind
 alone, each series looked for on the sites and its cover kept. The fallback does less
 ahead of readers: no daily prefetch, and only 2 pages of each list and 1 of each kind. A list's page and where a series is
@@ -228,7 +228,7 @@ each day 1,500 Popular, 1,500 Top rated, 1,000 Updated and 1,000 Trending, then 
 series saved as its sheet asks for it, no pictures. Where it got to and what it saved are in
 `MANGA_ARCHIVE_DIR/walk` (`walk.json`, `walk-seen.txt`), so it never starts over. After the daily
 prefetch, the update pass fetches again what the sites updated since its last run. The status page
-shows them as **Manga walk** and **Manga updates**; `MANGA_WALK=true` or `false` turns both on or
+shows them as **Saving more manga** and **Saved manga update**; `MANGA_WALK=true` or `false` turns both on or
 off elsewhere. An answer the store has lost but the archive kept is given at once, and fetched again
 behind the reader. Series for adults show only to readers who turn on
 **Show 18+**, and series tagged loli or shota never show. `MANGADEX=false` turns it all off.
@@ -285,7 +285,7 @@ on Suwayomi's page; one turned off or refused is never put back on.
   hidden as loli; other sites' copies of them still show.
 
 The worker updates the installed extensions once a day, as a site that moves to a new address is
-mostly mended by its extension's next version (**Manga extensions** on the status page).
+mostly mended by its extension's next version (**Manga sources update** on the admin page).
 
 Suwayomi's Java heap is held to 1 GB and the whole container to 2 GB, swap included (`compose.yml`);
 past that only it restarts. With every approved source installed and no cap it peaked at 1.0 GB on
@@ -786,17 +786,17 @@ to the backup key, kept 14 nights in the `backups` volume, and uploaded to `brea
 Sunday's to `weekly/` too. `server/src/db/kept.ts` says for every table which dump has it, or how it's
 made again; a new table must choose.
 
-**Restore test.** Every four weeks, after that night's backups, the worker restores dumps of both
+**Backup restore test.** Every four weeks, after that night's backups, the worker restores dumps of both
 into a scratch database, checks that every table came back row for row, and checks that the
 night's backups in R2 match those on the laptop. It can't decrypt the backup itself (the key
 isn't on the laptop), so that part stays a manual drill, below. A failure shows on the status page
 and in Sentry.
 
-**Clean-up.** Every hour the worker removes books removed more than 30 days ago, files no book has
+**Old files clean-up.** Every hour the worker removes books removed more than 30 days ago, files no book has
 used for 7 days (their space goes back to the library), upload links never finished after a day,
 and key libraries unused for a year, with their files.
 
-**R2 check.** Once a day the worker lists R2 and puts back any file missing from it, from the
+**Missing files check.** Once a day the worker lists R2 and puts back any file missing from it, from the
 laptop's copy. A file missing from both makes the job fail every day, on the status page and in
 Sentry, until someone looks.
 
@@ -905,7 +905,7 @@ rclone copy ./files r2:breader-files   # an rclone remote for R2 with the laptop
 
 ## Restore drill with the key
 
-The worker tests every month that its dumps restore (see Restore test). A few times a year, prove
+The worker tests every month that its dumps restore (see Backup restore test). A few times a year, prove
 the rest by hand: that the backup key opens a real backup (both dumps have the same key; this opens the copy's). Without touching production:
 
 ```sh

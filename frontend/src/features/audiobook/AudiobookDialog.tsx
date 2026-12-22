@@ -173,9 +173,9 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
       ) : (
         <p className="ab-now">{voice && <b>{voice.name}</b>}<span>{size}</span></p>
       )}
-      <Step n={1} title="Speed">
-        <Choice on={mode === 'max'} name="Maximum" line={est('max')} onPick={() => setMode('max')} />
-        <Choice on={mode === 'min'} name="Minimal" line={est('min')} onPick={() => setMode('min')} />
+      <Step n={1} title="Speed" className="ab-speed">
+        <Choice on={mode === 'max'} name="As fast as it can" line={est('max')} onPick={() => setMode('max')} />
+        <Choice on={mode === 'min'} name="While I use other apps" line={est('min')} onPick={() => setMode('min')} />
       </Step>
       {asking && (
         <Step n={2} title="Language" className="ab-langs">

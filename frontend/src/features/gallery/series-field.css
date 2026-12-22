@@ -5,6 +5,8 @@
   position: fixed;
   z-index: 80;
   display: grid;
+  /* As wide as the list: a long name shortens rather than running past its edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 0;
   padding: 4px;

@@ -60,5 +60,5 @@ won't load: [servers.md](servers.md).
 ## Downloads
 
 - A series' page downloads chapters to read offline (`books/kept.ts`): each row's button (download, ring while it
-  comes, tick to remove, retry), or Select to pick many, Shift-click for a run (`features/manga/keep.ts`,
+  comes, tick to remove, retry), or Download chapters to pick many, Shift-click for a run (`features/manga/keep.ts`,
   `KeepButton.tsx`).

@@ -23,13 +23,13 @@ function Offline({ remote, at, kept, now, queued, failed, full }: { remote: NonN
   const done = Object.values(kept).filter((k) => k.done);
   const mb = Math.max(1, Math.round(done.reduce((n, k) => n + k.bytes, 0) / 1_000_000));
   const text = now
-    ? `Keeping ${now.label}: ${now.done} of ${now.of} pages${queued ? `, then ${queued} more` : ''}`
+    ? `Downloading ${now.label}: ${now.done} of ${now.of} pages${queued ? `, then ${queued} more` : ''}`
     : full
-      ? 'This device is out of room. Save what’s kept as a CBZ or PDF from its ⋯ menu in the library, then let go of it here.'
+      ? 'This device is out of room. Save what’s kept as a CBZ or PDF from its ⋯ menu in the library, then remove it here.'
       : failed
         ? `Not all of them came: ${failed}`
         : done.length
-          ? `${done.length === 1 ? '1 chapter' : `${done.length} chapters`} kept to read offline, ${mb} MB`
+          ? `${done.length === 1 ? '1 chapter' : `${done.length} chapters`} downloaded, ${mb} MB`
           : '';
   return (
     <div className="p-offline" aria-live="polite">
@@ -38,9 +38,9 @@ function Offline({ remote, at, kept, now, queued, failed, full }: { remote: NonN
         {now ? (
           <button type="button" onClick={stopKeeping}>Stop</button>
         ) : next.length > 0 && (
-          <button type="button" onClick={() => keepChapters(remote.series, next)}>{next.length === 1 ? `Keep ${next[0].label}` : `Keep the next ${next.length}`}</button>
+          <button type="button" onClick={() => keepChapters(remote.series, next)}>{next.length === 1 ? `Download ${next[0].label}` : `Download the next ${next.length}`}</button>
         )}
-        {!now && done.length > 0 && <button type="button" onClick={() => void letGo(remote.series)}>Let go of them</button>}
+        {!now && done.length > 0 && <button type="button" onClick={() => void letGo(remote.series)}>Remove downloads</button>}
       </span>
     </div>
   );
@@ -126,7 +126,7 @@ export function ContentsPanel({ book, title, loc, canRemove, onGo, onRemove }: C
               <span className="p-item-t">{it.title}</span>
               <span className="p-item-s">
                 {book.kind !== 'flow'
-                  ? `${remote && offline.kept[remote.chapters[i]?.id]?.done ? 'Kept · ' : ''}p. ${it.section + 1}`
+                  ? `${remote && offline.kept[remote.chapters[i]?.id]?.done ? 'Downloaded · ' : ''}p. ${it.section + 1}`
                   : state === 'done'
                     ? <IconCheck />
                     : state === 'now' && loc

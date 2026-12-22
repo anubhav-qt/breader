@@ -12,7 +12,8 @@ In progress.
   `manga/mal.ts`, MAL with `MAL_CLIENT_ID`; an AniList 403 means a private list there only, elsewhere AniList away,
   `refused`, never kept); a MAL series' AniList card, 50 ids at a time (`GET /manga/anilist/mal`).
 - A series' list status is a reader's edit (`edit.status`, `library_items.edit_status`).
-- The app's import (`frontend/src/features/lists/`): + Add's Lists or the empty Manga shelf's Import list; series come
+- The app's import (`frontend/src/features/lists/`): + Add's Import from Connected Trackers or the empty Manga
+  shelf's Import list; series come
   in 3 at a time with Rise in (`bringIn.ts`), sure when MangaDex links the tracker page, else dashed; dated by the
   list (`at`), opened at the chapter after the last read (`place.ts`, `opensAtMark` in `books/mark.ts`).
 - A series an import found and a Check ride the sync's outbox with their books (`tracker.put`, `tracker.checked`,
@@ -74,7 +75,7 @@ In progress.
 - A series found by name alone is unsure (dashed) and never syncs until Check (`CheckList.tsx`, `PickSeries.tsx`,
   `POST /v1/trackers/checked`).
 - The "N to check" toast closes once nothing is left to check, in any tab (`nothingToCheck`, `importState.ts`).
-- Check is also in a dashed series' ⋯; Not it merges into a series already in My manga (`furtherOf`); Discard has
+- Check is also in a dashed series' ⋯ (Check the match); Not it merges into a series already in My manga (`furtherOf`); Discard has
   Undo.
 
 ## Left

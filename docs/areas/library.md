@@ -53,8 +53,8 @@ Shared and Public shelves, and Add to: [shared-and-public.md](shared-and-public.
   (`components/AdultSwitch.tsx`, `lib/adultShown.ts`), on by default, kept on this device. Off hides 18+ books and
   series on all three; in Public every library with one on that shelf (`adult` and `adultBooks` in the feed,
   `onFeedShelf`).
-- On Browse the icon is Browse's own 18+, the same as the dot under its search: turning either on asks Mixed or Only
-  18+.
+- On Browse the icon is Browse's own 18+, the same as the dot under its search: turning either on asks Mixed with
+  the rest or Only 18+.
 - The mark is `library_items.adult`. A series': the app sets it as it adds one, `jobs/adult.ts` (`manga-adult`, the
   ThinkPad) asks MangaDex or the source for the rest and again each month (`adult_at`). A book's: `jobs/adultBooks.ts`
   (`ai-adult`) asks the tidier (Codex Terra at medium) from its title, author and a few passages, once per file

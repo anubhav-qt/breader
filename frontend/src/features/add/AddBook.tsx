@@ -40,7 +40,7 @@ interface Props {
   hasKey: boolean;
   /** The colour a book will get, from the library's pool, leaving out any `taken` already. */
   nextColor: (taken?: string[]) => string;
-  /** Start on "Shared with your key" when adding from the reader's own shared library. */
+  /** Start on "Anyone with your key" when adding from the reader's own shared library. */
   defaultShared?: boolean;
   /** Every series in either library, offered as a series name is typed. */
   knownSeries: SeriesName[];

@@ -79,7 +79,7 @@ const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   },
   lists: {
     title: 'Import a list',
-    steps: ['On the Manga shelf, tap Import list, or + then Lists.', 'Pick AniList or MyAnimeList and type your user name, or link MangaBaka.', 'Each series comes in where you left it.'],
+    steps: ['On the Manga shelf, tap Import list, or + then Import from Connected Trackers.', 'Pick AniList or MyAnimeList and type your user name, or link MangaBaka.', 'Each series comes in where you left it.'],
   },
   trackers: {
     title: 'Connect Trackers',
@@ -550,9 +550,9 @@ function useAudiobookScene({ narrow }: { narrow: boolean }) {
               <div className="modal-head"><h2 className="modal-title">Audiobook</h2><button type="button" className="modal-close"><IconClose /></button></div>
               <div className="ab-make">
                 <p className="ab-now"><b>Everly</b><span> · 120 MB</span></p>
-                <Step n={1} title="Speed">
-                  <Choice on name="Maximum" line="~29 min" onPick={noop} />
-                  <Choice name="Minimal" line="~1½ h" onPick={noop} />
+                <Step n={1} title="Speed" className="ab-speed">
+                  <Choice on name="As fast as it can" line="~29 min" onPick={noop} />
+                  <Choice name="While I use other apps" line="~1½ h" onPick={noop} />
                 </Step>
                 <div className="ab-actions"><button type="button" className="btn btn-primary ab-go is-wide">Download as audiobook</button></div>
               </div>

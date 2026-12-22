@@ -230,6 +230,10 @@
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--tile-border), var(--float-shadow);
   outline: none;
+  /* Taller than the screen, it scrolls, 12px off the top and the bottom (MARGIN, EditPopover.tsx). */
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ep-label { font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); margin-top: 2px; }
 /* The name's label shares its row with close, which sits in the corner like the dialogs' one. */
@@ -312,13 +316,14 @@
 .ep-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .ep-act {
   flex: 1 1 0;
-  min-width: 0;
+  /* Never narrower than its words: one that doesn't fit beside the others goes under them. */
+  min-width: max-content;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   height: 38px;
-  padding: 0 10px;
+  padding: 0 6px;
   border-radius: 10px;
   font: var(--ui-w) 13px/1 var(--ui);
   white-space: nowrap;
@@ -340,6 +345,10 @@
 .rm { display: grid; gap: 10px; }
 .rm-ask { margin: 0; font-size: 23px; line-height: 1.15; }
 .rm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+@media (max-width: 480px) {
+  /* Under each other when they don't fit side by side, each the whole width. */
+  .rm-actions .btn { flex: 1 1 auto; }
+}
 /* Design round, AI C: the spark in a card's corner (features/ai). */
 .tile-ai .ai-spark { font-size: 12px; }
 .cv .tile-ai .ai-spark { font-size: calc(var(--tool) * 0.42); }

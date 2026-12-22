@@ -168,3 +168,9 @@
 /* The book's language, when it can't be told: six short names, three to a row. */
 .ab-langs .step-b { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ab-langs .choice { min-height: 48px; }
+/* Each speed's name on one line: side by side, or under each other on phones. */
+.ab-speed .choice { padding-inline: 8px; }
+@media (max-width: 480px) {
+  .ab-speed .step-b { grid-template-columns: minmax(0, 1fr); }
+  .ab-speed .choice { min-height: 64px; }
+}

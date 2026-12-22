@@ -811,7 +811,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
             <Modal title="Show 18+ series" onClose={() => onAsking18(false)} width={420}>
               <div className="rm">
                 <div className="rm-actions">
-                  <button type="button" className="btn btn-quiet" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: false }); }}>Mixed</button>
+                  <button type="button" className="btn btn-quiet" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: false }); }}>Mixed with the rest</button>
                   <button type="button" className="btn btn-primary" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: true }); }}>Only 18+</button>
                 </div>
               </div>

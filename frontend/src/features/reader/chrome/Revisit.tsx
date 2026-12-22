@@ -13,7 +13,7 @@ import { chapterAt, chapterName, type Chapter } from '../chapters';
 export type Scope = 'chapter' | 'recent' | 'all';
 const SCOPES: Array<{ v: Scope; label: string }> = [
   { v: 'chapter', label: 'This chapter' },
-  { v: 'recent', label: 'The last five' },
+  { v: 'recent', label: 'The last five chapters' },
   { v: 'all', label: 'Everything so far' },
 ];
 

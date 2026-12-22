@@ -57,7 +57,7 @@ function FirstSwitch({ bookId, progress }: { bookId: string; progress: AiProgres
   if (progress.known === false || progress.stage === 'done') return null;
   return (
     <div className="ep-share">
-      <span className="ep-label" id="ep-first">Do this one first</span>
+      <span className="ep-label" id="ep-first">AI reads this one first</span>
       <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby="ep-first" onClick={() => setFirstBook(on ? null : bookId).catch(() => {})} />
     </div>
   );
@@ -344,8 +344,8 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
       {/* A series with a copy in colour reads from it here, on this device (features/manga/coloured.ts). */}
       {colourCopy && (
         <div className="ep-share">
-          <span className="ep-label" id="ep-colour">Coloured</span>
-          <button type="button" className="switch" role="switch" aria-checked={coloured} aria-labelledby="ep-colour" onClick={() => setColoured(colourCopy, !coloured)} />
+          <span className="ep-label" id="ep-coloured">Coloured</span>
+          <button type="button" className="switch" role="switch" aria-checked={coloured} aria-labelledby="ep-coloured" onClick={() => setColoured(colourCopy, !coloured)} />
         </div>
       )}
       {onAddTo && (
@@ -386,7 +386,7 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
         {onCheck && unsure && (
           <button type="button" className="ep-act" onClick={onCheck}>
             <IconCheck />
-            <span>Check</span>
+            <span>Check the match</span>
           </button>
         )}
         {onFinish && (

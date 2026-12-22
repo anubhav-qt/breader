@@ -15,22 +15,22 @@ interface Props {
 /** The + button's question, on either shelf: a book from a file or pasted, or manga from Browse. */
 export function AddWhat({ onBooks, onManga, onList, onClose }: Props) {
   return (
-    <Modal title="Add" onClose={onClose} width={480}>
+    <Modal title="Add" onClose={onClose} width={510}>
       <div className="add-choices">
         <button type="button" className="add-choice" onClick={onBooks}>
           <IconAddBook />
-          <span><b>Books</b></span>
+          <span><b>Add Books/Manga</b></span>
           <IconChevron className="add-go" />
         </button>
         <button type="button" className="add-choice" disabled={!onManga} onClick={onManga ?? undefined}>
           <IconSearch />
-          <span><b>Manga</b>{!onManga && <span>Breader’s computer can’t look for manga right now.</span>}</span>
+          <span><b>Browse Manga</b>{!onManga && <span>Breader’s computer can’t look for manga right now.</span>}</span>
           <IconChevron className="add-go" />
         </button>
         {onList && (
           <button type="button" className="add-choice" onClick={onList}>
             <IconDownload />
-            <span><b>Lists</b></span>
+            <span><b>Import from Connected Trackers like AniList</b></span>
             <IconChevron className="add-go" />
           </button>
         )}

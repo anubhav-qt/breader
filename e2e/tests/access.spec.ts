@@ -54,7 +54,7 @@ test('Public, Browse and a series’ chapter', async ({ page, context }) => {
   await page.getByRole('tab', { name: /^Personal/ }).click();
   await page.getByRole('radio', { name: 'Manga' }).click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByRole('button', { name: 'Manga', exact: true }).click();
+  await page.getByRole('button', { name: 'Browse Manga' }).click();
   await check(page, 'Browse');
   await page.goto('/');
   await page.getByRole('button', { name: /^Far Series, / }).click();

@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { namesIn, seriesName, shownKind, type AniCard, type AniListAbout, type AniRelation, type MangaChapter, type MangaFound, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
-import { IconBack, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconSelect, IconTrash } from '../../components/icons';
+import { IconBack, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconTrash } from '../../components/icons';
 import { BulkBar, type BulkAction } from '../../components/BulkBar';
 import { FULL, keepChapters, letGo, stopChapter, useKept } from '../../books/kept';
 import { useLabels } from '../../data/labels';
@@ -186,7 +186,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     setPicking(false);
   };
   const quiet = () => performance.now() < quietUntil.current;
-  /** Select, and the list, so focus never falls to the page's top as Select and the bar come and go. */
+  /** Download chapters, and the list, so focus never falls to the page's top as the button and the bar come and go. */
   const selectRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const pickFromKeyboard = useRef(false);
@@ -197,7 +197,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
       listRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
       return;
     }
-    // Focus was on the bar, now gone: back to Select.
+    // Focus was on the bar, now gone: back to Download chapters.
     if (document.activeElement === document.body) selectRef.current?.focus();
   }, [picking]);
   const { places, settled, kept: keptPlaces } = useCopies(main.card.title, start, prefs, lang);
@@ -662,8 +662,8 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
             {hereAt >= 0 && <button type="button" className="mds-here" onClick={toHere}>{`You’re on Ch. ${here ?? ''}`}</button>}
             {keepableIds.length > 0 && !picking && (
               <button ref={selectRef} type="button" className="mds-order mds-select" onClick={(e) => startPicking(e.detail === 0)}>
-                <IconSelect />
-                <span>Select</span>
+                <IconDownload />
+                <span>Download chapters</span>
               </button>
             )}
             {chapters.length > 1 && (
