@@ -107,7 +107,7 @@ export const FEATURES: Feature[] = [
 
   // Sharing
   { id: 'share', group: 'Sharing', name: 'Add to a library', what: 'Tick any library you may change to put a book in it, untick to take it out.', where: 'A book’s ⋯, then Libraries; on a manga’s page, Add to', since: day(2026, 11, 27) },
-  { id: 'key', group: 'Sharing', name: 'Your key', what: 'Opens what you share. Give it only to people you trust.', where: 'Settings, then Library key', go: 'key' },
+  { id: 'key', group: 'Sharing', name: 'Your key', what: 'Opens all your books, to read and to change. Keep it to yourself.', where: 'Settings, then Library key', go: 'key' },
   { id: 'open-key', group: 'Sharing', name: 'Open someone’s library', what: 'Paste their key to read what they share.', where: 'Shared, then the arrow beside it', go: 'libraries' },
   { id: 'keep', group: 'Sharing', name: 'Keep a shared book', what: 'Put a book someone shares in your own library, or in any other.', where: 'The plus on its card', since: day(2026, 11, 27) },
   { id: 'new-shared', group: 'Sharing', name: 'More shared libraries', what: 'Libraries only for sharing, each with a key of its own.', where: 'Shared, then the arrow, then New shared library', go: 'libraries' },

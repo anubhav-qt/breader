@@ -48,15 +48,21 @@
     <main>
       <p><a href="/">← Breader</a></p>
       <h1>Privacy</h1>
-      <p class="updated">Last updated 28 November 2026</p>
+      <p class="updated">Last updated 22 December 2026</p>
 
       <p>Breader is a free e-reader run by one person. This page says what it keeps about you, where, and why. It has no ads and no analytics, and it never sells or shares your data for marketing.</p>
 
       <h2>Your books</h2>
       <p>The books you add, where you are in each one, and your reading settings are kept in your browser. When you add your first book, Breader makes a personal key for your library and copies your books to its server, so the key (or your account) can open them in any browser.</p>
-      <p>Books on the server are not end-to-end encrypted: the server can read them. They are only shown to someone holding your key or logged in to your account.</p>
+      <p>Books on the server are not end-to-end encrypted: the server can read them. They are shown to you when you log in, to anyone who has your key, and to the people you share a library with. A library you make public is shown to everyone, and a copy someone saved of it keeps its books after you take yours out of Public.</p>
       <p>You can let an AI read along with a book: there’s a switch when you add it, and in its ⋯ menu. It’s off unless someone turns it on, and once on it stays on: for that book’s file, in every library that has it or adds it later. When it’s on, the book’s text is read once by an AI model, on terms that don’t let its provider keep the text or learn from it. Breader keeps what that reading notes about the people, places and words in the book, and whose voice each line is in, for Revisit and 2 voices. Those notes are shown only in libraries that have the same book, and only up to where that reader has read. Take the book off your shelf and they’re no longer shown to you.</p>
-      <p>When a book or manga in your library has no genre, author or series, an AI model is shown its title, author, format and length (never its text) once, and fills in only those blanks, never what you set yourself. What it says is kept for that book’s file, or that manga, so the same book in any library gets the same answer.</p>
+      <p>For every book you add, whether or not that switch is on, an AI model is also sent:</p>
+      <ul>
+        <li>a few short passages, with the title and author, to tell which language it’s in and whether it’s 18+;</li>
+        <li>its title, author, format and length, when it has no genre, author or series, to fill in those blanks. A manga’s title is sent for its genre too. What you set yourself is never changed;</li>
+        <li>its cover, to check that it’s really that book’s.</li>
+      </ul>
+      <p>Each is asked once, and the answer is kept for that file, manga or cover, so the same book in any library gets the same answer. The models are run by OpenAI and NVIDIA.</p>
 
       <h2>Your account</h2>
       <p>You don’t need an account. If you make one, Breader keeps:</p>
@@ -71,10 +77,13 @@
       <ul>
         <li>Supabase (a database in Mumbai) and Cloudflare R2 (file storage) hold your account and books.</li>
         <li>A copy is kept on the server’s own computer, with encrypted backups in Cloudflare R2.</li>
-        <li>Render runs a standby copy of the server. Cloudflare delivers the website.</li>
+        <li>Microsoft Azure runs a standby server, used while the server’s own computer is away. Google Cloud runs one for readers in the Americas. Amazon Web Services checks that the server answers, and holds nothing of yours.</li>
+        <li>Modal reads aloud and finds manga panels for a device that can’t, while the server’s own computer is away: it’s sent the sentences or the pages, and keeps none.</li>
+        <li>Cloudflare delivers the website.</li>
         <li>Resend sends account emails.</li>
         <li>Sentry receives error reports: the error and where in the code it happened, never book text, cookies or passwords.</li>
         <li>Fonts are loaded from Google Fonts, which sees your IP address.</li>
+        <li>If you connect AniList, MyAnimeList or MangaBaka, Breader keeps that site’s login, encrypted, and sends it the chapters you’ve read and each series’ status. Disconnect deletes the login.</li>
       </ul>
 
       <h2>How long</h2>

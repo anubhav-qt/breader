@@ -55,7 +55,7 @@ const DEMOS: Record<DemoId, { title: string; steps: string[] }> = {
   },
   share: {
     title: 'Share',
-    steps: ['A book’s ⋯, then Add to, then Shared.', 'Give your key to someone you trust (Settings, then Library key).', 'They paste it in Shared, and read your book.'],
+    steps: ['A book’s ⋯, then Add to, then a new shared library.', 'Its key is copied. Give it to someone you trust.', 'They paste it in Shared, and read your book.'],
   },
   public: {
     title: 'Public',
@@ -592,11 +592,9 @@ function Popover({ narrow, title, color, children }: { narrow: boolean; title: s
 }
 
 /** Add to (add/AddTo.tsx), small, where the popover was: the reader's libraries, ticked where the book is. */
-function AddToSheet({ narrow, shared }: { narrow: boolean; shared: boolean }) {
-  const rows = [
-    { name: 'Shared', icon: <IconPeople />, on: shared },
-    { name: 'Book club', icon: <IconPeople />, on: false },
-  ];
+function AddToSheet({ narrow, name, shared }: { narrow: boolean; name: string; shared: boolean }) {
+  const rows = [{ name: 'Book club', icon: <IconPeople />, on: false }];
+  if (shared) rows.push({ name: SHARED_WITH, icon: <IconPeople />, on: true });
   return (
     <div className="ep dm-ep dm-at" style={{ left: narrow ? 160 : 196, top: narrow ? 70 : 92, width: 288 }}>
       <div className="ep-head"><span className="ep-label">Add to</span><button type="button" className="ep-x"><IconClose /></button></div>
@@ -609,13 +607,21 @@ function AddToSheet({ narrow, shared }: { narrow: boolean; shared: boolean }) {
           </button>
         ))}
       </div>
+      <div className="at-new">
+        <input value={name} placeholder="New shared library" readOnly tabIndex={-1} />
+        <button type="button" className="btn btn-quiet dm-make" tabIndex={-1}>Make</button>
+      </div>
     </div>
   );
 }
 
+/** The library the demo makes to share, with a key of its own. */
+const SHARED_WITH = 'Family';
+
 function useShareScene({ narrow }: { narrow: boolean }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [name, setName] = useState('');
   const [shared, setShared] = useState(false);
   const [friend, setFriend] = useState<'none' | 'mine' | 'shelf'>('none');
   const [picking, setPicking] = useState(false);
@@ -628,12 +634,12 @@ function useShareScene({ narrow }: { narrow: boolean }) {
         <Popover narrow={narrow} title="Pride and Prejudice" color="teal">
           <div className="ep-label">Libraries</div>
           <div className="ep-libs">
-            {shared && <button type="button" className="ep-chip" tabIndex={-1}><span>Shared</span></button>}
+            {shared && <button type="button" className="ep-chip" tabIndex={-1}><span>{SHARED_WITH}</span></button>}
             <button type="button" className="ep-chip is-go" tabIndex={-1}><IconPlus /><span>Add to</span></button>
           </div>
         </Popover>
       )}
-      {sheet && <AddToSheet narrow={narrow} shared={shared} />}
+      {sheet && <AddToSheet narrow={narrow} name={name} shared={shared} />}
     </Library>
   );
   const theirs = (
@@ -649,11 +655,12 @@ function useShareScene({ narrow }: { narrow: boolean }) {
         {friend === 'none' ? mine : <div className="dm-friend">{theirs}<span className="dm-who">A friend’s Breader</span></div>}
       </>
     ),
-    start: () => { setOpen(false); setSheet(false); setShared(false); setFriend('none'); setPicking(false); },
+    start: () => { setOpen(false); setSheet(false); setName(''); setShared(false); setFriend('none'); setPicking(false); },
     beats: [
       { tap: '.tile-slot:first-child .tile-more', then: () => setOpen(true), wait: 800 },
       { tap: '.ep-chip.is-go', then: () => setSheet(true), wait: 700 },
-      { tap: '.dm-at .at-row', then: () => setShared(true), wait: 1000 },
+      { tap: '.dm-at .at-new input', type: { text: SHARED_WITH, set: setName }, wait: 400 },
+      { tap: '.dm-make', then: () => { setName(''); setShared(true); }, wait: 1000 },
       { then: () => setSheet(false), wait: 1200 },
       { then: () => setFriend('mine'), wait: 900 },
       ...toHalf(narrow, 'shelf', setPicking, () => setFriend('shelf'), 2400),
