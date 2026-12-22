@@ -90,6 +90,22 @@ describe('parseEpub', () => {
     expect(shown(book.sections[1].html).querySelector('p')?.id).toBe('s1-part');
     expect(book.toc).toEqual([{ title: 'Part', level: 0, section: 1, anchor: 's1-part' }]);
   });
+
+  it('raises a note’s mark, and nothing else that’s a number', async () => {
+    const note = (text: string, more = '') => `<a href="ch2.xhtml#part"${more}>${text}</a>`;
+    const book = await parseEpub(
+      await epubOf(
+        `<p>It rained.${note('1')} He said so${note('[2]')} ${note('3', ' role="doc-noteref"')}</p>
+         <p>Raised already<sup>${note('4')}</sup> and${note('<sup>5</sup>')}.</p>
+         <p>Rain, ${note('42')}, 43 and chapter ${note('7')} or part${note('two')}</p><p>${note('8')} The note.</p>`,
+        '<p id="part">Here</p>',
+      ),
+      'x',
+    );
+    const page = shown(book.sections[0].html);
+    expect([...page.querySelectorAll('sup')].map((s) => s.textContent)).toEqual(['1', '[2]', '3', '4', '5']);
+    expect(page.querySelector('p')?.textContent).toBe('It rained.1 He said so[2] 3');
+  });
 });
 
 /** A small EPUB with one chapter, and what its files say beside it. */

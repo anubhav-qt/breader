@@ -243,7 +243,10 @@ label.clbl { display: block; }
 .fv-flow h3 { font-size: 1.3em; }
 .fv-flow h4 { font-size: 1.1em; }
 .fv-flow > :first-child { margin-top: 0; }
-.fv-flow a { color: var(--r-acc); text-decoration: none; border-bottom: 1px solid var(--r-acc-soft); }
+.fv-flow a { color: var(--r-acc); text-decoration: none; border-bottom: 1px solid var(--r-mu); }
+/* A note's raised mark has the line under itself, not down where the words' line is. */
+.fv-flow a:has(> sup) { border-bottom: 0; }
+.fv-flow a > sup { border-bottom: 1px solid var(--r-mu); }
 .fv-flow blockquote { margin: 1em 0; margin-inline-start: 1.4em; color: var(--r-mu); }
 .fv-flow pre, .fv-flow code { font-family: ui-monospace, Menlo, monospace; font-size: 0.8em; }
 .fv-flow pre { white-space: pre-wrap; background: var(--r-fill); padding: 0.8em 1em; border-radius: 8px; }

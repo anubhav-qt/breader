@@ -82,6 +82,30 @@ function saidDir(body: Element): 'rtl' | undefined {
 /** The smallest image that counts as a picture for a cover, in bytes. */
 const MIN_PICTURE = 8 * 1024;
 
+/** A note's mark: a number or a sign, in brackets or not. */
+const NOTE_SIGN = /^[[(]?(?:\d{1,4}|[*†‡§]{1,4})[\])]?$/;
+
+/**
+ * A link that is a note's mark: the book says so, or it's a number or a sign set right after a word
+ * or its full stop, which a page number in an index never is.
+ */
+function isNoteMark(a: Element): boolean {
+  if (!NOTE_SIGN.test((a.textContent ?? '').trim())) return false;
+  const said = `${a.getAttributeNS(OPS, 'type') ?? ''} ${a.getAttribute('epub:type') ?? ''} ${a.getAttribute('role') ?? ''}`;
+  if (said.includes('noteref')) return true;
+  const before = a.previousSibling;
+  if (before?.nodeType !== 3) return false;
+  return /[\p{L}.,;:!?…"'”’)]$/u.test(before.textContent ?? '');
+}
+
+/** Raises a note's mark over the line, as print does: the book's own styling that did isn't kept. */
+function raise(a: Element) {
+  if (a.closest('sup') || a.querySelector('sup')) return;
+  const sup = a.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml', 'sup');
+  sup.append(...Array.from(a.childNodes));
+  a.append(sup);
+}
+
 export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string): Promise<FlowBook> {
   const zip = await openArchive(data);
   const read = zip.text;
@@ -181,6 +205,7 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
       const section = sectionOf.get(target);
       a.setAttribute('href', '#');
       if (section !== undefined) a.setAttribute('data-href', `${section}${frag ? '#' + (anchors.get(`${target}#${frag}`) || '') : ''}`);
+      if (section !== undefined && isNoteMark(a)) raise(a);
     }
     return { title: '', html: sanitize(body.innerHTML), words: countWords(body.textContent || ''), dir: saidDir(body) };
   });
