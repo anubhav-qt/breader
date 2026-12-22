@@ -3,6 +3,8 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import type { Db } from './db/client.ts';
 import { accounts, authSessions, users, verifications } from './db/schema.ts';
 import type { Env } from './env.ts';
+import type { Redis } from './lib/cache.ts';
+import { makeCount } from './lib/http.ts';
 import { sendMail } from './lib/mail.ts';
 import { log } from './log.ts';
 
@@ -20,7 +22,9 @@ import { log } from './log.ts';
 
 const DAY = 86_400;
 
-export function makeAuth(env: Env, db: Db) {
+/** With Redis, every copy of this API counts a caller's tries together. */
+export function makeAuth(env: Env, db: Db, redis: Redis | null = null) {
+  const count = makeCount(redis);
   const app = env.APP_URL ?? env.ALLOWED_ORIGINS[0] ?? 'http://localhost:5173';
   const google = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
   const ipHeader = env.CLIENT_IP_HEADER === 'none' ? undefined : env.CLIENT_IP_HEADER;
@@ -79,6 +83,8 @@ export function makeAuth(env: Env, db: Db) {
         '/request-password-reset': { window: 3600, max: 5 },
         '/send-verification-email': { window: 3600, max: 5 },
       },
+      // The key is Better Auth's own: the address (an IPv6 one's /64) and the path.
+      customStorage: { consume: (key, rule) => count({ name: 'auth', max: rule.max, windowMs: rule.window * 1000 }, key) },
     },
     advanced: {
       cookiePrefix: 'brdr',

@@ -59,6 +59,11 @@ Each Suwayomi is on a network of its own behind a relay, so an extension reaches
 (`infra/compose.test.mjs`). `infra/ship.sh rollback <commit> [--dry]` goes back to a commit that was shipped, and `live` fails on a standby over 14 days
 behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{networks,ship,update}.test.sh`.
 
+## Who a limit counts
+
+`callerOf` (`server/src/lib/network.ts`): an IPv4 address, or an IPv6 one's /64, as a home moves about in it. `makeCount` (`lib/http.ts`) keeps
+the counts in Redis, so all copies of the API share them, logins too (`auth.ts`); in the process when Redis is away.
+
 ## A silent database
 
 Every pool has a limit (`REQUEST_MS`, 15 s; `patient()` for jobs, `server/src/db/client.ts`), and file stores one on silence

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { networkOf } from '../src/lib/network.ts';
+import { callerOf, networkOf } from '../src/lib/network.ts';
 
 const mark = (ip: string) => networkOf(ip, 'a-pepper');
 
@@ -23,5 +23,20 @@ describe('the network an address is on', () => {
     expect(networkOf('203.0.113.7', 'another')).not.toBe(mark('203.0.113.7'));
     expect(mark('unknown')).toBeNull();
     expect(mark('')).toBeNull();
+  });
+});
+
+describe('who a limit counts', () => {
+  it('is an IPv4 address by itself, however Node says it', () => {
+    expect(callerOf('203.0.113.7')).toBe('203.0.113.7');
+    expect(callerOf('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(callerOf('203.0.113.8')).not.toBe(callerOf('203.0.113.7'));
+    expect(callerOf('unknown')).toBe('unknown');
+  });
+
+  it('is an IPv6 address’s /64, which any device in it moves about in', () => {
+    expect(callerOf('2001:db8:12:34::1')).toBe(callerOf('2001:0DB8:0012:0034:ffff:1:2:3'));
+    expect(callerOf('2001:db8::1')).toBe(callerOf('2001:db8:0:0:9::'));
+    expect(callerOf('2001:db8:12:34::1')).not.toBe(callerOf('2001:db8:12:35::1'));
   });
 });

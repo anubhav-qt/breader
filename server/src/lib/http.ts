@@ -4,6 +4,7 @@ import type { AppEnv } from '../context.ts';
 import type { Env } from '../env.ts';
 import type { Redis } from './cache.ts';
 import { ApiError } from './errors.ts';
+import { callerOf } from './network.ts';
 
 /**
  * The reader's address, read only from the header the proxy in front of this server writes
@@ -43,37 +44,56 @@ end
 return { count, ttl }
 `;
 
+/** At most `max` in `windowMs`, counted from a caller's first. */
+export interface Limit {
+  name: string;
+  max: number;
+  windowMs: number;
+}
+
+/** Whether this one is within the limit, and in how many seconds it opens again. */
+interface Counted {
+  allowed: boolean;
+  retryAfter: number;
+}
+
+const counted = (limit: Limit, count: number, leftMs: number): Counted => ({
+  allowed: count <= limit.max,
+  retryAfter: Math.max(1, Math.ceil(leftMs / 1000)),
+});
+
 /**
- * A small fixed-window limit per address. Backed by Redis when configured (so clustered API copies
- * share one count, ADR 0008), falling back to process memory when Redis is unset or unreachable.
+ * Counts one more by a key. In Redis when configured (so clustered API copies share one count, ADR
+ * 0008), falling back to process memory when Redis is unset or unreachable.
  */
-export function rateLimit(opts: { name: string; max: number; windowMs: number; redis?: Redis | null }): MiddlewareHandler<AppEnv> {
+export function makeCount(redis: Redis | null) {
   const hits = new Map<string, { count: number; resetAt: number }>();
-  return async (c, next) => {
-    const key = c.var.ip;
-    const redis = opts.redis !== undefined ? opts.redis : (c.var.redis ?? null);
+  return async (limit: Limit, caller: string): Promise<Counted> => {
+    const key = `rl:${limit.name}:${caller}`;
     if (redis) {
-      const res = await redis.eval(RATE_LIMIT_LUA, [`rl:${opts.name}:${key}`], [String(opts.windowMs)]);
-      if (Array.isArray(res) && res.length >= 2) {
-        const count = Number(res[0]);
-        const ttl = Number(res[1]);
-        if (count > opts.max) {
-          c.header('Retry-After', String(Math.max(1, Math.ceil(ttl / 1000))));
-          throw new ApiError(429, 'too_many', 'Too many tries from this network. Wait a few minutes and try again.');
-        }
-        await next();
-        return;
-      }
+      const res = await redis.eval(RATE_LIMIT_LUA, [key], [String(limit.windowMs)]);
+      if (Array.isArray(res) && res.length >= 2) return counted(limit, Number(res[0]), Number(res[1]));
     }
     const now = Date.now();
     if (hits.size > 10_000) for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
     let h = hits.get(key);
     if (!h || h.resetAt <= now) {
-      h = { count: 0, resetAt: now + opts.windowMs };
+      h = { count: 0, resetAt: now + limit.windowMs };
       hits.set(key, h);
     }
-    if (++h.count > opts.max) {
-      c.header('Retry-After', String(Math.ceil((h.resetAt - now) / 1000)));
+    h.count += 1;
+    return counted(limit, h.count, h.resetAt - now);
+  };
+}
+
+/** A small fixed-window limit per caller (lib/network.ts callerOf). */
+export function rateLimit(opts: Limit & { redis?: Redis | null }): MiddlewareHandler<AppEnv> {
+  let count: ReturnType<typeof makeCount> | null = null;
+  return async (c, next) => {
+    count ??= makeCount(opts.redis !== undefined ? opts.redis : (c.var.redis ?? null));
+    const { allowed, retryAfter } = await count(opts, callerOf(c.var.ip));
+    if (!allowed) {
+      c.header('Retry-After', String(retryAfter));
       throw new ApiError(429, 'too_many', 'Too many tries from this network. Wait a few minutes and try again.');
     }
     await next();

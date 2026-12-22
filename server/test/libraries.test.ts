@@ -111,6 +111,13 @@ describe('key libraries', () => {
     expect((await browser('192.0.2.8').post('/v1/session/key', { key: newLibraryKey() })).status).toBe(401);
   });
 
+  it('counts an IPv6 home as one, whatever address in it is used', async () => {
+    const from = (n: number, home = 'a') => browser(`2001:db8:7:${home}::${n.toString(16)}`).post('/v1/session/key', { key: newLibraryKey() });
+    for (let i = 1; i <= 10; i++) expect((await from(i)).status).toBe(401);
+    expect((await from(11)).status).toBe(429);
+    expect((await from(1, 'b')).status).toBe(401);
+  });
+
   it('makes 50 new libraries an hour from one network, then says wait', async () => {
     const b = browser('192.0.2.9');
     for (let i = 0; i < 50; i++) {

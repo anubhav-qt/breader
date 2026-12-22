@@ -6,6 +6,7 @@ import { serve, type ServerType } from '@hono/node-server';
 import { createClient } from '@redis/client';
 import { Hono } from 'hono';
 import { afterAll, describe, expect, it } from 'vitest';
+import { makeAuth } from '../src/auth.ts';
 import type { AppEnv } from '../src/context.ts';
 import { makeEngine, type Engine } from '../src/engine/index.ts';
 import { makeEngineApp, type Pool } from '../src/engine/serve.ts';
@@ -18,6 +19,7 @@ import { Busy, Gate, Pace } from '../src/manga/pace.ts';
 import { makeShelf } from '../src/manga/shelf.ts';
 import { readerAsked, readersQuiet, shareReaderActivity } from '../src/manga/walk.ts';
 import { HOLD_MS, makeRedisSeats } from '../src/panels/seats.ts';
+import { env, ORIGIN, primary } from './helpers.ts';
 
 const REDIS_URL = process.env.TEST_REDIS_URL!;
 const runId = crypto.randomUUID().slice(0, 8);
@@ -69,6 +71,23 @@ const deadRedis: Redis = {
   up: async () => false,
   close: async () => {},
 };
+
+/** Tries a password on each copy in turn, from one address, until it's told to wait; gives how many were let through. */
+async function guessesOn(copies: ReadonlyArray<Redis | null>): Promise<number> {
+  const apis = copies.map((redis) => makeAuth({ ...env, NODE_ENV: 'development' }, primary.db, redis));
+  const part = () => Math.floor(Math.random() * 256);
+  const ip = `10.${part()}.${part()}.${part()}`;
+  for (let n = 0; n < 40; n++) {
+    const res = await apis[n % apis.length].handler(new Request('http://localhost:8787/v1/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-forwarded-for': ip },
+      body: JSON.stringify({ email: 'nobody@example.invalid', password: `guess number ${n}` }),
+    }));
+    if (res.status === 429) return n;
+    expect(res.status).toBe(401);
+  }
+  return 40;
+}
 
 const jpeg = (size: number) => {
   const b = new Uint8Array(Math.max(12, size));
@@ -156,6 +175,10 @@ describe.runIf(hasRedis)('shared Redis coordination across two API copies', () =
     expect(Number(fourth.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
   });
 
+  it('counts password guesses once across API copies', async () => {
+    expect(await guessesOn(redisPair())).toBe(10);
+  });
+
   it('enforces one shared panel seat cap across two instances and expires idle leases', async () => {
     const [r1, r2] = redisPair();
     let now = 1_000_000;
@@ -209,6 +232,11 @@ describe.runIf(hasRedis)('shared Redis coordination across two API copies', () =
 });
 
 describe('Redis-unavailable local fallback', () => {
+  it('still counts password guesses, each copy its own', async () => {
+    expect(await guessesOn([deadRedis])).toBe(10);
+    expect(await guessesOn([null])).toBe(10);
+  });
+
   it('falls back cleanly to memory for Pace, rateLimit, and makeRedisSeats', async () => {
     const p = new Pace(1, 500, 10, { name: `dead-${runId}`, redis: deadRedis });
     await p.take();

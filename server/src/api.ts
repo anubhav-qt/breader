@@ -172,7 +172,7 @@ const bookFiles = {
 };
 // AniList and MyAnimeList, for readers who connect their lists (trackers/).
 const trackers = makeTrackerSites(env);
-const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, copy, storage, auth: makeAuth(env, primary.db), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
+const deps = { bookFiles, env, db: primary.db, pool: primary.pool, mirror, copy, storage, auth: makeAuth(env, primary.db, redis), speech, manga, uploads, storagePool, egress, busy, panels, engine, redis, reads, seen, shelf, trackerSites: trackers.sites };
 if (env.NODE_ENV === 'production' && !env.PUBLIC_URL) log.warn('PUBLIC_URL is not set, so logging in with Google can’t send readers back here');
 
 // Panels from an earlier round of the model go to the archive before any reader is served, so
