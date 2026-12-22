@@ -56,7 +56,8 @@ services:
       EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
       WEB_UI_CHANNEL: bundled
       WEB_UI_UPDATE_INTERVAL: "0"
-      KCEF_ENABLED: "false"
+      # The WebView some sites need (MangaFire since 2026-12-17), as in compose.yml.
+      KCEF_ENABLED: "true"
     ports: ["127.0.0.1:4567:4567"]
     volumes: ["suwayomi:/home/suwayomi/.local/share/Tachidesk"]
 

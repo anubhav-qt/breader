@@ -289,12 +289,17 @@ The worker updates the installed extensions once a day, as a site that moves to 
 mostly mended by its extension's next version (**Manga sources update** on the admin page).
 
 Suwayomi's Java heap is held to 1 GB and the whole container to 2 GB, swap included (`compose.yml`);
-past that only it restarts. With every approved source installed and no cap it peaked at 1.0 GB on
-the Mac (2026-12-06).
+past that only it restarts. With 438 sources installed and the WebView on it peaked at 1.2 GB on
+the Mac (2026-12-22).
+
+Its WebView (`KCEF_ENABLED`, a Chromium in the image) is on, here and on the test one: some sites make the
+keys their API asks for in their own page, MangaFire since 2026-12-17, and nothing there reads without
+it. It starts with Suwayomi and needs nothing set up. Chromium's own sandbox is off in that image, so the
+container and its network are what fence it in.
 
 **The test Suwayomi.** `suwayomi-trial` tries each source a reader asks for, and checks every approved
 or off one once a day, one a minute (`server/src/extensions/`, `SUWAYOMI_TRIAL_URL` on the worker).
-It's small on purpose (700 MB, a 384 MB heap), so a source that needs too much memory fails its
+It's small on purpose (1 GB, 700 MB until 2026-12-22, and a 384 MB heap), so a source that needs too much memory fails its
 trial. It has its own volume and no published port: only the stack reaches it. While it doesn't
 answer (starting, or restarting after a source filled it), no source is tried, so none fails for it.
 It needs no setting up: new or wiped, it fetches the store's list at its first install.
@@ -528,7 +533,8 @@ renews only so), then `az containerapp hostname add` and `bind --validation-meth
 Its Suwayomi is `sh infra/azure/suwayomi.sh sg`. It fetches `suwayomi/start.sh` and `infra/aws/extensions.sh`
 from GitHub at each wake, at the commit that was dev's newest when you ran it, so a later push changes
 nothing there: run it again after a change to either. Its address goes in Azure's `SUWAYOMI_URL`
-(`https://breader:<the password>@<its address>`).
+(`https://breader:<the password>@<its address>`). Its WebView is still off, so MangaFire doesn't read
+there; what it uses of its 1.5 GB with it on hasn't been measured.
 
 **GCP.** An e2-micro, Debian, IPv6 only (no public IPv4). Make a tunnel in Cloudflare
 (`gcp.breader.example` → `http://localhost:8787`). Put its token on the VM without showing it

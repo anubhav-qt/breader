@@ -7,11 +7,11 @@ import { GONE_SOURCES, MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSer
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
-import type { Store } from '../src/lib/cache.ts';
+import { archiveTo, MemoryStore, type Store } from '../src/lib/cache.ts';
 import { find, namedLike, rank, wantedName, type Found, type Place } from '../src/manga/find.ts';
 import { makeManga, type MangaOptions } from '../src/manga/index.ts';
 import { makeShelf } from '../src/manga/shelf.ts';
-import { chapterId, chapterTitle, seriesId, suwayomiAddress, tidy } from '../src/manga/suwayomi.ts';
+import { chapterId, chapterTitle, movedIn, seriesId, suwayomiAddress, tidy } from '../src/manga/suwayomi.ts';
 import type { Uploads } from '../src/manga/uploads.ts';
 import { browser, deps } from './helpers.ts';
 import { jpeg } from './pool-fakes.ts';
@@ -116,8 +116,17 @@ interface SwSeries {
   chapters?: number[];
   /** Its chapters as named by its site, each with the number Suwayomi read off it. */
   named?: Array<{ name: string; n: number }>;
-  /** Its uploads instead, each by a group, its pages this wide. */
-  uploads?: Array<{ n: number; by: string; width: number }>;
+  /** Its uploads instead, each by a group, its pages this wide. at: its place among the addresses, when not its place in the list. */
+  uploads?: Array<{ n: number; by: string; width: number; at?: number }>;
+  /**
+   * Its site gives every chapter another address now, and has these uploads. Suwayomi has them in
+   * place of those it had once it fetches them; until then its extension says to refresh.
+   */
+  now?: SwSeries['uploads'];
+  /** How many times its chapters got other addresses, as Suwayomi has them. */
+  moves?: number;
+  /** What `moves` is after the next one, when not one more: 0 is back to the addresses they first had. */
+  movesTo?: number;
   /** What its site says of it, for the kind guess: a writer and a few words when left out. */
   said?: { author: string | null; artist: string | null; description: string };
   /** Its pages as real pictures: a colour strip much taller than wide. */
@@ -182,7 +191,18 @@ function fakeSuwayomi() {
   const chaptersOf = (s: SwSeries) => {
     let numbers = s.chapters ?? [1, 2, 3];
     if (s.uploads) numbers = s.uploads.map((u) => u.n);
-    return numbers.map((n, i) => ({ id: localOf(s) * 1000 + i, url: `/chapter/${s.id * 1000 + i}`, n, i }));
+    const from = (s.moves ?? 0) * 100;
+    return numbers.map((n, i) => {
+      const at = from + (s.uploads?.[i].at ?? i);
+      return { id: localOf(s) * 1000 + at, url: `/chapter/${s.id * 1000 + at}`, n, i };
+    });
+  };
+  /** A chapter's name and scanlator. */
+  const saidOf = (s: SwSeries, c: { n: number; i: number }) => {
+    let scanlator: string | null = null;
+    if (s.uploads) scanlator = s.uploads[c.i].by;
+    else if (c.i === 0) scanlator = 'Some Scans';
+    return { name: s.named?.[c.i].name ?? `Chapter ${c.n}`, chapterNumber: c.n, scanlator };
   };
   let restored = 'SUCCESS';
 
@@ -215,6 +235,10 @@ function fakeSuwayomi() {
     if (query.includes('chapters(condition')) {
       const s = seriesById(v.series)!;
       if (!state.hasAll && !state.hasChaptersOf.has(localOf(s))) return { data: { chapters: { nodes: [] } } };
+      if (v.url === undefined) {
+        const had = chaptersOf(s).map((c) => ({ url: c.url, ...saidOf(s, c) }));
+        return { data: { chapters: { nodes: had } } };
+      }
       const nodes = chaptersOf(s).filter((c) => c.url === v.url).map((c) => ({ id: c.id }));
       return { data: { chapters: { nodes } } };
     }
@@ -248,17 +272,19 @@ function fakeSuwayomi() {
       const s = seriesById(v.mangaId ?? v.id)!;
       calls.push({ op: 'chapters' });
       state.hasChaptersOf.add(localOf(s));
-      const chapters = chaptersOf(s).map((c) => {
-        let scanlator: string | null = null;
-        if (s.uploads) scanlator = s.uploads[c.i].by;
-        else if (c.i === 0) scanlator = 'Some Scans';
-        return { id: c.id, url: c.url, name: s.named?.[c.i].name ?? `Chapter ${c.n}`, chapterNumber: c.n, scanlator, uploadDate: '1700000000000', sourceOrder: c.i + 1 };
-      });
+      if (s.now) {
+        s.uploads = s.now;
+        s.moves = (s.moves ?? 0) + 1;
+        if (s.movesTo !== undefined) s.moves = s.movesTo;
+        delete s.now;
+      }
+      const chapters = chaptersOf(s).map((c) => ({ id: c.id, url: c.url, ...saidOf(s, c), uploadDate: '1700000000000', sourceOrder: c.i + 1 }));
       return { data: { fetchChapters: { chapters } } };
     }
     if (query.includes('fetchChapterPages')) {
       calls.push({ op: 'pages' });
       const manga = Math.floor(v.id / 1000);
+      if (seriesById(manga)?.now) return refuse('Refresh manga');
       return { data: { fetchChapterPages: { pages: [0, 1, 2].map((p) => `/api/v1/manga/${manga}/chapter/${v.id}/page/${p}`) } } };
     }
     return refuse('Unknown query');
@@ -309,7 +335,11 @@ function fakeSuwayomi() {
       const s = seriesById(Number(m[1]));
       calls.push({ op: 'picture', source: String(s?.id) });
       if (state.noPictures || (s && state.deadPictures.has(s.id))) return new Response('Service Unavailable', { status: 503 });
-      const upload = s && s.uploads?.[Number(m[2]) - localOf(s) * 1000];
+      // Its site won't say where the picture is by the old address.
+      if (s?.now) return new Response('Service Unavailable', { status: 503 });
+      // A chapter Suwayomi no longer has.
+      if (s && !chaptersOf(s).some((c) => c.id === Number(m![2]))) return new Response('Service Unavailable', { status: 503 });
+      const upload = s && s.uploads?.[(Number(m[2]) - localOf(s) * 1000) % 100];
       if (upload) return new Response(pageOf(upload.width));
       if (s?.tall) return new Response(await sharp({ create: { width: 80, height: 1200, channels: 3, background: { r: 200, g: 40, b: 40 } } }).png().toBuffer());
       return new Response(png(Number(m[3])));
@@ -1053,6 +1083,346 @@ describe('a copy whose page fails', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a chapter its site gives another address', () => {
+  const uploads = (...all: Array<[number, string, number]>) => all.map(([n, by, width]) => ({ n, by, width }));
+  const page = (chapter: number, n = 0) => `/v1/manga/source/chapter/${cid(7, chapter)}/${n}`;
+
+  /** A series on Suwayomi as its site had it, then moved: every chapter by another address there, these uploads. */
+  async function moved(was: SwSeries['uploads'], now: SwSeries['uploads'], store?: Store) {
+    const made = await setup([], store);
+    const series: SwSeries = { id: 7, source: '11', title: 'Moved', uploads: was, now };
+    made.sw.state.series = [series];
+    const lists = () => made.sw.calls.filter((c) => c.op === 'chapters').length;
+    /** The chapters the series' list gives, by id. */
+    const ids = async () => (await made.b.get(`/v1/manga/source/${sid(7)}/chapters`)).body.chapters.map((c: { id: string }) => c.id);
+    /** How wide a page's picture is, which says whose upload it's from. */
+    const width = async (path: string) => {
+      const r = await made.app.request(path);
+      expect(r.status).toBe(200);
+      return new DataView(await r.arrayBuffer()).getUint32(16);
+    };
+    return { ...made, series, lists, ids, width };
+  }
+
+  it('gives its pages by the address it had, asking the site for the chapters again once', async () => {
+    const { b, manga, lists, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200], [3, 'A', 300]), uploads([1, 'A', 100], [2, 'A', 200], [3, 'A', 300]));
+    expect(await width(page(7001))).toBe(200);
+    expect(await width(page(7001, 1))).toBe(200);
+    expect((await b.get(`/v1/manga/source/chapter/${cid(7, 7002)}`)).body).toEqual({ pages: 3 });
+    expect(await width(page(7002))).toBe(300);
+    expect(lists()).toBe(1);
+    // By its new address too.
+    expect(await width(page(7100))).toBe(100);
+    expect(await manga.down.places()).toEqual([]);
+  });
+
+  it('asks for the chapters once however many of them are opened at the same time', async () => {
+    const { b, sw, lists } = await moved(uploads([1, 'A', 100], [2, 'A', 200], [3, 'A', 300]), uploads([1, 'A', 100], [2, 'A', 200], [3, 'A', 300]));
+    sw.state.lag.set('11', 20);
+    const all = await Promise.all([7000, 7001, 7002].map((c) => b.get(`/v1/manga/source/chapter/${cid(7, c)}`)));
+    expect(all.map((r) => r.body)).toEqual([{ pages: 3 }, { pages: 3 }, { pages: 3 }]);
+    expect(lists()).toBe(1);
+  });
+
+  it('tells uploads of one number apart by who made them, and never takes one for another', async () => {
+    const was = uploads([1, 'A', 100], [1, 'B', 150], [2, 'A', 200], [2, 'B', 250]);
+    // B's second chapter is gone, and C's new.
+    const { b, manga, width } = await moved(was, uploads([1, 'B', 150], [1, 'A', 100], [2, 'C', 270], [2, 'A', 200]));
+    expect(await width(page(7000))).toBe(100);
+    expect(await width(page(7001))).toBe(150);
+    expect(await width(page(7002))).toBe(200);
+    const gone = await b.get(page(7003));
+    expect(gone.status).toBe(404);
+    expect(gone.body.code).toBe('manga_not_found');
+    expect(await manga.down.places()).toEqual([]);
+  });
+
+  it('gives its pages though Suwayomi let go of the old ones before, as the series’ page opened', async () => {
+    const store = new MemoryStore(1000);
+    const { ids, lists, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]), store);
+    // Listed by the ids they had, and read by either.
+    expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001)]);
+    expect(await width(page(7001))).toBe(200);
+    expect(await width(page(7101))).toBe(200);
+    expect(lists()).toBe(1);
+  });
+
+  it('is found by every API copy sharing the store', async () => {
+    const store = new MemoryStore(1000);
+    const one = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]), store);
+    expect(await one.width(page(7000))).toBe(100);
+    const two = await setup([], store);
+    two.sw.state.series = one.sw.state.series;
+    // Another chapter, whose pages no copy has listed yet.
+    expect((await two.b.get(page(7001))).status).toBe(200);
+    expect(two.sw.calls.map((c) => c.op)).not.toContain('chapters');
+  });
+
+  it('is found when its site moves it again', async () => {
+    const { series, lists, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect(await width(page(7001))).toBe(200);
+      series.now = series.uploads;
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      expect(await width(page(7000))).toBe(100);
+      expect(await width(page(7100, 1))).toBe(100);
+      expect(lists()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the first id it had however often its site moves it, a new one listed by its own', async () => {
+    const store = new MemoryStore(1000);
+    const { series, ids, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]), store);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await ids();
+      series.now = uploads([1, 'A', 100], [2, 'A', 200], [3, 'A', 300]);
+      vi.setSystemTime(Date.now() + 11 * MIN);
+      // What's kept first, the site's behind it.
+      await ids();
+      await vi.waitFor(async () => expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001), cid(7, 7202)]));
+      for (const chapter of [7001, 7101, 7201]) expect(await width(page(chapter))).toBe(200);
+      // None points at an address between.
+      const kept = (await store.get(`manga:v1:sw-moved:${sid(7)}`)) as Array<[string, string]>;
+      expect(Object.fromEntries(kept)).toEqual({ '/chapter/7000': '/chapter/7200', '/chapter/7001': '/chapter/7201', '/chapter/7100': '/chapter/7200', '/chapter/7101': '/chapter/7201' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is known for a year from the last time its list was made', async () => {
+    const DAY = 24 * 60 * MIN;
+    const { ids, lists, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]), new MemoryStore(1000));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await ids();
+      vi.setSystemTime(Date.now() + 300 * DAY);
+      await ids();
+      expect(lists()).toBe(2);
+      vi.setSystemTime(Date.now() + 300 * DAY);
+      expect(await width(page(7001))).toBe(200);
+      expect(lists()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is found again by the list kept when where it went is lost', async () => {
+    const store = new MemoryStore(1000);
+    const { ids, width } = await moved(uploads([1, 'A', 100], [1, 'B', 150], [2, 'A', 200]), uploads([1, 'B', 150], [1, 'A', 100], [2, 'A', 200]), store);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // A's first chapter is listed second now, still by its own id.
+      expect(await ids()).toEqual([cid(7, 7001), cid(7, 7000), cid(7, 7002)]);
+      await store.set(`manga:v1:sw-moved:${sid(7)}`, null, 1);
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      expect(await width(page(7000))).toBe(100);
+      expect(await width(page(7001))).toBe(150);
+      expect(await ids()).toEqual([cid(7, 7001), cid(7, 7000), cid(7, 7002)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads by the ids of a list kept from before, though Suwayomi let go of those since', async () => {
+    const kept = new Map<string, { at: number; v: unknown }>();
+    archiveTo({
+      keep: (kind, key, v) => { kept.set(`${kind}:${key}`, { at: Date.now(), v }); },
+      find: async (kind, key) => kept.get(`${kind}:${key}`),
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const was = await moved(uploads([1, 'A', 100], [2, 'A', 200]), undefined);
+      const old = [cid(7, 7000), cid(7, 7001)];
+      expect(await was.ids()).toEqual(old);
+      vi.setSystemTime(Date.now() + 40 * 24 * 60 * MIN);
+      // A store with nothing in it, and a Suwayomi that has only the new addresses.
+      const { sw, ids, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), undefined, new MemoryStore(1000));
+      sw.state.series[0].moves = 1;
+      expect(await ids()).toEqual(old);
+      expect(await width(page(7001))).toBe(200);
+      expect(await ids()).toEqual(old);
+    } finally {
+      vi.useRealTimers();
+      archiveTo(null);
+    }
+  });
+
+  it('is found by the list kept when Suwayomi let go of where it was last too', async () => {
+    const { series, ids, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await ids();
+      series.moves = 2;
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      expect(await width(page(7001))).toBe(200);
+      expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([[0, cid(7, 7001)], [1, cid(7, 7101)]])('is never taken for another by a list kept from before that one came (moved %i times)', async (moves, other) => {
+    const { series, ids } = await moved(uploads([1, 'A', 100]), undefined);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      if (moves === 1) series.now = series.uploads;
+      expect(await ids()).toEqual([cid(7, 7000)]);
+      // Suwayomi has B's by now, not the list kept; then A's is gone.
+      series.uploads = uploads([1, 'A', 100], [1, 'B', 150]);
+      series.now = [{ n: 1, by: 'B', width: 150, at: 1 }];
+      series.movesTo = moves;
+      vi.setSystemTime(Date.now() + 11 * MIN);
+      await ids();
+      await vi.waitFor(async () => expect(await ids()).toEqual([other]));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('has its new id, which reads, when nothing kept says it had another', async () => {
+    const { sw, ids, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), undefined);
+    sw.state.series[0].moves = 1;
+    expect(await ids()).toEqual([cid(7, 7100), cid(7, 7101)]);
+    expect(await width(page(7101))).toBe(200);
+  });
+
+  it('is listed by its first id again when its site goes back to the address it had', async () => {
+    const { series, ids, width } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100], [2, 'A', 200]));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001)]);
+      series.movesTo = 0;
+      series.now = series.uploads;
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      expect(await width(page(7100))).toBe(100);
+      expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never shares its id with another chapter its site gives the old address', async () => {
+    const { series, ids, width } = await moved(uploads([1, 'A', 100]), uploads([1, 'A', 100]));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect(await ids()).toEqual([cid(7, 7000)]);
+      series.movesTo = 0;
+      series.now = uploads([5, 'A', 500], [1, 'A', 100]);
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      expect(await width(page(7100))).toBe(100);
+      expect(await ids()).toEqual([cid(7, 7100), cid(7, 7000)]);
+      expect(await width(page(7000))).toBe(500);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('writes nothing for a series whose chapters stayed where they were', async () => {
+    const store = new MemoryStore(1000);
+    const set = vi.spyOn(store, 'set');
+    const { ids } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), undefined, store);
+    expect(await ids()).toEqual([cid(7, 7000), cid(7, 7001)]);
+    expect(set.mock.calls.map((c) => c[0]).filter((k) => k.includes('sw-moved'))).toEqual([]);
+  });
+
+  it('isn’t there when its site has it no more, never down, its list asked again once a minute at most', async () => {
+    const { b, manga, lists } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), uploads([1, 'A', 100]));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const goneNow = async () => {
+        const r = await b.get(page(7001));
+        expect(r.status).toBe(404);
+        expect(r.body.code).toBe('manga_not_found');
+      };
+      await goneNow();
+      await goneNow();
+      expect(lists()).toBe(1);
+      vi.setSystemTime(Date.now() + 61_000);
+      await goneNow();
+      expect(lists()).toBe(2);
+      expect(await manga.down.places()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('isn’t down when it’s gone and its pages are still kept from before', async () => {
+    const kept = new Map<string, { at: number; v: unknown }>();
+    archiveTo({
+      keep: (kind, key, v) => { kept.set(`${kind}:${key}`, { at: Date.now(), v }); },
+      find: async (kind, key) => kept.get(`${kind}:${key}`),
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { b, manga, series } = await moved(uploads([1, 'A', 100], [2, 'A', 200]), undefined);
+      expect((await b.get(`/v1/manga/source/chapter/${cid(7, 7001)}`)).body).toEqual({ pages: 3 });
+      series.now = uploads([1, 'A', 100]);
+      vi.setSystemTime(Date.now() + 2 * MIN);
+      await b.get(`/v1/manga/source/${sid(7)}/chapters`);
+      expect((await b.get(page(7001))).body.code).toBe('manga_not_found');
+      expect(await manga.down.places()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      archiveTo(null);
+    }
+  });
+
+  it('comes back by the hourly check, by the address it was marked down with', async () => {
+    const { b, sw, manga, series } = await moved(uploads([1, 'A', 100]), undefined);
+    sw.state.deadPictures.add(7);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect((await b.get(page(7000))).body.code).toBe('manga_unreachable');
+      expect(await manga.down.places()).toEqual([sid(7)]);
+      sw.state.deadPictures.clear();
+      series.now = series.uploads;
+      vi.setSystemTime(Date.now() + 61 * MIN);
+      await manga.down.check((chapter, n) => manga.sourcePage(chapter, n, true), async () => []);
+      expect(await manga.down.places()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the chapters that moved between two lists', () => {
+  const c = (url: string, chapterNumber: number, name = `Ch. ${chapterNumber}`, scanlator: string | null = null) => ({ url, name, chapterNumber, scanlator });
+
+  it('are the same number where it comes once in each, whatever they’re called', () => {
+    expect(movedIn([c('a', 1, 'Ch. 1'), c('b', 2)], [c('x', 1, 'Chapter 1: Start', 'A'), c('y', 2)])).toEqual([['a', 'x'], ['b', 'y']]);
+  });
+
+  it('are none where the address stayed, or the chapter is only new or only gone', () => {
+    expect(movedIn([c('a', 1), c('b', 2)], [c('a', 1), c('z', 3)])).toEqual([]);
+    expect(movedIn([], [c('a', 1)])).toEqual([]);
+  });
+
+  it('need the same name and scanlator where a number comes more than once', () => {
+    const before = [c('a', 1, 'Ch. 1', 'A'), c('b', 1, 'Ch. 1', 'B')];
+    expect(movedIn(before, [c('x', 1, 'Ch. 1', 'B'), c('y', 1, 'Ch. 1', 'A')])).toEqual([['a', 'y'], ['b', 'x']]);
+    // One gone, and another's in its place.
+    expect(movedIn(before, [c('b', 1, 'Ch. 1', 'B'), c('z', 1, 'Ch. 1', 'C')])).toEqual([]);
+    // The other one said to be by who made the one gone.
+    expect(movedIn(before, [c('b', 1, 'Ch. 1', 'A')])).toEqual([]);
+    expect(movedIn([before[0]], [c('x', 1, 'Ch. 1', 'C'), c('y', 1, 'Ch. 1', 'D')])).toEqual([]);
+  });
+
+  it('leave out one that could be either of two', () => {
+    const twice = [c('a', 1, 'Ch. 1', 'A'), c('b', 1, 'Ch. 1', 'A')];
+    expect(movedIn(twice, [c('x', 1, 'Ch. 1', 'A'), c('y', 1, 'Ch. 1', 'A')])).toEqual([]);
+    expect(movedIn([twice[0]], [c('x', 1, 'Ch. 1', 'A'), c('y', 1, 'Ch. 1', 'A')])).toEqual([]);
+  });
+
+  it('never take two with no number for one unless they’re called the same', () => {
+    expect(movedIn([c('a', -1, 'Extra')], [c('x', -1, 'Notice')])).toEqual([]);
+    expect(movedIn([c('a', -1, 'Extra')], [c('x', -1, 'Extra')])).toEqual([['a', 'x']]);
   });
 });
 

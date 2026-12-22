@@ -28,11 +28,19 @@ asks. Main folders: `server/src/extensions/`, `frontend/src/features/manga/`, `f
 
 ## The trial and the daily check
 
-- Home's worker tries asked-for sources on a small test Suwayomi (`suwayomi-trial` in `infra/compose.yml`, 700 MB, no
+- Home's worker tries asked-for sources on a small test Suwayomi (`suwayomi-trial` in `infra/compose.yml`, 1 GB, no
   port; `SUWAYOMI_TRIAL_URL`, `trial.ts`: each step under 30 s, a search by a title's first 3 words), none while it
   doesn't answer (`answers`, `tryNext`); a new one fetches the store's list at its first install, and an old list's
   404 fetches it again and tries once more (`install`, `listMayHelp`, `extensions/client.ts`).
 - Home's Suwayomi is held to 2 GB, its Java heap 1 GB.
+- Both have their WebView on (`KCEF_ENABLED`, a Chromium in the image): MangaFire's extension has needed it for every
+  call since 2026-12-17. Azure's has it off, so MangaFire doesn't read there.
+- A site may give its chapters other addresses (MangaFire did all of its then). The old ones still read: as a series'
+  chapters are fetched again, each old address is kept with its new one (`movedIn`, `manga/suwayomi.ts`,
+  `manga:v1:sw-moved`, a year from the last time the list was made), by its number, or number, name and scanlator where
+  a number has several. Lists give a moved chapter by the first id it had (`byFirstIds`), so downloads, kept pages,
+  panels and votes stay its own; it reads by any of its ids. Lost, it's found again by the list kept. One gone is
+  `manga_not_found`, never down. The hourly check of a copy down also tries another chapter listed now (`stillDown`, `down.ts`).
 - Home's worker alone (never Azure) checks every approved and off source daily, one a minute, a reader's ask first: 3
   failed in a row turn one off for everyone, so the picker never offers it; one pass brings it back.
 - The owner approves a source after the trial (`/admin/extensions`, `extensions/admin.ts`).

@@ -208,7 +208,9 @@ if (isLeader && manga) {
 // Copies whose pages stopped coming (manga/down.ts): each tried again an hour after it went down, then each hour.
 let downAt: NodeJS.Timeout | undefined;
 if (isLeader && manga) {
-  const checkDown = () => manga.down.check((chapterId, n) => manga.sourcePage(chapterId, n, true)).catch((err) => log.warn({ err }, 'checking copies down failed'));
+  const page = (chapterId: string, n: number) => manga.sourcePage(chapterId, n, true);
+  const listed = async (place: string) => (await manga.sourceChapters(place)).chapters.map((c) => c.id);
+  const checkDown = () => manga.down.check(page, listed).catch((err) => log.warn({ err }, 'checking copies down failed'));
   downAt = setInterval(() => void checkDown(), 5 * 60_000);
 }
 

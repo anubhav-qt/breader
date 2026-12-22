@@ -18,7 +18,7 @@ A reader asked for more sources than MangaFire. This was the plan; it's built an
   1,097 marked 18+. It says nothing about weight or trust beyond being in the store.
 - Every English and "all" one tried with the trial on 2026-12-05 (`docs/sources-checked-2026-12-05.tsv`):
   423 of 672 read through to pictures, 309 of the 483 English. 72 need a Cloudflare bypass or a hidden
-  browser, both off on our Suwayomis. The trial searches a title's first 3 words (`searchWords`).
+  browser, both off on our Suwayomis then (home's browser is on since 2026-12-22). The trial searches a title's first 3 words (`searchWords`).
 
 ## The idea
 
@@ -46,8 +46,8 @@ A reader asked for more sources than MangaFire. This was the plan; it's built an
 - A memory cap for Suwayomi in compose, so a bad extension can't starve the API or the engine:
   2 GB, its Java heap 1 GB (`JAVA_TOOL_OPTIONS`, as the image's README says). All 423 approved installed and
   no cap peaked at 1.0 GB on the Mac (2026-12-06). The ThinkPad has 22 GB (owner); its use there isn't measured yet.
-- The test Suwayomi is `suwayomi-trial` in compose: its own volume, no published port, 700 MB and a
-  384 MB heap (what ran the 672 trials of 2026-12-05). While it doesn't answer, no source is tried
+- The test Suwayomi is `suwayomi-trial` in compose: its own volume, no published port, 1 GB (700 MB
+  until 2026-12-22, what ran the 672 trials of 2026-12-05) and a 384 MB heap. While it doesn't answer, no source is tried
   (`answers`, `tryNext`), so none fails for it. New or wiped, it fetches the store's list at its first
   install (`install`, `client.ts`): without that, every trial failed at install.
 
@@ -65,7 +65,8 @@ A reader asked for more sources than MangaFire. This was the plan; it's built an
    (`keepWanted`), and removes none. The defaults were added 2026-12-16: home away, Azure had only
    the three its start script puts in.
    Home marks its own extensions `core`; any other approved or installed one is asked only for its readers.
-4. Decided 2026-12-06: Suwayomi 2 GB with a 1 GB heap, the test one 700 MB with 384 MB. An extension that
+4. Decided 2026-12-06: Suwayomi 2 GB with a 1 GB heap, the test one 700 MB with 384 MB (1 GB
+   since 2026-12-22, for the browser). An extension that
    keeps failing is taken off for all (3 daily checks in a row).
 5. Decided 2026-12-10: no source is ever hidden whole for 18+. Every approved source can be ticked and
    searched by every reader; only series marked 18+ hide while the reader's 18+ switch is off, for the

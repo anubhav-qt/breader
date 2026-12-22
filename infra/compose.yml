@@ -48,7 +48,9 @@ x-suwayomi-env: &suwayomi-env
   EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
   WEB_UI_CHANNEL: bundled
   WEB_UI_UPDATE_INTERVAL: "0"
-  KCEF_ENABLED: "false"
+  # The WebView: a Chromium in the image, started with Suwayomi. Some sites make the keys their API asks
+  # for in their own page, so nothing there reads without a browser: MangaFire since 2026-12-17.
+  KCEF_ENABLED: "true"
 
 # The way in to a Suwayomi. Both run extensions written by others, so each sits on a network with
 # nothing but its relay: the API and the worker ask the relay, which passes the connection on, and
@@ -103,8 +105,8 @@ services:
   # Manga sources the API asks for every reader: a Suwayomi server running Mihon's extensions. Its web
   # page opens only while someone asks for it (README.md › Manga): with a port published for good,
   # the trial one could reach it by its address. Java's heap is held to 1 GB (JAVA_TOOL_OPTIONS, as the image's README
-  # says) and the whole container to 2 GB: with all 423 approved sources in and no cap, it peaked
-  # at 1.0 GB on the Mac (2026-12-06).
+  # says) and the whole container to 2 GB: with 438 sources in and the WebView on, it peaked at
+  # 1.2 GB on the Mac (2026-12-22).
   suwayomi:
     <<: *suwayomi
     environment:
@@ -117,16 +119,17 @@ services:
 
   # The test Suwayomi (server/src/extensions/trial.ts): a source a reader asks for is tried here
   # first, and every approved or off one once a day. Small on purpose, so a source needing too much
-  # memory fails its trial: 700 MB and a 384 MB heap ran 672 trials (2026-12-05). The worker alone
-  # asks it, and no port is published, so nothing outside Docker reaches it. It runs extensions nobody
-  # has approved yet, so it can't reach the other Suwayomi either.
+  # memory fails its trial: 1 GB and a 384 MB heap. It was 700 MB until 2026-12-22 (it ran 672 trials,
+  # 2026-12-05), which the WebView and MangaFire alone all but filled. The worker alone asks it,
+  # and no port is published, so nothing outside Docker reaches it. It runs extensions nobody has
+  # approved yet, so it can't reach the other Suwayomi either.
   suwayomi-trial:
     <<: *suwayomi
     environment:
       <<: *suwayomi-env
       JAVA_TOOL_OPTIONS: "-Xmx384m"
-    mem_limit: 700m
-    memswap_limit: 700m
+    mem_limit: 1g
+    memswap_limit: 1g
     networks: [suwayomi-trial]
     volumes: ["suwayomi-trial:/home/suwayomi/.local/share/Tachidesk"]
 

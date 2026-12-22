@@ -84,19 +84,28 @@ const GOING_MS = 2 * MINUTE;
 const RESTART_MS = 3 * MINUTE;
 /** A chapter's page list asked for this lately is as the site has it: a picture failing isn't a moved page. */
 const LISTED_FRESH_MS = 60_000;
+/**
+ * How long a chapter's new address is known by its old one (movedIn), from the last time its series'
+ * list was made. Lost sooner (Redis full or emptied), it's found again by the list kept, which has the old
+ * ids; with that gone too, the list gives the new ids: all of it reads, only what goes by an old id
+ * (a download, pages kept) no longer matches.
+ */
+const MOVED_KEPT = 365 * DAY;
+/** What an extension says of a chapter whose address its site no longer uses ("Refresh manga"). */
+const OLD_ADDRESS = /\brefresh\b.*\b(?:manga|entry|series|chapters?)\b/i;
 const SOURCES = 'query { sources { nodes { id name lang supportsLatest extension { pkgName } } } }';
 const SITES = 'query { sources { nodes { id baseUrl } } }';
 const SEARCH = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { hasNextPage mangas { id title url } } }';
 const SERIES = 'mutation($id: Int!) { fetchManga(input: { id: $id }) { manga { id title url status genre author artist description realUrl source { id name } } } }';
 const CHAPTERS = 'mutation($id: Int!) { fetchChapters(input: { mangaId: $id }) { chapters { id url name chapterNumber scanlator uploadDate sourceOrder } } }';
 const PAGES = 'mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }';
-// These two ask only what Suwayomi has already, not the site: a series and a chapter by their addresses.
+// These three ask only what Suwayomi has already, not the site: a series and a chapter by their addresses, and a series' chapters.
 const SERIES_AT = 'query($source: LongString!, $url: String!) { mangas(condition: { sourceId: $source, url: $url }) { nodes { id } } }';
 const CHAPTER_AT = 'query($series: Int!, $url: String!) { chapters(condition: { mangaId: $series, url: $url }) { nodes { id } } }';
-// And these two what a number names just now: a Suwayomi that starts afresh (Azure's, asleep when
-// unused, ADR 0004) numbers its series and chapters again.
+const CHAPTERS_HAD = 'query($series: Int!) { chapters(condition: { mangaId: $series }) { nodes { url name chapterNumber scanlator } } }';
+// And this one what a number names just now: a Suwayomi that starts afresh (Azure's, asleep when
+// unused, ADR 0004) numbers its series again.
 const SERIES_IS = 'query($id: Int!) { mangas(condition: { id: $id }) { nodes { url sourceId } } }';
-const CHAPTER_IS = 'query($id: Int!) { chapters(condition: { id: $id }) { nodes { url mangaId } } }';
 // A series taken in from a backup of it alone (bring()), then out of Suwayomi's library.
 const RESTORE = 'mutation($backup: Upload!) { restoreBackup(input: { backup: $backup }) { id } }';
 const RESTORED = 'query($id: String!) { restoreStatus(id: $id) { state } }';
@@ -215,6 +224,9 @@ export interface SuwayomiOptions {
 }
 
 const notFound = () => new ApiError(404, 'manga_not_found', 'That series isn’t there any more.');
+/** A chapter whose address its site no longer uses: not there by it, and no fault of the site's (never down). */
+class OldAddress extends ApiError {}
+const oldAddress = () => new OldAddress(404, 'manga_not_found', 'That chapter isn’t there any more.');
 const noPage = () => new ApiError(404, 'manga_not_found', 'That chapter has no page there.');
 const busy = () => new ApiError(503, 'manga_busy', 'That source is busy just now. Try again in a minute.');
 const unreachable = () => new ApiError(503, 'manga_unreachable', 'Breader can’t reach that source just now. Try again in a minute.');
@@ -463,6 +475,53 @@ export function tidy(chapters: MangaChapter[]): MangaChapter[] {
   });
 }
 
+/** What tells a chapter from its series' others, but for its address. */
+type Known = Pick<RawChapter, 'url' | 'name' | 'chapterNumber' | 'scanlator'>;
+
+/** A chapter in a list kept or given, by the same things. */
+function knownOf(c: MangaChapter): Known {
+  let chapterNumber = -1;
+  if (c.chapter !== null) chapterNumber = Number(c.chapter);
+  return { url: refOf(c.id).chapter ?? '', name: c.title ?? '', chapterNumber, scanlator: c.groups[0]?.name ?? null };
+}
+
+/** The addresses in a list by what each chapter goes by, those that go by nothing left out. */
+function addressesBy(list: Known[], by: (c: Known) => string | null): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const c of list) {
+    const key = by(c);
+    if (key === null) continue;
+    const same = out.get(key);
+    if (same) same.push(c.url);
+    else out.set(key, [c.url]);
+  }
+  return out;
+}
+
+/**
+ * The chapters a site gave another address (MangaFire did all of its, 2026-12-17), each old address with its
+ * new one, by a series' chapters as they were and as they are now. The same chapter is the only
+ * one of its number in both, or, where a number has several, the only one with its number, name and
+ * scanlator. One that could be either of two is left out.
+ */
+export function movedIn(before: Known[], now: Known[]): Array<[string, string]> {
+  const had = new Set(before.map((c) => c.url));
+  const listed = new Set(now.map((c) => c.url));
+  const moved = new Map<string, string>();
+  const match = (by: (c: Known) => string | null) => {
+    const after = addressesBy(now, by);
+    for (const [key, was] of addressesBy(before, by)) {
+      const is = after.get(key) ?? [];
+      if (was.length !== 1 || is.length !== 1) continue;
+      if (listed.has(was[0]) || had.has(is[0])) continue;
+      moved.set(was[0], is[0]);
+    }
+  };
+  match((c) => (c.chapterNumber >= 0 ? String(c.chapterNumber) : null));
+  match((c) => JSON.stringify([c.chapterNumber, c.name, c.scanlator]));
+  return [...moved];
+}
+
 /** By number, oldest first, those without one first of all. */
 function byNumber(a: RawChapter, b: RawChapter): number {
   if (a.chapterNumber !== b.chapterNumber) return a.chapterNumber - b.chapterNumber;
@@ -541,25 +600,31 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   const chapterLists = memo<MangaChapter[]>('chapters', 10 * MINUTE, 300, KEPT);
   const verdicts = memo<boolean>('readable', DAY, 20_000, KEPT);
   const pageLists = memo<string[]>('pages', 10 * MINUTE, 2000, PAGES_KEPT);
-  /** When each chapter's page list was last asked of Suwayomi, the latest 2000. */
+  /** When each chapter's page list, and each series' chapters, were last asked of Suwayomi, by id, the latest 2000. */
   const listedAt = new Map<string, number>();
-  function noteListed(chapterId: string) {
-    listedAt.delete(chapterId);
-    listedAt.set(chapterId, Date.now());
+  function noteListed(id: string) {
+    listedAt.delete(id);
+    listedAt.set(id, Date.now());
     if (listedAt.size <= 2000) return;
     const oldest = listedAt.keys().next().value;
     if (oldest !== undefined) listedAt.delete(oldest);
   }
+  function justListed(id: string): boolean {
+    return Date.now() - (listedAt.get(id) ?? 0) < LISTED_FRESH_MS;
+  }
+  /** Each series' chapters given another address (movedIn), in the store, so every API copy finds them. */
+  const movedStore = near(opts.store, 2000);
+  /** The series whose chapters are being fetched from their site, by id. */
+  const listing = new Map<string, Promise<MangaChapter[]>>();
   const shelfMemo = memo<Shelf>('shelf', KEPT, 50);
   /** The shelves, as read or last made: this process is the only one making them. */
   const shelves = new Map<string, Shelf>();
   /**
-   * The numbers this Suwayomi has each series and chapter by, by their ids: kept in memory only, as
-   * they're this Suwayomi's own, and asking it again costs nothing of the site.
+   * The numbers this Suwayomi has each series by, by their ids: kept in memory only, as they're
+   * this Suwayomi's own, and asking it again costs nothing of the site.
    */
   // Suwayomi's own ids: another install has others, so they're never kept for good (lib/archive.ts).
   const localSeries = new Memo<number>(new MemoryStore(100_000), 'sw-local-series', 30 * DAY, 30 * DAY, false);
-  const localChapters = new Memo<number>(new MemoryStore(100_000), 'sw-local-chapter', 30 * DAY, 30 * DAY, false);
   /** Series being taken in, one at a time (bring()). */
   let bringing: Promise<unknown> = Promise.resolve();
 
@@ -667,6 +732,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
         paceOf(source).hold(Date.now() + MINUTE);
         throw busy();
       }
+      if (query === PAGES && OLD_ADDRESS.test(said)) throw oldAddress();
       log.warn({ source, said }, 'a Suwayomi source refused');
       throw refused();
     }
@@ -806,34 +872,101 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     throw unreachable();
   }
 
-  /** The number Suwayomi has a chapter by: its series' chapters fetched from the site first, when it hasn't it yet. */
-  function localChapterOf(id: string, url: string, series: number, source: string, fresh = false): Promise<number> {
-    return localChapters.get(id, async () => {
-      const had = await chapterAt(series, url);
-      if (had !== null) return had;
-      await ask(CHAPTERS, { id: series }, source);
-      const fetched = await chapterAt(series, url);
-      if (fetched === null) throw notFound();
-      return fetched;
-    }, fresh);
+  /**
+   * The number Suwayomi has a chapter by just now, asked each time as it costs nothing of the site:
+   * its series' chapters are fetched from there first when it hasn't it.
+   */
+  async function currentChapterOf(ref: SourceRef): Promise<number> {
+    const had = await chapterHad(ref);
+    if (had !== null) return had;
+    await listAgain(ref);
+    const listed = await chapterHad(ref);
+    if (listed === null) throw notFound();
+    return listed;
   }
 
-  /** The number Suwayomi has a chapter by just now, checked as a series' is (currentSeriesOf). */
-  async function currentChapterOf(id: string): Promise<{ chapter: number; source: string }> {
-    const ref = refOf(id);
+  async function chapterHad(ref: SourceRef): Promise<number | null> {
+    return chapterAt(await currentSeriesOf(ref), await addressNow(ref));
+  }
+
+  /** The address a chapter has on its site now: another than its id's when the site has moved it (movedIn). */
+  async function addressNow(ref: SourceRef): Promise<string> {
     if (ref.chapter === null) throw notFound();
-    const series = await currentSeriesOf(ref);
-    const remembered = await localChapterOf(id, ref.chapter, series, ref.source);
-    if (await namesChapter(remembered, ref.chapter, series)) return { chapter: remembered, source: ref.source };
-    const chapter = await localChapterOf(id, ref.chapter, series, ref.source, true);
-    return { chapter, source: ref.source };
+    const moved = await movedOf(ref.series);
+    return moved.get(ref.chapter) ?? ref.chapter;
   }
 
-  async function namesChapter(local: number, url: string, series: number): Promise<boolean> {
-    const r = await ask<{ chapters: { nodes: Array<{ url: string; mangaId: number }> } }>(CHAPTER_IS, { id: local }, null);
-    const c = r.chapters.nodes[0];
-    if (!c) return false;
-    return c.url === url && c.mangaId === series;
+  const movedKey = (series: string) => `manga:v1:sw-moved:${series}`;
+
+  /** A series' chapters its site has moved, each old address with its new one. */
+  async function movedOf(series: string): Promise<Map<string, string>> {
+    const kept = await movedStore.get(movedKey(series));
+    if (!Array.isArray(kept)) return new Map();
+    return new Map(kept as Array<[string, string]>);
+  }
+
+  /**
+   * Keeps what a series' site has moved since its chapters were `had`, those moved before following
+   * on, and says all that's moved. Written again each time, so it's kept as long as the list is made.
+   */
+  async function keepMoved(series: string, kept: MangaChapter[], had: Known[], list: MangaChapter[], now: Known[]): Promise<Map<string, string>> {
+    const moved = await movedOf(series);
+    const before = new Set(had.map((c) => c.url));
+    // One Suwayomi let go of already, before where it went was known (or that was lost): the list kept says.
+    for (const [old, to] of movedIn(kept.map(knownOf), list.map(knownOf))) {
+      const last = moved.get(old) ?? old;
+      if (!before.has(last)) moved.set(old, to);
+    }
+    const since = new Map(movedIn(had, now));
+    for (const [old, to] of moved) moved.set(old, since.get(to) ?? to);
+    for (const [old, to] of since) moved.set(old, to);
+    // An old address the site gives another chapter is that one's now.
+    for (const c of now) {
+      if (moved.get(c.url) !== c.url) moved.delete(c.url);
+    }
+    if (moved.size > 0) await movedStore.set(movedKey(series), [...moved], MOVED_KEPT);
+    return moved;
+  }
+
+  /** A series' chapters fetched from its site again, unless they just were. */
+  async function listAgain(ref: SourceRef): Promise<void> {
+    if (justListed(ref.series)) return;
+    chapterLists.set(ref.series, await fetchChapters(ref));
+  }
+
+  /** A series' chapters, fetched from its site once for however many want them at once. */
+  function fetchChapters(ref: SourceRef): Promise<MangaChapter[]> {
+    const going = listing.get(ref.series);
+    if (going) return going;
+    const fetching = askChapters(ref).finally(() => listing.delete(ref.series));
+    listing.set(ref.series, fetching);
+    return fetching;
+  }
+
+  /** Suwayomi drops the chapters its site no longer lists, so those it had are read first, to tell which only moved. */
+  async function askChapters(ref: SourceRef): Promise<MangaChapter[]> {
+    const series = await currentSeriesOf(ref);
+    const had = await ask<{ chapters: { nodes: Known[] } }>(CHAPTERS_HAD, { series }, null);
+    const kept = (await chapterLists.peek(ref.series)) ?? [];
+    const r = await ask<{ fetchChapters: { chapters: RawChapter[] } }>(CHAPTERS, { id: series }, ref.source);
+    const now = r.fetchChapters.chapters;
+    const list = unbatched(now).sort(byNumber).map((c) => chapterOf(c, ref.series));
+    const moved = await keepMoved(ref.series, kept, had.chapters.nodes, list, now);
+    noteListed(ref.series);
+    return byFirstIds(list, moved, ref.series);
+  }
+
+  /**
+   * A series' chapters, each that moved by the first id it had: downloads, pages kept, panels and
+   * votes go by it. It reads by any of its ids (addressNow).
+   */
+  function byFirstIds(list: MangaChapter[], moved: Map<string, string>, series: string): MangaChapter[] {
+    const firsts = new Map<string, string>();
+    for (const [old, to] of moved) {
+      const id = chapterId(series, to);
+      if (!firsts.has(id)) firsts.set(id, chapterId(series, old));
+    }
+    return list.map((c) => ({ ...c, id: firsts.get(c.id) ?? c.id }));
   }
 
   async function chapterAt(series: number, url: string): Promise<number | null> {
@@ -868,12 +1001,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   }
 
   async function chapterList(ref: SourceRef): Promise<MangaChapter[]> {
-    const list = await chapterLists.get(ref.series, async () => {
-      const local = await currentSeriesOf(ref);
-      const r = await ask<{ fetchChapters: { chapters: RawChapter[] } }>(CHAPTERS, { id: local }, ref.source);
-      const raw = unbatched(r.fetchChapters.chapters).sort(byNumber);
-      return raw.map((c) => chapterOf(c, ref.series));
-    });
+    const list = await chapterLists.get(ref.series, () => fetchChapters(ref));
     // Out of the keeping, so lists kept before are cleaned too.
     return tidy(list);
   }
@@ -890,12 +1018,27 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   /** A chapter's pages, by its id. fresh: asked of the site again, whatever's kept. */
   function pageList(chapterId: string, fresh = false): Promise<string[]> {
     const make = async () => {
-      const { chapter, source } = await currentChapterOf(chapterId);
-      const r = await ask<{ fetchChapterPages: { pages: string[] } }>(PAGES, { id: chapter }, source);
-      noteListed(chapterId);
-      return r.fetchChapterPages.pages.filter((p) => PAGE_PATH.test(p));
+      const ref = refOf(chapterId);
+      const tried = await addressNow(ref);
+      try {
+        return await askPages(chapterId);
+      } catch (e) {
+        if (!(e instanceof OldAddress)) throw e;
+        // Its site has moved it: the series' chapters fetched again say where, or that it's gone.
+        await listAgain(ref);
+        if ((await addressNow(ref)) === tried) throw e;
+        return askPages(chapterId);
+      }
     };
     return pageLists.get(chapterId, make, fresh);
+  }
+
+  async function askPages(id: string): Promise<string[]> {
+    const ref = refOf(id);
+    const chapter = await currentChapterOf(ref);
+    const r = await ask<{ fetchChapterPages: { pages: string[] } }>(PAGES, { id: chapter }, ref.source);
+    noteListed(id);
+    return r.fetchChapterPages.pages.filter((p) => PAGE_PATH.test(p));
   }
 
   /**
@@ -1279,10 +1422,11 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
         } catch (e) {
           if (e instanceof ApiError && e.code === 'manga_busy') throw e;
           // Its pages listed just now: asking again finds the same, so the site is down, said at once.
-          const listed = listedAt.get(chapterId) ?? 0;
-          if (Date.now() - listed < LISTED_FRESH_MS) throw e;
+          if (justListed(chapterId)) throw e;
           // Its pages kept from a while ago, the site may have moved them since: asked again, once.
           const fresh = await pageList(chapterId, true);
+          // Those are the ones kept for good when it's gone from its site: then it's not there, not down.
+          await currentChapterOf(ref);
           if (n >= fresh.length) throw noPage();
           return picture(fresh[n]);
         }

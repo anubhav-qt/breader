@@ -27,7 +27,7 @@ In the checkout the updater runs (`systemctl --user cat breader-update.service |
       and the worker with the trial's address.
 How to see it worked:
 - [ ] `docker compose -f infra/compose.yml ps` shows `suwayomi` and `suwayomi-trial` Up.
-- [ ] `docker stats --no-stream breader-suwayomi-1 breader-suwayomi-trial-1` shows limits of 2GiB and 700MiB.
+- [ ] `docker stats --no-stream breader-suwayomi-1 breader-suwayomi-trial-1` shows limits of 2GiB and 1GiB.
 - [ ] The admin page's Sources part: approved ones say "Tried" a few minutes ago, one more each minute.
 - [ ] `sh infra/update.sh` prints no "not following" line (run by hand, it prints here, not to `update.log`).
 - [ ] `free -m`: the total and free memory, for the line on the engine below and Suwayomi's 2 GB.
