@@ -115,9 +115,8 @@ sealed, 3 days). A device's manga panels count only from a library 3 days old, a
 
 ## Checks before a ship
 
-`.github/workflows/ci.yml` runs on each push to `dev` and each pull request, with no secrets, what `npm test`, `npm run typecheck` and
-`infra/ship.sh` run. `npm test` covers the marker (`ai/` has its own `npm ci`), the voice eval's graders and infra too. The server tests' Redis is the
-stack's, on port 56379; under `CI` a missing one fails instead of being left out. Dependabot asks once a week. `SHIP_RELEASES=on` makes a GitHub
+`infra/ship.sh` runs every check on the machine it ships from; GitHub runs none. `npm test` covers the marker (`ai/` has its own `npm ci`), the voice eval's graders and infra too. The server tests' Redis is the
+stack's, on port 56379; under `CI` a missing one fails instead of being left out. `SHIP_RELEASES=on` makes a GitHub
 release of each ship (`step_release`).
 
 ## Pages turned

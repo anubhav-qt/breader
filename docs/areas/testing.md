@@ -1,6 +1,6 @@
 # Testing
 
-Where the tests run, what GitHub checks, the browser tests, the golden sets and load tests. Main folders:
+Where the tests run, the browser tests, the golden sets and load tests. Main folders:
 `server/test/`, `e2e/`, `evals/`, `infra/load/`.
 
 Every command: [AGENTS.md](../../AGENTS.md), Commands.
@@ -10,8 +10,8 @@ Every command: [AGENTS.md](../../AGENTS.md), Commands.
 - Tests run from the Docker test stack, not this checkout (see the owner's memory notes).
 - Server tests: `npm test -w server` (needs the stack). App tests: `npm test -w frontend`.
 - Lint: `npm run lint`, the root's `eslint.config.mjs` for the server, shared, ai, evals and `e2e/`, the app's own after it.
-- GitHub runs every check on each push (`.github/workflows/ci.yml`); `npm test` covers the server, app, marker and
-  infra.
+- Every check runs on the owner's Mac, before a ship (`infra/ship.sh`): no GitHub CI, no Dependabot. `npm test` covers the
+  server, app, marker and infra.
 
 ## Browser tests
 

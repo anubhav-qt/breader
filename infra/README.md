@@ -753,8 +753,8 @@ the local stand-ins, pushes, publishes a new panel model round, builds and pushe
 migrates the primary, calls each deploy hook, builds and uploads the app, then waits until every
 server and the app are on the new commit. It then asks each standby (`VITE_API_STANDBY`), which is
 updated by hand, which release it's on, and fails when one is over 14 days older (`STANDBY_DAYS`): run
-`sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. GitHub runs the same checks on each push to
-`dev` and each pull request (`.github/workflows/ci.yml`). With `SHIP_RELEASES=on` in `infra/.env.ship`, the last step
+`sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. No check runs on
+GitHub: all of them run here. With `SHIP_RELEASES=on` in `infra/.env.ship`, the last step
 makes a release on GitHub named by the day, from the commits since the one before.
 A What's new note at the top of `frontend/src/features/news/notes.ts` goes in only after the owner
 approves each line (ship.sh doesn't demand one): readers from before see it once, in a dialog over the library, and only once for an account, an address and a device (the

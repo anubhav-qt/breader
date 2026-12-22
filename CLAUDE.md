@@ -26,7 +26,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - `admin.md`: the owner's page, Infra, readers' feedback.
 - `trackers.md`: AniList, MyAnimeList and MangaBaka, import and sync.
 - `app.md`: offline, errors, addresses, touch, toasts, crawlers, translation, the guide, What's new.
-- `testing.md`: the test stack, GitHub's checks, browser tests, golden sets, load tests.
+- `testing.md`: the test stack, browser tests, golden sets, load tests.
 
 Short paths there start at `frontend/`, `frontend/src/`, its `features/` or `features/reader/`, `server/src/` or `ai/tools/`.
 

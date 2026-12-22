@@ -60,7 +60,6 @@ More on the stack is in [infra/README.md](../infra/README.md).
    npx playwright install --only-shell chromium webkit   # once
    npm run test:browser
    ```
-   GitHub runs the same on your pull request.
 6. Open a pull request into `dev` and fill in the template. A review follows within a few days.
 
 ## How the code reads
