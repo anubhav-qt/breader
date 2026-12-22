@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FeedLibrary } from '@breader/shared/protocol';
 import { categoryOf, type Category } from '../../books/category';
 import { IconSearch } from '../../components/icons';
-import { isYours, refreshFeed, shelfRecord, useShared, warmLibrary } from '../../data/shelf';
+import { Ring } from '../../components/Ring';
+import { isYours, shelfRecord, useShared, warmLibrary } from '../../data/shelf';
 import { withReading, type ShelfItem } from '../../data/useLibrary';
 import { Row } from '../gallery/Shelves';
 import type { Shelf } from '../gallery/shelving';
@@ -83,7 +84,7 @@ export function PublicFeed({ category, adult, coversOnly, now, hidden, onLibrary
     body = (
       <div className="gallery-empty">
         <p>Couldn’t open the feed</p>
-        <button type="button" className="btn btn-quiet" onClick={() => void refreshFeed()}>Try again</button>
+        <Ring size={22} />
       </div>
     );
   } else if (shelves.length === 0 && text.trim()) {

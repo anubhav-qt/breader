@@ -4,8 +4,9 @@ import { IconCaret, IconCheck, IconSliders } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { RequestedTag, RequestField } from '../../components/Request';
 import { Ring } from '../../components/Ring';
+import { keepAsking, type Failed } from '../../lib/keepTrying';
 import { langName } from '../../lib/mangadex';
-import { askableFor, askLanguage, askSource, byName, firstThenByName, isLastOn, isOn, lookOf, messageOf, orderOnce, pickSource, readSources, readStore, shownOf, useSources } from './sources';
+import { askableFor, askLanguage, askSource, byName, firstThenByName, isLastOn, isOn, lookOf, messageOf, orderOnce, pickSource, readSources, readStore, shownOf, sourcesNow, useSources } from './sources';
 import { canAskLang, inLangs, keepLangs, langsOf, pickedLangs, pickedName, sourceLangName, useKeptLangs, withLang } from './sourceLangs';
 import '../add/addTo.css';
 import '../gallery/groups.css';
@@ -234,19 +235,21 @@ export function SourcesWindow({ onLibrary, onClose }: Props) {
   const askingNow = useRef(false);
   // The library's own ticked as the fresh list says, once: they go first until the window closes.
   const [firstOnes, setFirstOnes] = useState<ReadonlySet<string> | null>(null);
+  /** Why the list isn't here, while it isn't. */
+  const [failed, setFailed] = useState<Failed | null>(null);
 
   /** The list, fresh: a reader with no library gets one first. Its order is fixed the first time. */
-  const load = () => {
-    const read = onLibrary().then(
-      () => readSources(),
-      () => readSources(),
-    );
-    read.then(() => setFirstOnes(orderOnce));
+  const load = async () => {
+    await onLibrary().catch(() => {});
+    await readSources();
+    const read = sourcesNow();
+    if (read.state === 'failed') throw read.why;
+    setFirstOnes(orderOnce);
   };
 
   // As it opens: another device may have changed it.
   useEffect(() => {
-    load();
+    return keepAsking(load, setFailed);
     // Once, as it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -318,11 +321,11 @@ export function SourcesWindow({ onLibrary, onClose }: Props) {
 
   // Rows wait for the fresh list (firstOnes), so none moves under the pointer once they show.
   let body = <div className="srcs-wait"><Ring size={22} /></div>;
-  if (sources.state === 'failed') {
+  if (sources.state === 'failed' && failed) {
     body = (
       <div className="srcs-failed">
-        <p className="at-error" role="alert">{sources.message}</p>
-        <button type="button" className="btn btn-quiet" onClick={load}>Try again</button>
+        <p className="at-error" role="alert">{failed.message}</p>
+        {failed.trying && <Ring size={16} />}
       </div>
     );
   } else if (sources.state === 'ready' && firstOnes) {

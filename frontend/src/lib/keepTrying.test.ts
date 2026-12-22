@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, OfflineError } from '../lib/api';
-import { canComeBack, keepOpening, waitAfter } from './keepOpening';
+import { ApiError, OfflineError } from './api';
+import { canComeBack, keepAsking, keepTrying, waitAfter, whyNot } from './keepTrying';
 
-vi.mock('../lib/api', () => {
+vi.mock('./api', () => {
   class ApiError extends Error {
     status: number;
     constructor(status: number, _code: string, message: string) {
@@ -62,7 +62,7 @@ describe('keeping on opening a book', () => {
     });
     const onWait = vi.fn();
     const onBroken = vi.fn();
-    stop = keepOpening({ open, onWait, onBroken });
+    stop = keepTrying({ run: open, onWait, onBroken });
     return { open, onWait, onBroken };
   }
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -137,7 +137,7 @@ describe('keeping on opening a book', () => {
     let fail = () => {};
     const open = vi.fn(() => new Promise<void>((_, no) => { fail = () => no(away()); }));
     const onWait = vi.fn();
-    stop = keepOpening({ open, onWait, onBroken: vi.fn() });
+    stop = keepTrying({ run: open, onWait, onBroken: vi.fn() });
     stop();
     fail();
     await pass(600_000);
@@ -145,5 +145,38 @@ describe('keeping on opening a book', () => {
     await pass(0);
     expect(open).toHaveBeenCalledTimes(1);
     expect(onWait).not.toHaveBeenCalled();
+  });
+});
+
+describe('why something isn’t here', () => {
+  const page = new EventTarget();
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', page);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('is said without asking the reader to try again', () => {
+    expect(whyNot(new ApiError(503, 'manga_busy', 'MangaDex is busy just now. Try again in a minute.'))).toBe('MangaDex is busy just now.');
+    expect(whyNot(new ApiError(503, 'manga_cut', 'The search was cut off. Try again.'))).toBe('The search was cut off.');
+    expect(whyNot(new ApiError(404, 'gone', 'That series is gone.'))).toBe('That series is gone.');
+    expect(whyNot(new Error('Try again is a song. It’s fine.'))).toBe('Try again is a song. It’s fine.');
+    expect(whyNot(new OfflineError())).toBe('Breader can’t be reached right now.');
+    expect(whyNot('what?')).toBe('Breader couldn’t reach it.');
+  });
+
+  it('says it’s still being tried while the server is away, and that it isn’t once it can’t come', async () => {
+    const tries = [away(), new ApiError(404, 'gone', 'Gone.')];
+    const failed = vi.fn();
+    const stop = keepAsking(async () => { throw tries.shift(); }, failed);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(failed.mock.calls).toEqual([[{ message: 'Breader can’t be reached right now.', trying: true }]]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(failed).toHaveBeenLastCalledWith({ message: 'Gone.', trying: false });
+    expect(failed).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

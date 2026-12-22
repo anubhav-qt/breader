@@ -5,6 +5,7 @@ import { ANILIST_SORTS, FIND_STEP, MANGA_KINDS, seriesName, type AniCard, type A
 import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
+import { keepAsking, type Failed } from '../../lib/keepTrying';
 import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
 import { AniTile } from './AniTile';
 import { MangaCover } from './MangaCover';
@@ -79,7 +80,7 @@ function shownKinds(saved: MangaKind[]): MangaKind[] {
  */
 type Found =
   | { state: 'loading' }
-  | { state: 'error'; message: string }
+  | { state: 'failed'; failed: Failed }
   | { state: 'ready'; ask: string; items: MangaFound[]; next: string | null; coming?: boolean; short?: boolean; closest?: string[] };
 
 /** What one lot found, and where the one after it starts. */
@@ -97,7 +98,7 @@ const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 let kept: { text: string; found: Extract<Found, { state: 'ready' }>; top: number } | null = null;
 
 /** An AniList list's cards as far as they've been shown. ask: the list they're of (aniKey). */
-type AniFound = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; ask: string; items: AniCard[]; next: number | null };
+type AniFound = { state: 'loading' } | { state: 'failed'; failed: Failed } | { state: 'ready'; ask: string; items: AniCard[]; next: number | null };
 /** The AniList list last shown, and how far down it was, as kept is for the sites'. */
 let keptAni: { found: Extract<AniFound, { state: 'ready' }>; top: number } | null = null;
 
@@ -107,9 +108,10 @@ const SEARCH_MOST = 200;
 /**
  * The series the manga walk saved for a search, as far as Find more has gone. ask: the search
  * they're for (shelfKeyOf). steps: Find more pressed. exact: the first page held only the series
- * going by the very name searched for. asking: a page is coming. failed: why a page didn't come.
+ * going by the very name searched for. asking: a page is coming. failed: why a page didn't
+ * come, while it's asked for again by itself.
  */
-type Shelf = { ask: string; items: SavedSeries[]; exact: boolean; more: boolean; steps: number; asking: boolean; failed: string | null };
+type Shelf = { ask: string; items: SavedSeries[]; exact: boolean; more: boolean; steps: number; asking: boolean; failed: Failed | null };
 
 /** The last few searches' saved series, by shelfKeyOf, so going back to one shows it as it was. */
 const shelves = new Map<string, Shelf>();
@@ -162,11 +164,6 @@ function cardOf(e: Entry, have: ReadonlySet<string>, onPick: (found: MangaFound[
 /** How wide a card shows, for its cover's sizes. */
 const TILE_SIZES = '(max-width: 720px) 32vw, 190px';
 
-function messageOf(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  return 'Breader couldn’t reach it.';
-}
-
 export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onPick, onLibrary }: Props) {
   const labels = useLabels();
   const [text, setText] = useState(() => kept?.text ?? '');
@@ -180,9 +177,8 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const back = useRef(!kept?.text.trim() && isAni(prefs.sort) ? keptAni?.top ?? 0 : kept?.top ?? 0);
   const restored = useRef(kept?.found);
   const aniRestored = useRef(keptAni?.found);
-  const [tries, setTries] = useState(0);
-  /** Try again pressed under the saved half's error. */
-  const [shelfTries, setShelfTries] = useState(0);
+  /** Stops asking for the saved series Find more wants: as another search starts. */
+  const stopMore = useRef(() => {});
   const end = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   /** The line of dots, sliding sideways on a phone: whether there's more of it either way. */
@@ -295,12 +291,13 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     if (aniSort) return;
     if (!sourcesRead) return;
     // Back from a chapter, with what was showing: it stays.
-    if (found === restored.current && found.ask === askKey && !tries) return;
+    if (found === restored.current && found.ask === askKey) return;
     let live = true;
     back.current = 0;
     const ask = askKey;
     const hit = lots.get(ask);
-    const had = hit && Date.now() - hit.at < LOT_MS && !tries ? hit.found : null;
+    let had: Extract<Found, { state: 'ready' }> | null = null;
+    if (hit && Date.now() - hit.at < LOT_MS) had = hit.found;
     setFound(had ?? { state: 'loading' });
     scroller.current?.scrollTo({ top: 0 });
     // The first lot shows as each place brings its series, not once the slowest has. Over one
@@ -314,22 +311,27 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
         return { state: 'ready', ask, items: joined(shown, items, q), next, coming, short, closest };
       });
     };
-    mangadex.searchAsItComes(searchOf(null), (items) => add({ items, next: null }, true)).then(
-      (r) => {
-        const l = lots.get(ask);
-        if (l) l.at = Date.now();
-        add(r, false);
-      },
-      (e) => {
+    const search = async () => {
+      const r = await mangadex.searchAsItComes(searchOf(null), (items) => add({ items, next: null }, true));
+      const l = lots.get(ask);
+      if (l) l.at = Date.now();
+      add(r, false);
+    };
+    const stop = keepAsking(search, (failed) => {
+      setFound((f) => {
         // One shown from before stays, rather than going to an error.
-        if (live) setFound((f) => (had && f.state === 'ready' && f.ask === ask ? f : { state: 'error', message: messageOf(e) }));
-      },
-    );
-    return () => { live = false; };
+        if (had && f.state === 'ready' && f.ask === ask) return f;
+        return { state: 'failed', failed };
+      });
+    });
+    return () => {
+      live = false;
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askKey, tries, aniSort, sourcesRead]);
+  }, [askKey, aniSort, sourcesRead]);
 
-  // The closest the walk saved for a search, beside the sites'. Not reaching them says so, with Try again.
+  // The closest the walk saved for a search, beside the sites'. Not reaching them says so, and asks again by itself.
   const shelfAsk = (skip: number) => saved.page({ q, skip, lang: prefs.lang, adult: prefs.adult, adultOnly: prefs.adultOnly, kinds });
   useEffect(() => {
     if (!q) return;
@@ -341,13 +343,18 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     }
     let live = true;
     setShelf({ ask, items: [], exact: false, more: false, steps: 0, asking: true, failed: null });
-    shelfAsk(0).then(
-      (r) => { if (live) setShelf({ ask, items: r.items, exact: r.exact, more: r.more, steps: 0, asking: false, failed: null }); },
-      (e) => { if (live) setShelf({ ask, items: [], exact: false, more: false, steps: 0, asking: false, failed: messageOf(e) }); },
-    );
-    return () => { live = false; };
+    const first = async () => {
+      const r = await shelfAsk(0);
+      if (live) setShelf({ ask, items: r.items, exact: r.exact, more: r.more, steps: 0, asking: false, failed: null });
+    };
+    const stop = keepAsking(first, (failed) => setShelf({ ask, items: [], exact: false, more: false, steps: 0, asking: false, failed }));
+    return () => {
+      live = false;
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shelfKey, shelfTries]);
+  }, [shelfKey]);
+  useEffect(() => () => stopMore.current(), [shelfKey]);
 
   useEffect(() => {
     if (!shelf || shelf.asking || shelf.failed) return;
@@ -362,19 +369,22 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     if (findingMore.current === ask) return;
     findingMore.current = ask;
     setShelf({ ...s, steps, asking: true, failed: null });
-    shelfAsk(s.items.length).then(
-      (r) => setShelf((f) => {
+    const rest = async () => {
+      const r = await shelfAsk(s.items.length);
+      setShelf((f) => {
         if (!f || f.ask !== ask) return f;
         // The walk saves more as it goes, which moves the rest along: one shown already isn't shown twice.
         const shown = new Set(f.items.map(savedId));
         const fresh = r.items.filter((x) => !shown.has(savedId(x)));
-        return { ...f, items: [...f.items, ...fresh], more: r.more, asking: false };
-      }),
-      (e) => setShelf((f) => {
+        return { ...f, items: [...f.items, ...fresh], more: r.more, asking: false, failed: null };
+      });
+      if (findingMore.current === ask) findingMore.current = null;
+    };
+    stopMore.current = keepAsking(rest, (failed) => {
+      setShelf((f) => {
         if (!f || f.ask !== ask) return f;
-        return { ...f, more: false, asking: false, failed: messageOf(e) };
-      }),
-    ).finally(() => {
+        return { ...f, more: false, asking: false, failed };
+      });
       if (findingMore.current === ask) findingMore.current = null;
     });
   };
@@ -390,32 +400,25 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     askMore(s, s.steps + 1);
   };
 
-  /** Try again on the saved half alone: the page that didn't come, the first or Find more's. */
-  const retryShelf = () => {
-    if (!shelfNow || shelfNow.asking) return;
-    if (shelfNow.items.length > 0) {
-      askMore(shelfNow, shelfNow.steps);
-      return;
-    }
-    shelves.delete(shelfNow.ask);
-    setShelfTries((n) => n + 1);
-  };
-
   // An AniList list: its first page, then the rest as the end comes near, as the sites' lots are.
   useEffect(() => {
     if (!aniSort) return;
-    if (ani === aniRestored.current && ani.state === 'ready' && ani.ask === aniKey && !tries) return;
+    if (ani === aniRestored.current && ani.state === 'ready' && ani.ask === aniKey) return;
     let live = true;
     back.current = 0;
     setAni({ state: 'loading' });
     scroller.current?.scrollTo({ top: 0 });
-    aniPage(1).then(
-      (r) => { if (live) setAni({ state: 'ready', ask: aniKey, items: r.items, next: r.next }); },
-      (e) => { if (live) setAni({ state: 'error', message: messageOf(e) }); },
-    );
-    return () => { live = false; };
+    const first = async () => {
+      const r = await aniPage(1);
+      if (live) setAni({ state: 'ready', ask: aniKey, items: r.items, next: r.next });
+    };
+    const stop = keepAsking(first, (failed) => setAni({ state: 'failed', failed }));
+    return () => {
+      live = false;
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aniKey, tries]);
+  }, [aniKey]);
 
   useEffect(() => {
     if (ani.state !== 'ready') return;
@@ -638,11 +641,10 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
       {Array.from({ length: n }, (_, i) => <span key={i} className="mdx-card is-ghost"><span className="mdx-cover" /></span>)}
     </div>
   );
-  const again = () => setTries((n) => n + 1);
-  const failed = (message: string, retry: () => void = again) => (
+  const failedNote = ({ message, trying }: Failed) => (
     <div className="mdx-note">
       <p>{message}</p>
-      <button type="button" className="btn btn-quiet" onClick={retry}>Try again</button>
+      {trying && <Ring size={22} />}
     </div>
   );
   const siteCard = (c: Card) => (
@@ -659,8 +661,8 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
   let body;
   if (aniSort) {
-    if (ani.state === 'error') {
-      body = failed(ani.message);
+    if (ani.state === 'failed') {
+      body = failedNote(ani.failed);
     } else if (ani.state === 'loading' || ani.ask !== aniKey || (aniShown.length === 0 && (!aniSettled || ani.next))) {
       // Shown only once a site has it: until the first is found, as a list loading.
       body = (
@@ -709,10 +711,10 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
 
     if (tiles.length === 0 && searchEnd === 'loading') {
       body = ghosts(FIND_STEP * 2);
-    } else if (tiles.length === 0 && found.state === 'error') {
-      body = failed(found.message);
+    } else if (tiles.length === 0 && found.state === 'failed') {
+      body = failedNote(found.failed);
     } else if (tiles.length === 0 && shelfNow?.failed) {
-      body = failed(shelfNow.failed, retryShelf);
+      body = failedNote(shelfNow.failed);
     } else if (tiles.length === 0 && searchEnd === 'none') {
       body = (
         <div className="mdx-note">
@@ -739,8 +741,8 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
               </li>
             )}
           </ul>
-          {found.state === 'error' && failed(found.message)}
-          {found.state !== 'error' && shelfNow?.failed && failed(shelfNow.failed, retryShelf)}
+          {found.state === 'failed' && failedNote(found.failed)}
+          {found.state !== 'failed' && shelfNow?.failed && failedNote(shelfNow.failed)}
           <div ref={end} className="mdx-end">
             {searchEnd === 'loading' && <Ring size={22} />}
             {searchEnd === 'more' && <button type="button" className="btn btn-quiet mdx-more-end" onClick={findMore}>Find more</button>}
@@ -748,8 +750,8 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
         </>
       );
     }
-  } else if (found.state === 'error') {
-    body = failed(found.message);
+  } else if (found.state === 'failed') {
+    body = failedNote(found.failed);
   } else if (found.state !== 'ready') {
     body = ghosts(12);
   } else if (items.length > 0 || found.next) {

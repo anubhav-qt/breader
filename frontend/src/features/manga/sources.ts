@@ -16,7 +16,7 @@ import { inLangs, keptLangsNow, langsOff, pickedLangs } from './sourceLangs';
 export type SourcesState =
   | { state: 'loading' }
   | { state: 'ready'; list: ExtensionsAnswer }
-  | { state: 'failed'; message: string };
+  | { state: 'failed'; why: unknown };
 
 let current: SourcesState = { state: 'loading' };
 const subscribers = new Set<() => void>();
@@ -54,7 +54,7 @@ export function readSources(): Promise<void> {
     .then(
       (list) => setCurrent({ state: 'ready', list: withDefaults(list) }),
       (e) => {
-        if (current.state !== 'ready') setCurrent({ state: 'failed', message: messageOf(e) });
+        if (current.state !== 'ready') setCurrent({ state: 'failed', why: e });
       },
     )
     .finally(() => {

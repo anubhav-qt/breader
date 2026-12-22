@@ -56,7 +56,8 @@ function answerTo(path: string, s: Series): unknown {
   return null;
 }
 
-const HEADERS = { 'access-control-allow-origin': '*' };
+/** Read by the app's page alone, its asks with a cookie and without. */
+export const HEADERS = { 'access-control-allow-origin': WEB, 'access-control-allow-credentials': 'true' };
 
 export async function pretendManga(context: BrowserContext, s: Series) {
   await context.route((url) => url.origin === API && /^\/v1\/manga(\/|$)/.test(url.pathname), async (route: Route) => {

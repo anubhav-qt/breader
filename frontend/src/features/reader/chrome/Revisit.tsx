@@ -1,5 +1,7 @@
-import { useCallback, useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import type { RevisitEntry, RevisitResponse } from '@breader/shared/ai';
+import { Ring } from '../../../components/Ring';
+import { keepAsking, type Failed } from '../../../lib/keepTrying';
 import { chapterAt, chapterName, type Chapter } from '../chapters';
 
 /*
@@ -66,22 +68,27 @@ interface Shown extends RevisitEntry {
 /** The window in the middle: the scope's people, places and words. */
 export function RevisitWindow({ chapters, current, scope, load }: WindowProps) {
   const [got, setGot] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Failed | null>(null);
   const [tab, setTab] = useState<Tab>('people');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   // The chapter it opened in: reading on underneath doesn't change what's shown.
   const [at] = useState(current);
 
-  const fetchNotes = useCallback(() => {
-    setError(null);
+  useEffect(() => {
     let live = true;
-    load()
-      .then((g) => { if (live) setGot(g); })
-      .catch(() => { if (live) setError('Can’t reach your notes'); });
-    return () => { live = false; };
+    const fetchNotes = async () => {
+      const notes = await load();
+      if (!live) return;
+      setGot(notes);
+      setFailed(null);
+    };
+    const stop = keepAsking(fetchNotes, setFailed);
+    return () => {
+      live = false;
+      stop();
+    };
   }, [load]);
-  useEffect(fetchNotes, [fetchNotes]);
 
   // The scope's sections: from its first chapter's start up to the next chapter after this one.
   const from = scope === 'chapter' ? at : scope === 'recent' ? Math.max(0, at - 4) : 0;
@@ -102,7 +109,10 @@ export function RevisitWindow({ chapters, current, scope, load }: WindowProps) {
 
   const toggle = (key: number) => setOpen((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const title = SCOPES.find((s) => s.v === scope)!.label;
-  const status = error ?? (!got ? 'Finding…' : got.offline ? 'Offline: from last time' : null);
+  let status: string | null = null;
+  if (failed) status = 'Can’t reach your notes';
+  else if (!got) status = 'Finding…';
+  else if (got.offline) status = 'Offline: from last time';
 
   /** Events, each chapter's name before its first one when the scope has more than one. */
   const events = (did: Array<[number, number, string]>) =>
@@ -147,7 +157,7 @@ export function RevisitWindow({ chapters, current, scope, load }: WindowProps) {
         {status && (
           <div className="rv-status" role="status">
             <p className="p-note">{status}</p>
-            {error && <button type="button" className="rv-again" onClick={fetchNotes}>Try again</button>}
+            {failed?.trying && <Ring size={16} />}
           </div>
         )}
       </div>

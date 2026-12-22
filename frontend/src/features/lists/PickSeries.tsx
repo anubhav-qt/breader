@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MangaFound } from '@breader/shared/manga';
 import { Ring } from '../../components/Ring';
+import { keepAsking, whyNot, type Failed } from '../../lib/keepTrying';
 import { mangadex } from '../../lib/mangadex';
 import { entriesOf, viewOf, type Entry } from '../manga/found';
 import { askedOf, MOST_ASKED } from './words';
@@ -26,12 +27,7 @@ interface Props {
 type Found =
   | { state: 'loading' }
   | { state: 'ready'; entries: Entry[]; next: string | null }
-  | { state: 'error'; message: string };
-
-const messageOf = (e: unknown) => {
-  if (e instanceof Error) return e.message;
-  return 'The sites didn’t answer. Try again.';
-};
+  | { state: 'failed'; failed: Failed };
 
 /**
  * Check, for a series found by its name alone that isn't the one on the list: the closest the sites
@@ -45,6 +41,10 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
   const [more, setMore] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Why Find more's lot isn't here, while it's asked for again by itself. */
+  const [moreFailed, setMoreFailed] = useState<Failed | null>(null);
+  /** Stops asking for Find more's lot: as another search starts, or this closes. */
+  const stopMore = useRef(() => {});
   const open = useRef(true);
   /** What's asked now, for an answer that comes after the reader typed something else. */
   const askedNow = useRef(asked);
@@ -71,11 +71,17 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
     // A new search: what went wrong with the last one is past.
     setError(null);
     setMore(false);
-    mangadex.search({ q: asked, lang, sort: 'relevance', adult }).then(
-      (r) => { if (live) setFound({ state: 'ready', entries: entriesOf(r.items), next: r.next }); },
-      (e) => { if (live) setFound({ state: 'error', message: messageOf(e) }); },
-    );
-    return () => { live = false; };
+    setMoreFailed(null);
+    const search = async () => {
+      const r = await mangadex.search({ q: asked, lang, sort: 'relevance', adult });
+      if (live) setFound({ state: 'ready', entries: entriesOf(r.items), next: r.next });
+    };
+    const stop = keepAsking(search, (failed) => setFound({ state: 'failed', failed }));
+    return () => {
+      live = false;
+      stop();
+      stopMore.current();
+    };
   }, [asked, lang, adult]);
 
   const isCurrent = (e: Entry) => e.found.some((f) => current.includes(f.card.id));
@@ -84,7 +90,7 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
   const visible = entries.slice(0, shown);
   const hasMore = found.state === 'ready' && entries.length > 0 && (entries.length > shown || found.next !== null);
 
-  const findMore = async () => {
+  const findMore = () => {
     if (found.state !== 'ready' || more) return;
     if (entries.length > shown || found.next === null) {
       setShown(shown + STEP);
@@ -92,10 +98,11 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
     }
     setMore(true);
     const ask = asked;
+    const next = found.next;
     // An answer for a search the reader has typed over since changes nothing.
     const stale = () => !open.current || ask !== askedNow.current;
-    try {
-      const r = await mangadex.search({ q: ask, lang, sort: 'relevance', adult, next: found.next });
+    const nextLot = async () => {
+      const r = await mangadex.search({ q: ask, lang, sort: 'relevance', adult, next });
       if (stale()) return;
       setFound((f) => {
         if (f.state !== 'ready') return f;
@@ -103,11 +110,12 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
       });
       setShown(shown + STEP);
       setMore(false);
-    } catch (e) {
-      if (stale()) return;
-      setError(messageOf(e));
-      setMore(false);
-    }
+      setMoreFailed(null);
+    };
+    stopMore.current = keepAsking(nextLot, (failed) => {
+      setMoreFailed(failed);
+      setMore(failed.trying);
+    });
   };
 
   // A page with nothing but the series itself: the next is asked for, not "No matches" yet.
@@ -115,8 +123,14 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
   const findMoreNow = useRef(findMore);
   findMoreNow.current = findMore;
   useEffect(() => {
-    if (onlyItself && !more && error === null) void findMoreNow.current();
-  }, [onlyItself, more, error]);
+    if (onlyItself && !more && moreFailed === null) findMoreNow.current();
+  }, [onlyItself, more, moreFailed]);
+
+  /** Why the series asked for aren't here, while they aren't. */
+  let failed = moreFailed;
+  if (found.state === 'failed') failed = found.failed;
+  let waiting = found.state === 'loading' || onlyItself;
+  if (failed) waiting = failed.trying;
 
   const pick = async (e: Entry, clicks: number) => {
     // A double click's second click may land on a row that Find more just put under the pointer.
@@ -127,7 +141,7 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
     try {
       await onPick(e.found);
     } catch (err) {
-      if (open.current) setError(messageOf(err));
+      if (open.current) setError(whyNot(err));
     } finally {
       if (open.current) setPicking(null);
     }
@@ -153,11 +167,11 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
           );
         })}
       </ul>
-      {(found.state === 'loading' || (onlyItself && error === null)) && <p className="ps-wait" aria-hidden="true"><Ring size={16} /></p>}
+      {waiting && <p className="ps-wait" aria-hidden="true"><Ring size={16} /></p>}
       {found.state === 'ready' && entries.length === 0 && found.next === null && <p className="ps-wait">No matches</p>}
-      {found.state === 'error' && <p className="il-error" role="alert">{found.message}</p>}
+      {failed && <p className="il-error" role="alert">{failed.message}</p>}
       {hasMore && (
-        <button type="button" className="btn btn-ghost ps-more" disabled={more || picking !== null} onClick={() => void findMore()}>
+        <button type="button" className="btn btn-ghost ps-more" disabled={more || picking !== null} onClick={findMore}>
           {more ? 'Finding…' : 'Find more'}
         </button>
       )}

@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chaptersOf, makeCbz, makeSeriesPdf, saveFile, type Made } from '../../books/exportManga';
 import { FULL, keepChapters, letGo, outOfRoom, stopKeeping, useKept } from '../../books/kept';
 import { remoteOf, wholeSeries } from '../../books/remote';
 import type { RemoteChapter } from '../../books/types';
 import type { ShelfItem } from '../../data/useLibrary';
+import { keepAsking, type Failed } from '../../lib/keepTrying';
 import { readMangaPrefs } from '../../lib/mangadex';
 import { IconDownload } from '../../components/icons';
 import { Ring } from '../../components/Ring';
@@ -15,7 +16,7 @@ const SAVER_MB = 0.12;
 type Plan =
   | { state: 'counting' }
   | { state: 'ready'; key: string; chapters: RemoteChapter[] }
-  | { state: 'error'; text: string };
+  | { state: 'failed'; failed: Failed };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -48,6 +49,9 @@ export function Download({ book }: { book: ShelfItem }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [making, setMaking] = useState<{ what: 'CBZ' | 'PDF'; done: number; of: number } | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
+  /** Stops asking for its chapters: as its menu closes, or another ask takes over. */
+  const stopAsking = useRef(() => {});
+  useEffect(() => () => stopAsking.current(), []);
   if (!key) return null;
 
   const done = Object.values(kept).filter((k) => k.done);
@@ -55,14 +59,14 @@ export function Download({ book }: { book: ShelfItem }) {
   const going = now !== null || queued > 0;
   const left = plan?.state === 'ready' ? plan.chapters.filter((c) => !kept[c.id]?.done) : [];
 
-  const ask = async () => {
+  const ask = () => {
     setPlan({ state: 'counting' });
-    try {
+    const count = async () => {
       const whole = await wholeSeries(book.url);
       setPlan({ state: 'ready', ...whole });
-    } catch (e) {
-      setPlan({ state: 'error', text: e instanceof Error ? e.message : 'Its chapters couldn’t be found just now.' });
-    }
+    };
+    stopAsking.current();
+    stopAsking.current = keepAsking(count, (failed) => setPlan({ state: 'failed', failed }));
   };
   const start = () => {
     if (plan?.state !== 'ready') return;
@@ -91,6 +95,7 @@ export function Download({ book }: { book: ShelfItem }) {
     }
   };
 
+  const download = <button type="button" className="ep-mini" onClick={ask}><IconDownload /><span>Download</span></button>;
   let note: string | null = null;
   let actions: ReactNode;
   let saves: ReactNode = null;
@@ -101,9 +106,10 @@ export function Download({ book }: { book: ShelfItem }) {
   } else if (plan?.state === 'counting') {
     note = 'Counting its chapters…';
     actions = <Ring size={15} />;
-  } else if (plan?.state === 'error') {
-    note = plan.text;
-    actions = <button type="button" className="ep-mini" onClick={() => void ask()}>Try again</button>;
+  } else if (plan?.state === 'failed') {
+    note = plan.failed.message;
+    if (plan.failed.trying) actions = <Ring size={15} />;
+    else actions = download;
   } else if (plan?.state === 'ready') {
     note = left.length ? sizeNote(left) : 'All downloaded.';
     actions = (
@@ -119,7 +125,7 @@ export function Download({ book }: { book: ShelfItem }) {
     actions = (
       <>
         <button type="button" className="ep-mini is-quiet" disabled={making !== null} onClick={() => void letGo(key)}>Remove</button>
-        <button type="button" className="ep-mini" disabled={making !== null} onClick={() => void ask()}>Get the rest</button>
+        <button type="button" className="ep-mini" disabled={making !== null} onClick={ask}>Get the rest</button>
       </>
     );
     saves = (
@@ -130,7 +136,7 @@ export function Download({ book }: { book: ShelfItem }) {
     );
   } else {
     if (full) note = 'This device is out of room to download it.';
-    actions = <button type="button" className="ep-mini" onClick={() => void ask()}><IconDownload /><span>Download</span></button>;
+    actions = download;
   }
 
   return (

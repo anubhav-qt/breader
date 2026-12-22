@@ -6,8 +6,9 @@ import { remoteCover, remoteOf } from '../books/remote';
 import { feedName } from '../features/shared/facts';
 import type { BookRecord } from '../books/types';
 import { readSetting, writeSetting } from '../features/reader/settings';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, OfflineError } from '../lib/api';
 import { cutText } from '../lib/cutText';
+import { keepTrying } from '../lib/keepTrying';
 import { store } from '../lib/store';
 import { signedIn } from './sync';
 
@@ -432,6 +433,18 @@ export function refreshFeed(): Promise<void> {
     feedFetching = null;
   });
   return feedFetching;
+}
+
+/** The feed as Public opens. With none from before to show, it's asked for until it comes; the returned stop ends that. */
+export function openFeed(): () => void {
+  return keepTrying({
+    run: async () => {
+      await refreshFeed();
+      if (shared.feed.state === 'error') throw new OfflineError();
+    },
+    onWait: () => {},
+    onBroken: () => {},
+  });
 }
 
 /**

@@ -23,7 +23,6 @@ import { Toast, type ToastMessage } from './components/Toast';
 import { AudiobookHost, AudiobookNav } from './features/audiobook/Audiobook';
 import { AddWhat } from './features/add/AddWhat';
 import { Boundary, Piece } from './components/Boundary';
-import { keepOpening } from './books/keepOpening';
 import { lazyPiece } from './lib/lazyPiece';
 import { CATEGORIES, categoryOf, countOf, type Category } from './books/category';
 import { isEmptyFile } from './books/empty';
@@ -40,7 +39,7 @@ import type { AccountResponse, FeedLibrary, NewMutation } from '@breader/shared/
 import { ADULT_RATINGS, namesOf, type MangaFound } from '@breader/shared/manga';
 import type { SyncTracker } from '@breader/shared/trackers';
 import { useLabels } from './data/labels';
-import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
+import { addLibrary, changeToken, forgetOwn, isSaved, isYours, libraryName, openFeed, refreshFeed, refreshLibrary, removeFromLibrary, renameLibrary, saveLibrary, sharedNow, shelfRecord, showLibrary, unsaveLibrary, useShared, yoursAs, type Showing } from './data/shelf';
 import { feedName, onFeedShelf } from './features/shared/facts';
 import { LibraryHead } from './features/shared/LibraryHead';
 import { flush, openWithKey, trackersWaiting, useSyncStatus } from './data/sync';
@@ -70,6 +69,7 @@ import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
 import { cutText } from './lib/cutText';
+import { keepTrying } from './lib/keepTrying';
 import { newId } from './lib/key';
 import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
 import { hashOf, keepHere, keptNow, PERSONAL, PUBLIC, routeNow, seriesId, seriesNow } from './lib/route';
@@ -794,7 +794,7 @@ export default function App() {
   };
 
   // A reader URL opened directly (or reloaded), or a book opened again at a chapter it hadn't got, loads
-  // without the transition: tried again by itself while nobody answers (books/keepOpening.ts).
+  // without the transition: tried again by itself while nobody answers (lib/keepTrying.ts).
   let addressed: string | null = null;
   if (route.name === 'read' && loaded?.id !== route.id && !opening && lib.ready && recordById.has(route.id)) addressed = route.id;
   const openAddressed = useEffectEvent((id: string) => {
@@ -806,8 +806,8 @@ export default function App() {
   const dropAddressed = useEffectEvent((id: string, err: unknown) => leaveBroken(id, err));
   useEffect(() => {
     if (!addressed) return;
-    return keepOpening({
-      open: () => openAddressed(addressed),
+    return keepTrying({
+      run: () => openAddressed(addressed),
       onWait: (err) => waitAddressed(addressed, err),
       onBroken: (err) => dropAddressed(addressed, err),
     });
@@ -1461,7 +1461,7 @@ export default function App() {
   /** Public's count: the feed's libraries with any on this shelf, as the feed shows them. */
   const publicCount = sharing.feed.libraries.filter((l) => onFeedShelf(l, category === 'manga', adultShown)).length;
   // The feed again each time Public opens; a library opened from it, fresh.
-  useEffect(() => { if (tab === 'public') void refreshFeed(); }, [tab]);
+  useEffect(() => { if (tab === 'public') return openFeed(); }, [tab]);
   useEffect(() => { if (peek) void refreshLibrary(peek, true); }, [peek]);
   // Opened by its address on the shelf it has nothing on: the other one, where its books are.
   const showItsShelf = useEffectEvent((l: FeedLibrary) => {

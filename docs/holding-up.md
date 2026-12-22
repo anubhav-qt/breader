@@ -89,7 +89,7 @@ too. Descriptions go through `manga/plain.ts`, names through `decoded` (`shared/
 
 Whatever breaks inside a `Piece` or `Boundary` (`frontend/src/components/Boundary.tsx`) closes alone, never the page. Pieces loaded late use
 `lazyPiece` (`lib/lazyPiece.tsx`), asked for again the next time. The app itself broken shows `AppStopped`. A book opened by its address is tried
-again by itself while nobody answers (`books/keepOpening.ts`); a broken one goes back to the library with one toast. `useLibrary` gives one object
+again by itself while nobody answers (`lib/keepTrying.ts`); a broken one goes back to the library with one toast. `useLibrary` gives one object
 until the library changes.
 
 ## Offline
