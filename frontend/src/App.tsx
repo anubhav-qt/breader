@@ -24,7 +24,6 @@ import { AudiobookHost, AudiobookNav } from './features/audiobook/Audiobook';
 import { AddWhat } from './features/add/AddWhat';
 import { Boundary, Piece } from './components/Boundary';
 import { keepOpening } from './books/keepOpening';
-import { idIn } from './lib/idIn';
 import { lazyPiece } from './lib/lazyPiece';
 import { CATEGORIES, categoryOf, countOf, type Category } from './books/category';
 import { isEmptyFile } from './books/empty';
@@ -73,62 +72,16 @@ import { api, ApiError } from './lib/api';
 import { cutText } from './lib/cutText';
 import { newId } from './lib/key';
 import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
+import { hashOf, keepHere, keptNow, PERSONAL, PUBLIC, routeNow, seriesId, seriesNow } from './lib/route';
 import { springs } from './lib/springs';
 import { reloadsForPiece } from './lib/stale-build';
 import { readLocal, writeLocal } from './lib/store';
+import { useRoute } from './lib/useRoute';
 import './app.css';
 import { Reveal } from './components/Reveal';
 import { OpeningBack } from './components/OpeningBack';
 import type { Elements } from './lib/elements';
 import { allHidden, useAdultShown, withoutAdult } from './lib/adultShown';
-
-/** The library; a book open (#/read/<id>); or a series' page (#/manga/<id>, by the id of the place it was picked in). */
-type Route = { name: 'library' } | { name: 'read'; id: string } | { name: 'series'; id: string };
-
-function parseHash(): Route {
-  const read = idIn(window.location.hash, /^#\/read\/(.+)$/);
-  if (read) return { name: 'read', id: read };
-  const series = idIn(window.location.hash, /^#\/manga\/(.+)$/);
-  if (series) return { name: 'series', id: series };
-  return { name: 'library' };
-}
-
-function sameRoute(a: Route, b: Route): boolean {
-  if (a.name === 'library' || b.name === 'library') return a.name === b.name;
-  return a.name === b.name && a.id === b.id;
-}
-
-function hashOf(route: Route): string {
-  if (route.name === 'read') return `#/read/${encodeURIComponent(route.id)}`;
-  if (route.name === 'series') return `#/manga/${encodeURIComponent(route.id)}`;
-  return window.location.pathname + window.location.search;
-}
-
-/** A series' page: everywhere the series was found, the first the one picked, and what its Back says. */
-/** al: its AniList id, when picked from AniList. fromSeries: opened from another series' page, which Back goes back to. */
-/** kept: opened from a library's card, so its 18+ series open whatever Browse's 18+ is. */
-type SeriesAt = { found: MangaFound[]; from: string; al?: number; fromSeries?: boolean; kept?: boolean };
-
-/**
- * What the app keeps with a place in the browser's history, so Back and Forward, and a reload, find
- * it as it was. inApp: it was gone to from another of the app's places, so the app's own Back steps
- * back there. series: the series' page it is, or that a chapter open was read from, over the library.
- */
-interface Kept { inApp?: boolean; series?: SeriesAt }
-
-function keptNow(): Kept {
-  const s: unknown = window.history.state;
-  if (!s || typeof s !== 'object') return {};
-  return s as Kept;
-}
-
-/** The series' page the place in the history has, where it has one. */
-function seriesNow(route: Route): SeriesAt | null {
-  if (route.name === 'library') return null;
-  return keptNow().series ?? null;
-}
-
-const seriesId = (s: SeriesAt) => s.found[0].card.id;
 
 /** A series in My manga, as found where it's read from: what its card knows, until its page has the rest. */
 /**
@@ -230,6 +183,14 @@ const byRecent = (a: ShelfItem, b: ShelfItem) => b.lastOpened - a.lastOpened;
 /** What stopping sharing some books at once says. */
 function stoppedSharing(n: number, category: Category): string {
   return `Stopped sharing ${countOf(n, category)}`;
+}
+
+/** The shelf the app opens on: the last one, or Browse's when its address is opened. */
+function startCategory(): Category {
+  const at = routeNow();
+  if (at.name === 'library' && at.tab === 'browse') return 'manga';
+  if (readLocal<string>('breader.category.v1', 'books') === 'manga') return 'manga';
+  return 'books';
 }
 
 /** Links that bring the reader back to the app: from Google, and from Breader's emails. */
@@ -348,18 +309,18 @@ export default function App() {
   const lib = useLibrary({ onNotice: (text) => say(text) });
   const sharing = useShared();
   const [now] = useState(() => Date.now());
-  const [route, setRoute] = useState<Route>(parseHash);
-  const [tab, setTab] = useState<Tab>('mine');
-  /** A library opened from the public feed, by its token: it shows as a shared library does, read only. */
-  const [peek, setPeek] = useState<string | null>(null);
-  // Leaving Public by any way closes the library opened from it.
-  if (tab !== 'public' && peek) setPeek(null);
-  /** The library showing: a library opened from the feed is the Shared tab's look, under Public. */
-  let shownTab: Tab = tab;
-  if (tab === 'public' && peek) shownTab = 'shelf';
   /** Books or manga: the shelf both tabs show, as the reader last left it. */
-  const [category, setCategory] = useState<Category>(() => (readLocal<string>('breader.category.v1', 'books') === 'manga' ? 'manga' : 'books'));
+  const [category, setCategory] = useState<Category>(startCategory);
+  const { route, library, sheet, goTo, goBack, swap, openTab } = useRoute((next, kept) => {
+    // Back finds the shelf as it was; Browse is manga's alone.
+    if (next.name !== 'library') return;
+    if (next.tab === 'browse') setCategory('manga');
+    else if (kept.category) setCategory(kept.category);
+  });
   useEffect(() => { writeLocal('breader.category.v1', category); }, [category]);
+  useEffect(() => {
+    if (routeNow().name === 'library') keepHere({ category });
+  }, [category, route]);
   /** The laptop has MangaDex (null until it says), and how this device looks through it. */
   const [mdOn, setMdOn] = useState<boolean | null>(null);
   /** The + button's question: books or manga. */
@@ -367,8 +328,6 @@ export default function App() {
   const [mdPrefs, setMdPrefs] = useState<MangaPrefs>(readMangaPrefs);
   /** Browse's 18+ being turned on, by its own 18+ or the header's: Mixed or Only 18+ is asked (Browse.tsx). */
   const [asking18, setAsking18] = useState(false);
-  /** A series' page, over the library, and under the reader while a chapter read from it is open. */
-  const [sheet, setSheet] = useState<SeriesAt | null>(() => seriesNow(parseHash()));
   /** A chapter picked on a series' page: where its series opens, this once. */
   const [startAt, setStartAt] = useState<{ id: string; pos: Position } | null>(null);
   useEffect(loadSoon, []);
@@ -379,7 +338,21 @@ export default function App() {
     mangadex.state().then((st) => { if (live) setMdOn(st.on); }, () => { if (live) setMdOn(true); });
     return () => { live = false; };
   }, [category, choosing, mdOn]);
-  if ((category !== 'manga' || mdOn === false) && tab === 'browse') setTab('mine');
+  let tab: Tab = library.tab;
+  const noBrowse = tab === 'browse' && (category !== 'manga' || mdOn === false);
+  if (noBrowse) tab = 'mine';
+  useEffect(() => { if (noBrowse && route.name === 'library') swap(PERSONAL, null); }, [noBrowse, route, swap]);
+  /** The library opened from the public feed, by the short id in its address: it shows as a shared library does, read only. */
+  const peeked = library.tag ? sharing.feed.libraries.find((l) => l.tag === library.tag) : undefined;
+  /** Its token, which reads it. */
+  const peek = peeked?.token ?? null;
+  const openPublic = useCallback((token: string) => {
+    const l = sharedNow().feed.libraries.find((x) => x.token === token);
+    if (l) openTab('public', l.tag);
+  }, [openTab]);
+  /** The library showing: a library opened from the feed is the Shared tab's look, under Public. */
+  let shownTab: Tab = tab;
+  if (peek) shownTab = 'shelf';
   /**
    * Picking books to act on together: where (the shelf, the library and, for a shared one, which)
    * and the ones ticked. It's in the library as it shows, and ends when anything else shows.
@@ -502,47 +475,6 @@ export default function App() {
     }
   }, [say]);
 
-  // Back and Forward, and an address typed in: the place they go to, as the history kept it.
-  useEffect(() => {
-    const onMove = () => {
-      const next = parseHash();
-      setRoute((r) => (sameRoute(r, next) ? r : next));
-      const series = seriesNow(next);
-      setSheet((s) => (s && series && seriesId(s) === seriesId(series) && s.from === series.from ? s : series));
-    };
-    window.addEventListener('popstate', onMove);
-    window.addEventListener('hashchange', onMove);
-    return () => {
-      window.removeEventListener('popstate', onMove);
-      window.removeEventListener('hashchange', onMove);
-    };
-  }, []);
-
-  /** To one of the app's places, a step on in the browser's history, so Back comes back. */
-  const goTo = useCallback((next: Route, series: SeriesAt | null) => {
-    const kept: Kept = { inApp: true };
-    if (series) kept.series = series;
-    window.history.pushState(kept, '', hashOf(next));
-    setRoute(next);
-    setSheet(series);
-  }, []);
-
-  /**
-   * Back to the place this one was gone to from: the browser's own step back, when that's where it
-   * came from; otherwise (an address opened as it is) there, in this one's place.
-   */
-  const goBack = useCallback((to: Route, series: SeriesAt | null) => {
-    setRoute(to);
-    setSheet(series);
-    if (keptNow().inApp) {
-      window.history.back();
-      return;
-    }
-    let kept: Kept | null = null;
-    if (series) kept = { series };
-    window.history.replaceState(kept, '', hashOf(to));
-  }, []);
-
   /** A series' page, over the library. from: what its Back says. */
   const openSeries = useCallback((found: MangaFound[], from: string, more: { al?: number; fromSeries?: boolean; kept?: boolean } = {}) => {
     goTo({ name: 'series', id: found[0].card.id }, { found, from, ...more });
@@ -553,13 +485,8 @@ export default function App() {
       window.history.back();
       return;
     }
-    // Back where it was picked, a reload since or not.
-    if (sheet?.from === 'Browse') {
-      setCategory('manga');
-      setTab('browse');
-    }
-    goBack({ name: 'library' }, null);
-  }, [goBack, sheet]);
+    goBack(library, null);
+  }, [goBack, library, sheet]);
   const pickInBrowse = useCallback((found: MangaFound[], al?: number) => openSeries(found, 'Browse', { al }), [openSeries]);
 
   /* Data for the current view */
@@ -582,11 +509,10 @@ export default function App() {
    * its owner has them. A book of theirs the reader has too, as their own or a copy, is `kept`.
    */
   let showing: Showing = sharing.showing;
-  if (shownTab === 'shelf' && tab === 'public' && peek) {
-    showing = peek;
+  if (peeked) {
+    showing = peeked.token;
     // The reader's own, found in the feed: shown as theirs, not as someone else's to keep from.
-    const ownRow = sharing.feed.libraries.find((l) => l.token === peek)?.own === true;
-    if (ownRow) showing = 'own';
+    if (peeked.own) showing = 'own';
   }
   const others = showing === 'own' ? null : sharing.libs[showing];
   const sharedRecords = useMemo(
@@ -693,7 +619,7 @@ export default function App() {
   const finishOpen = useCallback((id: string) => {
     setOpening(null);
     // Open there already, it's no step on in the history, or Back would only come back to it.
-    const at = parseHash();
+    const at = routeNow();
     if (at.name === 'read' && at.id === id) return;
     // Read from a series' page, the page stays under the reader, for coming back to.
     goTo({ name: 'read', id }, seriesNow(at));
@@ -840,21 +766,20 @@ export default function App() {
     // The shared library showing may hold it: wait until it's fetched.
     if (showing !== 'own' && !others) return;
     if (others?.state === 'loading') return;
-    window.history.replaceState(null, '', hashOf({ name: 'library' }));
-    setRoute({ name: 'library' });
+    swap(PERSONAL, null);
     // Offline, the server may have it still: this browser just couldn't ask.
     let line = 'That book isn’t in this browser.';
     if (syncStatus.state === 'offline' || syncStatus.state === 'error') line = 'Couldn’t find that book. Check your connection and try again.';
     say(line);
-  }, [route, lib.ready, syncStatus.tried, syncStatus.state, opening, loaded, recordById, showing, others, say]);
+  }, [route, lib.ready, syncStatus.tried, syncStatus.state, opening, loaded, recordById, showing, others, say, swap]);
 
   // Back from a book: to the series' page it was read from, or the library.
   const back = useCallback(() => {
     if (route.name === 'read' && loadedId.current === route.id) setClosing({ id: route.id, series: !!sheet });
     if (sheet) goBack({ name: 'series', id: seriesId(sheet) }, sheet);
-    else goBack({ name: 'library' }, null);
+    else goBack(library, null);
     setStartAt(null);
-  }, [route, sheet, goBack]);
+  }, [route, library, sheet, goBack]);
 
   /** Back from a book opened by its address, still loading: that load is dropped when it comes. */
   const leaveLoading = useCallback(() => {
@@ -896,7 +821,7 @@ export default function App() {
   };
   /** A tab that broke is left, and made afresh the next time it's opened. */
   const leaveTab = (t: Tab) => whenBroken(() => {
-    setTab('mine');
+    openTab('mine');
     setSeen((had) => new Set([...had].filter((x) => x !== t)));
   });
 
@@ -907,14 +832,11 @@ export default function App() {
     const rec = remoteSeries.get(route.id);
     const found = rec ? foundOf(rec) : null;
     if (!found) {
-      window.history.replaceState(null, '', hashOf({ name: 'library' }));
-      setRoute({ name: 'library' });
+      swap(PERSONAL, null);
       return;
     }
-    const series = { found, from: labels.mine };
-    window.history.replaceState({ ...keptNow(), series }, '', hashOf(route));
-    setSheet(series);
-  }, [route, sheet, lib.ready, remoteSeries, labels.mine]);
+    swap(route, { found, from: labels.mine });
+  }, [route, sheet, lib.ready, remoteSeries, labels.mine, swap]);
 
   // A chapter not in the book as it's open (a series from a Suwayomi source opens a few at a
   // time): the book opens again, there.
@@ -1081,9 +1003,9 @@ export default function App() {
   const importRead = useCallback((tracker: SyncTracker, lots: ListLots) => {
     setImportOpen(false);
     setCategory('manga');
-    setTab('mine');
+    openTab('mine');
     void runImport(tracker, lots);
-  }, [runImport]);
+  }, [runImport, openTab]);
 
   /** Read from a series' sheet: into My manga if it isn't, then open, at the chapter picked if one was. */
   const readSeries = useCallback(async (about: About, picked: Picked, had: BookRecord | undefined, from: Position | undefined, rect: DOMRect | undefined) => {
@@ -1392,8 +1314,7 @@ export default function App() {
     if (id === 'public') {
       const run = () => {
         setNewsDemo(null);
-        setPeek(null);
-        setTab('public');
+        openTab('public');
       };
       return { label: 'Open Public', run };
     }
@@ -1440,29 +1361,29 @@ export default function App() {
     const tokens = opts?.tokens ?? [];
     if (tokens.length > 0) {
       await lib.addToShared(rec, tokens);
-      setTab('shelf');
+      openTab('shelf');
       return;
     }
-    setTab('mine');
+    openTab('mine');
     const on = categoryOf(rec);
     setCategory(on);
-  }, [lib]);
+  }, [lib, openTab]);
 
   /* The Key dialog's usual answer to someone's key: a shared library of its own, beside My books. */
   const openShared = useCallback(async (key: string) => {
     const r = await addLibrary(key);
     setPreview('live');
-    setTab('shelf');
+    openTab('shelf');
     if (r.own) say('That’s your own key.');
-  }, [say]);
+  }, [say, openTab]);
 
   /* The Key dialog's "It's my own key": this browser switches to the library behind that key. */
   const openKey = useCallback(async (key: string) => {
     const libraryId = await openWithKey(key);
     if (libraryId) forgetOwn(libraryId);
     setPreview('live');
-    setTab('mine');
-  }, []);
+    openTab('mine');
+  }, [openTab]);
 
   /*
    * Logged in: this browser should be on the account's library, and once a start it checks. A
@@ -1491,8 +1412,8 @@ export default function App() {
     if (res.library) forgetOwn(res.library.id);
     setLogin(null);
     setPreview('live');
-    setTab('mine');
-  }, []);
+    openTab('mine');
+  }, [openTab]);
 
   /** Logs out and clears this browser: the books stay in the account, not here. */
   const logOutAll = useCallback(async () => {
@@ -1530,20 +1451,29 @@ export default function App() {
   const ownShared = useMemo(() => lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id)).length, [lib.records, lapsed, hidden]);
   /** The Shared tab's count, of the library it shows, also while one from the feed is open. */
   const shelfCount = useMemo(() => {
-    if (!peek || tab !== 'public') return items.shelf.length;
+    if (!peek) return items.shelf.length;
     const which = sharing.showing;
     let onShelf: BookRecord[];
     if (which === 'own') onShelf = lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id) && categoryOf(r) === category);
     else onShelf = (sharing.libs[which]?.books ?? []).map(shelfRecord).filter((r) => categoryOf(r) === category);
     return withoutAdult(onShelf, adultShown).length;
-  }, [peek, tab, items.shelf.length, sharing.showing, sharing.libs, lib.records, lapsed, hidden, category, adultShown]);
+  }, [peek, items.shelf.length, sharing.showing, sharing.libs, lib.records, lapsed, hidden, category, adultShown]);
   /** Public's count: the feed's libraries with any on this shelf, as the feed shows them. */
   const publicCount = sharing.feed.libraries.filter((l) => onFeedShelf(l, category === 'manga', adultShown)).length;
-  /** The feed's own facts on the library opened from it. */
-  const peeked = peek ? sharing.feed.libraries.find((l) => l.token === peek) : undefined;
   // The feed again each time Public opens; a library opened from it, fresh.
   useEffect(() => { if (tab === 'public') void refreshFeed(); }, [tab]);
   useEffect(() => { if (peek) void refreshLibrary(peek, true); }, [peek]);
+  // Opened by its address on the shelf it has nothing on: the other one, where its books are.
+  const showItsShelf = useEffectEvent((l: FeedLibrary) => {
+    const onManga = onFeedShelf(l, true, adultShown);
+    const onBooks = onFeedShelf(l, false, adultShown);
+    if (category === 'books' && !onBooks && onManga) setCategory('manga');
+    if (category === 'manga' && !onManga && onBooks) setCategory('books');
+  });
+  useEffect(() => {
+    if (peeked) showItsShelf(peeked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peek]);
   /** Saves the library opened from the feed to the reader's Shared list as their own copy, or takes it off again. */
   const flipSaved = useCallback((l: FeedLibrary) => {
     if (isSaved(sharing, l.token)) {
@@ -1853,10 +1783,10 @@ export default function App() {
     switch (g) {
       case 'add': return () => { setCategory('books'); setAdding({ mode: 'file' }); };
       case 'paste': return () => { setCategory('books'); setAdding({ mode: 'paste' }); };
-      case 'browse': return mdOn === false ? undefined : () => { setCategory('manga'); setTab('browse'); };
+      case 'browse': return mdOn === false ? undefined : () => { setCategory('manga'); openTab('browse'); };
       case 'login': return loggedIn ? undefined : () => setLogin({ mode: 'login' });
       case 'key': return () => setKeyOpen(true);
-      case 'libraries': return () => { setTab('shelf'); setLibrariesOpen('key'); };
+      case 'libraries': return () => { openTab('shelf'); setLibrariesOpen('key'); };
       case 'select': return startPicking;
       case 'shortcuts': return mouse ? () => setShortcutsOpen(true) : undefined;
     }
@@ -1969,7 +1899,7 @@ export default function App() {
     }
   }
   /** An empty library's Add a book opens Add book; its Add a manga opens Browse, where the laptop has anywhere to look. */
-  const addTo = (c: Category) => (c === 'manga' ? () => setTab('browse') : () => setAdding({ mode: 'file' }));
+  const addTo = (c: Category) => (c === 'manga' ? () => openTab('browse') : () => setAdding({ mode: 'file' }));
   /** An empty library: what it's for and how to fill it (features/guide/Welcome.tsx); someone else's says why it's empty. */
   const emptyOf = (c: Category, t: 'mine' | 'shelf'): Elements => {
     // Only 18+ books here, hidden by the switch: blank, not a welcome to an empty library.
@@ -1980,9 +1910,9 @@ export default function App() {
       return <WelcomeShared manga={c === 'manga'} onShare={addTo(c)} onOpen={() => setLibrariesOpen('key')} onGuide={() => openGuide('sharing')} />;
     }
     if (c === 'manga') {
-      return <WelcomeManga onBrowse={mdOn === false ? null : () => setTab('browse')} onList={mdOn === false ? null : openImport} onAdd={() => setAdding({ mode: 'file' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
+      return <WelcomeManga onBrowse={mdOn === false ? null : () => openTab('browse')} onList={mdOn === false ? null : openImport} onAdd={() => setAdding({ mode: 'file' })} onPublic={() => openTab('public')} onGuide={() => openGuide()} />;
     }
-    return <WelcomeBooks onAdd={() => setAdding({ mode: 'file' })} onPaste={() => setAdding({ mode: 'paste' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
+    return <WelcomeBooks onAdd={() => setAdding({ mode: 'file' })} onPaste={() => setAdding({ mode: 'paste' })} onPublic={() => openTab('public')} onGuide={() => openGuide()} />;
   };
 
   /** What the library shows, by name: the page's heading, for those who hear it. */
@@ -1993,7 +1923,7 @@ export default function App() {
   let welcomed = false;
   if (books.length === 0 && !peeked) welcomed = tab === 'mine' || (tab === 'shelf' && showing === 'own');
   const heading = useRef<HTMLHeadingElement>(null);
-  const view = `${tab} ${peek ?? ''}`;
+  const view = hashOf(library);
   const viewWas = useRef(view);
   // The button that led here may be gone with the view it was in: its focus goes to the heading.
   useEffect(() => {
@@ -2028,7 +1958,7 @@ export default function App() {
             tab={tab}
             counts={{ mine: items.mine.length, shelf: shelfCount, public: publicCount }}
             labels={labels}
-            onTab={(t: Tab) => { setPeek(null); setTab(t); }}
+            onTab={(t: Tab) => openTab(t)}
             onAdd={() => setChoosing(true)}
             libraries={(close) => (
               <Piece key="libraries" onFail={whenBroken(close)}>
@@ -2038,7 +1968,7 @@ export default function App() {
                   focusKey={librariesOpen === 'key'}
                   hasLibrary={loggedIn || !!lib.key}
                   hasKey={!!lib.key}
-                  onShow={(which: Showing) => { showLibrary(which); setTab('shelf'); }}
+                  onShow={(which: Showing) => { showLibrary(which); openTab('shelf'); }}
                   onClose={close}
                   say={say}
                 />
@@ -2107,13 +2037,13 @@ export default function App() {
               onAddTo={(b) => openAddTo([b])}
               librariesOf={librariesOf}
               picked={picking && t === shownTab && c === category ? picking.ids : undefined}
-              head={t === 'shelf' && peek && peeked ? (
+              head={t === 'shelf' && peeked ? (
                 <LibraryHead
                   library={peeked}
                   yours={isYours(sharing, peeked)}
                   saved={isSaved(sharing, peeked.token)}
                   now={now}
-                  onBack={() => setPeek(null)}
+                  onBack={() => goBack(PUBLIC, null)}
                   onSave={() => flipSaved(peeked)}
                   onRename={renameAs(peeked)}
                 />
@@ -2123,7 +2053,7 @@ export default function App() {
           ))}
           {lib.ready && seen.has('public') && (
             <Piece onFail={leaveTab('public')}>
-              <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={setPeek} onBook={pickPublic} />
+              <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={openPublic} onBook={pickPublic} />
             </Piece>
           )}
           {lib.ready && mdOn !== false && seen.has('browse') && (
@@ -2243,7 +2173,7 @@ export default function App() {
           <AddWhat
             key="add-what"
             onBooks={() => { setChoosing(false); setCategory('books'); setAdding({ mode: 'file' }); }}
-            onManga={mdOn === false ? null : () => { setChoosing(false); setCategory('manga'); setTab('browse'); }}
+            onManga={mdOn === false ? null : () => { setChoosing(false); setCategory('manga'); openTab('browse'); }}
             onList={mdOn === false ? null : openImport}
             onClose={() => setChoosing(false)}
           />
