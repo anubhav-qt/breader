@@ -14,11 +14,17 @@
 # standby 160 MB while it runs. setup.sh adds 2 GB of swap for busy moments.
 name: breader-gcp
 
+# Docker keeps a service's log for good unless told otherwise: 5 files of 10 MB each here.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 x-server: &server
   image: ${IMAGE:?set IMAGE in infra/gcp/.env}
   env_file: .env
   network_mode: host
   restart: unless-stopped
+  logging: *logging
   depends_on:
     copy: { condition: service_healthy }
 
@@ -46,6 +52,7 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "breader", "-d", "breader"], interval: 5s, retries: 30 }
     mem_limit: 200m
     restart: unless-stopped
+    logging: *logging
 
   api:
     <<: *server

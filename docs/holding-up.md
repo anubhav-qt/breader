@@ -52,3 +52,9 @@ marker ended, or failed twice, is set aside until the admin's Try now. A file th
 A series Suwayomi hasn't met is taken in only if its address stays on its source's own site (`server/src/manga/address.ts`). The AI reads web
 pages through `ai/tools/publicweb.ts` alone: public addresses, checked as it connects. Supabase's certificate is checked once
 `server/certs/supabase-ca.crt` is there (`server/src/db/tls.ts`).
+
+## Services apart
+
+Each Suwayomi is on a network of its own behind a relay, so an extension reaches none of ours. Each service gets only the settings it reads
+(`infra/compose.test.mjs`). `infra/ship.sh rollback <commit> [--dry]` goes back to a commit that was shipped, and `live` fails on a standby over 14 days
+behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{networks,ship,update}.test.sh`.

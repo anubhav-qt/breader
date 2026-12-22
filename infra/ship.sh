@@ -3,11 +3,14 @@
 #
 #   infra/ship.sh            every step, in order
 #   infra/ship.sh app        only the steps named (check always runs first)
+#   infra/ship.sh rollback <commit>          goes back to a commit that was shipped
+#   infra/ship.sh rollback <commit> --dry    says what that would do, and changes nothing
 #
 # Steps: check, test, push, model, image, migrate, deploy, app, live.
 # Settings come from infra/.env.ship (copy infra/.env.ship.example). The laptop picks the new
 # image up by itself within 5 minutes (infra/update.sh); other servers are told by their deploy
-# hooks (DEPLOY_HOOKS); `live` waits until every server in VITE_API_SERVERS is on it.
+# hooks (DEPLOY_HOOKS); `live` waits until every server in VITE_API_SERVERS is on it, then asks each
+# standby (VITE_API_STANDBY), which updates only by hand, and fails when one is far behind.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +21,11 @@ export CLOUDFLARE_ACCOUNT_ID=84647e95d51947e4149cbfc398afc4e1
 SETTINGS=infra/.env.ship
 SHA=$(git rev-parse HEAD)
 STEPS=(check test push model image migrate deploy app live)
+# How many days a standby may be behind before `live` fails.
+STANDBY_DAYS=14
+# How often `live` asks a server, and how many times: every 10 seconds for 15 minutes.
+ASK_EVERY=${ASK_EVERY:-10}
+ASK_TIMES=${ASK_TIMES:-90}
 
 say() {
   printf '\n== %s\n' "$*"
@@ -55,6 +63,11 @@ step_check() {
     fail "start Docker first"
   fi
 
+  settings
+}
+
+# infra/.env.ship, and the logins every step and the way back need.
+settings() {
   if [ ! -f "$SETTINGS" ]; then
     fail "copy infra/.env.ship.example to $SETTINGS and fill it in"
   fi
@@ -102,6 +115,9 @@ step_test() {
   npm run typecheck
   npm run lint -w frontend
   npm test
+  node --test infra/compose.test.mjs
+  sh infra/update.test.sh
+  bash infra/ship.test.sh
 }
 
 # Postgres, its copy and S3 answering on the ports the tests use (server/test/env.ts), from this
@@ -207,28 +223,183 @@ step_live() {
     if [ -z "$server" ]; then
       continue
     fi
-    waitFor "$server" "curl -fsS $server/health | grep -q $SHA"
+    waitFor "$server" "curl -fsS --max-time 20 $server/health | grep -q $SHA"
   done
-  local page
-  page=$(grep -o 'assets/main-[^"]*\.js' frontend/dist/index.html)
-  waitFor https://breader.site "curl -fsS https://breader.site/ | grep -q $page"
+  local file
+  file=$(mainFile < "${1:-frontend/dist/index.html}")
+  if [ -z "$file" ]; then
+    fail "the build's page names no main file"
+  fi
+  waitFor https://breader.site "curl -fsS --max-time 20 https://breader.site/ | grep -q $file"
+  standbys
   echo "all live on ${SHA:0:7}"
 }
 
-# Tries `$2` every 10 seconds for up to 15 minutes.
+# The app's main file, from its page on stdin: another build has another name for it.
+mainFile() {
+  grep -o 'assets/main-[^"]*\.js' | head -n 1 || true
+}
+
+# Each standby says which release it is on: a line when it isn't this one, and a failure once that
+# one is over STANDBY_DAYS older, as readers would get it the day home is away.
+standbys() {
+  local server
+  local servers
+  local stale=0
+  IFS=',' read -ra servers <<< "${VITE_API_STANDBY:-}"
+  if [ ${#servers[@]} -eq 0 ]; then
+    return
+  fi
+  for server in "${servers[@]}"; do
+    server=$(echo "$server" | xargs)
+    server=${server%/}
+    if [ -n "$server" ] && ! standbyFine "$server"; then
+      stale=$((stale + 1))
+    fi
+  done
+  if [ "$stale" -gt 0 ]; then
+    fail "all else is live on ${SHA:0:7}, but $stale standby is stale: update it (infra/README.md, Azure)"
+  fi
+}
+
+standbyFine() {
+  local release
+  # It may be asleep, and takes a while to wake.
+  release=$(curl -fsS --max-time 90 "$1/health" 2> /dev/null | sed -n 's/.*"release":"\([^"]*\)".*/\1/p') || true
+  if [ -z "$release" ]; then
+    echo "$1 doesn't answer"
+    return 1
+  fi
+  if [ "$release" = "$SHA" ]; then
+    echo "$1 is on ${SHA:0:7}"
+    return
+  fi
+  local theirs
+  # An image built by hand says "dev", which is a branch here.
+  if ! [[ "$release" =~ ^[0-9a-f]{40}$ ]] || ! theirs=$(git show -s --format=%ct "$release" 2> /dev/null); then
+    echo "$1 is on $release, which isn't in this repository"
+    return 1
+  fi
+  local days=$((($(git show -s --format=%ct "$SHA") - theirs) / 86400))
+  if [ "$days" -lt 0 ]; then
+    echo "$1 is on ${release:0:7}, a newer one"
+    return
+  fi
+  echo "$1 is on ${release:0:7}, $days day(s) older"
+  [ "$days" -le "$STANDBY_DAYS" ]
+}
+
+# Tries `$2` every ASK_EVERY seconds, ASK_TIMES times.
 waitFor() {
   local tries=0
   until eval "$2" > /dev/null 2>&1; do
     tries=$((tries + 1))
-    if [ "$tries" -ge 90 ]; then
-      fail "$1 isn't on ${SHA:0:7} after 15 minutes"
+    if [ "$tries" -ge "$ASK_TIMES" ]; then
+      fail "$1 isn't on ${SHA:0:7} after $((ASK_TIMES * ASK_EVERY / 60)) minutes"
     fi
-    sleep 10
+    sleep "$ASK_EVERY"
   done
   echo "$1 is on ${SHA:0:7}"
 }
 
+# Cloudflare's API, for the one thing wrangler can't do: put an older build back. The token goes in
+# through stdin, so it shows in no list of processes.
+pages() {
+  printf 'header = "Authorization: Bearer %s"\n' "$PAGES_TOKEN" | curl -fsS --max-time 60 --config - "$@"
+}
+
+# The app's build of this commit on Pages, as "id address": the newest one that went well.
+pagesBuild() {
+  local list
+  local found
+  local page
+  for page in 1 2 3 4 5 6 7 8; do
+    list=$(pages "$PAGES_API?env=production&per_page=25&page=$page")
+    found=$(SHA="$SHA" node -e '
+      const { result } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      const ours = (d) => d.deployment_trigger.metadata.commit_hash === process.env.SHA;
+      const well = (d) => d.latest_stage.status === "success";
+      const build = result.find((d) => ours(d) && well(d));
+      if (build) console.log(build.id, build.url);
+      else if (result.length === 0) console.log("end");
+    ' <<< "$list")
+    if [ "$found" = end ]; then
+      return
+    fi
+    if [ -n "$found" ]; then
+      echo "$found"
+      return
+    fi
+  done
+}
+
+# Goes back to a commit that was shipped: the app first, as an older app runs on newer servers but not
+# always the other way round, then the image every server follows.
+rollback() {
+  local dry=no
+  if [ "${2:-}" = --dry ]; then
+    dry=yes
+  elif [ -n "${2:-}" ]; then
+    fail "rollback takes a commit, then --dry or nothing"
+  fi
+  say "rollback"
+  if [ -z "${1:-}" ]; then
+    fail "say which commit: infra/ship.sh rollback <commit> [--dry]"
+  fi
+  settings
+  git fetch -q origin dev
+  if ! SHA=$(git rev-parse --verify --quiet "$1^{commit}"); then
+    fail "there's no commit $1 here"
+  fi
+  if ! docker buildx imagetools inspect "$IMAGE:$SHA" > /dev/null 2>&1; then
+    fail "${SHA:0:7} was never shipped: there's no server image of it"
+  fi
+  PAGES_API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT/deployments"
+  PAGES_TOKEN=$(npx --yes wrangler@4 auth token --json 2> /dev/null \
+    | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).token')
+  local build
+  build=$(pagesBuild)
+  if [ -z "$build" ]; then
+    fail "${SHA:0:7} was never shipped: Pages has no build of it"
+  fi
+  local id=${build% *}
+  local address=${build#* }
+
+  echo "to ${SHA:0:7}, $(git show -s --format='%s (%cs)' "$SHA")"
+  local added
+  added=$(git diff --name-only --diff-filter=A "$SHA" origin/dev -- 'server/drizzle/*.sql')
+  if [ -n "$added" ]; then
+    echo "The database keeps what came after it. Migrations only add, so older code runs on it:"
+    echo "$added" | sed 's/^/  /'
+  fi
+  if [ "$dry" = yes ]; then
+    echo "It would, in order:"
+    echo "  put the app's build $address back on breader.site"
+    echo "  point $IMAGE:latest at $IMAGE:$SHA"
+    echo "  tell the servers in DEPLOY_HOOKS, and wait for every server and the app"
+    echo "Nothing was changed."
+    return
+  fi
+
+  say "app"
+  pages -X POST "$PAGES_API/$id/rollback" > /dev/null
+  echo "breader.site has the build of ${SHA:0:7}"
+  say "image"
+  docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$SHA"
+  step_deploy
+  local page
+  page=$(mktemp)
+  curl -fsS --max-time 60 "$address" > "$page"
+  step_live "$page"
+  rm -f "$page"
+  echo "The next infra/ship.sh ships dev again, so fix or revert what was wrong there first."
+}
+
 main() {
+  if [ "${1:-}" = rollback ]; then
+    rollback "${2:-}" "${3:-}"
+    return
+  fi
   local wanted=("$@")
   if [ ${#wanted[@]} -eq 0 ]; then
     wanted=("${STEPS[@]}")

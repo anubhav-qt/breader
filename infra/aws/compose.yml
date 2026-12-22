@@ -4,6 +4,11 @@
 #
 #   docker compose -f infra/aws/compose.yml up -d
 
+# Docker keeps a service's log for good unless told otherwise: 5 files of 10 MB each here.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 services:
   suwayomi:
     image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366
@@ -27,14 +32,16 @@ services:
     mem_limit: 1300m
     memswap_limit: 1300m
     restart: unless-stopped
+    logging: *logging
 
   # sw.breader.example → http://suwayomi:4567, set on the tunnel's Public Hostname page in Cloudflare.
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.10.7
     command: ["tunnel", "--no-autoupdate", "run"]
     environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:?set TUNNEL_TOKEN in infra/aws/.env}" }
     depends_on: [suwayomi]
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   suwayomi: {}

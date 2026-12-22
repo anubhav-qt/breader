@@ -2,6 +2,8 @@
 #   npm run stack          build and start everything
 #   npm run stack:down     stop it (data is kept in volumes)
 # The app then talks to http://localhost:8787 (laptop role) and :8788 (fallback role).
+# Its passwords are public (dev.env), so it answers this machine alone. To open it from a phone on the
+# same network, or for the backup tests on Linux: DEV_BIND=0.0.0.0 npm run stack
 name: breader-dev
 
 x-server: &server
@@ -16,14 +18,14 @@ services:
   primary:
     image: postgres:17-alpine
     environment: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: breader }
-    ports: ["54322:5432"]
+    ports: ["${DEV_BIND:-127.0.0.1}:54322:5432"]
     volumes: ["primary:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-d", "breader"], interval: 2s, retries: 30 }
 
   mirror:
     image: pgvector/pgvector:pg17
     environment: { POSTGRES_USER: breader, POSTGRES_PASSWORD: breader, POSTGRES_DB: breader }
-    ports: ["54333:5432"]
+    ports: ["${DEV_BIND:-127.0.0.1}:54333:5432"]
     # The backup tests dump the primary from here (server/test/pg-tools.ts); Linux needs the name given.
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["mirror:/var/lib/postgresql/data"]
@@ -33,7 +35,7 @@ services:
     image: rustfs/rustfs:latest
     env_file: dev.env
     environment: { RUSTFS_ADDRESS: ":9000" }
-    ports: ["9000:9000"]
+    ports: ["${DEV_BIND:-127.0.0.1}:9000:9000"]
     volumes: ["s3:/data"]
 
   # The cache in front of MangaDex and the other manga sources, and of the AI's notes. Only the servers reach it; to look
@@ -84,7 +86,7 @@ services:
       REDIS_URL: "redis://redis:6379"
       # A manga search looks in Suwayomi's sources too.
       SUWAYOMI_URL: "http://suwayomi:4567"
-    ports: ["8787:8787"]
+    ports: ["${DEV_BIND:-127.0.0.1}:8787:8787"]
     volumes: ["voices:/data/voices", "manga:/data/manga"]
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/health"], interval: 10s }
 
@@ -116,7 +118,7 @@ services:
       MALLOC_ARENA_MAX: "2"
       S3_PUBLIC_ENDPOINT: "http://localhost:9000"
       PUBLIC_URL: "http://localhost:8788"
-    ports: ["8788:8787"]
+    ports: ["${DEV_BIND:-127.0.0.1}:8788:8787"]
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/health"], interval: 10s }
 
   worker:

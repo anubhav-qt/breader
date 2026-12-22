@@ -102,15 +102,23 @@ openssl rand -base64 48   # KEY_PEPPER
 openssl rand -base64 48   # SESSION_SECRET
 openssl rand -hex 24      # MIRROR_PASSWORD
 openssl rand -hex 32      # ADMIN_TOKEN, which opens the status page
+openssl rand -hex 24      # REDIS_PASSWORD, letters and digits only
 ```
+
+`REDIS_PASSWORD` may be left out: Redis then asks for none, as before. After adding it,
+`docker compose -f infra/compose.yml up -d`. A server never starts with the secrets in `infra/dev.env`,
+which are public.
+
+Each service is given only the settings it reads. One the worker, `migrate` or the engine starts to
+read goes in its list in `compose.yml`; `node --test infra/compose.test.mjs` fails until it does.
 
 The laptop and Render need the same `KEY_PEPPER`, `SESSION_SECRET` and `ADMIN_TOKEN`. Changing
 `KEY_PEPPER` stops every library key from working, and changing `SESSION_SECRET` signs every
 reader out.
 
 **Logins.** Readers can log in with Google or with an email and a password; a key still works
-without either. Without the settings below the server offers email only, and logs its emails
-instead of sending them.
+without either. Without the settings below the server offers email only, and sends none: its log says
+so (in development with the email's link).
 
 - Google: console.cloud.google.com › a new project › Google Auth Platform. Branding: app name
   Breader, your support email, authorised domain `breader.example`. Audience: External, then
@@ -247,14 +255,24 @@ Mihon's extensions, from the Keiyoushi store (`EXTENSION_STORES`, its `index.pb`
 `repo.json` away on 2026-12-16, and a Suwayomi that can't fetch its store forgets it at the next
 start). The API asks it itself, so a manga search looks in
 each installed extension as well as MangaDex, the same for everyone; readers never reach it. Its
-web page answers on the laptop only, so from elsewhere it's reached through SSH
-(`ssh -L 4567:localhost:4567 laptop`, then http://localhost:4567).
+web page has no port of its own. To open it, on the laptop, for as long as the command runs:
+
+```sh
+docker compose -f infra/compose.yml run --rm -p 127.0.0.1:4567:4567 suwayomi-relay
+```
+
+then http://localhost:4567, from elsewhere through `ssh -L 4567:localhost:4567 laptop`.
+
+Extensions are code written by others, so `suwayomi` and `suwayomi-trial` are each on a network of their
+own with a relay (`suwayomi-relay`, `suwayomi-trial-relay` in `compose.yml`): the API and the worker ask
+the relay, and neither Suwayomi can reach Redis, the copy, the API, the worker's proxy, the engine or the other one.
+`sh infra/networks.test.sh` starts it all with stand-ins and checks who reaches whom.
 
 Breader's Default Sources are a list in code (`server/src/extensions/defaults.ts`): home's worker
 installs each one that's approved and marks it core within a minute, so no visit is needed. Today:
 MangaFire, Weeb Central, Asura Scans, Mangago, MangaHere, Atsumaru, MangaTown and MangaHub, with MangaDex.
 To change them, change the list and ship. One taken out of the list stays core until it's uninstalled
-at http://localhost:4567; one turned off or refused is never put back on.
+on Suwayomi's page; one turned off or refused is never put back on.
 
 - **MangaFire** (the "all" one) and **Weeb Central**: in a trial each had all ten well-known series
   asked for, pages 1067x1600 or sharper. Between them a series is almost never missing.
@@ -691,9 +709,13 @@ UptimeRobot, free, every 5 minutes, alerts by email or Telegram:
 
 | Monitor | Why |
 | --- | --- |
-| `https://fb.breader.example/ready` | keeps Render awake (it sleeps after 15 idle minutes) and Supabase active |
-| `https://api.breader.example/health` | the laptop is reachable through the tunnel |
+| `https://api.breader.example/ready` | the laptop is reachable through the tunnel, and Supabase answers it (and stays active) |
+| `https://gcp.breader.example/health` | the server for the Americas; `/health` alone, as every byte sent there counts |
+| `https://sw.breader.example` | the AWS machine that watches the laptop and wakes Azure; 401 counts as up |
 | `https://breader.example` | the app is up |
+
+None on `az1.`: each ask would wake Azure and use up its free hours. `infra/ship.sh live` asks it at
+every release instead. A server added to `VITE_API_SERVERS` gets a line here.
 
 Add a heartbeat check with a 5-minute period and 5 minutes' grace, and put its URL in
 `HEARTBEAT_URL`. The worker pings it only while the copy is less than a minute behind. So an alert
@@ -714,7 +736,9 @@ It lives in Supabase's `feedback` table, which the ThinkPad's copy doesn't keep.
 (`infra/ship.sh`). It checks this machine is ready, runs type checks, lint and every test against
 the local stand-ins, pushes, publishes a new panel model round, builds and pushes the server image,
 migrates the primary, calls each deploy hook, builds and uploads the app, then waits until every
-server and the app are on the new commit. `infra/ship.sh app live` runs only the steps named. There is no CI on GitHub.
+server and the app are on the new commit. It then asks each standby (`VITE_API_STANDBY`), which is
+updated by hand, which release it's on, and fails when one is over 14 days older (`STANDBY_DAYS`): run
+`sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. There is no CI on GitHub.
 A What's new note at the top of `frontend/src/features/news/notes.ts` goes in only after the owner
 approves each line (ship.sh doesn't demand one): readers from before see it once, in a dialog over the library, and only once for an account, an address and a device (the
 app asks `POST /v1/news/seen` first, `server/src/routes/news.ts`; an address is kept only as an
@@ -781,6 +805,20 @@ Never run the ai tools' `mark`, `mark-all`, `notes` or `marker` on another machi
 the same books would be done twice.
 
 ## When something breaks
+
+**A release is bad.** Go back to the last good commit (`git log`, or `/health`'s `release` from before):
+
+```sh
+infra/ship.sh rollback <commit> --dry   # what it would do; changes nothing
+infra/ship.sh rollback <commit>
+```
+
+It puts that commit's build back on Pages, points the image's `:latest` at that commit's, tells
+`DEPLOY_HOOKS`, and waits until every server and the app are on it: about 5 minutes, as each server
+looks for a new image that often. The database keeps the newer migrations, which only ever add, so older code runs
+on it. The checkouts on the servers stay on the newer `compose.yml`. Azure isn't moved: set `IMAGE` in
+`infra/azure/.env.sg` to that commit's image and run `deploy.sh` if home is away too. The next
+`infra/ship.sh` ships `dev` again, so fix or revert the cause there first. `bash infra/ship.test.sh` tests it.
 
 **The laptop is off or broken.** Nothing to do: the app is on Render. For a new laptop, run step 7
 with the saved `infra/.env`. The worker rebuilds the copy from Supabase and downloads every file

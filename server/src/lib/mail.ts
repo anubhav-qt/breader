@@ -3,8 +3,8 @@ import { log } from '../log.ts';
 
 /*
  * Account emails (confirm your address, reset your password), sent through Resend's HTTP API
- * within the request, so they work from either server. Without RESEND_API_KEY (local development)
- * the link is logged instead.
+ * within the request, so they work from either server. Without RESEND_API_KEY the link is logged
+ * instead, in development only: in production whoever reads the log could open the account with it.
  */
 
 export interface Mail {
@@ -31,6 +31,10 @@ ${m.lines.map(p).join('\n')}
 const text = (m: Mail) => [...m.lines, '', `${m.link.label}: ${m.link.url}`].join('\n\n');
 
 export async function sendMail(env: Env, m: Mail) {
+  if (!env.RESEND_API_KEY && env.NODE_ENV === 'production') {
+    log.error({ subject: m.subject }, 'email not sent: RESEND_API_KEY is not set');
+    return;
+  }
   if (!env.RESEND_API_KEY) {
     log.info({ to: m.to, subject: m.subject, link: m.link.url }, 'email not sent (no RESEND_API_KEY); its link is here');
     return;

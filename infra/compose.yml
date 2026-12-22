@@ -4,12 +4,37 @@
 # Nothing listens on the home network: the tunnel dials out to Cloudflare.
 name: breader
 
+# Docker keeps a service's log for good unless told otherwise: 5 files of 20 MB each here.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
 x-server: &server
   image: ${IMAGE:?set IMAGE in infra/.env}
-  env_file: .env
   restart: unless-stopped
+  logging: *logging
   depends_on:
     migrate: { condition: service_completed_successfully }
+
+# Each service is given only the settings it reads. A name with nothing after it is taken from
+# infra/.env, and when it isn't there it's taken away, even one the image sets: so NODE_ENV says its own
+# value here. A setting the worker, migrate or the engine starts to read goes in its list
+# (infra/compose.test.mjs fails until it does).
+x-common-env: &common-env
+  NODE_ENV: "${NODE_ENV:-production}"
+  LOG_LEVEL:
+  SENTRY_DSN:
+  DATABASE_CA_FILE:
+  NODE_OPTIONS:
+
+x-files-env: &files-env
+  S3_ENDPOINT:
+  S3_PUBLIC_ENDPOINT:
+  S3_REGION:
+  S3_BUCKET:
+  S3_ACCESS_KEY_ID:
+  S3_SECRET_ACCESS_KEY:
+  S3_FORCE_PATH_STYLE:
 
 x-mirror-url: &mirror-url "postgres://breader:${MIRROR_PASSWORD:?set MIRROR_PASSWORD in infra/.env}@mirror:5432/breader"
 
@@ -17,12 +42,38 @@ x-mirror-url: &mirror-url "postgres://breader:${MIRROR_PASSWORD:?set MIRROR_PASS
 x-suwayomi: &suwayomi
   image: ghcr.io/suwayomi/suwayomi-server:v2.4.2366
   restart: unless-stopped
+  logging: *logging
 
 x-suwayomi-env: &suwayomi-env
   EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
   WEB_UI_CHANNEL: bundled
   WEB_UI_UPDATE_INTERVAL: "0"
   KCEF_ENABLED: "false"
+
+# The way in to a Suwayomi. Both run extensions written by others, so each sits on a network with
+# nothing but its relay: the API and the worker ask the relay, which passes the connection on, and
+# Suwayomi itself reaches the internet but none of the services here. The script is here and not in
+# the image, so it runs on an older image too (ship.sh rollback).
+x-relay-script: &relay-script |
+  const net = require('node:net');
+  const { pipeline } = require('node:stream');
+  const host = process.argv[1];
+  net.createServer({ allowHalfOpen: true }, (asked) => {
+    const suwayomi = net.connect({ host, port: 4567, allowHalfOpen: true });
+    // A side that fails ends the other, so whoever asked hears at once that Suwayomi is away.
+    const ended = (err) => {
+      if (!err) return;
+      asked.destroy();
+      suwayomi.destroy();
+    };
+    pipeline(asked, suwayomi, ended);
+    pipeline(suwayomi, asked, ended);
+  }).listen(4567);
+
+x-relay: &relay
+  image: ${IMAGE:?set IMAGE in infra/.env}
+  restart: unless-stopped
+  logging: *logging
 
 services:
   # The laptop's copy of Supabase: answers reads, and is what the nightly backup dumps.
@@ -32,20 +83,26 @@ services:
     volumes: ["mirror:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "breader", "-d", "breader"], interval: 5s, retries: 30 }
     restart: unless-stopped
+    logging: *logging
 
   # Keeps what MangaDex answered and the AI's notes, so a restart doesn't ask again: 1 GB at most,
-  # the answers used longest ago going first. Only the API reaches it, and carries on without it. To look inside:
+  # the answers used longest ago going first. Only the API reaches it, and carries on without it. It asks for REDIS_PASSWORD
+  # when .env has one (letters and digits only, as it goes in a URL), and for nothing when it hasn't.
+  # To look inside:
   #   docker compose -f infra/compose.yml exec redis redis-cli
   redis:
     image: redis:8-alpine
-    command: ["redis-server", "--maxmemory", "1gb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--maxmemory", "1gb", "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:-}"]
+    # redis-cli's, for the health check and for looking inside.
+    environment: { REDISCLI_AUTH: "${REDIS_PASSWORD:-}" }
     volumes: ["redis:/data"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 30 }
     restart: unless-stopped
+    logging: *logging
 
   # Manga sources the API asks for every reader: a Suwayomi server running Mihon's extensions. Its web
-  # page answers on this machine only, for installing them (README.md › Manga), at
-  # http://localhost:4567. Java's heap is held to 1 GB (JAVA_TOOL_OPTIONS, as the image's README
+  # page opens only while someone asks for it (README.md › Manga): with a port published for good,
+  # the trial one could reach it by its address. Java's heap is held to 1 GB (JAVA_TOOL_OPTIONS, as the image's README
   # says) and the whole container to 2 GB: with all 423 approved sources in and no cap, it peaked
   # at 1.0 GB on the Mac (2026-12-06).
   suwayomi:
@@ -55,13 +112,14 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx1g"
     mem_limit: 2g
     memswap_limit: 2g
-    ports: ["127.0.0.1:4567:4567"]
+    networks: [suwayomi]
     volumes: ["suwayomi:/home/suwayomi/.local/share/Tachidesk"]
 
   # The test Suwayomi (server/src/extensions/trial.ts): a source a reader asks for is tried here
   # first, and every approved or off one once a day. Small on purpose, so a source needing too much
   # memory fails its trial: 700 MB and a 384 MB heap ran 672 trials (2026-12-05). The worker alone
-  # asks it, and no port is published, so nothing outside Docker's network reaches it.
+  # asks it, and no port is published, so nothing outside Docker reaches it. It runs extensions nobody
+  # has approved yet, so it can't reach the other Suwayomi either.
   suwayomi-trial:
     <<: *suwayomi
     environment:
@@ -69,7 +127,18 @@ services:
       JAVA_TOOL_OPTIONS: "-Xmx384m"
     mem_limit: 700m
     memswap_limit: 700m
+    networks: [suwayomi-trial]
     volumes: ["suwayomi-trial:/home/suwayomi/.local/share/Tachidesk"]
+
+  suwayomi-relay:
+    <<: *relay
+    command: ["node", "-e", *relay-script, "suwayomi"]
+    networks: [default, suwayomi]
+
+  suwayomi-trial-relay:
+    <<: *relay
+    command: ["node", "-e", *relay-script, "suwayomi-trial"]
+    networks: [default, suwayomi-trial]
 
   # Brings Supabase and the copy to the image's schema before the new version starts, then exits.
   migrate:
@@ -77,7 +146,10 @@ services:
     command: ["node", "dist/migrate.js"]
     restart: "no"
     environment:
+      <<: *common-env
+      ROLE:
       PRIMARY_URL: "${PRIMARY_SESSION_URL:?set PRIMARY_SESSION_URL in infra/.env}"
+      PRIMARY_SSL:
       MIRROR_URL: *mirror-url
     depends_on:
       mirror: { condition: service_healthy }
@@ -86,7 +158,17 @@ services:
     <<: *server
     cpus: 4.5
     cpu_shares: 1536
+    # It reads nearly every setting, the pool's by names .env makes up (POOL_<NAME>_*), so it gets
+    # the whole file, less what is another service's alone.
+    env_file: .env
     environment:
+      TUNNEL_TOKEN: ""
+      REDIS_PASSWORD: ""
+      MIRROR_PASSWORD: ""
+      COPY_URLS: ""
+      S3_BACKUP_BUCKET: ""
+      BACKUP_RECIPIENT: ""
+      HEARTBEAT_URL: ""
       ROLE: laptop
       API_COPIES: "${API_COPIES:-4}"
       # The engines it hands voices and panels to; set ENGINE_URLS in .env to add more.
@@ -94,9 +176,9 @@ services:
       MIRROR_URL: *mirror-url
       # Every request arrives through the tunnel, and Cloudflare sets this header itself.
       CLIENT_IP_HEADER: cf-connecting-ip
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-}@redis:6379"
       # A manga search looks in Suwayomi's sources too.
-      SUWAYOMI_URL: "http://suwayomi:4567"
+      SUWAYOMI_URL: "http://suwayomi-relay:4567"
     # The server voice's files, downloaded once, and the sound
     # it made (SPEECH_CACHE_MB); and the manga pages read lately and kept ahead (MANGA_CACHE_MB).
     volumes: ["voices:/data/voices", "manga:/data/manga"]
@@ -109,32 +191,60 @@ services:
   # Only the API reaches it. More engines, on other machines: ENGINE_URLS, and ENGINE_TOKEN on both.
   engine:
     image: ${IMAGE:?set IMAGE in infra/.env}
-    env_file: .env
     command: ["node", "--enable-source-maps", "dist/engine/main.js"]
     cpus: 6
     cpu_shares: 1536
-    # Its logs say they are the engine's.
     environment:
+      NODE_ENV: "${NODE_ENV:-production}"
+      LOG_LEVEL:
+      NODE_OPTIONS:
+      # Its logs say they are the engine's.
       ROLE: engine
+      ENGINE_TOKEN:
+      ENGINE_THREADS:
+      ENGINE_MEMORY_MB:
+      ENGINE_LOW_MB:
+      PANEL_MODEL:
+      SPEECH_DIR:
       ENGINE_WORKERS: "${ENGINE_WORKERS:-6}"
       ENGINE_FETCH_AHEAD: "1"
     volumes: ["voices:/data/voices"]
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8790/health"], interval: 10s }
     restart: unless-stopped
+    logging: *logging
 
   worker:
     <<: *server
     command: ["node", "--enable-source-maps", "dist/worker.js"]
     environment:
+      <<: [*common-env, *files-env]
+      ROLE:
+      MACHINE:
       # Long transactions and cursors (the change feed, reloads) need a real session.
       PRIMARY_URL: "${PRIMARY_SESSION_URL}"
+      PRIMARY_SSL:
       MIRROR_URL: *mirror-url
+      # The read copies it feeds.
+      COPY_URLS:
+      COPY_SSL:
+      # Its settings check asks for these two, though only the API uses them.
+      KEY_PEPPER:
+      SESSION_SECRET:
+      S3_BACKUP_BUCKET:
+      BACKUP_RECIPIENT:
+      HEARTBEAT_URL:
+      # The AI marker's, which runs inside it: ADMIN_TOKEN opens the sealed NVIDIA key and makes the
+      # AI accounts' proxy its own two.
+      ADMIN_TOKEN:
+      NVIDIA_NIM_API_KEY:
+      SEARXNG_URL:
+      AI_DEBUG:
       # Backups run after 03:00 here.
       TZ: Asia/Kolkata
       # Suwayomi's extensions are updated once a day.
-      SUWAYOMI_URL: "http://suwayomi:4567"
+      SUWAYOMI_URL: "http://suwayomi-relay:4567"
       # Readers' asked-for sources are tried here, and every approved one checked daily.
-      SUWAYOMI_TRIAL_URL: "http://suwayomi-trial:4567"
+      SUWAYOMI_TRIAL_URL: "http://suwayomi-trial-relay:4567"
     # The AI marker runs inside it too (server/src/jobs/marker.ts), keeping its work in files/ai.
     volumes: ["files:/data/files", "backups:/data/backups"]
 
@@ -143,12 +253,18 @@ services:
   # update's API was slow to come up. Until the API answers, Cloudflare gets a 502 and the app asks
   # Render.
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.10.7
     command: ["tunnel", "--no-autoupdate", "run"]
     environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:?set TUNNEL_TOKEN in infra/.env}" }
     depends_on:
       api: { condition: service_started }
     restart: unless-stopped
+    logging: *logging
+
+# Everything else is on the default network, which neither Suwayomi is on.
+networks:
+  suwayomi: {}
+  suwayomi-trial: {}
 
 volumes:
   mirror: {}

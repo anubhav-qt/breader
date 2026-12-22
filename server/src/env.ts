@@ -274,6 +274,16 @@ export function copyRole(source: NodeJS.ProcessEnv = process.env): CopyRole {
   return { index, copies, leader: index === 0, clustered };
 }
 
+/**
+ * infra/dev.env's KEY_PEPPER, SESSION_SECRET and ADMIN_TOKEN, which anyone can read in the
+ * repository: a production server never starts with one of them.
+ */
+const PUBLIC_SECRETS = new Set([
+  'a6096198ed2e56c581407d266e0699a8e8b3ed0ebe374a9ae953328714e2fd10',
+  '622f7269212f0b82da4658fb28be0e78fcbff79752c6452e41e857f59b562072',
+  'dev-admin-6c0f3a9e2b7d41e58a1f9c3b0d6e2a47',
+]);
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // A blank line in .env (HEARTBEAT_URL=) means "not set".
   const parsed = Env.safeParse(Object.fromEntries(Object.entries(source).filter(([, v]) => v !== '')));
@@ -281,5 +291,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const problems = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid environment:\n${problems}`);
   }
-  return parsed.data;
+  const env = parsed.data;
+  if (env.NODE_ENV === 'production') {
+    for (const name of ['KEY_PEPPER', 'SESSION_SECRET', 'ADMIN_TOKEN'] as const) {
+      const value = env[name];
+      if (value && PUBLIC_SECRETS.has(value)) {
+        throw new Error(`${name} is the one in infra/dev.env, which is public: make one of its own (infra/README.md, Secrets)`);
+      }
+    }
+  }
+  return env;
 }
