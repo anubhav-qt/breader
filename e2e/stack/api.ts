@@ -36,7 +36,7 @@ const env: NodeJS.ProcessEnv = {
   MANGA_CACHE_DIR: path.join(data, 'manga'),
   MANGA_ARCHIVE_DIR: path.join(data, 'manga/archive'),
   MANGADEX: 'false',
-  // Each pretend reader may say an address of their own (help/public.ts).
+  // What a test seeds comes from an address of its own (help/address.ts).
   CLIENT_IP_HEADER: 'cf-connecting-ip',
 };
 

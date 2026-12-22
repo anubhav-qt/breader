@@ -126,7 +126,7 @@ step_test() {
   npm run lint -w frontend
   # CI: a test that can't run fails, and isn't left out.
   CI=true npm test
-  npx playwright install --only-shell chromium
+  npx playwright install --only-shell chromium webkit
   CI=true npm run test:browser
 }
 

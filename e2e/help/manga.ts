@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { newLibraryKey } from '@breader/shared';
 import { API, WEB } from '../stack/places.ts';
+import { someoneElse } from './address.ts';
 import { picture } from './picture.ts';
 
 /* A MangaDex series made here, and the API's answers about it, so no test asks a real site. */
@@ -79,7 +80,7 @@ export async function libraryWith(page: Page, s: Series): Promise<{ key: string;
   const key = newLibraryKey();
   const bookId = `b${randomUUID().replaceAll('-', '').slice(0, 16)}`;
   const request = page.context().request;
-  const headers = { origin: WEB };
+  const headers = someoneElse();
   const made = await request.post(`${API}/v1/libraries`, { headers, data: { libraryId: randomUUID(), key } });
   if (!made.ok()) throw new Error(await made.text());
   const book = {

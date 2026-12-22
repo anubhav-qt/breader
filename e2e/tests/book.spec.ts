@@ -36,25 +36,42 @@ test('a new reader adds a book and turns its pages by key and by the page’s ed
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
 
+  type Swipe = (from: number, to: number) => Promise<void>;
+  const Y = 400;
+  const PARTS = [0.3, 0.6, 1];
+
   /** A finger drawn across the page, as quickly as a flick. */
-  async function finger(context: BrowserContext, page: Page) {
+  async function chromeFinger(context: BrowserContext, page: Page): Promise<Swipe> {
     const touch = await context.newCDPSession(page);
-    const y = 400;
-    return async (from: number, to: number) => {
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y }] });
-      for (const part of [0.3, 0.6, 1]) {
+    return async (from, to) => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y: Y }] });
+      for (const part of PARTS) {
         const x = from + (to - from) * part;
-        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: Y }] });
       }
       await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
   }
 
-  test('a swipe turns the page, one the other way turns it back, and quick ones all count', async ({ page, context }) => {
+  /** The same in Safari's engine, which takes no finger from outside: the page is told of one, all at once. */
+  function safariFinger(page: Page): Swipe {
+    return (from, to) => page.locator('.rd-stage').evaluate((stage, { along, y }) => {
+      const tell = (type: string, x: number, down: boolean) => {
+        const finger = { identifier: 1, clientX: x, clientY: y };
+        const touches = down ? [finger] : [];
+        stage.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { touches, changedTouches: [finger] }));
+      };
+      tell('touchstart', along[0], true);
+      for (const x of along.slice(1)) tell('touchmove', x, true);
+      tell('touchend', along[along.length - 1], false);
+    }, { along: [0, ...PARTS].map((part) => from + (to - from) * part), y: Y });
+  }
+
+  test('a swipe turns the page, one the other way turns it back, and quick ones all count', async ({ page, context, browserName }) => {
     await addBook(page);
     await openBook(page);
     const first = await settled(page);
-    const swipe = await finger(context, page);
+    const swipe = browserName === 'webkit' ? safariFinger(page) : await chromeFinger(context, page);
     await turned(page, () => swipe(320, 80));
     const third = await turned(page, () => swipe(320, 80));
     await turned(page, () => swipe(80, 320));

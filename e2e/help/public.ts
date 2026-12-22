@@ -1,12 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { API, WEB } from '../stack/places.ts';
-
-/** Someone else's request, each from an address of their own: the server lets one address share only a few libraries an hour. */
-function someoneElse(): Record<string, string> {
-  const part = () => Math.floor(Math.random() * 254) + 1;
-  return { origin: WEB, 'cf-connecting-ip': `10.${part()}.${part()}.${part()}` };
-}
+import { API } from '../stack/places.ts';
+import { someoneElse } from './address.ts';
 
 /** A library someone made only to share, by its name; gives its key. */
 export async function sharedLibrary(page: Page, name: string): Promise<string> {

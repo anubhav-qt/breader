@@ -57,7 +57,7 @@ More on the stack is in [infra/README.md](../infra/README.md).
    npm run typecheck
    npm run lint -w frontend
    npm test
-   npx playwright install --only-shell chromium   # once
+   npx playwright install --only-shell chromium webkit   # once
    npm run test:browser
    ```
    GitHub runs the same on your pull request.
