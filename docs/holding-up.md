@@ -15,3 +15,10 @@ Every push, pull and upload names the library the browser holds (`libraryId`, `l
 (`other_library`, `checkHeld`), and the app opens its own again (`openOwn`, `data/sync.ts`). Moving to another library takes along the books
 only this browser has (`carryLocked`), all saved at once. An upload that stops moving for 45 s is given up (`lib/putFile.ts`) and waits
 2 minutes, doubling to 6 hours, while the others go on. Log out names what it would delete (`logOutQuestion.ts`, `unsaved`).
+
+## A login that takes over a library
+
+A key library claimed by an account is merged by the sync's own rules (`server/src/lib/moveLibrary.ts`): the later place, the further mark, all
+the time read, edits filled in, the same file or series as one book. Every column that names a library is decided in `LIBRARY_COLUMNS`, and a
+test fails on a new one. A series its owner shares with no one is refused (`owner_keeps_it`). A key library in Public, or opened by its
+readers, never expires.

@@ -72,6 +72,8 @@ const madeToShare = (lib: { ownerAccountId: string | null; keySealed: string | n
 
 const closed = () => new ApiError(404, 'shared_closed', 'This library isn’t open with that key any more. Its owner may have a new key.');
 const readOnly = () => new ApiError(403, 'read_only', 'Only people with this library’s key can change it.');
+/** Not which book, or that the owner has it: only that it can't go in. */
+const ownerKeepsIt = () => new ApiError(409, 'owner_keeps_it', 'This library can’t take that one.');
 const notACopy = () => new ApiError(400, 'not_a_copy', 'Only a library saved from Public can ask to change its original.');
 const noAsk = () => new ApiError(404, 'no_ask', 'That ask isn’t there any more.');
 const notPublic = () => new ApiError(404, 'not_public', 'Its owner took it out of Public, so it can’t be changed by asking any more.');
@@ -117,8 +119,8 @@ export function shelfRoutes(deps: Deps) {
     const found = await tokenLibrary(db, token, env.KEY_PEPPER);
     if (!found) throw closed();
     const { lib } = found;
-    // A library made only to share has no one signed in to it: its use keeps it from expiring.
-    if (madeToShare(lib) && Date.now() - lib.lastActiveAt.getTime() > DAY) {
+    // Its readers' use keeps a library with no account from expiring, though its owner be long gone.
+    if (lib.ownerAccountId === null && Date.now() - lib.lastActiveAt.getTime() > DAY) {
       await db.update(libraries).set({ lastActiveAt: new Date() }).where(and(eq(libraries.id, lib.id), lt(libraries.lastActiveAt, new Date(Date.now() - DAY))));
     }
     return found;
@@ -552,11 +554,15 @@ export function shelfRoutes(deps: Deps) {
       if (book.origin) sameBook.push(and(eq(libraryItems.origin, book.origin), isNull(libraryItems.removedAt))!);
       if (book.source === 'remote' && book.url) sameBook.push(and(eq(libraryItems.url, book.url), isNull(libraryItems.removedAt))!);
       const [had] = await tx
-        .select({ id: libraryItems.bookId, fileId: libraryItems.fileId, fromUploader: libraryItems.fromUploader, removedAt: libraryItems.removedAt })
+        .select({ id: libraryItems.bookId, fileId: libraryItems.fileId, fromUploader: libraryItems.fromUploader, shared: libraryItems.shared, removedAt: libraryItems.removedAt })
         .from(libraryItems)
-        .where(and(eq(libraryItems.libraryId, lib.id), or(...sameBook)));
+        .where(and(eq(libraryItems.libraryId, lib.id), or(...sameBook)))
+        // The one its readers see, if the owner has it twice.
+        .orderBy(desc(libraryItems.shared));
       const next = rev + 1;
       if (had) {
+        // The owner has it and shares it with no one: it isn't for anyone else to share.
+        if (!had.shared && !had.removedAt) throw ownerKeepsIt();
         // Put here before from_uploader came, by the one whose upload it is: from now it reads here by itself.
         // Only a card on that same file: another card's file isn't theirs to open up.
         let mark = !!uploader && !had.fromUploader && !had.removedAt;

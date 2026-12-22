@@ -31,10 +31,10 @@ const waitingNow = async () => (await store.get<Waiting[]>(KEY)) ?? [];
 /** Whether a library has said what it'll ever say about this book. */
 const settled = (e: unknown) => {
   if (!(e instanceof ApiError)) return false;
-  return e.code === 'shared_closed' || e.code === 'bad_book';
+  return e.code === 'shared_closed' || e.code === 'bad_book' || e.code === 'owner_keeps_it';
 };
 
-async function sendOne(rec: BookRecord, w: Waiting): Promise<string[]> {
+async function sendOne(rec: BookRecord, w: Waiting, say: (text: string) => void): Promise<string[]> {
   const left: string[] = [];
   for (const token of w.tokens) {
     const book = { ...toWire(rec), id: w.copyId, origin: rec.origin ?? rec.id };
@@ -44,6 +44,7 @@ async function sendOne(rec: BookRecord, w: Waiting): Promise<string[]> {
       void refreshLibrary(token, true);
     } catch (e) {
       if (!settled(e)) left.push(token);
+      if (e instanceof ApiError && e.code === 'owner_keeps_it') say(e.message);
       // Shut to this reader: the app learns so, and stops offering it.
       if (e instanceof ApiError && e.code === 'shared_closed') void refreshLibrary(token, true);
     }
@@ -51,8 +52,8 @@ async function sendOne(rec: BookRecord, w: Waiting): Promise<string[]> {
   return left;
 }
 
-/** Sends what can go now. A file not uploaded yet waits for its upload to call this again. */
-export async function sendSharedAdds(recordOf: (id: string) => BookRecord | undefined) {
+/** Sends what can go now. A file not uploaded yet waits for its upload to call this again. `say` tells the reader of one that can't go. */
+export async function sendSharedAdds(recordOf: (id: string) => BookRecord | undefined, say: (text: string) => void) {
   if (sending) {
     again = true;
     return;
@@ -70,7 +71,7 @@ export async function sendSharedAdds(recordOf: (id: string) => BookRecord | unde
         next.push(w);
         continue;
       }
-      const tokens = await sendOne(rec, w);
+      const tokens = await sendOne(rec, w, say);
       if (tokens.length > 0) next.push({ ...w, tokens });
     }
     // Added to while these were going: only the ones sent come off.
@@ -81,7 +82,7 @@ export async function sendSharedAdds(recordOf: (id: string) => BookRecord | unde
     sending = false;
     if (again) {
       again = false;
-      void sendSharedAdds(recordOf);
+      void sendSharedAdds(recordOf, say);
     }
   }
 }

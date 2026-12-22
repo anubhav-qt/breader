@@ -151,37 +151,45 @@ export async function cleanFiles(pool: pg.Pool, storage: Storage) {
 }
 
 /**
- * Key libraries unused for a year (their key's lifetime, §4). The library is retired first, which
- * signs every browser out of it at once; then its files leave R2; then its rows go. A run that
- * stops halfway picks the retired library up again next time. Files that copies of its shared books
- * in other libraries still read, or voices other readers keep, stay, owned by no library, until
- * nothing needs them.
+ * Key libraries unused for a year (their key's lifetime, §4): not in Public, and opened by no one,
+ * readers of its shared books included (routes/shelf.ts). The library is retired first, which signs
+ * every browser out of it at once; then its rows go; then its files leave R2, so no library ever
+ * lists a book whose file is gone. A run that stops halfway picks the retired library up again next
+ * time, and a file left behind falls to cleanFiles. Files that copies of its shared books in other
+ * libraries still read, or voices other readers keep, stay, owned by no library, until nothing needs
+ * them.
  */
 export async function expireLibraries(pool: pg.Pool, storage: Storage): Promise<number> {
   const { rows } = await pool.query<{ id: string }>(
     `UPDATE libraries SET retired_at = now()
      WHERE id IN (
        SELECT id FROM libraries
-       WHERE owner_account_id IS NULL AND retired_at IS NULL AND last_active_at < now() - make_interval(days => $1)
+       WHERE owner_account_id IS NULL AND retired_at IS NULL AND public_at IS NULL AND last_active_at < now() - make_interval(days => $1)
        LIMIT 50
-     ) AND last_active_at < now() - make_interval(days => $1)
+     ) AND public_at IS NULL AND last_active_at < now() - make_interval(days => $1)
      RETURNING id`,
     [LIMITS.key.idleDays],
   );
   const retired = await pool.query<{ id: string }>(`SELECT id FROM libraries WHERE owner_account_id IS NULL AND retired_at IS NOT NULL LIMIT 50`);
   let done = 0;
   for (const { id } of retired.rows) {
-    const files = await pool.query<{ r2_key: string }>(
-      `SELECT r2_key FROM blobs b WHERE owner_library_id = $1 AND status <> 'deleted' AND NOT ${SHARED} AND NOT ${COPIED}`,
-      [id],
-    );
-    for (const f of files.rows) await storage.remove(f.r2_key);
-    await tx(pool, async (c) => {
+    const files = await tx(pool, async (c) => {
       await c.query('SELECT 1 FROM libraries WHERE id = $1 FOR UPDATE', [id]);
-      await c.query(`UPDATE blobs b SET status = 'deleted', unused_since = now() WHERE owner_library_id = $1 AND status <> 'deleted' AND NOT ${COPIED}`, [id]);
+      // Unused for long already: cleanFiles takes any this run doesn't get to.
+      const { rows: unused } = await c.query<{ id: string; r2_key: string; shared: boolean }>(
+        `UPDATE blobs b SET unused_since = now() - interval '1 year'
+         WHERE owner_library_id = $1 AND status <> 'deleted' AND NOT ${COPIED}
+         RETURNING id, r2_key, ${SHARED} AS shared`,
+        [id],
+      );
       // Books, reading places, settings and sync clients go with it (ON DELETE CASCADE).
       await c.query('DELETE FROM libraries WHERE id = $1', [id]);
+      return unused;
     });
+    for (const file of files) {
+      if (!file.shared) await storage.remove(file.r2_key);
+      await pool.query(`UPDATE blobs SET status = 'deleted', unused_since = now() WHERE id = $1`, [file.id]);
+    }
     done++;
   }
   if (rows.length) log.info({ retired: rows.length }, 'retired key libraries unused for a year');

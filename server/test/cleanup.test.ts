@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { cleanFiles, expireLibraries, purgeTombstones } from '../src/jobs/cleanup.ts';
-import { book, deps, primary, push, registered } from './helpers.ts';
+import { book, browser, deps, primary, push, registered } from './helpers.ts';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const q = (sql: string, params: unknown[] = []) => primary.pool.query(sql, params);
@@ -115,6 +115,34 @@ describe('clean-up', () => {
 
     // The key is free again, so the browser that still holds the library can send it back.
     expect((await idle.b.post('/v1/libraries', { libraryId: idle.libraryId, key: idle.key })).status).toBe(201);
+  });
+
+  it('keeps an idle library that is in Public, or that readers of its shared books still open', async () => {
+    const open = await registered();
+    const readBy = await registered();
+    const idle = async (id: string) => q(`UPDATE libraries SET last_active_at = now() - interval '366 days' WHERE id = $1`, [id]);
+    const { token } = (await browser().post('/v1/shared/open', { key: readBy.key })).body;
+    await q('UPDATE libraries SET public_at = now() WHERE id = $1', [open.libraryId]);
+    await idle(open.libraryId);
+    await idle(readBy.libraryId);
+    expect((await browser().post('/v1/shared/books', { token })).status).toBe(200);
+    await expireLibraries(primary.pool, deps.storage);
+    expect((await q('SELECT 1 FROM libraries WHERE id = ANY($1)', [[open.libraryId, readBy.libraryId]])).rowCount).toBe(2);
+  });
+
+  it('loses no book’s file when it stops half way, and takes the file later', async () => {
+    const idle = await registered();
+    const fileId = await upload(idle.b);
+    const key = (await blob(fileId)).r2_key;
+    await idle.b.post('/v1/sync/push', push('c', { type: 'book.put', book: book({ fileId }) }));
+    await q(`UPDATE libraries SET last_active_at = now() - interval '366 days' WHERE id = $1`, [idle.libraryId]);
+    const away = { ...deps.storage, remove: async () => { throw new Error('storage is away'); } };
+    await expect(expireLibraries(primary.pool, away)).rejects.toThrow('away');
+    // The library went first, so nothing lists the file any more.
+    expect((await q('SELECT 1 FROM library_items WHERE library_id = $1', [idle.libraryId])).rowCount).toBe(0);
+    await cleanFiles(primary.pool, deps.storage);
+    expect((await blob(fileId)).status).toBe('deleted');
+    expect(await deps.storage.head(key)).toBeNull();
   });
 
   it('keeps an expired library’s shared file while another reader’s copy uses it', async () => {

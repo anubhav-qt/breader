@@ -81,7 +81,8 @@ describe('accounts', () => {
     const account = (await link(home)).body;
     const same = Buffer.from(`the same epub ${Math.random()}`);
     const homeFile = await upload(home, same);
-    await home.post('/v1/sync/push', push('home', { type: 'book.put', book: book({ title: 'At home', fileId: homeFile }) }));
+    const homeBook = book({ title: 'At home', fileId: homeFile });
+    await home.post('/v1/sync/push', push('home', { type: 'book.put', book: homeBook }));
 
     // A browser that made its own key library first, with the same file and another.
     const { b: away, key: awayKey, libraryId: awayId } = await registered();
@@ -101,13 +102,13 @@ describe('accounts', () => {
     const claimed = await link(away, { key: awayKey, claim: true });
     expect(claimed.body).toMatchObject({ outcome: 'claimed', key: account.key, library: { id: account.library.id } });
 
-    // Everything is in the account's library, and the shared file is stored and counted once.
-    expect(await titles(away)).toEqual(['At home', 'New file', 'Same file']);
+    // Everything is in the account's library, the book both have as one, its file stored and counted once.
+    expect(await titles(away)).toEqual(['At home', 'New file']);
     const pulled = (await home.get('/v1/sync/pull?since=0')).body.books;
-    expect(pulled.find((x: { title: string }) => x.title === 'Same file').fileId).toBe(homeFile);
+    expect(pulled.find((x: { title: string }) => x.title === 'At home').fileId).toBe(homeFile);
     expect(pulled.find((x: { title: string }) => x.title === 'New file').fileId).toBe(otherFile);
     const reads = (await home.get('/v1/sync/pull?since=0')).body.reads;
-    expect(reads.find((r: { bookId: string }) => r.bookId === sameBook.id)?.read.line).toBe('Halfway.');
+    expect(reads.find((r: { bookId: string }) => r.bookId === homeBook.id)?.read.line).toBe('Halfway.');
     expect((await home.get('/v1/me')).body.library.usedBytes).toBe(same.length + onlyAway.length);
     expect(await primary.db.select().from(libraryItems).where(eq(libraryItems.libraryId, awayId))).toEqual([]);
 

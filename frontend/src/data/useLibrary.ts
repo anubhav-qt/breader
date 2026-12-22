@@ -745,7 +745,7 @@ function setSharedOnly(id: string, sharedOnly: boolean) {
 }
 
 const sendWaitingAdds = () =>
-  sendSharedAdds((id) => view.records.find((r) => r.id === id)).catch((err) => {
+  sendSharedAdds((id) => view.records.find((r) => r.id === id), (text) => notice?.(text)).catch((err) => {
     console.warn('Couldn’t send the books waiting for shared libraries:', err);
   });
 

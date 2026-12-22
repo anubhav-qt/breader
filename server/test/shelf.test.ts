@@ -91,6 +91,24 @@ describe('shared libraries', () => {
     expect(got[0].id).toBe(series.id);
   });
 
+  it('say no to a series the owner has and shares with no one, and leave it so', async () => {
+    const owner = await sharer();
+    const token = await tokenFor(owner.key);
+    const url = `mangadex:${crypto.randomUUID()}:en`;
+    const mine = book({ source: 'remote', format: 'CBZ', url });
+    await owner.b.post('/v1/sync/push', push('own', { type: 'book.put', book: mine }));
+    const add = () => browser().post('/v1/shared/add', { token, book: book({ source: 'remote', format: 'CBZ', url }) });
+    const no = await add();
+    expect([no.status, no.body.code]).toEqual([409, 'owner_keeps_it']);
+    expect(no.body.message).not.toContain(mine.title);
+    expect(await ids(token)).not.toContain(mine.id);
+    // Once they share it, it's there already; once they remove it, it goes in.
+    await owner.b.post('/v1/sync/push', push('own', { type: 'book.put', book: { ...mine, shared: true } }));
+    expect((await add()).body).toEqual({ added: false });
+    await owner.b.post('/v1/sync/push', push('own', { type: 'book.remove', bookId: mine.id }));
+    expect((await add()).body).toEqual({ added: true });
+  });
+
   it('add a member’s file when they share it, or when it’s their own upload', async () => {
     const owner = await sharer();
     const token = await tokenFor(owner.key);

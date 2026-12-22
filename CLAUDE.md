@@ -344,6 +344,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 
 - The library on this device: a failed read is never an empty library (`lib/store.ts`); the last places are kept as the page closes (`data/lastPlaces.ts`).
 - Each sync call names the library the browser holds, and another one's session is refused (`checkHeld`, `openOwn`); an upload that's stuck waits while the rest go on (`waits`).
+- A login merges a key library by the sync's rules (`lib/moveLibrary.ts`); a new column naming a library must be decided in `LIBRARY_COLUMNS` (a test fails otherwise).
 
 ## In progress
 
