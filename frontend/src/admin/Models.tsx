@@ -3,7 +3,7 @@ import { Modal } from '../components/Modal';
 import { ago, modelName } from './format';
 import { Dots, Seg } from './parts';
 import { pickable, statsLine, statsOf } from './stats';
-import { CODEX_STAGES, STAGES, stageStep, TASK_NAMES, TOOL_STAGES, type Admin, type Marker, type ModelLine, type Stage, type StagePick, type Task } from './types';
+import { CODEX_STAGES, STAGES, stageStep, TASK_NAMES, type Admin, type Marker, type ModelLine, type Stage, type StagePick, type Task } from './types';
 
 /*
  * Which models the marker asks: NVIDIA's, as it checks them once a day (ai/tools/models.ts), to
@@ -21,15 +21,6 @@ type Sort = 'fast' | 'start' | 'name' | 'new';
 type Show = 'up' | 'all';
 
 /** Every NVIDIA model, how each did in its checks, and the marker's first and second picked here. */
-/** How many models chat, of all NVIDIA lists, once the marker has said. */
-function countLine(ms: Marker['models']): string {
-  if (!ms) {
-    return 'The marker hasn’t said yet. ';
-  }
-  const chat = ms.models.filter(pickable).length;
-  return `${chat} that chat, of ${ms.models.length} NVIDIA lists. `;
-}
-
 export function ModelsDialog({ m, admin, onClose }: { m: Marker; admin: Admin; onClose: () => void }) {
   const [sort, setSort] = useState<Sort>('fast');
   const [show, setShow] = useState<Show>('up');
@@ -51,16 +42,16 @@ export function ModelsDialog({ m, admin, onClose }: { m: Marker; admin: Admin; o
     return all.sort((a, b) => rank(a) - rank(b) || by[sort](a, b)).map((x) => ({ x, s: st.get(x.id)! }));
   }, [ms, show, sort, first, second]);
 
-  let when = 'Not checked yet: the marker checks them once it starts.';
-  if (ms?.sweptAt) when = `All checked ${ago(ms.sweptAt)}; again once a day.`;
-  else if (ms?.listedAt) when = 'The first check is going now.';
+  let when = 'Not checked yet';
+  if (ms?.sweptAt) when = `Checked ${ago(ms.sweptAt)}`;
+  else if (ms?.listedAt) when = 'Checking now';
 
   return (
     <Modal title="NVIDIA models" onClose={onClose} width={760} className="adm-modal">
       <div className="adm-mods">
         <div className="adm-mods-h">
           <p className="adm-dim">
-            <span>{`${countLine(ms)}${when}`}</span>
+            <span>{when}</span>
             {ms?.checking && <><br /><span>{`Asking ${modelName(ms.checking)} now…`}</span></>}
           </p>
           <button type="button" className="btn btn-quiet adm-small" disabled={!ms || !!ms.checking} onClick={() => admin.checkModels()}>
@@ -71,7 +62,6 @@ export function ModelsDialog({ m, admin, onClose }: { m: Marker; admin: Admin; o
           <Seg label="Show" value={show} onChange={setShow} options={[{ v: 'up', label: 'Answering' }, { v: 'all', label: 'All' }]} />
           <Seg label="Order" value={sort} onChange={setSort} options={[{ v: 'fast', label: 'Fastest' }, { v: 'start', label: 'Quickest start' }, { v: 'new', label: 'Newest' }, { v: 'name', label: 'Name' }]} />
         </div>
-        {!lines.length && <p className="adm-none">Nothing to show yet.</p>}
         <ul className="adm-mods-l">
           {lines.map(({ x, s }) => {
             const bad = s.last && !s.last.ok;
@@ -196,14 +186,8 @@ export function StagesDialog({ m, admin, book, onClose }: { m: Marker; admin: Ad
                 { v: 'queue', label: `In the queue now ${queueIds.length}` },
               ]}
             />
-            <p className="adm-dim">
-              {scope === 'future'
-                ? 'Every book from its next stage on, unless it has a pick of its own.'
-                : 'Each book waiting or being worked on now gets this pick as its own, over books to come. A stage already done isn’t done again.'}
-            </p>
           </div>
         )}
-        {book && <p className="adm-dim">This book only, over the picks for books to come. A stage already done isn’t done again.</p>}
         {order.map(({ task, stages }) => (
           <section key={task ?? 'all'} className="adm-stg-g">
             <h3 className="adm-stg-t">{task ? TASK_NAMES[task] : 'Every task'}</h3>
@@ -212,10 +196,7 @@ export function StagesDialog({ m, admin, book, onClose }: { m: Marker; admin: Ad
               const v = valueFor(stage);
               return (
                 <div key={stage} className="adm-stg-r">
-                  <div>
-                    <b>{step.name}</b>
-                    <span className="adm-dim">{TOOL_STAGES.includes(stage) ? `${step.about} Works with tools.` : step.about}</span>
-                  </div>
+                  <b>{step.name}</b>
                   <select className="adm-pick" aria-label={`${step.name}: model`} value={v} onChange={(e) => change(stage, e.target.value)}>
                     <option value="">{fallback(stage)}</option>
                     <optgroup label="NVIDIA">

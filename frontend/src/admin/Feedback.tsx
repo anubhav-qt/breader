@@ -82,7 +82,6 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
         </div>
       </div>
       {said && <p className="adm-bad" role="alert">{said}</p>}
-      {items && !shown.length && <p className="adm-none">{show === 'open' ? 'Nothing open.' : 'Nothing yet.'}</p>}
       <ul className="adm-fb-list adm-scroll">
         {shown.map((f) => (
           <Row key={f.id} f={f} busy={busy.has(f.id)} onWorking={() => void working(f)} onDone={(reply) => done(f, reply)} />
@@ -146,8 +145,8 @@ function Row({ f, busy, onWorking, onDone }: { f: FeedbackItem; busy: boolean; o
         <div className="adm-paste adm-fb-ask">
           <input
             type="text"
-            placeholder="What to tell them"
-            aria-label="What to tell them it became"
+            placeholder="Reply"
+            aria-label="Reply"
             value={line}
             maxLength={FEEDBACK_REPLY_CHARS}
             disabled={busy}

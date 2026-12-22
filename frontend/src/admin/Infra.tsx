@@ -107,7 +107,6 @@ function Box({ place, node, open, onOpen }: { place: Place; node: NodeView; open
         <b>{place.name}</b>
         <State node={node} />
       </span>
-      <span className="adm-node-what">{place.what}</span>
       {node.now && <span className="adm-node-now">{node.now}</span>}
       {node.meter && <Percent value={node.meter.value} bad={node.bad} label={node.meter.label} />}
     </button>
@@ -129,7 +128,7 @@ function NodeCard({ place, node, onClose }: { place: Place; node: NodeView; onCl
         <div>
           <Label>{COLUMNS[place.col - 1]}</Label>
           <h2 className={`adm-mid${node.bad ? ' adm-bad' : ''}`}>{place.name}</h2>
-          <p className="adm-sub">{node.now || place.what}</p>
+          {node.now && <p className="adm-sub">{node.now}</p>}
         </div>
         <button type="button" className="btn btn-quiet adm-small" onClick={onClose}>Close</button>
       </div>

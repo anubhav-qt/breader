@@ -22,8 +22,6 @@ export const TASK_NAMES: Record<Task, string> = { marks: 'Voice marks', music: '
 export interface Step {
   key: string;
   name: string;
-  /** What it does, in a sentence. */
-  about: string;
   /** Done part by part: its parts show as dots. */
   parts?: boolean;
 }
@@ -31,42 +29,42 @@ export interface Step {
 /** Every step of each task, in order (ai/tools/mark.ts, music.ts and notes.ts). */
 export const STEPS: Record<Task, Step[]> = {
   marks: [
-    { key: 'fetch', name: 'Fetching the book', about: 'Takes the book’s file from the file store and splits it into its parts.' },
-    { key: 'research', name: 'Researching it on the web', about: 'NVIDIA’s models, or Codex as their backup, look up the book and its series: who’s in it, and how each of them talks.' },
-    { key: 'cast', name: 'Reading the cast from the book', about: 'Lists everyone who speaks, by the names the book gives them as it goes.' },
-    { key: 'mark', name: 'Marking who speaks, part by part', about: 'Every line gets its speaker. The first model marks the parts; the second takes one while the first is down.', parts: true },
-    { key: 'check', name: 'Checking the marks', about: 'Looks for lines with no speaker or the wrong one, and fixes them, a round at a time.' },
-    { key: 'redo', name: 'Marking again what the backup model did', about: 'The parts the second model marked go to the first again, so the whole book is marked the same way.', parts: true },
-    { key: 'settle', name: 'Settling unsure lines', about: 'Lines the two models read differently are asked about twice more, and the answer that agrees wins.' },
-    { key: 'voices', name: 'Casting the voices', about: 'Everyone gets a voice, the same one they had in the series’ earlier books.' },
-    { key: 'save', name: 'Saving', about: 'Packs the marks and puts them on the server, where readers’ phones fetch them.' },
+    { key: 'fetch', name: 'Fetching the book' },
+    { key: 'research', name: 'Researching it on the web' },
+    { key: 'cast', name: 'Reading the cast from the book' },
+    { key: 'mark', name: 'Marking who speaks, part by part', parts: true },
+    { key: 'check', name: 'Checking the marks' },
+    { key: 'redo', name: 'Marking again what the backup model did', parts: true },
+    { key: 'settle', name: 'Settling unsure lines' },
+    { key: 'voices', name: 'Casting the voices' },
+    { key: 'save', name: 'Saving' },
   ],
   music: [
-    { key: 'fetch', name: 'Fetching the book', about: 'Takes the book’s file from the file store and splits it into its parts.' },
-    { key: 'research', name: 'Researching it on the web', about: 'NVIDIA’s models, or Codex as their backup, look up the book and its series, for the score to follow.' },
-    { key: 'gather', name: 'Gathering the soundtrack', about: 'Codex, or NVIDIA’s models when it can’t answer, picks the series’ soundtrack once, from its first volume, and find each track on YouTube.' },
-    { key: 'plan', name: 'Planning the score', about: 'Decides where the music changes through the book: the moods, and which track carries each.' },
-    { key: 'score', name: 'Scoring, part by part', about: 'Each part gets its cues: where a track starts, fades, or goes quiet.', parts: true },
-    { key: 'check', name: 'Checking the score', about: 'Looks for cues that clash or tracks that can’t be played, and fixes them.' },
-    { key: 'store', name: 'Keeping its tracks', about: 'Downloads the tracks the score plays and keeps them in the file store.' },
-    { key: 'save', name: 'Saving', about: 'Puts the score into the book’s file on the server.' },
+    { key: 'fetch', name: 'Fetching the book' },
+    { key: 'research', name: 'Researching it on the web' },
+    { key: 'gather', name: 'Gathering the soundtrack' },
+    { key: 'plan', name: 'Planning the score' },
+    { key: 'score', name: 'Scoring, part by part', parts: true },
+    { key: 'check', name: 'Checking the score' },
+    { key: 'store', name: 'Keeping its tracks' },
+    { key: 'save', name: 'Saving' },
   ],
   notes: [
-    { key: 'fetch', name: 'Fetching the book', about: 'Takes the book’s file from the server and the book from the file store, and checks they read the same.' },
-    { key: 'research', name: 'Researching it on the web', about: 'NVIDIA’s models, or Codex as their backup, look up the book and its series, for the notes to lean on.' },
-    { key: 'roster', name: 'Listing who’s who', about: 'Starts from the earlier volumes’ notes: everyone, and what’s already known about them.' },
-    { key: 'write', name: 'Writing notes, part by part', about: 'The first model writes Revisit’s notes for each part, knowing only what the reader has read by then.', parts: true },
-    { key: 'check', name: 'Checking the notes', about: 'Looks for anything said before the book says it, and for names that drift, and fixes them.' },
-    { key: 'review', name: 'Reading them over', about: 'One last pass over the whole book’s notes, for what reads oddly next to the rest.' },
-    { key: 'save', name: 'Saving', about: 'Puts the notes on the server, where Revisit reads them.' },
+    { key: 'fetch', name: 'Fetching the book' },
+    { key: 'research', name: 'Researching it on the web' },
+    { key: 'roster', name: 'Listing who’s who' },
+    { key: 'write', name: 'Writing notes, part by part', parts: true },
+    { key: 'check', name: 'Checking the notes' },
+    { key: 'review', name: 'Reading them over' },
+    { key: 'save', name: 'Saving' },
   ],
 };
 
 /** Music scored somewhere else and uploaded here, going into its book. */
 export const UPLOAD_STEPS: Step[] = [
-  { key: 'read', name: 'Reading the uploaded music', about: 'Takes the upload from the file store and checks it fits the book’s file.' },
-  { key: 'store', name: 'Keeping its tracks', about: 'Downloads the tracks the score plays and keeps them in the file store.' },
-  { key: 'save', name: 'Saving', about: 'Puts the score into the book’s file on the server.' },
+  { key: 'read', name: 'Reading the uploaded music' },
+  { key: 'store', name: 'Keeping its tracks' },
+  { key: 'save', name: 'Saving' },
 ];
 
 /** The steps a working book goes through. */
@@ -208,8 +206,8 @@ export const STAGES: Record<Task, Stage[]> = {
   music: ['research', 'music.gather', 'music.plan', 'music.score', 'music.check'],
   notes: ['research', 'notes.roster', 'notes.write', 'notes.check', 'notes.review'],
 };
-/** Stages done with tools, in the harness rather than the balancer, and the stages Codex leads: the marker's own lists. */
-export { CODEX_STAGES, HARNESS_STAGES as TOOL_STAGES } from '@breader/shared/admin';
+/** The stages Codex leads: the marker's own list. */
+export { CODEX_STAGES } from '@breader/shared/admin';
 
 /** A stage's step, as STEPS names it. */
 export function stageStep(stage: Stage): Step {

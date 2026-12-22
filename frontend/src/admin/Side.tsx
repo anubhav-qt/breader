@@ -104,7 +104,6 @@ function Connect({ admin, onDone }: { admin: Admin; onDone: () => void }) {
           <button type="button" className="btn btn-quiet adm-small" onClick={() => void open()}>Sign in</button>
         </li>
         <li>
-          <span>Paste the localhost address it ends on</span>
           <div className="adm-paste">
             <input type="url" placeholder="http://localhost:…" value={address} disabled={!signIn || busy} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void finish(); }} aria-label="The address the sign-in ended on" />
             <button type="button" className="btn btn-primary adm-small" disabled={!signIn || !address.trim() || busy} onClick={() => void finish()}>Connect</button>
@@ -117,26 +116,26 @@ function Connect({ admin, onDone }: { admin: Admin; onDone: () => void }) {
   );
 }
 
-/** The worker's jobs, by what they're called and what they do. */
-const JOBS: Record<string, { name: string; about: string }> = {
-  'backup': { name: 'Nightly backup', about: 'After 3 am, encrypted dumps of the copy and of what only Supabase has: 14 days on the ThinkPad, and in R2.' },
-  'restore-drill': { name: 'Restore test', about: 'Once a month, after a backup, restores it to prove it works.' },
-  'clean-up': { name: 'Clean-up', about: 'Every hour: removed books after 30 days, files nothing needs, key libraries unused for a year.' },
-  'storage-check': { name: 'R2 check', about: 'Once a day, puts back any file missing from R2, from the ThinkPad’s copy.' },
-  'extensions': { name: 'Manga extensions', about: 'Once a day, updates the manga sites’ extensions to their newest versions, and copies the store’s list of them.' },
-  'reader-extensions': { name: 'Readers’ sources', about: 'Every minute, installs the approved sources readers added, and removes one no library has had for 30 days.' },
-  'extension-trials': { name: 'Source trials', about: 'Every 3 minutes, tries one asked-for source on the test Suwayomi, or checks one in use once a day. One failing 3 checks in a row is turned off for everyone.' },
-  'manga-prefetch': { name: 'Manga prefetch', about: 'At 4 am, fetches Browse’s lists ahead, so they open at once.' },
-  'manga-update': { name: 'Manga updates', about: 'After the prefetch, fetches again every series the sites updated since the last time, then starts a new day of the walk.' },
-  'manga-walk': { name: 'Manga walk', about: 'Whenever readers are quiet, saves more series on the ThinkPad, deeper each day: 1,500 Popular, 1,500 Top rated, 1,000 Updated, 1,000 Trending, then 18+ the same. Pictures only once someone reads it.' },
-  'ai-fill': { name: 'AI fills blanks', about: 'Every 30 minutes, Codex’s Terra, or NVIDIA when Codex is down, fills in the genres, authors and series nobody gave a book or manga, once per book.' },
-  'ai-covers': { name: 'AI checks covers', about: 'Every 30 minutes, Codex’s Terra, or NVIDIA when Codex is down, looks at each book’s cover once and says if it’s really that book’s cover. Until it says yes, the book shows its drawn card. Not manga.' },
-  'manga-adult': { name: 'Manga 18+ marks', about: 'Every 30 minutes, asks MangaDex or the source whether each library manga is 18+, once per series and again each month, for the 18+ switch in the app.' },
-  'trackers': { name: 'Lists sync', about: 'Every minute, sends readers’ manga to the AniList and MyAnimeList lists they connected, as far as they read.' },
-  'ai-langs': { name: 'AI tells languages', about: 'A few seconds after a book comes in, and every 30 minutes for any left, Codex’s Terra, or NVIDIA when Codex is down, reads a few passages from the book and says which language it is in, once per file. The book then reads aloud in that language’s voices. Not manga.' },
-  'ai-adult': { name: 'AI marks 18+ books', about: 'A few seconds after a book comes in, and every 30 minutes for any left, Codex’s Terra, or NVIDIA when Codex is down, reads the book’s name and a few passages and says whether it is 18+, once per file. The 18+ switch then hides it. A reader’s own mark wins. Not manga.' },
-  'manga-keep': { name: 'Manga on the SSD', about: 'Every 15 minutes, keeps each library’s manga on the ThinkPad’s SSD: the chapter each is read to and the next ten, 25 for its 2 latest, which go in R2 too.' },
-  'yt-dlp': { name: 'yt-dlp update', about: 'Keeps the downloader the music finds its tracks with up to date.' },
+/** The worker's jobs, by what they're called. */
+const JOBS: Record<string, string> = {
+  'backup': 'Nightly backup',
+  'restore-drill': 'Restore test',
+  'clean-up': 'Clean-up',
+  'storage-check': 'R2 check',
+  'extensions': 'Manga extensions',
+  'reader-extensions': 'Readers’ sources',
+  'extension-trials': 'Source trials',
+  'manga-prefetch': 'Manga prefetch',
+  'manga-update': 'Manga updates',
+  'manga-walk': 'Manga walk',
+  'ai-fill': 'AI fills blanks',
+  'ai-covers': 'AI checks covers',
+  'manga-adult': 'Manga 18+ marks',
+  'trackers': 'Lists sync',
+  'ai-langs': 'AI tells languages',
+  'ai-adult': 'AI marks 18+ books',
+  'manga-keep': 'Manga on the SSD',
+  'yt-dlp': 'yt-dlp update',
 };
 
 export function Workers({ jobs, admin }: { jobs: Job[]; admin: Admin }) {
@@ -153,7 +152,7 @@ export function Workers({ jobs, admin }: { jobs: Job[]; admin: Admin }) {
       <h2 id="adm-jobs-h" className={`adm-mid${bad ? ' adm-bad' : ''}`}>{title}</h2>
       <ul className="adm-jobs adm-scroll">
         {shown.map((j) => {
-          const about = JOBS[j.name] ?? { name: j.name, about: '' };
+          const name = JOBS[j.name] ?? j.name;
           let state = 'ok';
           if (j.off) state = 'off';
           else if (j.running) state = 'running';
@@ -164,8 +163,8 @@ export function Workers({ jobs, admin }: { jobs: Job[]; admin: Admin }) {
           return (
             <li key={j.name} className={`adm-job is-${state}`}>
               <i aria-hidden="true" />
-              <div className="adm-job-t" title={about.about}>
-                <b>{about.name}</b>
+              <div className="adm-job-t">
+                <b>{name}</b>
                 <p className={state === 'bad' ? 'adm-bad' : 'adm-dim'}>
                   {state === 'bad' ? `Failed ${ago(j.last_error_at)}: ${j.last_error}` : when}
                 </p>
@@ -174,7 +173,7 @@ export function Workers({ jobs, admin }: { jobs: Job[]; admin: Admin }) {
                 <button type="button" className="btn btn-quiet adm-small" disabled={j.running || j.off} onClick={() => admin.runJob(j.name)}>
                   {j.running ? 'Running' : 'Run now'}
                 </button>
-                <Switch on={!j.off} label={`${about.name} on`} onChange={(on) => admin.jobOn(j.name, on)} />
+                <Switch on={!j.off} label={`${name} on`} onChange={(on) => admin.jobOn(j.name, on)} />
               </div>
             </li>
           );

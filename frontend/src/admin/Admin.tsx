@@ -123,7 +123,7 @@ function Header({ link, part }: { link: Link | null; part?: PartPick }) {
       </div>
       {link && (
         <div className="hdr-actions">
-          <span className={`adm-live${link === 'live' ? ' is-on' : ''}`} title="Changes arrive as they happen">
+          <span className={`adm-live${link === 'live' ? ' is-on' : ''}`}>
             <i aria-hidden="true" />
             <span>{link === 'live' ? 'Live' : 'Connecting'}</span>
           </span>
@@ -294,11 +294,11 @@ function Glance({ snap }: { snap: Snapshot }) {
       area: 'sync',
       label: 'ThinkPad copy',
       big: st.copy?.down ? 'Down' : `${span(st.copy?.lag ?? 0)}`,
-      sub: 'behind the database',
+      sub: 'behind',
       bad: !!st.copy?.down || (st.copy?.lag ?? 0) > 60,
     },
     { area: 'libraries', label: 'Libraries', big: String(st.libraries?.total ?? '—'), sub: `${st.libraries?.active_week ?? 0} used this week` },
-    { area: 'books', label: 'Books', big: String(st.books?.books ?? '—'), sub: `${st.books?.removed ?? 0} removed, kept for Undo` },
+    { area: 'books', label: 'Books', big: String(st.books?.books ?? '—'), sub: `${st.books?.removed ?? 0} removed` },
   ];
 
   return (
@@ -385,6 +385,6 @@ function detailsOf(area: Area, snap: Snapshot): Array<[string, string]> {
   if (!b) return [];
   return [
     ['Books', String(b.books)],
-    ['Removed, kept for Undo', String(b.removed)],
+    ['Removed', String(b.removed)],
   ];
 }

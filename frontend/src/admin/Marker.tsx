@@ -69,7 +69,6 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
       <div className="adm-card-h">
         <div className="adm-card-t">
           <h2 id="adm-marker-h" className="adm-big">{`${m.finished} of ${m.books} books done`}</h2>
-          <p className="adm-sub">{`${m.working.length} working · ${m.queue.length} waiting`}</p>
         </div>
         <div className="adm-card-acts">
           <span className={`adm-run${paused ? ' is-paused' : ''}`}>
@@ -95,7 +94,6 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
         </AnimatePresence>
 
         <Label side={<span className="adm-count">{m.working.length}</span>}>Working on</Label>
-        {!m.working.length && <p className="adm-none">Nothing.</p>}
         <div className="adm-books">
           {m.working.map((w) => (
             <WorkingBook
@@ -118,11 +116,6 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
 
         <Label side={<span className="adm-count">{m.queue.length}</span>}>Waiting</Label>
         {m.queue.length > 0 && (
-          <p className="adm-dim">
-            A series goes in order, each volume through its notes before the next starts. A volume picked to go first goes before the rest of its series. A volume that fails keeps its place and holds the rest back: Keep back lets the next one go.
-          </p>
-        )}
-        {m.queue.length > 0 && (
           <Seg
             label="Show"
             value={filter}
@@ -135,7 +128,6 @@ export function MarkerCard({ m, health, admin }: { m: Marker; health?: MarkerHea
             ]}
           />
         )}
-        {!shown.length && <p className="adm-none">Nothing.</p>}
         <ol className="adm-queue">
           {shown.map((q) => (
             <QueueRow key={keyOf(q)} q={q} first={m.queue.find((x) => x.task === q.task) === q} off={!m.settings.tasks[q.task]} own={!!m.stagesFor?.[q.id]} onStages={stagesOf(q.id, q.title)} admin={admin} />
@@ -207,7 +199,7 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: {
                   else if (i < at) state = 'done';
                   else if (i === at) state = 'now';
                   return (
-                    <li key={s.key} className={`is-${state}`} title={s.about}>
+                    <li key={s.key} className={`is-${state}`}>
                       <i aria-hidden="true" />
                       <div>
                         <b>{s.name}</b>
@@ -248,7 +240,7 @@ function WorkingBook({ w, paused, open, onOpen, onStages, own, calls, admin }: {
                 </ol>
               </div>
               <div className="adm-acts">
-                <button type="button" className={`btn btn-quiet adm-small${own ? ' is-on' : ''}`} aria-haspopup="dialog" title={own ? 'It has stages of its own' : undefined} onClick={onStages}>Stages</button>
+                <button type="button" className={`btn btn-quiet adm-small${own ? ' is-on' : ''}`} aria-haspopup="dialog" onClick={onStages}>Stages</button>
                 <button type="button" className="btn btn-quiet adm-small" onClick={() => admin.redoStep(w.id, w.task)}>Redo step</button>
                 <button type="button" className="btn btn-ghost adm-small" onClick={() => admin.stop(w.id, w.task)}>Stop</button>
               </div>
@@ -357,7 +349,7 @@ function QueueRow({ q, first, off, own, onStages, admin }: { q: Waiting; first: 
         <b>{q.title}</b>
         <span className="adm-chips">
           <span className="adm-chip">{TASK_NAMES[q.task]}</span>
-          {q.first && <span className="adm-chip is-first" title={`The first book of ${q.first.join(', ')}`}>First</span>}
+          {q.first && <span className="adm-chip is-first">First</span>}
           {own && <span className="adm-chip">Own stages</span>}
         </span>
         {why && <p className="adm-dim">{why}</p>}
@@ -379,17 +371,6 @@ function QueueRow({ q, first, off, own, onStages, admin }: { q: Waiting; first: 
   );
 }
 
-/** Why a reader's first book is the one it is. */
-function whyFirst(r: ReaderLine): string {
-  const title = (id: string | null) => r.books.find((b) => b.id === id)?.title ?? '';
-  let why = 'Nothing picked, so their books go in turn';
-  if (r.by === 'page') why = 'Picked here';
-  else if (r.by === 'reader') why = 'Their own pick';
-  else if (r.by === 'only') why = 'Their only book that can go now';
-  if (r.first && (r.by === 'page' || r.by === 'reader')) why += `: ${title(r.first)}`;
-  return why;
-}
-
 /**
  * Readers with more than one book waiting, and which of theirs goes first: their own pick, or one
  * picked here over it. Every reader's first book goes before every book that isn't one.
@@ -401,14 +382,11 @@ function FirstBooks({ readers, admin }: { readers: ReaderLine[]; admin: Admin })
       <ul className="adm-firsts">
         {readers.map((r) => {
           const theirs = r.books.find((b) => b.id === r.picked);
-          let left = 'Left to them: nothing picked';
-          if (theirs) left = `Left to them: ${theirs.title}`;
+          let left = 'Nothing picked';
+          if (theirs) left = `Their pick: ${theirs.title}`;
           return (
             <li key={r.id}>
-              <div>
-                <b>{r.name}</b>
-                <span className="adm-dim">{whyFirst(r)}</span>
-              </div>
+              <b>{r.name}</b>
               <select className="adm-pick" aria-label={`${r.name}: first book`} value={r.page ?? ''} onChange={(e) => admin.first(r.id, e.target.value || null)}>
                 <option value="">{left}</option>
                 {r.books.map((b) => (
@@ -460,24 +438,15 @@ function Settings({ s, models, onChange, onModels }: { s: MarkerSettings; models
         </div>
       ))}
       <div className="adm-set-line">
-        <div>
-          <b>First model</b>
-          <span className="adm-dim">Marks and writes, on NVIDIA</span>
-        </div>
+        <b>First model</b>
         <ModelPick label="First model" value={s.first} models={models} onChange={pickFirst} />
       </div>
       <div className="adm-set-line">
-        <div>
-          <b>Second model</b>
-          <span className="adm-dim">Steps in while the first is down</span>
-        </div>
+        <b>Second model</b>
         <ModelPick label="Second model" value={s.second} models={models} onChange={pickSecond} />
       </div>
       <div className="adm-set-line">
-        <div>
-          <b>NVIDIA’s models</b>
-          <span className="adm-dim">{models?.sweptAt ? `Each checked ${ago(models.sweptAt)}, once a day` : 'Checked once a day'}</span>
-        </div>
+        <b>NVIDIA’s models</b>
         <button type="button" className="btn btn-quiet adm-small" aria-haspopup="dialog" onClick={onModels}>Compare</button>
       </div>
       <div className="adm-set-line">

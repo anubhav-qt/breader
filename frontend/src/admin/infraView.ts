@@ -33,25 +33,23 @@ export interface Place {
   col: number;
   row: number;
   name: string;
-  /** What it is, in a few words. */
-  what: string;
 }
 
 export const COLUMNS = ['Readers', 'Servers', 'Read copies', 'Data'];
 
 export const PLACES: Place[] = [
-  { key: 'cdn', col: 1, row: 1, name: 'Cloudflare edge', what: 'Caches pages and covers' },
-  { key: 'app', col: 1, row: 2, name: 'breader.site', what: 'The app, on Cloudflare Pages' },
-  { key: 'r2', col: 1, row: 3, name: 'Cloudflare R2', what: 'Pages the ThinkPad keeps' },
-  { key: 'home', col: 2, row: 1, name: 'ThinkPad', what: 'Home, India: API, worker, voices' },
-  { key: 'gcp', col: 2, row: 2, name: 'GCP', what: 'Oregon: API calls only' },
-  { key: 'azure', col: 2, row: 3, name: 'Azure', what: 'Singapore: standby while home is away' },
-  { key: 'modal', col: 2, row: 4, name: 'Modal', what: 'Engine on call for Azure' },
-  { key: 'homeDb', col: 3, row: 1, name: 'ThinkPad copy', what: 'Postgres read copy' },
-  { key: 'gcpDb', col: 3, row: 2, name: 'GCP copy', what: 'Postgres read copy' },
-  { key: 'manga', col: 4, row: 1, name: 'Manga sites', what: 'MangaDex, MangaFire, AniList' },
-  { key: 'supabase', col: 4, row: 2, name: 'Supabase', what: 'Mumbai: the only writer' },
-  { key: 'watcher', col: 4, row: 3, name: 'AWS watcher', what: 'Asks home each minute' },
+  { key: 'cdn', col: 1, row: 1, name: 'Cloudflare edge' },
+  { key: 'app', col: 1, row: 2, name: 'breader.site' },
+  { key: 'r2', col: 1, row: 3, name: 'Cloudflare R2' },
+  { key: 'home', col: 2, row: 1, name: 'ThinkPad' },
+  { key: 'gcp', col: 2, row: 2, name: 'GCP' },
+  { key: 'azure', col: 2, row: 3, name: 'Azure' },
+  { key: 'modal', col: 2, row: 4, name: 'Modal' },
+  { key: 'homeDb', col: 3, row: 1, name: 'ThinkPad copy' },
+  { key: 'gcpDb', col: 3, row: 2, name: 'GCP copy' },
+  { key: 'manga', col: 4, row: 1, name: 'Manga sites' },
+  { key: 'supabase', col: 4, row: 2, name: 'Supabase' },
+  { key: 'watcher', col: 4, row: 3, name: 'AWS watcher' },
 ];
 
 export type FlowKey =
@@ -213,7 +211,7 @@ function homeView(s: ServerSeen | null, status: Status): NodeView {
 
 function gcpView(s: ServerSeen | null): NodeView {
   if (!s) return { state: 'quiet', now: 'Not set up here', bad: false, facts: [] };
-  const facts: Array<[string, string]> = [['Release', short(s.release)], ['Heard', ago(s.heardAt)], ['Answers', 'API calls only, no manga or voices']];
+  const facts: Array<[string, string]> = [['Release', short(s.release)], ['Heard', ago(s.heardAt)]];
   if (!s.egress) return { state: s.state, now: REACH_WORDS[s.state], bad: s.state === 'down', facts };
   const used = share(s.egress.usedMb, s.egress.limitMb);
   facts.push(['Sent this month', `${s.egress.usedMb.toFixed(1)} MB of ${s.egress.limitMb} MB`]);
@@ -229,7 +227,7 @@ function gcpView(s: ServerSeen | null): NodeView {
 
 function azureView(s: ServerSeen | null): NodeView {
   if (!s) return { state: 'quiet', now: 'Not set up here', bad: false, facts: [] };
-  const facts: Array<[string, string]> = [['Wakes', 'when home misses 10 minutes in a row']];
+  const facts: Array<[string, string]> = [];
   if (s.state === 'asleep') return { state: 'asleep', now: 'Asleep', bad: false, facts };
   facts.unshift(['Release', short(s.release)], ['Heard', ago(s.heardAt)]);
   if (s.state === 'down') return { state: 'down', now: 'Woken, not answering', bad: true, facts };
@@ -243,7 +241,7 @@ function azureView(s: ServerSeen | null): NodeView {
 
 function modalView(m: Infra['modal'], azureAwake: boolean): NodeView {
   if (!m) return { state: 'quiet', now: 'Not set up here', bad: false, facts: [] };
-  if (!azureAwake || !m.up) return { state: 'asleep', now: 'On call', bad: false, facts: [['Called by', 'Azure, while it is awake']] };
+  if (!azureAwake || !m.up) return { state: 'asleep', now: 'On call', bad: false, facts: [] };
   const facts: Array<[string, string]> = [['Jobs done since Azure woke', String(m.done)]];
   return { state: 'up', now: 'Reading aloud for Azure', bad: false, facts };
 }

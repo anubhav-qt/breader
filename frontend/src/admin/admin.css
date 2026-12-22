@@ -188,7 +188,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 /* Each reader's first book */
 .adm-firsts { list-style: none; margin: 0; padding: 0; }
 .adm-firsts li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-.adm-firsts li > div { display: grid; gap: 4px; min-width: 0; }
 .adm-firsts b { font: var(--ui-w-strong) 13px/1.4 var(--ui); overflow-wrap: anywhere; }
 .adm-pick { flex: 0 1 300px; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--tile-border); background: var(--canvas); color: var(--ink); font: var(--ui-w) 12px/1 var(--ui); }
 
@@ -209,7 +208,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-set-row.is-head { padding: 0; font-size: 11px; }
 .adm-set-line { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .adm-set-line b { font: var(--ui-w-strong) 13px/1.4 var(--ui); }
-.adm-set-line > div { display: grid; gap: 4px; min-width: 0; }
 
 /* Accounts */
 .adm-accs { display: grid; gap: 8px; }
@@ -224,8 +222,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-connect { display: grid; gap: 14px; justify-items: start; padding: 16px; border-radius: 16px; border: 1.5px dashed var(--dash); }
 .adm-howto { margin: 0; padding: 0 0 0 1.3em; display: grid; gap: 12px; width: 100%; font: var(--ui-w) 12px/1.45 var(--ui); }
 .adm-howto li { padding-left: 4px; }
-.adm-howto li > span { display: block; margin-bottom: 8px; }
-.adm-howto li.is-done > span { color: var(--ink-2); }
 .adm-paste { display: flex; gap: 6px; width: 100%; }
 .adm-paste input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--tile-border); background: var(--canvas); font: var(--ui-w) 12px/1 var(--ui); }
 .adm-paste input:disabled { opacity: 0.5; }
@@ -304,7 +300,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-stg-g { display: grid; }
 .adm-stg-t { margin: 6px 0 2px; font: var(--ui-w) 11px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
 .adm-stg-r { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
-.adm-stg-r > div { display: grid; gap: 3px; min-width: 0; }
 .adm-stg-r b { font: var(--ui-w-strong) 13px/1.4 var(--ui); }
 .adm-stg-r .adm-pick { flex: 0 0 280px; }
 
@@ -377,7 +372,6 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
 .adm-node-h { align-items: flex-start; }
 .adm-node-h b { min-width: 0; font: 700 28px/0.85 var(--read); overflow-wrap: break-word; }
 .adm-node-h .adm-state { margin-top: 4px; }
-.adm-node-what { font: var(--ui-w) 11px/1.35 var(--ui); color: var(--ink-2); }
 .adm-node-now { margin-top: 4px; font: var(--ui-w) 12px/1.35 var(--ui); }
 .adm-node.is-bad .adm-node-now { color: var(--danger); }
 .adm-node .adm-dots { gap: 2px; margin-top: 2px; }
