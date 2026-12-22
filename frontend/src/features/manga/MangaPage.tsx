@@ -8,13 +8,13 @@ import { useLabels } from '../../data/labels';
 import { filledIn, laidOut, listOf, madeBy, pickChapters, remoteOf, startOf, withAlso, type Fill } from '../../books/remote';
 import type { BookRecord, Position, RemoteChapter } from '../../books/types';
 import { ApiError } from '../../lib/api';
-import { onCoverError } from '../../lib/coverMove';
 import { shortDate } from '../../lib/format';
 import { usePageTitle } from '../../lib/pageTitle';
 import { anilist, byLang, kindName, langName, mangadex, RATING_NAME, sources, STATUS_NAME, type MangaPrefs } from '../../lib/mangadex';
 import { springs } from '../../lib/springs';
 import { readLocal, writeLocal } from '../../lib/store';
 import { AniTile } from './AniTile';
+import { MangaCover } from './MangaCover';
 import { stillCovered } from './covered';
 import { useAniFound } from './aniPick';
 import type { AniShown } from './aniShown';
@@ -628,7 +628,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
       <div className="mdp-in">
         <div className="mds-top">
           <div className="mds-cover" ref={coverRef}>
-            {cover ? <img src={cover} alt="" draggable={false} onError={onCoverError} /> : <span className="mdx-nocover">{main.card.title}</span>}
+            <MangaCover title={main.card.title} src={cover} />
           </div>
           <div className="mds-info">
             <h1 className="mds-title" ref={titleRef}>{main.card.title}</h1>

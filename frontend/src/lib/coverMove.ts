@@ -23,11 +23,6 @@ export async function moveCover(img: HTMLImageElement): Promise<boolean> {
   return true;
 }
 
-/** onError for a manga picture with nothing else to show instead. */
-export function onCoverError(e: { currentTarget: HTMLImageElement }) {
-  void moveCover(e.currentTarget);
-}
-
 /** onError for a picture that shows something else instead: `broken` once it can't move on. */
 export function coverErrorOr(broken: () => void) {
   return (e: { currentTarget: HTMLImageElement }) => {

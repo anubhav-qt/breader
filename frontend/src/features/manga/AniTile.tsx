@@ -1,9 +1,9 @@
 import type { AniCard } from '@breader/shared/manga';
 import { IconCheck } from '../../components/icons';
 import { useLabels } from '../../data/labels';
-import { onCoverError } from '../../lib/coverMove';
 import { anilist } from '../../lib/mangadex';
 import { aniMeta } from './aniPick';
+import { MangaCover } from './MangaCover';
 
 /** A series AniList knows and a site has, as a card: tapped, it opens where it was found (aniPick.ts). */
 interface TileProps {
@@ -18,16 +18,16 @@ interface TileProps {
 
 export function AniTile({ card, label, have = false, onPick, sizes }: TileProps) {
   const labels = useLabels();
-  const small = anilist.coverUrl(card.id, 256);
-  const big = anilist.coverUrl(card.id, 512);
+  let cover = null;
+  if (card.cover) {
+    const small = anilist.coverUrl(card.id, 256);
+    const big = anilist.coverUrl(card.id, 512);
+    cover = { src: small, srcSet: `${small} 256w, ${big} 512w` };
+  }
   return (
     <button type="button" className="mdx-card" onClick={onPick}>
       <span className="mdx-cover">
-        {card.cover ? (
-          <img src={small} srcSet={`${small} 256w, ${big} 512w`} sizes={sizes} alt="" loading="lazy" decoding="async" draggable={false} onError={onCoverError} />
-        ) : (
-          <span className="mdx-nocover">{card.title}</span>
-        )}
+        <MangaCover title={card.title} src={cover?.src} srcSet={cover?.srcSet} sizes={sizes} lazy />
         {have && <span className="mdx-have" title={`In ${labels.mine}`}><IconCheck /></span>}
         {card.adult && <span className="mdx-badge">18+</span>}
       </span>

@@ -6,8 +6,8 @@ import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
 import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
-import { onCoverError } from '../../lib/coverMove';
 import { AniTile } from './AniTile';
+import { MangaCover } from './MangaCover';
 import { primeFound, useAniFound } from './aniPick';
 import { endOf, liveWanted, nothingBy, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
@@ -648,11 +648,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const siteCard = (c: Card) => (
     <button type="button" className="mdx-card" onClick={c.pick}>
       <span className="mdx-cover">
-        {c.cover ? (
-          <img src={c.cover.src} srcSet={c.cover.srcSet} sizes={TILE_SIZES} alt="" loading="lazy" decoding="async" draggable={false} onError={onCoverError} />
-        ) : (
-          <span className="mdx-nocover">{c.title}</span>
-        )}
+        <MangaCover title={c.title} src={c.cover?.src} srcSet={c.cover?.srcSet} sizes={TILE_SIZES} lazy />
         {c.have && <span className="mdx-have" title={`In ${labels.mine}`}><IconCheck /></span>}
         {c.adult && <span className="mdx-badge">18+</span>}
       </span>
