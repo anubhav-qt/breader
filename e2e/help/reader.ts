@@ -12,6 +12,19 @@ export async function addBook(page: Page) {
   await expect(page.getByRole('dialog')).toBeHidden();
 }
 
+/** Adds books by these titles, all at once. */
+export async function addBooks(page: Page, titles: string[]) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add a book' }).click();
+  const files = [];
+  for (const title of titles) {
+    files.push({ name: `${title}.epub`, mimeType: 'application/epub+zip', buffer: await makeEpub({ chapters: 1, title }) });
+  }
+  await page.locator('input[type=file]').first().setInputFiles(files);
+  await page.getByRole('button', { name: `Add ${titles.length} books` }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+}
+
 /** The book's card in the library, which says its name and how far it's read. */
 export const card = (page: Page) => page.getByRole('button', { name: new RegExp(`^${BOOK_TITLE}, `) });
 

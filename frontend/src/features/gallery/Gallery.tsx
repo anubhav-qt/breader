@@ -188,6 +188,7 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
       {rest.length > 0 && (
         <Groups
           books={rest}
+          all={books}
           manga={manga}
           series={series}
           authors={authors}

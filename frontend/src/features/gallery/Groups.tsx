@@ -15,6 +15,8 @@ const PAGE = 12;
 interface Props {
   /** The books below Recent. */
   books: ShelfItem[];
+  /** The whole library, Recent's too: a search looks through all of it. */
+  all: ShelfItem[];
   manga: boolean;
   /** Every series, however few books, by book id. */
   series: Map<string, Series>;
@@ -47,9 +49,9 @@ function keyFor(place: string, manga: boolean) {
 
 /**
  * Below Recent, the rest of the library in groups. The heading is the dropdown that picks them;
- * the search at its right keeps only the covers whose title has what's typed.
+ * the search at its right shows every book in the library whose title has what's typed.
  */
-export function Groups({ books, manga, series, authors, place, initial, root, now, enter, editingId, picked, coversOnly, onOpen, onEdit, onKeep, onKeepAll, onSeries }: Props) {
+export function Groups({ books, all, manga, series, authors, place, initial, root, now, enter, editingId, picked, coversOnly, onOpen, onEdit, onKeep, onKeepAll, onSeries }: Props) {
   const key = keyFor(place, manga);
   const views = viewsFor(manga);
   const [chosen, setChosen] = useState<View | null>(() => {
@@ -75,7 +77,10 @@ export function Groups({ books, manga, series, authors, place, initial, root, no
     if (el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) scroller.scrollTop = el.offsetTop;
   };
 
-  const shown = useMemo(() => withTitle(books, query ?? ''), [books, query]);
+  const shown = useMemo(() => {
+    if (!query?.trim()) return books;
+    return withTitle(all, query);
+  }, [books, all, query]);
   const groups = useMemo(() => groupsBy(view, shown, { manga, series, now }), [view, shown, manga, series, now]);
   const title = views.find((v) => v.id === view)!.title;
   const id = `${place}-${manga ? 'manga' : 'books'}-groups`;
@@ -278,7 +283,7 @@ function Find({ query, onQuery }: { query: string | null; onQuery: (q: string | 
   );
 }
 
-type WallsProps = Omit<Props, 'books' | 'series' | 'place' | 'initial' | 'now'> & { groups: Shelf[] };
+type WallsProps = Omit<Props, 'books' | 'all' | 'series' | 'place' | 'initial' | 'now'> & { groups: Shelf[] };
 
 /** The groups, each its name, how many, and its covers in a row that scrolls sideways; more groups come as the library scrolls. */
 function Walls({ groups, manga, authors, root, enter, editingId, picked, coversOnly, onOpen, onEdit, onKeep, onKeepAll, onSeries }: WallsProps) {

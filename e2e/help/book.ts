@@ -26,7 +26,7 @@ function chapterPage(chapter: number, paragraphs: number) {
 ${body}</body></html>`;
 }
 
-export async function makeEpub({ chapters = 4, paragraphs = 14 } = {}): Promise<Buffer> {
+export async function makeEpub({ chapters = 4, paragraphs = 14, title = BOOK_TITLE } = {}): Promise<Buffer> {
   const numbers = Array.from({ length: chapters }, (_, i) => i + 1);
   const files = numbers.map((n) => `<item id="c${n}" href="c${n}.xhtml" media-type="application/xhtml+xml"/>`);
   const order = numbers.map((n) => `<itemref idref="c${n}"/>`);
@@ -40,7 +40,7 @@ export async function makeEpub({ chapters = 4, paragraphs = 14 } = {}): Promise<
   zip.file('book.opf', `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">breader-browser-tests</dc:identifier>
-<dc:title>${BOOK_TITLE}</dc:title><dc:creator>A Writer</dc:creator><dc:language>en</dc:language></metadata>
+<dc:title>${title}</dc:title><dc:creator>A Writer</dc:creator><dc:language>en</dc:language></metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>${files.join('')}</manifest>
 <spine>${order.join('')}</spine></package>`);
   zip.file('nav.xhtml', `<?xml version="1.0" encoding="UTF-8"?>

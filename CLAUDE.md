@@ -212,7 +212,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   edges count more, kept per cover in `breader.coverColours.v1`) unless the reader picked one (`ownColor`; From the Cover in the ⋯ clears it). A book's
   cover counts only once it's checked (`shownCover`). Below, one heading is a dropdown (`Groups.tsx`, `shelving.ts`):
   books by Series, Status, Genre or Date, manga by Status, Genre or Date, kept per library on this device, each group a row that scrolls sideways (`Row`, `Shelves.tsx`); a manga's
-  status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title.
+  status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title, Recent's too.
   A hero's title wraps only between words, in as many lines as fit (4 at most): a word too wide shrinks the title to fit,
   down to 16px, then breaks (`titleFit.ts`, measured in `Hero.tsx`). Under 360px the card is 200px tall, the title 22px.
   It shows its first 5 words and an ellipsis (`firstWords`); the pointer's hint and screen readers get the whole name.
