@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from 'react';
 import { IconSelect } from './icons';
 import './library-switch.css';
 import type { Elements } from '../lib/elements';
@@ -33,6 +34,19 @@ interface Props {
 export function BulkBar({ count, all, onAll, actions, onDone }: Props) {
   let allLabel = 'Select all';
   if (all) allLabel = 'Select none';
+
+  // Escape is Done, but where a dialog or a menu is open it's theirs.
+  const escape = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+    onDone();
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => escape(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="ls ls-bulk" role="toolbar" aria-label="Picked">

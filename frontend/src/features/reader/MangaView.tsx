@@ -1268,7 +1268,7 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
           {zones('page')}
         </>
       ) : (
-        <div ref={scrollRef} className="mg-scroll" onScroll={onScroll} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+        <div ref={scrollRef} className="mg-scroll" role="region" aria-label="Pages" tabIndex={0} onScroll={onScroll} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
           <div className="mg-column" style={{ width: colW, height }} {...pageTaps}>
             {colW > 0 && Array.from({ length: shownTo - shownFrom + 1 }, (_, k) => shownFrom + k).map((i) => (
               <div key={i} data-page={i} className={`mg-pg${ratios[i] ? ' is-sized' : ''}`} style={{ top: tops[i], height: heights[i] }}>{picture(i)}</div>

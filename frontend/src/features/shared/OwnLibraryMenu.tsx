@@ -4,6 +4,7 @@ import { countOf, type Category } from '../../books/category';
 import { IconPencil } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, renameLabel } from '../../data/labels';
 import { springs } from '../../lib/springs';
+import { useFocusBack } from '../../lib/useFocusBack';
 import './shared.css';
 
 interface Props {
@@ -23,6 +24,8 @@ export function OwnLibraryMenu({ name, count, category }: Props) {
   const [draft, setDraft] = useState('');
   // Tapping away closes the dropdown before its field is left: what's typed is saved then too.
   const typed = useRef<string | null>(null);
+  const pencil = useRef<HTMLButtonElement>(null);
+  useFocusBack(renaming, pencil);
 
   useEffect(() => {
     return () => {
@@ -72,7 +75,11 @@ export function OwnLibraryMenu({ name, count, category }: Props) {
               onChange={(e) => type(e.target.value)}
               onBlur={saveRename}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') saveRename();
+                if (e.key === 'Enter') {
+                  // Or the same press would click the pencil, which has the focus next.
+                  e.preventDefault();
+                  saveRename();
+                }
                 if (e.key === 'Escape') {
                   e.stopPropagation();
                   cancelRename();
@@ -85,7 +92,7 @@ export function OwnLibraryMenu({ name, count, category }: Props) {
               <span className="lm-sub">{countOf(count, category)}</span>
             </div>
           )}
-          <button type="button" className="lm-icon" title="Rename" aria-label={`Rename ${name}`} onClick={startRename}>
+          <button ref={pencil} type="button" className="lm-icon" title="Rename" aria-label={`Rename ${name}`} onClick={startRename}>
             <IconPencil />
           </button>
         </div>

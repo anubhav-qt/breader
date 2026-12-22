@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { ASK_NOTE_CHARS } from '@breader/shared/protocol';
 import { IconClose, IconGlobe, IconKey, IconPencil, IconPeople, IconPlus, IconStar } from '../../components/icons';
 import { addLibrary, answerAsk, askToChange, createLibrary, libraryKey, libraryName, loadAsks, loadOwnPublic, removeLibrary, renameLibrary, setDefaultLibrary, setPublic, type Shared, type Showing } from '../../data/shelf';
 import { ApiError } from '../../lib/api';
 import { springs } from '../../lib/springs';
+import { useFocusBack } from '../../lib/useFocusBack';
 import './shared.css';
 
 interface Props {
@@ -35,6 +36,9 @@ interface Props {
  */
 export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false, hasLibrary, hasKey }: Props) {
   const [renaming, setRenaming] = useState<Showing | null>(null);
+  /** The pencil pressed, which has the focus back once the name is done. */
+  const pencil = useRef<HTMLButtonElement>(null);
+  useFocusBack(renaming !== null, pencil);
   const [draft, setDraft] = useState('');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -235,7 +239,11 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   onChange={(e) => setDraft(e.target.value)}
                   onBlur={saveRename}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') saveRename();
+                    if (e.key === 'Enter') {
+                      // Or the same press would click the pencil, which has the focus next.
+                      e.preventDefault();
+                      saveRename();
+                    }
                     if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); }
                   }}
                 />
@@ -291,7 +299,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                   <IconKey />
                 </button>
               )}
-              <button type="button" className="lm-icon" title="Rename" aria-label={`Rename ${name}`} onClick={() => startRename(which)}>
+              <button type="button" className="lm-icon" title="Rename" aria-label={`Rename ${name}`} onClick={(e) => { pencil.current = e.currentTarget; startRename(which); }}>
                 <IconPencil />
               </button>
               {which !== 'own' && (

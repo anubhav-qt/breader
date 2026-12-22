@@ -58,9 +58,9 @@
 .pub-head { display: flex; align-items: center; gap: 10px; padding: 12px 0 14px; }
 .pub-title { flex: 1; min-width: 0; }
 /* Its name in the reading face, as on its row in the feed. */
-.pub-title h2 { margin: 0; font: 700 24px/1.2 var(--read); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pub-title h1 { margin: 0; font: 700 24px/1.2 var(--read); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pub-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.pub-name h2 { min-width: 0; }
+.pub-name h1 { min-width: 0; }
 .pub-rename { flex: none; width: 32px; height: 32px; padding: 0; color: var(--ink-2); }
 .pub-rename svg { flex: none; width: 16px; height: 16px; }
 .pub-name-input { flex: 1; min-width: 0; height: 32px; margin: -1px 0; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--canvas); font: 700 22px/1 var(--read); color: var(--ink); outline: none; }

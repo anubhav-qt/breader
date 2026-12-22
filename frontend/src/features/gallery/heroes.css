@@ -42,7 +42,7 @@
 .hero-card:hover::after { box-shadow: inset 0 0 0 1px var(--tile-border-hover); }
 /* A picked card's ring, which the keyboard's ring shows over. */
 .hero.is-picked .hero-card::after { box-shadow: inset 0 0 0 3px var(--ink); }
-.hero-card:has(.tile-hit:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.hero-card:has(.tile-hit:focus-visible)::after { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--paper); }
 .hero-card:hover .tile-more { opacity: 1; }
 
 /* The cover, the card's height but its inset, cropped to a book's shape; drawn when it has none. */

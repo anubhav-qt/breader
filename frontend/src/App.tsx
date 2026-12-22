@@ -1985,6 +1985,36 @@ export default function App() {
     return <WelcomeBooks onAdd={() => setAdding({ mode: 'file' })} onPaste={() => setAdding({ mode: 'paste' })} onPublic={() => { setPeek(null); setTab('public'); }} onGuide={() => openGuide()} />;
   };
 
+  /** What the library shows, by name: the page's heading, for those who hear it. */
+  let viewName = labels.mine;
+  if (tab === 'shelf') viewName = libraryName(sharing, sharing.showing);
+  if (tab === 'public') viewName = 'Public';
+  if (tab === 'browse') viewName = 'Browse';
+  let welcomed = false;
+  if (books.length === 0 && !peeked) welcomed = tab === 'mine' || (tab === 'shelf' && showing === 'own');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const view = `${tab} ${peek ?? ''}`;
+  const viewWas = useRef(view);
+  // The button that led here may be gone with the view it was in: its focus goes to the heading.
+  useEffect(() => {
+    if (viewWas.current === view) return;
+    viewWas.current = view;
+    const at = document.activeElement;
+    // One in a view just hidden keeps its focus a moment longer: with no box, it can't be seen.
+    const lost = !at || at === document.body || at.getClientRects().length === 0;
+    if (!lost) return;
+    const to = heading.current ?? document.querySelector<HTMLElement>('.lib-main');
+    to?.focus({ preventScroll: true });
+  }, [view]);
+  // Done picking, the bar is gone with its focus: Select, back in its place, takes it.
+  const wasPicking = useRef(false);
+  useEffect(() => {
+    if (wasPicking.current && !picking && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('.hdr-select')?.focus({ preventScroll: true });
+    }
+    wasPicking.current = picking !== null;
+  }, [picking]);
+
   return (
     <MotionConfig reducedMotion="user">
       {/* Under a series' page, the library stays as it was left, for going back to. */}
@@ -2048,6 +2078,8 @@ export default function App() {
             bulk={bulkBar}
           />
           <main className="lib-main" tabIndex={-1}>
+          {/* An empty library's welcome has its own, and so has one opened from Public (LibraryHead). */}
+          {!welcomed && !peeked && <h1 ref={heading} className="sr-only" tabIndex={-1}>{viewName}</h1>}
           {lib.ready && galleries.map(({ c, t }) => (
             <Gallery
               key={`${c}-${t}-${preview}${t === 'shelf' ? `-${showing}` : ''}`}

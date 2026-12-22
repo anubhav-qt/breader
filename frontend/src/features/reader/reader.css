@@ -348,6 +348,7 @@ html:has(.mgv) { overscroll-behavior-x: none; }
 /* A click on a picture brings its panel closer (MangaView.tsx); on a touch screen, two taps. */
 .mg-pg img { cursor: zoom-in; }
 .mg-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.mg-scroll:focus-visible { outline-offset: -2px; border-radius: 0; }
 /* On a phone the pages run edge to edge (MangaView.tsx sideOf), with no scrollbar taking a strip of them. */
 @media (max-width: 639.98px) {
   .mg-scroll { scrollbar-width: none; }

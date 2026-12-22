@@ -168,7 +168,7 @@
 .mdx-cover::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--tile-border); pointer-events: none; transition: box-shadow 220ms ease; }
 .mdx-card:hover .mdx-cover::after { box-shadow: inset 0 0 0 1px var(--tile-border-hover); }
 .mdx-card:focus-visible { outline: none; }
-.mdx-card:focus-visible .mdx-cover::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.mdx-card:focus-visible .mdx-cover::after { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--paper); }
 .mdx-cover img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 320ms ease; }
 .mdx-card:hover .mdx-cover img { transform: scale(1.03); }
 .mdx-nocover { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow-wrap: anywhere; padding: 14px; text-align: center; font-family: var(--read); font-size: 24px; line-height: 0.95; color: var(--ink-2); }

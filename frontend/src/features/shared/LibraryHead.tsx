@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import type { FeedLibrary } from '@breader/shared/protocol';
 import { LIBRARY_NAME_CHARS } from '@breader/shared/limits';
 import { IconBack, IconCheck, IconPencil, IconPlus } from '../../components/icons';
+import { useFocusBack } from '../../lib/useFocusBack';
 import { factsLine, feedName } from './facts';
 import './shared.css';
 
@@ -20,6 +21,8 @@ interface Props {
 /** Over a library opened from the public feed: back to the feed, its name and facts, and Save; a pencil to rename it, where it's the reader's. */
 export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRename }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
+  const pencil = useRef<HTMLButtonElement>(null);
+  useFocusBack(draft !== null, pencil);
 
   /** A double click saves once: its second click would only take it off again. */
   const saveOnce = (e: MouseEvent<HTMLButtonElement>) => {
@@ -44,7 +47,7 @@ export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRena
     );
   }
 
-  let title = <h2>{feedName(library)}</h2>;
+  let title = <h1>{feedName(library)}</h1>;
   if (draft !== null) {
     title = (
       <input
@@ -57,7 +60,11 @@ export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRena
         onChange={(e) => setDraft(e.target.value)}
         onBlur={finish}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') finish();
+          if (e.key === 'Enter') {
+            // Or the same press would click the pencil, which has the focus next.
+            e.preventDefault();
+            finish();
+          }
           if (e.key === 'Escape') { e.stopPropagation(); setDraft(null); }
         }}
       />
@@ -67,7 +74,7 @@ export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRena
   let rename = null;
   if (onRename && draft === null) {
     rename = (
-      <button type="button" className="btn btn-ghost hdr-icon pub-rename" aria-label={`Rename ${feedName(library)}`} title="Rename" onClick={() => setDraft(library.name ?? '')}>
+      <button ref={pencil} type="button" className="btn btn-ghost hdr-icon pub-rename" aria-label={`Rename ${feedName(library)}`} title="Rename" onClick={() => setDraft(library.name ?? '')}>
         <IconPencil aria-hidden="true" />
       </button>
     );
