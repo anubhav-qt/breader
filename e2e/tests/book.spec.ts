@@ -1,0 +1,88 @@
+import { expect, test, type BrowserContext, type Page } from '../help/test.ts';
+import { addBook, card, firstWord, later, onScreen, openBook, settled, toLibrary, turned, withClock } from '../help/reader.ts';
+
+const next = (page: Page) => page.keyboard.press('ArrowRight');
+
+test('a new reader adds a book and turns its pages by key and by the page’s edge', async ({ page }) => {
+  await withClock(page);
+  await addBook(page);
+  await expect(card(page)).toHaveAccessibleName(/Not started/);
+  await openBook(page);
+  const first = await settled(page);
+  expect(first).toBe('c1p1s1');
+
+  /** Turns a page once there's been time to read it. */
+  const read = async (turn: () => Promise<unknown>) => {
+    await later(page, 30);
+    return turned(page, turn);
+  };
+  const second = await read(() => next(page));
+  const third = await read(() => page.getByRole('button', { name: 'Next page' }).click());
+  expect(await read(() => page.keyboard.press('ArrowLeft'))).toBe(second);
+  expect(await read(() => page.getByRole('button', { name: 'Previous page' }).click())).toBe(first);
+
+  // The second chapter comes after the first one's last page.
+  await read(() => next(page));
+  expect(await read(() => next(page))).toBe(third);
+  await expect(async () => {
+    await read(() => next(page));
+    expect(await firstWord(page)).toMatch(/^c2/);
+  }).toPass({ intervals: [0], timeout: 20_000 });
+
+  await toLibrary(page);
+  await expect(card(page)).toHaveAccessibleName(/[1-9]\d?%/);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+
+  /** A finger drawn across the page, as quickly as a flick. */
+  async function finger(context: BrowserContext, page: Page) {
+    const touch = await context.newCDPSession(page);
+    const y = 400;
+    return async (from: number, to: number) => {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y }] });
+      for (const part of [0.3, 0.6, 1]) {
+        const x = from + (to - from) * part;
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+  }
+
+  test('a swipe turns the page, one the other way turns it back, and quick ones all count', async ({ page, context }) => {
+    await addBook(page);
+    await openBook(page);
+    const first = await settled(page);
+    const swipe = await finger(context, page);
+    await turned(page, () => swipe(320, 80));
+    const third = await turned(page, () => swipe(320, 80));
+    await turned(page, () => swipe(80, 320));
+    expect(await turned(page, () => swipe(80, 320))).toBe(first);
+
+    // The second begins while the first's turn still moves.
+    await swipe(320, 80);
+    await swipe(320, 80);
+    await expect.poll(() => firstWord(page)).toBe(third);
+  });
+});
+
+test('a book opens at the same words after a reload, and after the letters grow', async ({ page }) => {
+  await addBook(page);
+  await openBook(page);
+  await settled(page);
+  let place = '';
+  for (let i = 0; i < 4; i += 1) place = await turned(page, () => next(page));
+
+  await page.reload();
+  await expect.poll(() => firstWord(page)).toBe(place);
+
+  await page.getByRole('button', { name: 'Appearance' }).click();
+  for (let i = 0; i < 3; i += 1) await page.getByRole('button', { name: 'Larger text' }).click();
+  await page.keyboard.press('Escape');
+  await settled(page);
+  expect(await onScreen(page, place)).toBe(true);
+
+  await page.reload();
+  await expect.poll(() => onScreen(page, place)).toBe(true);
+});

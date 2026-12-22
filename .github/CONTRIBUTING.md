@@ -57,6 +57,8 @@ More on the stack is in [infra/README.md](../infra/README.md).
    npm run typecheck
    npm run lint -w frontend
    npm test
+   npx playwright install --only-shell chromium   # once
+   npm run test:browser
    ```
    GitHub runs the same on your pull request.
 6. Open a pull request into `dev` and fill in the template. A review follows within a few days.

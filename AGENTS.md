@@ -18,6 +18,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Build server bundle: `npm run build -w server`
 - Server tests (needs Docker test stack): `npm test -w server`
 - App tests: `npm test -w frontend`
+- Browser tests, the built app and the real API (needs the stack's Postgres and files): `npm run test:browser`
 - App lint: `npm run lint -w frontend`
 - Full typecheck and app build: `npm run typecheck`
 - Generate Drizzle migration: `npm run db:generate -w server`

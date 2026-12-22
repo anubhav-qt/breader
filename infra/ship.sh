@@ -117,6 +117,8 @@ step_test() {
   npm run lint -w frontend
   # CI: a test that can't run fails, and isn't left out.
   CI=true npm test
+  npx playwright install --only-shell chromium
+  CI=true npm run test:browser
 }
 
 # Postgres, its copy, S3 and Redis answering on the ports the tests use (server/test/env.ts), from this

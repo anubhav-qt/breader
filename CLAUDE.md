@@ -357,6 +357,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - Play waits 20 s for a book's language at most, then asks (`voice/lang.ts`). Right-to-left books only scroll (`onlyScrolling`).
 - A new write that mustn't happen twice goes in `ONCE` (`lib/api.ts`) and through `once` on the server (`lib/once.ts`): the app sends a slow one to the next server too.
 - GitHub runs every check on each push (`.github/workflows/ci.yml`); `npm test` covers the server, app, marker and infra.
+- `npm run test:browser` (`e2e/`) walks the built app as a reader would; a change to the reader, sync or login runs it.
 
 ## In progress
 
