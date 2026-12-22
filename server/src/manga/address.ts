@@ -10,6 +10,8 @@
 // eslint-disable-next-line no-control-regex
 const ODD = /[\\\u0000-\u001f\u007f]/;
 const WHOLE = /^https?:/i;
+/** What a page's file name ends with. No site's name ends so, so these lead nowhere else. */
+const PAGE = /\.(html?|php|aspx?|jsp)$/i;
 
 /** The part a bare address would add to the site's name: up to its first slash, as it's read once unescaped. */
 function firstPart(address: string): string {
@@ -52,6 +54,7 @@ export function staysOnSite(address: string, site: string | null): boolean {
   if (/^[/?#]/.test(address)) return true;
   const first = firstPart(address);
   if (/[@/\\]/.test(first)) return false;
+  if (PAGE.test(first)) return true;
   // "5521", "chapter-1.5" and "solo-leveling" are ids. A dot and letters after it make a name of a site.
   return !/\.[^\d.\s][^.\s]*\.?$/.test(first);
 }
