@@ -33,3 +33,9 @@ every JSON body (`server/src/lib/cleanText.ts`, `readJson`). A copy that loads a
 
 Two dumps a night: the copy's, and one straight from Supabase of the tables the copy never has. `server/src/db/kept.ts` says how every table
 comes back, and a test fails on a new one. To restore: `dist/restore.js`, and Supabase is lost in `infra/README.md`.
+
+## What a page may reach
+
+`frontend/scripts/siteHeaders.ts` writes the build's `_headers`: a Content-Security-Policy from the build's own servers and buckets, and no
+framing. A new outside host goes there. `vite preview` sends them too. A book's HTML asks other sites for its pictures and nothing else, and keeps none of its own
+classes (`books/sanitize.ts`). The API's answers carry their own (`server/src/app.ts`).

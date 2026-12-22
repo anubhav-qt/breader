@@ -2,6 +2,8 @@ import DOMPurify from 'dompurify';
 
 /** The book's own pictures: taken out of its file, or written into its page. */
 const OWN_PICTURE = /^(?:blob:|data:image\/)/i;
+/** A picture kept on a web site, by its address there. */
+export const WEB_PICTURE = /^(?:https?:)?\/\//i;
 /** What a reader can tap to: a web page, or a letter to write. */
 const WEB_LINK = /^(?:https?:\/\/|mailto:)/i;
 /** Where a link goes inside the book, as epub.ts writes it: a section, and maybe a place in it. */
@@ -14,15 +16,17 @@ const COLOUR_ELSEWHERE = /[\\:/]/;
 /** Attributes the page fetches from as it's drawn. */
 const FETCHED = new Set(['src', 'href', 'xlink:href', 'poster', 'background']);
 
+const isPicture = (el: Element) => el.localName === 'img' || el.localName === 'image';
 const isLink = (el: Element) => el.localName === 'a' || el.localName === 'area';
 
-/** Whether a book may keep this attribute. Nothing it keeps is fetched from anywhere, or is one of the app's. */
+/** Whether a book may keep this attribute. Only pictures are fetched from other sites, and nothing is one of the app's. */
 function mayKeep(el: Element, name: string, value: string): boolean {
   if (name === 'id') return ID_IN_BOOK.test(value);
   if (name === 'data-href') return PLACE_IN_BOOK.test(value);
   if (name === 'fill' || name === 'stroke') return !COLOUR_ELSEWHERE.test(value);
   if (!FETCHED.has(name)) return true;
   if (isLink(el)) return WEB_LINK.test(value);
+  if (isPicture(el) && WEB_PICTURE.test(value)) return true;
   return OWN_PICTURE.test(value);
 }
 
@@ -47,9 +51,9 @@ DOMPurify.addHook('afterSanitizeAttributes', (el) => {
 
 /**
  * Book HTML comes from files people upload, so it is always sanitised. Publisher styling is
- * set aside so every book gets Breader's typography. Nothing in it is fetched from another site,
- * so whoever made a book can't learn who reads it, and it has none of the app's classes, so it
- * can't look like a part of the app.
+ * set aside so every book gets Breader's typography. A picture it keeps on a web site is fetched
+ * from there, and nothing else is. It has none of the app's classes, so it can't look like a part
+ * of the app.
  */
 export function sanitize(html: string): string {
   return DOMPurify.sanitize(html, {

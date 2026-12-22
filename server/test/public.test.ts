@@ -205,3 +205,21 @@ describe('which answers are the same for everyone', () => {
     expect('catalogCache' in (await readAdminState(primary.pool))).toBe(false);
   });
 });
+
+describe('every answer', () => {
+  it('is data and never a page: nothing in it runs, and no site frames it', async () => {
+    const app = makeApp(deps);
+    const asked = [
+      app.request('/health'),
+      app.request('/v1/manga/series/not-a-uuid/chapters'),
+      app.request('/v1/me', { headers: { origin: ORIGIN } }),
+      app.request('/v1/auth/get-session', { headers: { origin: ORIGIN } }),
+      app.request('/nowhere'),
+    ];
+    for (const res of await Promise.all(asked)) {
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(res.headers.get('content-security-policy')).toMatch(/default-src 'none'.*frame-ancestors 'none'/);
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    }
+  });
+});

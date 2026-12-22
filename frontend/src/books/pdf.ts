@@ -8,7 +8,8 @@ export async function openPdf(data: ArrayBuffer, fallbackTitle: string): Promise
   const pdfjs = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const doc = await pdfjs.getDocument({ data }).promise;
+  // It would write code from the file's own sums and run it; the page's policy (scripts/siteHeaders.ts) forbids that.
+  const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
 
   const meta = await doc.getMetadata().catch(() => null);
   const info = (meta?.info ?? {}) as { Title?: string; Author?: string };

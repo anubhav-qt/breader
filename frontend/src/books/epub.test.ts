@@ -45,20 +45,19 @@ describe('parseEpub', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  it('shows the book’s own pictures and asks no one else for one', async () => {
+  it('shows the book’s own pictures, and those it keeps on a web site from there', async () => {
     const book = await parseEpub(
       await epubOf(
-        `<img src="pics/a.png" class="btn"/><img src="${PIXEL}"/><img src="https://spy.test/b.png"/><img src="//spy.test/c.png"/><img src="gone.png"/>
-         <svg xmlns="http://www.w3.org/2000/svg"><image xlink:href="pics/a.png"/><image href="${PIXEL}"/><image href="https://spy.test/d.png"/></svg>`,
+        `<img src="pics/a.png" class="btn"/><img src="${PIXEL}"/><img src="https://pics.test/b.png"/><img src="//pics.test/c.png"/><img src="gone.png"/>
+         <svg xmlns="http://www.w3.org/2000/svg"><image xlink:href="pics/a.png"/><image href="${PIXEL}"/><image href="https://pics.test/d.png"/></svg>`,
       ),
       'x',
     );
     const page = shown(book.sections[0].html);
     const pictures = Array.from(page.querySelectorAll('img'), (img) => img.getAttribute('src'));
-    expect(pictures).toEqual(['blob:https://breader.test/1', PIXEL, null, null, null]);
+    expect(pictures).toEqual(['blob:https://breader.test/1', PIXEL, 'https://pics.test/b.png', '//pics.test/c.png', null]);
     const drawn = Array.from(page.querySelectorAll('image'), (im) => im.getAttribute('href'));
-    expect(drawn).toEqual(['blob:https://breader.test/1', PIXEL, null]);
-    expect(book.sections[0].html).not.toContain('spy.test');
+    expect(drawn).toEqual(['blob:https://breader.test/1', PIXEL, 'https://pics.test/d.png']);
     expect(page.querySelector('[class]')).toBeNull();
   });
 

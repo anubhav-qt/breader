@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { sendsSiteHeaders } from './scripts/siteHeaders'
 
 /*
  * ONNX Runtime's bundles name their WebAssembly files with new URL(…, import.meta.url), which
@@ -68,7 +69,7 @@ const phononWasm = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), ortWasm(), phononWasm()],
+  plugins: [react(), ortWasm(), phononWasm(), sendsSiteHeaders()],
   // Module workers, so the panel worker can load the runtime it needs on demand.
   worker: { format: 'es', plugins: () => [ortWasm(), phononWasm()] },
   // Served as they are: pre-bundling moves files that find their wasm relative to themselves.

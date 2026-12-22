@@ -9,13 +9,9 @@ function left(html: string): HTMLElement {
   return box;
 }
 
-/** Every way a page can fetch something as it draws, each asking for a file on someone else's site. */
+/** Every way but a picture that a page can fetch something as it draws, each asking for a file on someone else's site. */
 const REMOTE = [
-  '<img src="https://spy.test/a.png" alt="A map">',
-  '<img src="HTTPS://spy.test/a.png">',
-  '<img src=" https://spy.test/a.png">',
-  '<img src="//spy.test/a.png">',
-  '<img src="http://spy.test/a.png" srcset="https://spy.test/b.png 2x">',
+  '<img srcset="https://spy.test/b.png 2x">',
   '<img src="data:image/png;base64,AA==" srcset="https://spy.test/b.png 2x">',
   '<picture><source srcset="https://spy.test/b.webp"><img alt=""></picture>',
   '<video src="https://spy.test/a.mp4" autoplay poster="https://spy.test/a.jpg"></video>',
@@ -29,8 +25,6 @@ const REMOTE = [
   '<iframe src="https://spy.test/"></iframe>',
   '<object data="https://spy.test/a.svg"></object><embed src="https://spy.test/a.svg">',
   '<input type="image" src="https://spy.test/a.png">',
-  '<svg><image href="https://spy.test/a.png"/></svg>',
-  '<svg><image xlink:href="https://spy.test/a.png"/></svg>',
   '<svg><use href="https://spy.test/a.svg#x"/></svg>',
   '<svg><filter id="f"><feImage href="https://spy.test/a.png"/></filter></svg>',
   '<svg><rect fill="url(https://spy.test/a.svg#x)" width="9" height="9"/></svg>',
@@ -48,10 +42,12 @@ describe('sanitize', () => {
     expect(sanitize(html)).not.toContain('spy.test');
   });
 
-  it('leaves a picture that was only elsewhere its words', () => {
-    const img = left('<img src="https://spy.test/a.png" alt="A map">').querySelector('img');
-    expect(img?.getAttribute('alt')).toBe('A map');
-    expect(img?.hasAttribute('src')).toBe(false);
+  it.each(['https://pics.test/a.png', 'HTTPS://pics.test/a.png', 'http://pics.test/a.png', '//pics.test/a.png'])('keeps a picture on a web site, at %s', (at) => {
+    const box = left(`<img src="${at}" alt="A map"><svg><image href="${at}"/><image xlink:href="${at}"/></svg>`);
+    const [first, second] = box.querySelectorAll('image');
+    expect(box.querySelector('img')?.getAttribute('src')).toBe(at);
+    expect(first.getAttribute('href')).toBe(at);
+    expect(second.getAttribute('xlink:href')).toBe(at);
   });
 
   it('keeps the book’s own pictures', () => {

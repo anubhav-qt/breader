@@ -592,6 +592,11 @@ deployments. Put `VITE_API_SERVERS=https://api.breader.example` (the laptop),
 `VITE_API_STANDBY=https://az1.breader.example` (the fallback, asked only while home is away) and `VITE_SENTRY_DSN=<the DSN>` in `infra/.env.ship`, and sign in once with
 `npx wrangler@4 login`.
 
+The build writes `dist/_headers` (`frontend/scripts/siteHeaders.ts`): what the pages may run, show and ask,
+that no site frames them, and the like. It names every server and bucket from the settings above, so a
+new one is allowed by itself; anything else the app is to ask must be added there. `npm run preview -w
+frontend` sends the same headers, so a build shows what they would refuse (the browser's console says so).
+
 `frontend/public/404.html` makes Pages answer unknown addresses with a 404 instead of the app, so
 the app's own places live on `/` (`#/read/…`, `?verify=…`), never on paths. `robots.txt` lets every
 crawler in, AI ones too (the owner's choice, 2026-11-23), and `sitemap.xml` lists `/` and `/privacy`.

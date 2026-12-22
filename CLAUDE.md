@@ -347,6 +347,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - A login merges a key library by the sync's rules (`lib/moveLibrary.ts`); a new column naming a library must be decided in `LIBRARY_COLUMNS` (a test fails otherwise).
 - Cut text with `cutText` (`lib/cutText.ts`), never `slice`: half an emoji stops a sync.
 - A new table says how it comes back after a loss in `KEPT` (`server/src/db/kept.ts`), or a test fails; restoring: `infra/README.md`, Supabase is lost.
+- A new outside host the app asks goes in `frontend/scripts/siteHeaders.ts` (the build's security policy), or the browser blocks it.
 
 ## In progress
 

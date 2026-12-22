@@ -50,6 +50,10 @@ export function makeApp(deps: Deps) {
   app.use('*', async (c, next) => {
     c.set('ip', clientIp(c, deps.env.CLIENT_IP_HEADER));
     c.set('redis', sharedRedis);
+    // An answer is data for the app, never a page: opened by itself or framed, it does nothing.
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+    c.header('Referrer-Policy', 'no-referrer');
     const start = performance.now();
     await next();
     const ms = Math.round(performance.now() - start);

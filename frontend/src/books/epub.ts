@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { countWords } from '../lib/format';
-import { sanitize } from './sanitize';
+import { sanitize, WEB_PICTURE } from './sanitize';
 import type { FlowBook, Section, TocItem } from './types';
 
 const XLINK = 'http://www.w3.org/1999/xlink';
@@ -99,11 +99,10 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
     return url;
   }
 
-  /** Where a picture a chapter names is shown from: its own bytes, or the book's file. None for one on another site. */
+  /** Where a picture a chapter names is shown from: its own bytes, the web site it's on, or the book's file. */
   async function pictureUrl(dir: string, src: string | null): Promise<string> {
     if (!src) return '';
-    if (/^data:/i.test(src)) return src;
-    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return '';
+    if (/^data:/i.test(src) || WEB_PICTURE.test(src)) return src;
     return blobUrl(resolve(dir, src));
   }
   /** Shows a picture from its url, or from nowhere when it has none. */
