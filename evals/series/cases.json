@@ -1,0 +1,232 @@
+{
+  "$comment": "The same series golden set (docs/evals.md). cards: what a search found, as each site lists it (names: its other names; side: a doujinshi or anthology). together: the cards that are one series; any card not in a group stands alone. byCode: told by the names and the site alone, whatever a model says, so checked without a key. open: wrong today, so its test must fail until it’s fixed.",
+  "cases": [
+    {"id":"subtitle-in-english","tests":"A romanized title and its English one with a subtitle", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Sousou no Frieren","site":"Weeb Central","people":["Yamada Kanehito"]},
+      {"id":"b","title":"Frieren: Beyond Journey's End","site":"MangaFire","people":["Kanehito Yamada"]}
+    ] },
+    {"id":"native-script","tests":"A title in Japanese and its romanized one, no authors", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"葬送のフリーレン","site":"Bato"},
+      {"id":"b","title":"Sousou no Frieren","site":"MangaFire"}
+    ] },
+    {"id":"titan-two-names","tests":"Attack on Titan by its Japanese and English names", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Shingeki no Kyojin","site":"Bato","people":["Isayama Hajime"]},
+      {"id":"b","title":"Attack on Titan","site":"Weeb Central","people":["Hajime Isayama"]},
+      {"id":"c","title":"進撃の巨人","site":"MangaFire"}
+    ] },
+    {"id":"titan-european-names","tests":"One series in French, Spanish and English", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"L'Attaque des Titans","site":"Bato"},
+      {"id":"b","title":"Ataque a los Titanes","site":"MangaFire"},
+      {"id":"c","title":"Attack on Titan","site":"Weeb Central"}
+    ] },
+    {"id":"titan-spin-off-two-sites","tests":"A spin-off no one site lists beside its original", "together": [], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central","people":["Isayama Hajime"]},
+      {"id":"b","title":"Attack on Titan - No Regrets","site":"MangaFire","people":["Suruga Hikaru"]}
+    ] },
+    {"id":"titan-prequel-two-sites","tests":"A prequel by other people, on another site", "together": [], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central","people":["Isayama Hajime"]},
+      {"id":"b","title":"Attack on Titan: Before the Fall","site":"MangaFire","people":["Shiki Satoshi"]}
+    ] },
+    {"id":"titan-whole-lot","tests":"Originals joined and spin-offs left out, in one lot", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central"},
+      {"id":"b","title":"Shingeki no Kyojin","site":"MangaFire"},
+      {"id":"c","title":"Attack on Titan: Junior High","site":"Bato"},
+      {"id":"d","title":"Attack on Titan: Lost Girls","site":"Bato"}
+    ] },
+    {"id":"manhwa-english","tests":"A manhwa by its romanized, English and Korean names", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Na Honjaman Level Up","site":"MangaFire","kind":"manhwa"},
+      {"id":"b","title":"Solo Leveling","site":"Weeb Central","kind":"manhwa"},
+      {"id":"c","title":"나 혼자만 레벨업","site":"Bato","kind":"manhwa"}
+    ] },
+    {"id":"manhwa-sequel","tests":"A sequel named after its original", "together": [], "cards": [
+      {"id":"a","title":"Solo Leveling","site":"Weeb Central","kind":"manhwa","people":["Chugong"]},
+      {"id":"b","title":"Solo Leveling: Ragnarok","site":"MangaFire","kind":"manhwa","people":["Daul"]}
+    ] },
+    {"id":"manhwa-shortened","tests":"An official title shorter than the one fans use", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Omniscient Reader's Viewpoint","site":"Weeb Central","kind":"manhwa"},
+      {"id":"b","title":"Omniscient Reader","site":"MangaFire","kind":"manhwa"},
+      {"id":"c","title":"전지적 독자 시점","site":"Bato","kind":"manhwa"}
+    ] },
+    {"id":"manhwa-romanized","tests":"A romanized Korean title and its English one", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Sin-ui Tap","site":"Bato","kind":"manhwa","people":["SIU"]},
+      {"id":"b","title":"Tower of God","site":"Weeb Central","kind":"manhwa","people":["SIU"]}
+    ] },
+    {"id":"manhua-two-names","tests":"A manhua by its pinyin and English names", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Doupo Cangqiong","site":"Bato","kind":"manhua"},
+      {"id":"b","title":"Battle Through the Heavens","site":"Weeb Central","kind":"manhua"}
+    ] },
+    {"id":"manhua-numbered-sequel","tests":"A manhua in two names, and its second part", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Douluo Dalu","site":"Bato","kind":"manhua"},
+      {"id":"b","title":"Soul Land","site":"Weeb Central","kind":"manhua"},
+      {"id":"c","title":"Soul Land II: The Unrivaled Tang Sect","site":"MangaFire","kind":"manhua"}
+    ] },
+    {"id":"both-names-in-one","tests":"One site puts both names in the title", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Demon Slayer: Kimetsu no Yaiba","site":"Weeb Central"},
+      {"id":"b","title":"Kimetsu no Yaiba","site":"MangaFire"}
+    ] },
+    {"id":"hero-and-vigilantes","tests":"An original in two names, and its spin-off in two names", "together": [["a","b"],["c","d"]], "cards": [
+      {"id":"a","title":"My Hero Academia","site":"Weeb Central"},
+      {"id":"b","title":"Boku no Hero Academia","site":"MangaFire"},
+      {"id":"c","title":"My Hero Academia: Vigilantes","site":"Bato"},
+      {"id":"d","title":"Vigilante: Boku no Hero Academia Illegals","site":"MangaFire"}
+    ] },
+    {"id":"alchemist","tests":"No word shared between the two names", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Fullmetal Alchemist","site":"Weeb Central","people":["Arakawa Hiromu"]},
+      {"id":"b","title":"Hagane no Renkinjutsushi","site":"MangaFire","people":["Hiromu Arakawa"]}
+    ] },
+    {"id":"blue-spring","tests":"A translated title with one name in common", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Ao Haru Ride","site":"Weeb Central"},
+      {"id":"b","title":"Blue Spring Ride","site":"MangaFire"}
+    ] },
+    {"id":"one-word-shared","tests":"Different works sharing a word", "together": [], "cards": [
+      {"id":"a","title":"One Piece","site":"Weeb Central","people":["Oda Eiichiro"]},
+      {"id":"b","title":"One-Punch Man","site":"MangaFire","people":["ONE","Murata Yusuke"]},
+      {"id":"c","title":"One Outs","site":"Bato","people":["Kaitani Shinobu"]}
+    ] },
+    {"id":"blue-shared","tests":"Two hits of one season sharing a word", "together": [], "cards": [
+      {"id":"a","title":"Blue Lock","site":"Weeb Central"},
+      {"id":"b","title":"Blue Period","site":"MangaFire"},
+      {"id":"c","title":"Blue Exorcist","site":"Bato"}
+    ] },
+    {"id":"berserk-shared","tests":"A title inside another title", "together": [], "cards": [
+      {"id":"a","title":"Berserk","site":"Weeb Central","people":["Miura Kentaro"]},
+      {"id":"b","title":"Berserk of Gluttony","site":"MangaFire","people":["Ishiki Ichika"]}
+    ] },
+    {"id":"novel-in-brackets","tests":"A light novel and its manga", "together": [], "cards": [
+      {"id":"a","title":"Mushoku Tensei: Jobless Reincarnation","site":"Weeb Central","people":["Fujikawa Yuka"]},
+      {"id":"b","title":"Mushoku Tensei (Light Novel)","site":"MangaFire","people":["Rifujin na Magonote"]}
+    ] },
+    {"id":"web-novel-and-manhwa","tests":"A web novel and the manhwa made from it", "together": [], "cards": [
+      {"id":"a","title":"Omniscient Reader","site":"Weeb Central","kind":"manhwa"},
+      {"id":"b","title":"Omniscient Reader's Viewpoint (Novel)","site":"Bato"}
+    ] },
+    {"id":"ghoul-sequel-no-author","tests":"A sequel whose name is the original’s and two letters, one author missing", "together": [], "cards": [
+      {"id":"a","title":"Tokyo Ghoul","site":"Weeb Central","people":["Ishida Sui"]},
+      {"id":"b","title":"Tokyo Ghoul:re","site":"MangaFire"}
+    ] },
+    {"id":"ball-super","tests":"A sequel with a word added and no colon", "together": [], "cards": [
+      {"id":"a","title":"Dragon Ball","site":"Weeb Central","people":["Toriyama Akira"]},
+      {"id":"b","title":"Dragon Ball Super","site":"MangaFire","people":["Toriyama Akira","Toyotarou"]}
+    ] },
+    {"id":"ninja-whole-lot","tests":"A series in two spellings, its sequel, and the sequel’s sequel", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Naruto","site":"Weeb Central"},
+      {"id":"b","title":"NARUTO -ナルト-","site":"Bato"},
+      {"id":"c","title":"Boruto: Naruto Next Generations","site":"MangaFire"},
+      {"id":"d","title":"Boruto: Two Blue Vortex","site":"MangaFire"}
+    ] },
+    {"id":"love-is-war","tests":"Two long subtitles that share only the main title", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Kaguya-sama wa Kokurasetai: Tensai-tachi no Renai Zunousen","site":"Bato"},
+      {"id":"b","title":"Kaguya-sama: Love Is War","site":"Weeb Central"}
+    ] },
+    {"id":"quintuplets","tests":"A number in the title", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"5Toubun no Hanayome","site":"MangaFire"},
+      {"id":"b","title":"The Quintessential Quintuplets","site":"Weeb Central"}
+    ] },
+    {"id":"komi","tests":"A name shortened in translation", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Komi-san wa, Komyushou desu.","site":"MangaFire"},
+      {"id":"b","title":"Komi Can't Communicate","site":"Weeb Central"}
+    ] },
+    {"id":"conan-three-names","tests":"Its English name isn’t a translation", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Case Closed","site":"Weeb Central","people":["Aoyama Gosho"]},
+      {"id":"b","title":"Detective Conan","site":"MangaFire","people":["Gosho Aoyama"]},
+      {"id":"c","title":"名探偵コナン","site":"Bato"}
+    ] },
+    {"id":"jojo-parts","tests":"One part in two names, and another part", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"JoJo's Bizarre Adventure Part 7: Steel Ball Run","site":"Weeb Central"},
+      {"id":"b","title":"Steel Ball Run: JoJo no Kimyou na Bouken","site":"MangaFire"},
+      {"id":"c","title":"JoJo's Bizarre Adventure Part 4: Diamond Is Unbreakable","site":"Bato"}
+    ] },
+    {"id":"times-sign","tests":"A times sign on one site, an x on another", "together": [["a","b"],["c","d"]], "cards": [
+      {"id":"a","title":"SPY×FAMILY","site":"Bato"},
+      {"id":"b","title":"Spy x Family","site":"Weeb Central"},
+      {"id":"c","title":"HUNTER×HUNTER","site":"Bato"},
+      {"id":"d","title":"Hunter x Hunter","site":"Weeb Central"}
+    ] },
+    {"id":"anthology-unsaid","tests":"An anthology its site doesn’t mark as one", "together": [], "cards": [
+      {"id":"a","title":"Bocchi the Rock!","site":"Weeb Central"},
+      {"id":"b","title":"Bocchi the Rock! Anthology Comic","site":"MangaFire"}
+    ] },
+    {"id":"two-manga-of-one-novel","tests":"Two manga made from the same novel by different artists", "together": [], "cards": [
+      {"id":"a","title":"Kusuriya no Hitorigoto","site":"Weeb Central","people":["Nekokurage"]},
+      {"id":"b","title":"Kusuriya no Hitorigoto - Maomao no Koukyuu Nazotoki Techou","site":"MangaFire","people":["Kurata Minoji"]}
+    ] },
+    {"id":"apothecary-names","tests":"A series in Japanese, English and French", "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Kusuriya no Hitorigoto","site":"Weeb Central"},
+      {"id":"b","title":"The Apothecary Diaries","site":"MangaFire"},
+      {"id":"c","title":"Les Carnets de l'Apothicaire","site":"Bato"}
+    ] },
+    {"id":"fate-shared","tests":"A franchise whose works share a first word", "together": [], "cards": [
+      {"id":"a","title":"Fate/stay night","site":"Weeb Central"},
+      {"id":"b","title":"Fate/Zero","site":"MangaFire"},
+      {"id":"c","title":"Fate/Grand Order: Turas Réalta","site":"Bato"}
+    ] },
+    {"id":"one-author","tests":"One author’s different works", "together": [], "cards": [
+      {"id":"a","title":"Chainsaw Man","site":"Weeb Central","people":["Fujimoto Tatsuki"]},
+      {"id":"b","title":"Fire Punch","site":"MangaFire","people":["Fujimoto Tatsuki"]},
+      {"id":"c","title":"Goodbye, Eri","site":"Bato","people":["Fujimoto Tatsuki"]}
+    ] },
+    {"id":"idol-brackets","tests":"Brackets round the whole name, and its Japanese one", "together": [["a","b"]], "cards": [
+      {"id":"a","title":"[Oshi no Ko]","site":"Weeb Central"},
+      {"id":"b","title":"推しの子","site":"Bato"}
+    ] },
+    {"id":"code-spelling","tests":"A long vowel spelt both ways","byCode":true, "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Haikyuu!!","site":"Weeb Central"},
+      {"id":"b","title":"Haikyu!!","site":"MangaFire"}
+    ] },
+    {"id":"code-the","tests":"With a leading The and without","byCode":true, "together": [["a","b"]], "cards": [
+      {"id":"a","title":"The Promised Neverland","site":"Weeb Central"},
+      {"id":"b","title":"Promised Neverland","site":"MangaFire"}
+    ] },
+    {"id":"code-html","tests":"A name with HTML codes left in it","byCode":true, "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Komi Can&#039;t Communicate","site":"MangaFire"},
+      {"id":"b","title":"Komi Can't Communicate","site":"Weeb Central"}
+    ] },
+    {"id":"code-colour","tests":"A coloured edition is a copy of its series","byCode":true, "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"One Piece","site":"Weeb Central"},
+      {"id":"b","title":"One Piece: Digital Colored Comics","site":"MangaDex"},
+      {"id":"c","title":"One Piece (Color)","site":"MangaFire"}
+    ] },
+    {"id":"code-stem-and-author","tests":"A main title alone, and with its subtitle, by the same person","byCode":true, "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Frieren","site":"Weeb Central","people":["Yamada Kanehito"]},
+      {"id":"b","title":"Frieren: Beyond Journey's End","site":"MangaFire","people":["Kanehito Yamada"]}
+    ] },
+    {"id":"code-other-names","tests":"A site that gives its series’ other names","byCode":true, "together": [["a","b","c"]], "cards": [
+      {"id":"a","title":"Shingeki no Kyojin","site":"MangaDex","names":["Attack on Titan","進撃の巨人"]},
+      {"id":"b","title":"Attack on Titan","site":"Weeb Central"},
+      {"id":"c","title":"進撃の巨人","site":"Bato"}
+    ] },
+    {"id":"code-titan-one-site","tests":"One site’s \"X\" and \"X - subtitle\", whatever the model says","byCode":true, "together": [["a","b"]], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central"},
+      {"id":"b","title":"Attack on Titan","site":"MangaFire"},
+      {"id":"c","title":"Attack on Titan - No Regrets","site":"Weeb Central"}
+    ] },
+    {"id":"code-titan-shared-author","tests":"The same, with the original’s author credited on both","byCode":true, "together": [], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central","people":["Isayama Hajime"]},
+      {"id":"b","title":"Attack on Titan - Lost Girls","site":"Weeb Central","people":["Isayama Hajime","Fuji Ryosuke"]}
+    ] },
+    {"id":"code-oneshot","tests":"A oneshot and the series that grew from it","byCode":true, "together": [], "cards": [
+      {"id":"a","title":"Tokyo Ghoul","site":"Weeb Central","people":["Ishida Sui"]},
+      {"id":"b","title":"Tokyo Ghoul (Oneshot)","site":"MangaFire","people":["Ishida Sui"]}
+    ] },
+    {"id":"code-doujinshi","tests":"A doujinshi of a series","byCode":true, "together": [], "cards": [
+      {"id":"a","title":"Blue Lock","site":"Weeb Central"},
+      {"id":"b","title":"Blue Lock dj - Lock","site":"MangaFire","side":true}
+    ] },
+    {"id":"code-anthology","tests":"An anthology its site marks as one","byCode":true, "together": [], "cards": [
+      {"id":"a","title":"Bocchi the Rock!","site":"Weeb Central"},
+      {"id":"b","title":"Bocchi the Rock!","site":"MangaDex","side":true}
+    ] },
+    {"id":"code-kinds","tests":"One name, a manga and a manhwa","byCode":true, "together": [], "cards": [
+      {"id":"a","title":"Pastel Harbour","site":"Weeb Central","kind":"manga"},
+      {"id":"b","title":"Pastel Harbour","site":"MangaFire","kind":"manhwa"}
+    ] },
+    {"id":"open-titan-shared-author","tests":"A spin-off on another site, crediting the original’s author: its names join them, not the model","byCode":true,"open":true, "together": [], "cards": [
+      {"id":"a","title":"Attack on Titan","site":"Weeb Central","people":["Isayama Hajime"]},
+      {"id":"b","title":"Attack on Titan - No Regrets","site":"MangaFire","people":["Isayama Hajime","Suruga Hikaru"]}
+    ] },
+    {"id":"open-ghoul-sequel","tests":"A sequel by the same person on another site: its names join them, not the model","byCode":true,"open":true, "together": [], "cards": [
+      {"id":"a","title":"Tokyo Ghoul","site":"Weeb Central","people":["Ishida Sui"]},
+      {"id":"b","title":"Tokyo Ghoul:re","site":"MangaFire","people":["Ishida Sui"]}
+    ] }
+  ]
+}

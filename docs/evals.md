@@ -8,6 +8,7 @@ model or how an answer is read runs its set first and after. Reading aloud has a
 | --- | --- | --- | --- |
 | A book's language | `npm run eval:lang` | `askLang`, `server/src/jobs/langs.ts` | 46 |
 | 18+ books | `npm run eval:adult` | `askAdult`, `server/src/jobs/adultBooks.ts` | 48 |
+| Same series | `npm run eval:series` | `makeSame`, `server/src/manga/same.ts` | 37, and 14 with no model |
 
 Each set is a folder in `evals/`: `cases.json`, `set.ts` (how a case is asked and graded), `run.ts`
 and its tests. The runner is `evals/shared/`. Prompts and parsing are the app's own, never a copy.
