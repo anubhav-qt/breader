@@ -803,7 +803,10 @@ export function flush(): Promise<void> {
       else {
         console.warn('Sync failed:', e);
         if (!(e instanceof ApiError && e.status < 500)) report(e, { in: 'sync' });
-        setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) });
+        // Any other error is in the browser's own words, which aren't for a reader.
+        let message: string | undefined;
+        if (e instanceof ApiError) message = e.message;
+        setStatus({ state: 'error', message });
       }
     }
   }).finally(() => {

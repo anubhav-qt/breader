@@ -435,3 +435,20 @@ describe('a file that doesn’t reach storage', () => {
     expect(Object.keys(waits()).sort()).toEqual(['u1', 'u2', 'u3']);
   });
 });
+
+describe('a sync that fails', () => {
+  it('says so in words for a reader, never the browser’s own', async () => {
+    const { sync } = await browser([fileBook('a1', 'Mine')]);
+    let said: { state: string; message?: string } = { state: '' };
+    sync.watchSync((s) => { said = s; });
+    const ask = vi.spyOn(server, 'ask');
+    ask.mockRejectedValue(new TypeError('Failed to fetch'));
+    await sync.flush();
+    expect(said.state).toBe('error');
+    expect(said.message).toBeUndefined();
+
+    ask.mockRejectedValue(new ApiError(413, 'too_large', 'That request is too large.'));
+    await sync.flush();
+    expect(said.message).toBe('That request is too large.');
+  });
+});

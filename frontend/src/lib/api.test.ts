@@ -562,12 +562,12 @@ describe('reading the answer', () => {
     expect(err).toMatchObject({ status: 413, code: 'too_large', message: 'That request is too large.' });
   });
 
-  it('says the status when a refusal isn’t JSON', async () => {
+  it('says so in plain words when a refusal isn’t JSON', async () => {
     const api = await loadApi();
     const { ApiError } = await import('./api.ts');
     answer('<html>Bad gateway</html>', 400);
     const err = await api.post('/v1/sync/push', {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 400, code: 'error', message: 'The server answered 400.' });
+    expect(err).toMatchObject({ status: 400, code: 'error', message: 'Breader’s server had a problem. Try again in a moment.' });
   });
 });

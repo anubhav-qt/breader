@@ -70,6 +70,9 @@ function timeoutFor(base: ApiBase, timeout: number): number {
   return timeout;
 }
 
+/** For an answer that failed and says nothing of its own. */
+const NO_WORDS = 'Breader’s server had a problem. Try again in a moment.';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -229,7 +232,7 @@ async function request<T>(method: string, path: string, body?: unknown, timeout 
   const data = await res.json().catch(() => UNREADABLE);
   if (!res.ok) {
     const said = data === UNREADABLE ? null : data;
-    throw new ApiError(res.status, said?.code ?? 'error', said?.message ?? `The server answered ${res.status}.`);
+    throw new ApiError(res.status, said?.code ?? 'error', said?.message ?? NO_WORDS);
   }
   // An answer cut off on the way, or a page in its place: as good as no answer, so it's tried again.
   if (data === UNREADABLE) throw new OfflineError();
@@ -354,7 +357,7 @@ async function movesOn(base: ApiBase, res: Response): Promise<boolean> {
 async function failure(res: Response, off: string): Promise<ApiError> {
   if (await away(res)) return new ApiError(503, 'laptop_off', off);
   const data = await res.json().catch(() => null);
-  return new ApiError(res.status, data?.code ?? 'error', data?.message ?? `The server answered ${res.status}.`);
+  return new ApiError(res.status, data?.code ?? 'error', data?.message ?? NO_WORDS);
 }
 
 const VOICE_OFF = 'Breader’s computer can’t be reached just now.';
