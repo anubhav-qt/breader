@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GONE_SOURCES } from '@breader/shared/extensions';
 import { PLACE_PER, placeKey, type MangaChapter } from '@breader/shared/manga';
 import type { BookRecord, MangaBook } from './types';
 
@@ -9,17 +10,33 @@ import type { BookRecord, MangaBook } from './types';
 
 const PAGES = 20;
 let list: MangaChapter[] = [];
+/** The covers the sites send, by their path, and each path asked. */
+let covers: Record<string, Blob> = {};
+let coversAsked: string[] = [];
+/** Each site's series whose chapters were asked for. */
+let chaptersAsked: string[] = [];
 
 vi.mock('../lib/mangadex', () => ({
   mangadex: { chapters: async () => ({ chapters: list }), series: async () => { throw new Error('away'); } },
-  sources: { chapters: async () => ({ chapters: list }), series: async () => { throw new Error('away'); }, down: async () => ({ places: [] }) },
+  sources: {
+    chapters: async (id: string) => {
+      chaptersAsked.push(id);
+      return { chapters: list };
+    },
+    series: async () => { throw new Error('away'); },
+    down: async () => ({ places: [] }),
+    cover: async (path: string) => {
+      coversAsked.push(path);
+      return covers[path];
+    },
+  },
 }));
 vi.mock('../lib/store', () => ({ store: { get: async () => undefined, set: async () => {} } }));
 vi.mock('../lib/api', () => ({ ApiError: class ApiError extends Error {}, OfflineError: class OfflineError extends Error {} }));
 vi.mock('./kept', () => ({ countPages: async () => PAGES, keptNote: async () => ({}), pageFor: async () => new Blob() }));
 vi.stubGlobal('window', new EventTarget());
 
-const { openRemote } = await import('./remote');
+const { openRemote, remoteCover, wholeSeries } = await import('./remote');
 
 const chapter = (id: string, n: number | null, pages: number): MangaChapter => ({
   id, chapter: n === null ? null : String(n), volume: null, title: null, pages, external: null, groups: [{ id: 'g', name: 'G' }], at: n ?? 0,
@@ -72,5 +89,44 @@ describe('a series from MangaDex, all of it open', () => {
     expect(book.progressAt!(block(3))).toBe(1);
     // An extra comes after the numbered chapters, and says how many came before it.
     expect(book.readBefore!({ section: 41, block: 0, offset: 0 })).toBe(2);
+  });
+});
+
+describe('a series’ cover', () => {
+  const ATSUMARU = 'sw:1:YXRzdQ';
+  const MANGAHERE = 'sw:2:aGVyZQ';
+
+  beforeEach(() => {
+    covers = {};
+    coversAsked = [];
+  });
+
+  it('comes from the next copy when its own site sends none', async () => {
+    const picture = new Blob(['cover']);
+    covers = { [`/v1/manga/source/${MANGAHERE}/cover`]: picture };
+    expect(await remoteCover(`${ATSUMARU}|${MANGAHERE}`)).toBe(picture);
+    expect(coversAsked).toEqual([`/v1/manga/source/${ATSUMARU}/cover`, `/v1/manga/source/${MANGAHERE}/cover`]);
+  });
+
+  it('asks no other copy when its own comes, and is none when no copy has one', async () => {
+    const picture = new Blob(['cover']);
+    covers = { [`/v1/manga/source/${ATSUMARU}/cover`]: picture };
+    expect(await remoteCover(`${ATSUMARU}|${MANGAHERE}`)).toBe(picture);
+    expect(coversAsked).toHaveLength(1);
+    covers = {};
+    expect(await remoteCover(`${ATSUMARU}|${MANGAHERE}`)).toBeUndefined();
+    expect(await remoteCover(undefined)).toBeUndefined();
+  });
+});
+
+describe('a series kept whole', () => {
+  it('comes from the next copy when its own source was taken away, kept under its own name', async () => {
+    list = [chapter('sw:c1', 1, 0), chapter('sw:c2', 2, 0)];
+    chaptersAsked = [];
+    const gone = `sw:${GONE_SOURCES[0].id}:Z29uZQ`;
+    const whole = await wholeSeries(`${gone}|sw:2:bmV4dA`);
+    expect(whole.chapters).toHaveLength(2);
+    expect(chaptersAsked).toEqual(['sw:2:bmV4dA']);
+    expect(whole.key).toBe(gone);
   });
 });

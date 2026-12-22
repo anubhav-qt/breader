@@ -22,6 +22,8 @@ export interface EntryView {
   meta: string;
   /** A MangaDex cover comes in two sizes, a source's in one. */
   cover: { src: string; srcSet: string | undefined } | null;
+  /** Its covers from the other places it was found, for when that one doesn't come. */
+  otherCovers: string[];
   adult: boolean;
 }
 
@@ -43,6 +45,18 @@ function coverOf(f: MangaFound): EntryView['cover'] {
   const small = sources.coverUrl(`${f.card.cover}?size=256`);
   const big = sources.coverUrl(`${f.card.cover}?size=512`);
   return { src: small, srcSet: `${small} 256w, ${big} 512w` };
+}
+
+/** Its cover at 512 wide in each place that has one, in the places' order. */
+export function coversAt(found: MangaFound[]): string[] {
+  const out: string[] = [];
+  for (const f of found) {
+    let url: string | null = null;
+    if (f.kind === 'mangadex' && f.card.cover) url = mangadex.coverUrl(f.card.id, f.card.cover, 512);
+    if (f.kind === 'source' && f.card.cover) url = sources.coverUrl(f.card.cover);
+    if (url && !out.includes(url)) out.push(url);
+  }
+  return out;
 }
 
 function adultOf(f: MangaFound): boolean {
@@ -70,6 +84,8 @@ export function viewOf(e: Entry): EntryView {
   let year: number | null = null;
   let suggestive = false;
   let cover: EntryView['cover'] = null;
+  const otherCovers = coversAt(e.found);
+  otherCovers.shift();
   let adult = false;
   for (const f of e.found) {
     if (!kind) kind = shownOf(f);
@@ -87,5 +103,5 @@ export function viewOf(e: Entry): EntryView {
   if (year) meta.push(String(year));
   if (status) meta.push(STATUS_NAME[status]);
   if (suggestive) meta.push(RATING_NAME.suggestive);
-  return { key: e.key, title: e.found[0].card.title, meta: meta.join(' · '), cover, adult };
+  return { key: e.key, title: e.found[0].card.title, meta: meta.join(' · '), cover, otherCovers, adult };
 }

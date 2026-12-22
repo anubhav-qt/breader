@@ -87,10 +87,19 @@ export function sourceUrl(id: string, group: string | null = null): string {
   return id + groupPart(group);
 }
 
-/** A remote book's cover, through the laptop: none when it has none or the laptop's away. */
+/** A remote book's cover, from the first of its copies whose site sends one; undefined when none does. */
 export async function remoteCover(url: string | undefined): Promise<Blob | undefined> {
   const w = remoteOf(url);
   if (!w) return undefined;
+  const { read } = readFrom(w, new Set());
+  for (const copy of [read, ...read.also]) {
+    const cover = await copyCover(copy);
+    if (cover) return cover;
+  }
+  return undefined;
+}
+
+async function copyCover(w: Remote): Promise<Blob | undefined> {
   if (w.kind === 'source') return sources.cover(`/v1/manga/source/${w.id}/cover`);
   try {
     const s = await mangadex.series(w.series, true);
@@ -433,8 +442,9 @@ async function fillsOf(also: Remote[]): Promise<Fill[]> {
 export async function wholeSeries(url: string | undefined): Promise<{ key: string; chapters: RemoteChapter[] }> {
   const where = remoteOf(url);
   if (!where) throw new Error('This manga’s address isn’t one Breader knows.');
-  const [list, fills] = await Promise.all([listOf(where), fillsOf(where.also)]);
-  const picked = filledIn(pickChapters(list, where.group), fills).filter((c) => c.pages > 0 || onSource(c.id));
+  const { read } = readFrom(where, await downPlaces());
+  const [list, fills] = await Promise.all([listOf(read), fillsOf(read.also)]);
+  const picked = filledIn(pickChapters(list, read.group), fills).filter((c) => c.pages > 0 || onSource(c.id));
   return { key: where.key, chapters: laidOut(picked).chapters };
 }
 

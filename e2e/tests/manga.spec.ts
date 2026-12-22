@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '../help/test.ts';
 import { openByKey } from '../help/key.ts';
-import { libraryWith, makeSeries, pretendManga, statusOf } from '../help/manga.ts';
+import { HEADERS, libraryWith, makeSeries, pretendManga, statusOf } from '../help/manga.ts';
+import { picture } from '../help/picture.ts';
+import { API } from '../stack/places.ts';
 import { later, withClock } from '../help/reader.ts';
 
 const PAGES = 6;
@@ -72,4 +74,32 @@ test('a paused series reads on in every layout, keeps its page, and is Reading a
   await chapterIs(page, 2);
   await expect.poll(() => pagesShown(page)).toEqual(place);
   await expect.poll(() => statusOf(page, bookId)).toBe('reading');
+});
+
+test('a series’ page shows the cover tapped in Browse when its own site won’t send one', async ({ page, context }) => {
+  await pretendManga(context, makeSeries('Far Series', 2, 3));
+  const id = 'sw:7:c2xpbWU';
+  const card = { id, title: 'Slime Days', cover: `/v1/manga/source/${id}/cover`, status: 'ongoing', adult: false, side: false, kind: 'manga' };
+  const found = { kind: 'source', source: 'Quiet Site', card, keys: ['slimedays'], stems: [], people: [], edition: null };
+  const listed = { id: 41, title: 'Slime Days', names: ['Slime Days'], cover: true, kind: 'manga', format: 'Manga', status: 'ongoing', year: 2020, adult: false };
+  const asked = (path: string) => (url: URL) => url.origin === API && url.pathname === `/v1/manga/${path}`;
+  await context.route(asked('anilist'), (r) => r.fulfill({ headers: HEADERS, json: { items: [listed], next: null } }));
+  await context.route(asked('anilist/found'), (r) => r.fulfill({ headers: HEADERS, json: { found: { 41: [found] } } }));
+  await context.route(asked('anilist/cover/41'), (r) => r.fulfill({ headers: HEADERS, contentType: 'image/png', body: picture(300, 450, 4) }));
+  await context.route(asked(`source/${id}`), (r) => r.fulfill({
+    headers: HEADERS, json: { ...card, source: 'Quiet Site', authors: ['Someone'], description: 'Days.', genres: [], link: null },
+  }));
+  await context.route(asked(`source/${id}/chapters`), (r) => r.fulfill({ headers: HEADERS, json: { lang: 'en', chapters: [] } }));
+  await context.route(asked(`source/${id}/copies`), (r) => r.fulfill({ headers: HEADERS, json: { chapters: 0, copies: [] } }));
+  await context.route(asked(`source/${id}/places`), (r) => r.fulfill({ headers: HEADERS, json: { saved: null } }));
+  await context.route(asked('anilist/41'), (r) => r.fulfill({ headers: HEADERS, json: { ...listed, related: [], similar: [] } }));
+  await context.route(asked(`source/${id}/cover`), (r) => r.fulfill({ status: 503, headers: HEADERS, json: { code: 'manga_unreachable', message: 'Away.' } }));
+
+  await page.goto('/');
+  await page.getByRole('radio', { name: 'Manga' }).click();
+  await page.getByRole('button', { name: /^Find manga/ }).first().click();
+  await page.getByRole('button', { name: /^Slime Days/ }).first().click();
+  const cover = page.locator('.mds-cover img');
+  await expect(cover).toHaveAttribute('src', /anilist\/cover\/41/);
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });

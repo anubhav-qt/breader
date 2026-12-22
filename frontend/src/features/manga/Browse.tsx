@@ -650,7 +650,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const siteCard = (c: Card) => (
     <button type="button" className="mdx-card" onClick={c.pick}>
       <span className="mdx-cover">
-        <MangaCover title={c.title} src={c.cover?.src} srcSet={c.cover?.srcSet} sizes={TILE_SIZES} lazy />
+        <MangaCover title={c.title} src={c.cover?.src} srcSet={c.cover?.srcSet} sizes={TILE_SIZES} others={c.otherCovers} lazy />
         {c.have && <span className="mdx-have" title={`In ${labels.mine}`}><IconCheck /></span>}
         {c.adult && <span className="mdx-badge">18+</span>}
       </span>

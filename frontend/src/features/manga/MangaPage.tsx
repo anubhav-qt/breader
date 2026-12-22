@@ -18,6 +18,7 @@ import { MangaCover } from './MangaCover';
 import { stillCovered } from './covered';
 import { useAniFound } from './aniPick';
 import type { AniShown } from './aniShown';
+import { coversAt } from './found';
 import { alsoOf, alsoUrls, copyKey, sharpest, urlOf, useCopies, type Copy, type Place } from './copies';
 import { colourCopyOf, noteColourCopy, placeIds, setColoured, useColoured } from './coloured';
 import './manga.css';
@@ -447,6 +448,13 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     for (const g of s?.genres ?? []) chips.push({ name: g, rating: false });
   }
 
+  // Its covers, the first that comes shown: the one tapped in Browse, its own site's, the other places', AniList's.
+  const covers: string[] = [];
+  if (al !== undefined) covers.push(anilist.coverUrl(al, 512));
+  if (cover) covers.push(cover);
+  covers.push(...coversAt(places.map((p) => p.found)));
+  if (rel) covers.push(anilist.coverUrl(rel.id, 512));
+
   // MangaDex's chapters come in languages; a source's in its own.
   let langs: string[] = [];
   if (shown.kind === 'mangadex') {
@@ -623,7 +631,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
       <div className="mdp-in">
         <div className="mds-top">
           <div className="mds-cover" ref={coverRef}>
-            <MangaCover title={main.card.title} src={cover} />
+            <MangaCover title={main.card.title} src={covers[0]} others={covers.slice(1)} />
           </div>
           <div className="mds-info">
             <h1 className="mds-title" ref={titleRef}>{main.card.title}</h1>
