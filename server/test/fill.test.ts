@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import type { Tidier } from '../src/lib/tidier.ts';
+import { ModelsOffline, type Tidier } from '../src/lib/tidier.ts';
 import { fillBlanks } from '../src/jobs/fill.ts';
 import { pgChecks } from '../src/manga/curate.ts';
 import { pgGroups } from '../src/manga/same.ts';
@@ -91,6 +91,22 @@ describe('what the model fills in', () => {
       vi.useRealTimers();
     }
     expect((await pulled(b, m.id)).genre).toBe('fantasy,adventure');
+  });
+
+  it('asks again at its next run about books no model could be reached for', async () => {
+    const { b } = await registered();
+    const m = book({ title: `Away ${Math.random()}`, source: 'remote', url: `sw:12:m${Math.random().toString(16).slice(2)}`, format: 'CBZ' });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: m }));
+    let calls = 0;
+    const away = { json: async () => {
+      calls += 1;
+      throw new ModelsOffline('No model could be reached.');
+    } } as unknown as Tidier;
+    await fillBlanks(primary.pool, away);
+    expect(calls).toBe(1);
+    const back = knowsAll();
+    await fillAll(back);
+    expect(back.asked).toContain(m.title);
   });
 
   it('gives a manga its genres, not a series', async () => {

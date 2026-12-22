@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { GENRES, joinGenres } from '@breader/shared';
-import type { Tidier } from '../lib/tidier.ts';
+import { ModelsOffline, type Tidier } from '../lib/tidier.ts';
 import { log } from '../log.ts';
 
 /*
@@ -189,6 +189,11 @@ export async function fillBlanks(pool: pg.Pool, tidier: Tidier, signal?: AbortSi
       fills = checkedFills(told.value, batch);
       by = told.model;
     } catch (err) {
+      if (err instanceof ModelsOffline) {
+        // Nothing to do with these books: the next run asks about them.
+        log.warn({ err }, 'No model could be reached to fill in books');
+        break;
+      }
       // Not kept, so they're asked about again later.
       for (const w of batch) failedAt.set(w.key, Date.now());
       log.warn({ err, books: batch.length }, 'No model could fill in a lot of books');
