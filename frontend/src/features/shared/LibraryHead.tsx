@@ -3,7 +3,7 @@ import type { FeedLibrary } from '@breader/shared/protocol';
 import { LIBRARY_NAME_CHARS } from '@breader/shared/limits';
 import { IconBack, IconCheck, IconPencil, IconPlus } from '../../components/icons';
 import { useFocusBack } from '../../lib/useFocusBack';
-import { factsLine, feedName } from './facts';
+import { feedName } from './facts';
 import './shared.css';
 
 interface Props {
@@ -11,15 +11,14 @@ interface Props {
   /** The reader's own, or theirs to make public: nothing to save. */
   yours: boolean;
   saved: boolean;
-  now: number;
   onBack: () => void;
   onSave: () => void;
   /** Names it, where it's the reader's to name: the same name as in Shared's list. */
   onRename?: (name: string) => void;
 }
 
-/** Over a library opened from the public feed: back to the feed, its name and facts, and Save; a pencil to rename it, where it's the reader's. */
-export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRename }: Props) {
+/** Over a library opened from the public feed: back to the feed, its name and Save; a pencil to rename it, where it's the reader's. */
+export function LibraryHead({ library, yours, saved, onBack, onSave, onRename }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const pencil = useRef<HTMLButtonElement>(null);
   useFocusBack(draft !== null, pencil);
@@ -90,7 +89,6 @@ export function LibraryHead({ library, yours, saved, now, onBack, onSave, onRena
           {title}
           {rename}
         </div>
-        <p>{factsLine(library, yours, now)}</p>
       </div>
       {save}
     </div>

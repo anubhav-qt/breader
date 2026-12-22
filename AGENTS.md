@@ -87,7 +87,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - Never add text that explains what a component or page does. Let the UI
   show it. That goes for lines under a name, placeholders and hover
   hints too: only names, states, errors, and one line where something
-  can't be undone.
+  can't be undone. No counts or facts under a library's name, and no credits: those
+  are in `README.md` and `THIRD_PARTY.md`.
 - Test every input field and button yourself in a browser, with every
   edge case you can think of: empty, too long, odd characters, double
   clicks, disabled states, fast repeats. Use your own built-in browser

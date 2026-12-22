@@ -22,7 +22,6 @@
 .add-dialog .ai-label, .bulk .ai-label { font-size: 12.5px; }
 .ai-why { margin: 0; font: var(--ui-w) 11px/1.35 var(--ui); color: var(--ai-mu); opacity: 0.85; }
 /* Someone else turned it on: a small line close under the switch. */
-.ai-else { margin: -4px 0 0; font: var(--ui-w) 11px/1.35 var(--ui); color: var(--ai-mu); }
 .ai-sub { font: var(--ui-w) 11px/1.3 var(--ui); color: var(--ai-mu); }
 .ai-status { display: grid; gap: 8px; }
 .ai-offer { margin: 0; font: var(--ui-w) 12px/1.4 var(--ui); color: var(--ai-fg); }

@@ -106,16 +106,14 @@ export interface ChromeProps {
   search: { read: (onRead?: (done: number, of: number) => void) => Promise<Block[]>; go: (f: Found) => void } | null;
   /** Did you sleep? What's being asked, going back to a checkpoint, and carrying on (sleep.ts). */
   sleep: { asked: Asleep; back: (s: Sentence) => void; awake: () => void } | null;
-  /** Revisit, once an AI has read the book (ai.ts): how far the reader has really read, and the notes up to there. */
-  revisit: { read: number; load: () => Promise<{ notes: RevisitResponse; offline: boolean }> } | null;
+  /** Revisit, once an AI has read the book (ai.ts): the notes up to where the reader has really read. */
+  revisit: { load: () => Promise<{ notes: RevisitResponse; offline: boolean }> } | null;
   /** 2 voices for this book: ready (an AI marked who says what), soon (its switch is on), or off. */
   two: 'ready' | 'soon' | 'off';
   /** Background music for this book (music.ts): ready, soon (its switch is on), or off, as 2 voices is. */
   music: 'ready' | 'soon' | 'off';
   /** Turns the book's AI switch on or off from the reader, where 2 voices and the music ask for it. */
   letAi?: (on: boolean) => void;
-  /** Someone else turned that switch on first, said under it. */
-  aiElsewhere: boolean;
   /** How far the AI has got with this book (features/ai/progress.ts), asked again while it's open. */
   aiProgress: AiProgress;
   /** The voice or the light, moved on or back from the play row: by seconds, or a sentence at a time. */

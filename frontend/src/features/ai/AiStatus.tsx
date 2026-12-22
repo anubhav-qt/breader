@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { springs } from '../../lib/springs';
 import { CHECK } from '../reader/chrome/icons';
 import { DotIcon, Typed } from '../reader/chrome/parts';
-import { AI_ELSEWHERE, AI_WHY } from '../../books/ai';
+import { AI_WHY } from '../../books/ai';
 import { colorVars } from '../../data/colors';
 import { useRound, type AiDesign } from '../design/round';
 import { FEATURE, FEATURE_ICON } from './glyphs';
@@ -216,7 +216,7 @@ function FeatureRow({ f, p }: { f: AiFeature; p: AiProgress }) {
  * The AI switch where a book is added or edited, with what it unlocks drawn by the design picked,
  * and once on, how far it's got. `locked`: on for good, as an edited book's is once said yes to.
  */
-export function AiSwitch({ id, label, note, why, on, locked = false, p, book, style, compact = false, onChange }: {
+export function AiSwitch({ id, label, why, on, locked = false, p, book, style, compact = false, onChange }: {
   id: string;
   /** The book's id, once it's in the library. */
   book?: string;
@@ -224,8 +224,6 @@ export function AiSwitch({ id, label, note, why, on, locked = false, p, book, st
   compact?: boolean;
   style?: CSSProperties;
   label: string;
-  /** A small line right under the switch: someone else turned it on (AI_ELSEWHERE). */
-  note?: string;
   /** A small line under it all: what saying yes means, before it's said. */
   why?: string;
   on: boolean;
@@ -244,7 +242,6 @@ export function AiSwitch({ id, label, note, why, on, locked = false, p, book, st
         <span className="ai-label" id={`${id}-l`}>{label}</span>
         <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={`${id}-l`} aria-describedby={why ? `${id}-why` : undefined} disabled={locked} onClick={() => onChange(!on)} />
       </div>
-      {note && <p className="ai-else">{note}</p>}
       {offer ? <Offer design={ai} compact={compact} /> : <Status p={shown} design={ai} book={book} compact={compact} />}
       {why && <p className="ai-why" id={`${id}-why`}>{why}</p>}
     </div>
@@ -252,12 +249,11 @@ export function AiSwitch({ id, label, note, why, on, locked = false, p, book, st
 }
 
 /** A book in the library: its switch, on for good once said yes to, and its progress, asked again while it shows. */
-export function BookAiSwitch({ bookId, color, on, label, note, why, progress, onTurnOn }: {
+export function BookAiSwitch({ bookId, color, on, label, why, progress, onTurnOn }: {
   bookId: string;
   color: string;
   on: boolean;
   label: string;
-  note?: string;
   why?: string;
   /** Its progress, when the caller already follows it; otherwise this follows it. */
   progress?: AiProgress;
@@ -265,7 +261,7 @@ export function BookAiSwitch({ bookId, color, on, label, note, why, progress, on
 }) {
   const own = useAiProgress(bookId, on && !progress);
   const p = progress ?? own;
-  return <AiSwitch id="ep-ai" label={label} note={note} why={why} on={on} locked={on} p={p} book={bookId} style={colorVars(color)} onChange={onTurnOn} />;
+  return <AiSwitch id="ep-ai" label={label} why={why} on={on} locked={on} p={p} book={bookId} style={colorVars(color)} onChange={onTurnOn} />;
 }
 
 /** What it unlocks, before it's on: the same parts each design shows once it is, all still to come. */
@@ -345,7 +341,7 @@ export function AiPanel({ p, book }: { p: AiProgress; book: string }) {
 }
 
 /** At the top of the voice sheet: what an AI reading along gives this book, and how far it's got. */
-export function SheetAi({ p, book, elsewhere = false, onAi }: { p: AiProgress; book: string; elsewhere?: boolean; onAi?: (on: boolean) => void }) {
+export function SheetAi({ p, book, onAi }: { p: AiProgress; book: string; onAi?: (on: boolean) => void }) {
   const on = p.stage !== 'off';
   if (!on && !onAi) return null;
   let why: string | undefined = AI_WHY;
@@ -355,7 +351,6 @@ export function SheetAi({ p, book, elsewhere = false, onAi }: { p: AiProgress; b
       <AiSwitch
         id="vs-ai"
         label="AI reading along"
-        note={elsewhere ? AI_ELSEWHERE : undefined}
         why={why}
         on={on}
         locked={on}

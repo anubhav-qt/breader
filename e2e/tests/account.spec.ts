@@ -14,7 +14,7 @@ function linkTo(email: string): string | undefined {
 
 async function openLogin(page: Page) {
   await page.getByRole('button', { name: /^Settings/ }).click();
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Log in', exact: true }).click();
 }
 
 test('a reader makes an account, confirms it, logs out and gets the library back by logging in', async ({ page }) => {
@@ -50,11 +50,11 @@ test('a reader makes an account, confirms it, logs out and gets the library back
   await expect(page.getByLabel('Password')).toBeFocused();
   await page.getByLabel('Password').fill('nor this one');
   // By key: Safari gives a clicked button no focus.
-  await page.getByRole('button', { name: 'Log in', exact: true }).press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Log in', exact: true }).press('Enter');
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeFocused();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Log in', exact: true })).toBeFocused();
   await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(card(page)).toBeVisible();
 });
 

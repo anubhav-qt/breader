@@ -1447,7 +1447,6 @@ export default function App() {
     if (shownTab === 'mine') return items.mine;
     return [];
   }, [shownTab, items]);
-  const ownShared = useMemo(() => lib.records.filter((r) => r.shared && !lapsed.has(r.id) && !hidden.has(r.id)).length, [lib.records, lapsed, hidden]);
   /** The Shared tab's count, of the library it shows, also while one from the feed is open. */
   const shelfCount = useMemo(() => {
     if (!peek) return items.shelf.length;
@@ -1963,7 +1962,6 @@ export default function App() {
               <Piece key="libraries" onFail={whenBroken(close)}>
                 <LibraryMenu
                   sharing={sharing}
-                  ownCount={ownShared}
                   focusKey={librariesOpen === 'key'}
                   hasLibrary={loggedIn || !!lib.key}
                   onShow={(which: Showing) => { showLibrary(which); openTab('shelf'); }}
@@ -1974,7 +1972,7 @@ export default function App() {
             )}
             ownMenu={(close) => (
               <Piece key="own" onFail={whenBroken(close)}>
-                <OwnLibraryMenu name={labels.mine} count={items.mine.length} category={category} />
+                <OwnLibraryMenu name={labels.mine} />
               </Piece>
             )}
             librariesOpen={librariesOpen !== false}
@@ -2040,7 +2038,6 @@ export default function App() {
                   library={peeked}
                   yours={isYours(sharing, peeked)}
                   saved={isSaved(sharing, peeked.token)}
-                  now={now}
                   onBack={() => goBack(PUBLIC, null)}
                   onSave={() => flipSaved(peeked)}
                   onRename={renameAs(peeked)}
@@ -2051,7 +2048,7 @@ export default function App() {
           ))}
           {lib.ready && seen.has('public') && (
             <Piece onFail={leaveTab('public')}>
-              <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={openPublic} onBook={pickPublic} />
+              <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} hidden={tab !== 'public' || !!peek} onLibrary={openPublic} onBook={pickPublic} />
             </Piece>
           )}
           {lib.ready && mdOn !== false && seen.has('browse') && (
@@ -2116,7 +2113,6 @@ export default function App() {
             onReadTime={(seconds) => lib.addReadTime(shown.id, seconds)}
             onRemove={canRemove(shownRec) ? removeOpen : undefined}
             ai={!!lib.edits[shown.id]?.ai}
-            aiElsewhere={!!lib.edits[shown.id]?.aiElsewhere}
             onAi={(on) => on && void editBook(shown.id, { ai: true })}
             series={shownSeries}
             // A series opened a few chapters at a time, with the next few added as it's read on.

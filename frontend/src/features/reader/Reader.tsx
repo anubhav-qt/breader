@@ -67,8 +67,6 @@ interface Props {
   onRemove?: () => void;
   /** The reader lets an AI read the book along with them: Revisit and 2 voices, once it has. */
   ai?: boolean;
-  /** Someone else turned that on first. */
-  aiElsewhere?: boolean;
   /** Flips that, from where 2 voices asks for it. */
   onAi?: (on: boolean) => void;
   /** A manga opened a few chapters at a time, with the chapters after them added as they're neared. */
@@ -86,7 +84,7 @@ const samePos = (a: Position, b: Position | undefined) => !!b && a.section === b
 
 const MEDIA_KEYS: Record<string, 'play' | 'pause' | 'toggle'> = { MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause' };
 
-export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, aiElsewhere = false, onAi, onBook, series }: Props) {
+export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, onAi, onBook, series }: Props) {
   const [chosen, change] = useReaderSettings();
   /** Its words run right to left, so it only scrolls. */
   const leftward = book.kind === 'flow' && book.dir === 'rtl';
@@ -691,7 +689,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       text: `You were reading ${where} before you jumped here.`,
       stay: true,
       action: { label: 'Go back', run: goBack },
-      also: { label: 'Stay here', run: stayHere, title: 'Count the book as read up to here' },
+      also: { label: 'Stay here', run: stayHere },
     };
   }, [away, chapters, book, goBack, stayHere]);
 
@@ -931,11 +929,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       // Awake: the voice carries on, from where it stopped if it faded out.
       awake: () => { openPanel(null); if (asked.stopped && !narration.playing && canNarrate) narration.start(); },
     } : null,
-    revisit: aiStatus.revisit ? { read: marker.get()?.progress ?? 0, load: loadNotes } : null,
+    revisit: aiStatus.revisit ? { load: loadNotes } : null,
     two: twoState,
     music: musicState,
     letAi: onAi,
-    aiElsewhere,
     aiProgress,
     transport: {
       skip: (seconds) => playerKeyRef.current({ do: 'seek', seconds }),

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
-import { AI_ELSEWHERE, AI_LABEL, AI_WHY } from '../../books/ai';
+import { AI_LABEL, AI_WHY } from '../../books/ai';
 import type { BookEdit } from '../../books/types';
 import { BOOK_COLORS, colorVars, isPicked, rgbToHex } from '../../data/colors';
 import type { ShelfItem } from '../../data/useLibrary';
@@ -367,7 +367,6 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
           color={book.color}
           on={!!book.ai}
           label={AI_LABEL}
-          note={book.aiElsewhere ? AI_ELSEWHERE : undefined}
           why={book.ai ? undefined : AI_WHY}
           progress={progress}
           onTurnOn={() => onChange({ ai: true })}

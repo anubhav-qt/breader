@@ -17,13 +17,8 @@ const SCOPES: Array<{ v: Scope; label: string }> = [
   { v: 'all', label: 'Everything so far' },
 ];
 
-/** The drop up from the bottom line: how far back to go. `read` is how far the reader has really read. */
-export function RevisitMenu({ chapters, current, read, onPick }: { chapters: Chapter[]; current: number; read: number; onPick: (s: Scope) => void }) {
-  const sub: Record<Scope, string> = {
-    chapter: chapters.length > 1 ? chapterName(chapters, current) : '',
-    recent: `From ${chapterName(chapters, Math.max(0, current - 4))}`,
-    all: `${Math.round(read * 100)}% of the book`,
-  };
+/** The drop up from the bottom line: how far back to go. */
+export function RevisitMenu({ current, onPick }: { current: number; onPick: (s: Scope) => void }) {
   const shown = SCOPES.filter((s) => (s.v === 'recent' ? current >= 5 : s.v === 'all' ? current >= 1 : true));
   return (
     <div className="pnl">
@@ -33,7 +28,6 @@ export function RevisitMenu({ chapters, current, read, onPick }: { chapters: Cha
           <button key={s.v} type="button" className="p-item rv-scope" onClick={() => onPick(s.v)}>
             <span className="rv-scope-t">
               <span className="p-item-t">{s.label}</span>
-              {sub[s.v] && <span className="rv-sub">{sub[s.v]}</span>}
             </span>
           </button>
         ))}

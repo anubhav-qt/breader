@@ -83,7 +83,7 @@ export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd
           {/* The library showing's dropdown: a rename, or the shared ones' list, with the box for someone's key. */}
           {tab === 'mine' && <LibraryEdit label={`Rename ${labels.mine}`} menu={ownMenu} />}
           {tab === 'shelf' && (
-            <LibraryEdit label="Shared libraries, and opening someone’s with their key" icon={<SharedIcon />} menu={libraries} open={librariesOpen} onOpen={onLibrariesOpen} />
+            <LibraryEdit label="Shared libraries" icon={<SharedIcon />} menu={libraries} open={librariesOpen} onOpen={onLibrariesOpen} />
           )}
           {/* Nothing to rename in the feed: the pencil stays, greyed out, so nothing around it moves. */}
           {tab === 'public' && (

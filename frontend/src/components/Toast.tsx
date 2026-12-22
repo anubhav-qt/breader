@@ -9,7 +9,7 @@ export interface ToastMessage {
   text: string;
   action?: { label: string; run: () => void };
   /** A second choice, after the action, on a message that stays. */
-  also?: { label: string; run: () => void; title?: string };
+  also?: { label: string; run: () => void };
   /** Move focus to the action, when the change was made from the keyboard. */
   focus?: boolean;
   /** Stays until the reader picks the action or closes it. */
@@ -87,7 +87,7 @@ function ToastItem({ toast, onDone }: { toast: ToastMessage; onDone: (id: number
         </button>
       )}
       {stay && toast.also && (
-        <button type="button" className="toast-action" title={toast.also.title} onClick={() => { toast.also!.run(); onDone(id); }}>
+        <button type="button" className="toast-action" onClick={() => { toast.also!.run(); onDone(id); }}>
           {toast.also.label}
         </button>
       )}

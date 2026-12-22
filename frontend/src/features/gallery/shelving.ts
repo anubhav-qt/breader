@@ -51,7 +51,7 @@ export interface Entry {
 export interface Shelf {
   key: string;
   name: string;
-  meta: string;
+  meta?: string;
   entries: Entry[];
   /** The series this group is, which its name opens. */
   series?: Series;

@@ -94,9 +94,7 @@ export function Row({ shelf, authors, enter, editingId, picked, onOpen, onEdit, 
         {/* A series in someone's shared library: no one's reading shows, but all of it can be kept. */}
         {s && onKeepAll ? (
           <span className="shelf-meta"><KeepSeries name={s.name} books={s.books} onKeepAll={onKeepAll} /></span>
-        ) : (
-          <span className="shelf-meta">{shelf.meta}</span>
-        )}
+        ) : shelf.meta && <span className="shelf-meta">{shelf.meta}</span>}
         <span className={`shelf-nav${ends.start && ends.end ? ' is-idle' : ''}`}>
           <button type="button" className="shelf-arrow" aria-label={`Back through ${shelf.name}`} disabled={ends.start} onClick={() => go(-1)}>
             <IconBack />

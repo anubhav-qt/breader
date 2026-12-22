@@ -263,7 +263,7 @@ export function LoginDialog({ start, google, ready, localKey, enter, onDone, onC
                   <IconKey />
                   <span>
                     <b>{`Keep ${step.books === 1 ? 'it' : 'them'} separate`}</b>
-                    {localKey && <span>{`Only the key ${localKey} opens ${step.books === 1 ? 'it' : 'them'}. Copy it first if you haven’t kept it.`}</span>}
+                    {localKey && <span>{`Only ${localKey} opens ${step.books === 1 ? 'it' : 'them'}.`}</span>}
                   </span>
                   <IconChevron className="add-go" />
                 </button>

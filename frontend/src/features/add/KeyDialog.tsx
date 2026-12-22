@@ -71,7 +71,7 @@ export function KeyDialog({ libraryKey, onClose, onShared, onOpen, loggedIn }: P
       <div className="add">
         {libraryKey && (
           <>
-            {!loggedIn && <p className="add-keynote">Keep this key safe: it can’t be recovered.</p>}
+            {!loggedIn && <p className="add-keynote">It can’t be recovered.</p>}
             <div className="key-box">{libraryKey}</div>
             {status && <p className="add-local" role="status">{status}</p>}
             <div className="add-actions">
@@ -96,8 +96,8 @@ export function KeyDialog({ libraryKey, onClose, onShared, onOpen, loggedIn }: P
         {!error && swapping && (
           <p className="add-local key-error" role="alert">
             {libraryKey
-              ? 'Swaps this browser’s books for that library’s. Copy your key first to come back.'
-              : 'Swaps this browser’s books for that library’s.'}
+              ? 'Replaces this browser’s books. Copy your key first.'
+              : 'Replaces this browser’s books.'}
           </p>
         )}
         <div className="add-actions key-actions">

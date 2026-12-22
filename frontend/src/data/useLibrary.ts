@@ -28,8 +28,6 @@ export interface ShelfItem extends BookRecord {
   favorite: boolean;
   /** Lets an AI read along (BookEdit.ai). */
   ai: boolean;
-  /** Someone else turned that on first (BookEdit.aiElsewhere). */
-  aiElsewhere: boolean;
   /** A series sent to the reader's connected trackers, unless they keep it off (BookEdit.track). */
   tracked: boolean;
   /** The reader picked its colour (BookEdit.color): a hero shows that, not its cover's. */
@@ -892,7 +890,6 @@ export function withReading(
     ...(e.status !== undefined ? { status: e.status } : {}),
     favorite: !!e.favorite,
     ai: !!e.ai,
-    aiElsewhere: !!e.aiElsewhere,
     tracked: e.track !== false,
     // The reader's own 18+ mark over the one it has.
     ...(e.adult !== undefined ? { adult: e.adult } : {}),

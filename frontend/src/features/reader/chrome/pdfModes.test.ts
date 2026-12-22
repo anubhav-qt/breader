@@ -56,7 +56,7 @@ function playRow(kind: LoadedBook['kind']) {
 
 function sheet(canLight: boolean, onStart?: () => void) {
   return renderToStaticMarkup(createElement(VoiceSheet, {
-    playing: false, onStart, onStop: onStart, canLight, two: 'ready', music: 'ready', aiElsewhere: false,
+    playing: false, onStart, onStop: onStart, canLight, two: 'ready', music: 'ready',
     ai: { stage: 'off' }, bookId: 'b1', castReady: false, lang: 'en', byHand: null,
   } as unknown as Parameters<typeof VoiceSheet>[0]));
 }

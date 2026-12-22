@@ -33,8 +33,11 @@ test('Personal, a book and the login window', async ({ page }) => {
   await addBook(page);
   await check(page, 'Personal');
   await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Log in', exact: true }).waitFor();
   await check(page, 'Settings');
-  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'Log in', exact: true }).click();
+  // Its code loads as it's first opened.
+  await page.getByRole('dialog', { name: 'Log in' }).waitFor();
   await check(page, 'Log in');
   await page.keyboard.press('Escape');
   await openBook(page);

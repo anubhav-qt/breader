@@ -671,9 +671,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           {ani.state === 'ready' && ani.ask === aniKey && <div ref={end} className="mdx-end" />}
         </>
       );
-    } else if (aniShown.length === 0) {
-      body = <div className="mdx-note"><p>Nothing here yet.</p></div>;
-    } else {
+    } else if (aniShown.length > 0) {
       body = (
         <>
           <ul className="mdx-grid">
@@ -805,13 +803,6 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
       </div>
 
       {body}
-
-      <p className="mdx-credit">
-        {aniSort && <><span>Lists from </span><a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList</a><span>, read from </span></>}
-        {!aniSort && q && <><span>Matches from </span><a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList</a><span>, </span></>}
-        {!aniSort && !q && <span>From </span>}
-        <a href="https://mangadex.org" target="_blank" rel="noopener noreferrer">MangaDex</a><span> and Suwayomi’s sites.</span>
-      </p>
 
       {createPortal(
         <AnimatePresence>

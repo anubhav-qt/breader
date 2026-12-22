@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { AI_LABEL } from '../../../books/ai';
+import { AI_LABEL, AI_WHY } from '../../../books/ai';
 import { springs } from '../../../lib/springs';
 import type { Elements } from '../../../lib/elements';
 import { Segmented } from '../Panels';
@@ -74,8 +74,6 @@ interface Props {
   music: 'ready' | 'soon' | 'off';
   /** Turns the book's AI switch on or off. */
   onAi?: (on: boolean) => void;
-  /** Someone else turned the switch on first. */
-  aiElsewhere: boolean;
   /** How far the AI has got with this book (features/ai/progress.ts). */
   ai: AiProgress;
   bookId: string;
@@ -89,7 +87,7 @@ interface Props {
   onLanguage?: () => void;
 }
 
-export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onAi, aiElsewhere, ai, bookId, castReady, lang, byHand, onLanguage }: Props) {
+export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onAi, ai, bookId, castReady, lang, byHand, onLanguage }: Props) {
   const prefs = useVoicePrefs();
   const round = useRound();
   const cast = useCast();
@@ -231,7 +229,7 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
   return (
     <div className="pnl vs" ref={onRoot}>
       <div className="pnl-h">Read aloud</div>
-      <SheetAi p={ai} book={bookId} elsewhere={aiElsewhere} onAi={onAi} />
+      <SheetAi p={ai} book={bookId} onAi={onAi} />
       {canLight && (
         <Step n={modeN} title="Mode">
           <Segmented bare label="Mode" value={mode} onChange={setMode} options={MODES} />
@@ -346,7 +344,7 @@ export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean;
             <span className="clbl" id="vs-soon-ai">{AI_LABEL}</span>
             <button type="button" className="tg" role="switch" aria-checked={!off} aria-labelledby="vs-soon-ai" ref={first} disabled={!off} onClick={() => onAi!(true)} />
           </div>
-          <p className="p-note" aria-live="polite">{off ? 'Once on, it stays on.' : 'In the queue.'}</p>
+          <p className="p-note" aria-live="polite">{off ? AI_WHY : 'In the queue.'}</p>
         </>
       ) : (
         <p className="p-note">{off ? 'The AI is off.' : 'In the queue.'}</p>

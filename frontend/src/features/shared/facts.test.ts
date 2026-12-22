@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedLibrary, ShelfBook } from '@breader/shared/protocol';
-import { agoLine, countLine, factsLine, feedName, feedOrder, onFeedShelf } from './facts';
+import { feedName, feedOrder, onFeedShelf } from './facts';
 
 const HOUR = 3_600_000;
 const now = Date.UTC(2026, 10, 26, 12);
@@ -15,37 +15,6 @@ const lib = (token: string, patch: Partial<FeedLibrary> = {}): FeedLibrary => ({
   updatedAt: now,
   own: false,
   ...patch,
-});
-
-describe('countLine', () => {
-  it('says one book, many books and manga, and leaves out what is none', () => {
-    expect(countLine(1, 0)).toBe('1 book');
-    expect(countLine(2, 18)).toBe('2 books · 18 manga');
-    expect(countLine(0, 1)).toBe('1 manga');
-    expect(countLine(0, 0)).toBe('');
-  });
-});
-
-describe('agoLine', () => {
-  it('counts hours under a day, then days', () => {
-    expect(agoLine(now - 10 * 60_000, now)).toBe('just now');
-    expect(agoLine(now - 3 * HOUR, now)).toBe('3h ago');
-    expect(agoLine(now - 23 * HOUR, now)).toBe('23h ago');
-    expect(agoLine(now - 24 * HOUR, now)).toBe('1 day ago');
-    expect(agoLine(now - 8 * 24 * HOUR, now)).toBe('8 days ago');
-  });
-
-  it('says just now for a clock a little ahead', () => {
-    expect(agoLine(now + HOUR, now)).toBe('just now');
-  });
-});
-
-describe('factsLine', () => {
-  it('shows saves for someone else’s library only', () => {
-    const l = lib('a', { books: 2, manga: 18, saves: 41, updatedAt: now - 3 * HOUR });
-    expect(factsLine(l, false, now)).toBe('2 books · 18 manga · saved 41 · 3h ago');
-    expect(factsLine(l, true, now)).toBe('2 books · 18 manga · 3h ago');
-  });
 });
 
 describe('feedOrder', () => {

@@ -749,7 +749,6 @@
 .rd .rv-scope { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
 .rd .rv-scope::before { margin-top: 7px; }
 .rv-scope-t { display: grid; gap: 7px; min-width: 0; text-align: left; }
-.rv-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--ui-w) 11px/1 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--r-mu); }
 
 .i3-scrim.is-dim { background: color-mix(in srgb, var(--r-bg) 55%, transparent); animation: rv-dim 200ms ease both; }
 @keyframes rv-dim { from { opacity: 0; } }

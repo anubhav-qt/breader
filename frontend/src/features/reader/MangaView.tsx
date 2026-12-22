@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { WORDS_PER_MANGA_PAGE } from '../../lib/format';
+import { madeBy } from '../../books/remote';
 import type { MangaBook, Position, RemoteChapter } from '../../books/types';
 import { glide } from '../../lib/glide';
 import { BAR, type Loc, type Start, type TurnEvent, type ViewHandle } from './FlowView';
@@ -1203,7 +1204,7 @@ export const MangaView = forwardRef<ViewHandle, Props>(function MangaView({ book
         {c.external ? (
           <a href={c.external} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>Read on its publisher’s site ↗</a>
         ) : (
-          <span>{c.groups.length ? c.groups.map((g) => g.name).join(' & ') : 'No group credited'}</span>
+          c.groups.length > 0 && <span>{madeBy(c)}</span>
         )}
       </div>
     ));

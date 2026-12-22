@@ -24,7 +24,7 @@ test('Browse’s search comes by itself once the site answers', async ({ page, c
   await expect(page.getByText(WHY, { exact: true })).toBeVisible();
   await waitsByItself(page, lists);
   lists.back();
-  await expect(page.getByText('Nothing here yet.')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(WHY, { exact: true })).toBeHidden({ timeout: 15_000 });
 
   const search = await awayAt(context, /^\/v1\/manga\/(search|saved)$/);
   await page.getByRole('combobox', { name: 'Search manga' }).fill('far lantern');

@@ -106,7 +106,7 @@ export const labelOf = (c: { chapter: string | null; title: string | null }, onl
   c.chapter ? `Ch. ${c.chapter}` : c.title?.trim() || (only ? 'Oneshot' : 'Extra');
 
 /** Who made a chapter, for its credit. */
-export const madeBy = (c: { groups: Array<{ name: string }> }) => (c.groups.length ? c.groups.map((g) => g.name).join(' & ') : 'No group credited');
+export const madeBy = (c: { groups: Array<{ name: string }> }) => c.groups.map((g) => g.name).join(' & ');
 
 /** A list as it came, or as it was last time when there's no reaching where it comes from. */
 async function kept<T>(key: string, get: () => Promise<T>): Promise<T> {

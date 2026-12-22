@@ -195,8 +195,6 @@
   .mdx-more-tile { display: none; }
   .mdx-more-end { display: inline-flex; }
 }
-.mdx-credit { margin: 24px auto 0; max-width: 640px; text-align: center; font: var(--ui-w) 11.5px/1.5 var(--ui); color: var(--ink-2); }
-.mdx-credit a { color: inherit; text-underline-offset: 2px; }
 
 /* A series' page: over the library, the height of the screen and scrolling on its own, its Back
    stuck at the top, with its title too once the page's own has gone under it. */
@@ -321,9 +319,6 @@
 /* Related and similar series: a row each, sliding sideways. */
 .mds-rel-row { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 14px; margin: 12px 0 0; padding: 0 0 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
 .mds-rel-row .mdx-title { font-size: 20px; }
-.mds-rel + .mds-credit { margin-top: 6px; }
-.mds-credit a { color: inherit; text-underline-offset: 2px; }
-.mds-credit { margin: 18px 0 0; font: var(--ui-w) 11.5px/1.5 var(--ui); color: var(--ink-2); }
 
 @media (max-width: 720px) {
   /* The line slides from one edge of the screen to the other. */

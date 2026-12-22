@@ -642,15 +642,9 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
             {inPersonal && <span className="mds-in"><IconCheck /><span>{` In ${labels.mine}`}</span></span>}
             {own && <TickBox on={trackedOf(own)} label="Sync to connected trackers" onFlip={(on) => onTrack(own, on)} />}
             {showColour && <TickBox on={coloured} label="Coloured" onFlip={(on) => setColoured(colourCopy, on)} />}
-          </div>
-        </div>
-
-        <section className="mdc" aria-label="Where it’s read from">
-          <div className="mds-ch-head">
-            <span>From Breader</span>
             {!settled && <span className="mdc-note"><Ring size={14} /><span className="sr-only">Finding copies…</span></span>}
           </div>
-        </section>
+        </div>
 
         {about.state === 'error' && <p className="mds-error">{about.message}</p>}
         {description && (
@@ -695,13 +689,11 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
           <ol ref={listRef} className={`mds-chapters${picking ? ' is-picking' : ''}`}>
             {order.map((i) => {
               const c = chapters[i];
-              let made = madeBy(c);
-              if (c.external) made = 'On its publisher’s site';
               const body = (
                 <>
                   <span className="mds-ch-n">{c.label}</span>
                   <span className="mds-ch-t">{c.number !== null && c.title ? c.title : ''}</span>
-                  <span className="mds-ch-g">{made}</span>
+                  <span className="mds-ch-g">{c.external ? '' : madeBy(c)}</span>
                   <span className="mds-ch-d">{c.external ? <IconOut /> : shortDate(picked[i].at)}</span>
                 </>
               );
@@ -806,7 +798,6 @@ function Related({ about, prefs, onOpen }: { about: AniListAbout; prefs: Props['
           {row(similar, () => undefined)}
         </section>
       )}
-      <p className="mds-credit"><span>Related and similar series from </span><a href={`https://anilist.co/manga/${about.id}`} target="_blank" rel="noopener noreferrer">AniList</a><span>.</span></p>
     </>
   );
 }

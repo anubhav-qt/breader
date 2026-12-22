@@ -20,6 +20,7 @@ import { SpeakerChip } from './Cast';
 import { useGiveFocusBack, useTakeFocus } from './dropFocus';
 import { ChapterLabel, CloseDots, Digits, DotIcon, Typed } from './parts';
 import { Notes } from './Notes';
+import { madeBy } from '../../../books/remote';
 import { RevisitMenu, RevisitWindow, type Scope } from './Revisit';
 import { SayAs } from './SayAs';
 import { SearchPanel } from './Search';
@@ -61,16 +62,16 @@ function dropName(panel: PanelName, canLight: boolean): string {
  * chapter and turns into controls under the pointer; the line below is a dot-matrix of the whole
  * book. Pages change with a hard wipe.
  */
-export function InstrumentChrome({ book, bookId, title, loc, chapters, current, settings, update, manga, panel, openPanel, canRemove, onBack, onRemove, onGo, onPick, body, narration, immersion, focus, note, search, sleep, revisit, two, music, letAi, aiElsewhere, aiProgress, transport }: ChromeProps) {
+export function InstrumentChrome({ book, bookId, title, loc, chapters, current, settings, update, manga, panel, openPanel, canRemove, onBack, onRemove, onGo, onPick, body, narration, immersion, focus, note, search, sleep, revisit, two, music, letAi, aiProgress, transport }: ChromeProps) {
   const [head, setHead] = useState(false);
   const [foot, setFoot] = useState(false);
   const headRef = useRef<HTMLDivElement>(null);
   const progress = loc?.progress ?? 0;
   // A series from MangaDex credits the group that made each chapter, up top, as it's read.
   const credit = book.kind === 'manga' ? book.remote?.chapters.filter((c) => c.pages > 0)[current] : undefined;
-  const label = credit
-    ? `${credit.label} · ${credit.groups.length ? credit.groups.map((g) => g.name).join(' & ') : 'No group credited'}`
-    : chapters.length > 1 ? chapterName(chapters, current) : title || book.title;
+  let label = title || book.title;
+  if (chapters.length > 1) label = chapterName(chapters, current);
+  if (credit) label = credit.groups.length ? `${credit.label} · ${madeBy(credit)}` : credit.label;
   const toggle = (k: PanelName) => openPanel(panel === k ? null : k);
   useGiveFocusBack(!!panel);
 
@@ -272,13 +273,13 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
               {panel === 'toc' ? (
                 <ContentsPanel book={book} title={title} loc={loc} canRemove={canRemove} onGo={(it) => { openPanel(null); onGo(it); }} onRemove={onRemove} />
               ) : panel === 'voice' && (narration || immersion) ? (
-                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canLight={book.kind === 'flow'} two={two} music={music} onAi={letAi} aiElsewhere={aiElsewhere} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
+                <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canLight={book.kind === 'flow'} two={two} music={music} onAi={letAi} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
               ) : panel === 'sleep' && sleep ? (
                 <SleepPanel asked={sleep.asked} chapters={chapters} playing={!!narration?.playing} onBack={sleep.back} onAwake={sleep.awake} />
               ) : panel === 'find' && search ? (
                 <SearchPanel book={book} chapters={chapters} read={search.read} onGo={(f) => { openPanel(null); search.go(f); }} />
               ) : panel === 'revisit' && revisit ? (
-                <RevisitMenu chapters={chapters} current={current} read={revisit.read} onPick={(v) => { setScope(v); openPanel('recap'); }} />
+                <RevisitMenu current={current} onPick={(v) => { setScope(v); openPanel('recap'); }} />
               ) : panel === 'ai' ? (
                 <AiPanel p={aiProgress} book={bookId} />
               ) : panel === 'keys' ? (

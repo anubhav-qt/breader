@@ -670,13 +670,12 @@ function useShareScene({ narrow }: { narrow: boolean }) {
 
 /* Public: making a shared library public from Shared's list, then the feed, and saving one. */
 
-interface FeedRowDemo { name: string; facts: string; books: Array<{ title: string; by: string; mark: string; color: string }> }
+interface FeedRowDemo { name: string; books: Array<{ title: string; by: string; mark: string; color: string }> }
 
 // Made up, as a feed might show them; the books are old ones, in the public domain.
 const FEED: FeedRowDemo[] = [
   {
     name: 'Ash’s shelf',
-    facts: '14 books · saved 41 · 3h ago',
     books: [
       { title: 'Jane Eyre', by: 'Charlotte Brontë', mark: 'J', color: 'rose' },
       { title: 'Dracula', by: 'Bram Stoker', mark: 'D', color: 'lilac' },
@@ -687,7 +686,6 @@ const FEED: FeedRowDemo[] = [
   },
   {
     name: 'Classics club',
-    facts: '22 books · saved 18 · 2 days ago',
     books: [
       { title: 'Middlemarch', by: 'George Eliot', mark: 'M', color: 'ochre' },
       { title: 'The Odyssey', by: 'Homer', mark: 'O', color: 'teal' },
@@ -710,13 +708,11 @@ function Covers({ narrow, books }: { narrow: boolean; books: FeedRowDemo['books'
 
 /** Shared's list (shared/LibraryMenu.tsx): the reader's own, with its globe. */
 function SharedList({ pub }: { pub: 'off' | 'asking' | 'on' }) {
-  let sub = '2 books';
-  if (pub === 'on') sub = '2 books, public';
   return (
     <div className="lm dm-pop">
       <div className="lm-list">
         <div className="lm-row is-on">
-          <button type="button" className="lm-pick"><span className="lm-name">Shared</span><span className="lm-sub">{sub}</span></button>
+          <button type="button" className="lm-pick"><span className="lm-name">Shared</span></button>
           <button type="button" className="lm-pub" role="switch" aria-checked={pub !== 'off'}><i><IconGlobe /></i></button>
           <button type="button" className="lm-icon"><IconPencil /></button>
           {pub === 'asking' && (
@@ -758,7 +754,7 @@ function usePublicScene({ narrow }: { narrow: boolean }) {
         <div className="dm-feed">
           <div className="pub-head">
             <button type="button" className="btn btn-ghost hdr-icon"><IconBack /></button>
-            <div className="pub-title"><h2>{lib.name}</h2><p>{lib.facts}</p></div>
+            <div className="pub-title"><h2>{lib.name}</h2></div>
             <button type="button" className={`btn btn-quiet pub-save dm-save${saved ? ' is-on' : ''}`}>
               {saved ? <IconCheck /> : <IconPlus />}
               <span>{saved ? 'Saved' : 'Save'}</span>
@@ -789,7 +785,6 @@ function usePublicScene({ narrow }: { narrow: boolean }) {
               <section key={l.name} className="shelf">
                 <header className="shelf-head">
                   <h3 className="shelf-name"><button type="button" className="dm-row-name"><span>{l.name}</span><IconChevron /></button></h3>
-                  <span className="shelf-meta">{l.facts}</span>
                 </header>
                 <Covers narrow={narrow} books={l.books} />
               </section>

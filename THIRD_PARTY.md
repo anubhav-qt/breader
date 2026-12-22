@@ -33,6 +33,16 @@ The pages the panel model learned from are fetched from MangaDex and aren't in t
 | Libron, made from Newsreader and Readerly | shipped with the app | OFL 1.1, Libron a reserved name (`frontend/src/styles/fonts/Libron-OFL.txt`) |
 | Oxanium, Literata, EB Garamond, Atkinson Hyperlegible Next | Google Fonts, fetched by the browser | not stated here |
 
+## Manga
+
+Whose work the app shows. It credits them here.
+
+| What | From |
+| --- | --- |
+| Series, chapters and pages | [MangaDex](https://mangadex.org) and the scanlation groups that made each chapter, and the other sites a reader picks, read through [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) |
+| Browse's lists, related and similar series | [AniList](https://anilist.co) |
+| Readers' own lists, when they connect one | AniList, [MyAnimeList](https://myanimelist.net) and [MangaBaka](https://mangabaka.org) |
+
 ## Books and sounds
 
 | What | Where | Licence |

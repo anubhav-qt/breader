@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { countOf, type Category } from '../../books/category';
 import { IconPencil } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, renameLabel } from '../../data/labels';
 import { springs } from '../../lib/springs';
@@ -10,16 +9,13 @@ import './shared.css';
 interface Props {
   /** What the reader calls their own library: Personal to start with. */
   name: string;
-  /** How many books or manga are in it. */
-  count: number;
-  category: Category;
 }
 
 /**
  * The reader's own library's dropdown, under its name in the header: the one library, as the
  * shared ones' list has them, to rename. A blank name brings Personal back.
  */
-export function OwnLibraryMenu({ name, count, category }: Props) {
+export function OwnLibraryMenu({ name }: Props) {
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
   // Tapping away closes the dropdown before its field is left: what's typed is saved then too.
@@ -89,7 +85,6 @@ export function OwnLibraryMenu({ name, count, category }: Props) {
           ) : (
             <div className="lm-pick">
               <span className="lm-name">{name}</span>
-              <span className="lm-sub">{countOf(count, category)}</span>
             </div>
           )}
           <button ref={pencil} type="button" className="lm-icon" title="Rename" aria-label={`Rename ${name}`} onClick={startRename}>

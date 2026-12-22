@@ -10,8 +10,6 @@ import './shared.css';
 
 interface Props {
   sharing: Shared;
-  /** How many books the reader shares. */
-  ownCount: number;
   /** The library shown in the tab, or about to be. */
   onShow: (which: Showing) => void;
   onClose: () => void;
@@ -32,7 +30,7 @@ interface Props {
  * A copy saved from Public asks its original's owner to let the reader change it, with a note or
  * none. The owner sees each ask under that library's row, says yes or no, and can take a yes back.
  */
-export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false, hasLibrary }: Props) {
+export function LibraryMenu({ sharing, onShow, onClose, say, focusKey = false, hasLibrary }: Props) {
   const [renaming, setRenaming] = useState<Showing | null>(null);
   /** The pencil pressed, which has the focus back once the name is done. */
   const pencil = useRef<HTMLButtonElement>(null);
@@ -113,9 +111,9 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
     }
   };
 
-  const rows: Array<{ which: Showing; count: number | null; closed: boolean }> = [
-    ...sharing.saved.map((l) => ({ which: l.token, count: sharing.libs[l.token]?.books.length ?? null, closed: sharing.libs[l.token]?.state === 'closed' })),
-    { which: 'own', count: ownCount, closed: false },
+  const rows: Array<{ which: Showing; closed: boolean }> = [
+    ...sharing.saved.map((l) => ({ which: l.token, closed: sharing.libs[l.token]?.state === 'closed' })),
+    { which: 'own', closed: false },
   ];
   /** Only one library: it's the default, with nothing to pick. */
   const choosing = rows.length > 1;
@@ -196,34 +194,15 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
       transition={springs.snappy}
     >
       <div className="lm-list">
-        {rows.map(({ which, count, closed }) => {
+        {rows.map(({ which, closed }) => {
           const name = libraryName(sharing, which);
           const on = sharing.showing === which;
           const isDefault = sharing.byDefault === which;
-          // What its owner calls it, when that isn't the name it has here.
-          const theirs = which === 'own' ? null : sharing.libs[which]?.name;
           const copy = which === 'own' ? undefined : sharing.libs[which]?.copy;
           // A copy may ask to change its original while it's public, until it's waiting or given.
           let mayAsk = false;
           if (copy?.live) mayAsk = copy.asked !== 'asked' && copy.asked !== 'given';
           const asks = sharing.asks[which] ?? [];
-          const waiting = asks.filter((a) => a.state === 'asked').length;
-          let size: string;
-          if (closed) {
-            size = 'its key has changed';
-          } else if (count === null) {
-            size = 'opening…';
-          } else if (count === 1) {
-            size = '1 book';
-          } else {
-            size = `${count} books`;
-          }
-          if (choosing && isDefault) size += ', opens first';
-          let facts = '';
-          if (isPublic(which)) facts += ', public';
-          if (copy?.asked === 'asked') facts += ', asked its owner';
-          if (copy?.grant) facts += ', can change the original';
-          if (waiting > 0) facts += `, ${waiting} asking`;
           return (
             <div key={which} className={`lm-row${on ? ' is-on' : ''}`}>
               {renaming === which ? (
@@ -248,11 +227,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
               ) : (
                 <button type="button" className="lm-pick" aria-current={on} onClick={() => { onShow(which); onClose(); }}>
                   <span className="lm-name">{name}</span>
-                  <span className="lm-sub">
-                    <span>{size}</span>
-                    {theirs && theirs !== name ? <span>{`, “${theirs}” to its owner`}</span> : null}
-                    <span>{facts}</span>
-                  </span>
+                  {closed && <span className="lm-sub">Its key has changed</span>}
                 </button>
               )}
               {mayPublish(which) && (
@@ -318,7 +293,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
                     autoFocus
                     value={note}
                     maxLength={ASK_NOTE_CHARS}
-                    placeholder="A note to its owner (optional)"
+                    placeholder="Note"
                     aria-label={`A note with your ask to change ${name}`}
                     onChange={(e) => setNote(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setAskingFor(null); } }}
@@ -367,7 +342,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
         <input
           className="lm-input"
           value={key}
-          placeholder="Someone’s key: BRDR-…"
+          placeholder="Someone’s key"
           autoFocus={focusKey}
           aria-label="Someone’s key, to open their shared library"
           autoComplete="off"

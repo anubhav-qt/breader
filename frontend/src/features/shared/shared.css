@@ -53,7 +53,7 @@
 /* Nobody's reading shows in the feed: no progress line on a manga, no foot on a book. */
 .pub-feed .cv-line, .pub-feed .c-foot { display: none; }
 
-/* Over a library opened from the feed (LibraryHead.tsx): back, its name and facts, Save. */
+/* Over a library opened from the feed (LibraryHead.tsx): back, its name, Save. */
 .pub-head { display: flex; align-items: center; gap: 10px; padding: 12px 0 14px; }
 .pub-title { flex: 1; min-width: 0; }
 /* Its name in the reading face, as on its row in the feed. */
@@ -63,7 +63,6 @@
 .pub-rename { flex: none; width: 32px; height: 32px; padding: 0; color: var(--ink-2); }
 .pub-rename svg { flex: none; width: 16px; height: 16px; }
 .pub-name-input { flex: 1; min-width: 0; height: 32px; margin: -1px 0; padding: 0 8px; border: 1px solid var(--accent); border-radius: 8px; background: var(--canvas); font: 700 22px/1 var(--read); color: var(--ink); outline: none; }
-.pub-title p { margin: 4px 0 0; font: var(--ui-w) 13px/1.3 var(--ui); color: var(--ink-2); }
 .pub-save { flex: none; }
 .pub-save svg { width: 16px; height: 16px; }
 

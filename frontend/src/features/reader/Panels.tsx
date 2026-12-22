@@ -87,16 +87,7 @@ export function ContentsPanel({ book, title, loc, canRemove, onGo, onRemove }: C
       <div className="pnl-h">Contents</div>
       <div className="p-title">{title || book.title}</div>
       {book.author && <div className="p-auth">{book.author}</div>}
-      {remote && (
-        <>
-          {remote.page ? (
-            <a className="p-from" href={remote.page} target="_blank" rel="noopener noreferrer">{`From ${remote.name}, made by its scanlation groups ↗`}</a>
-          ) : (
-            <span className="p-from">{`From ${remote.name}, made by its scanlation groups`}</span>
-          )}
-          <Offline remote={remote} at={section} {...offline} />
-        </>
-      )}
+      {remote && <Offline remote={remote} at={section} {...offline} />}
       <div className="p-bar"><i style={{ width: `${pct}%` }} /></div>
       <div className="p-meta">
         <span>{`${pct}%`}</span>
