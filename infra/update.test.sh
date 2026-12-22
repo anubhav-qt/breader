@@ -1,7 +1,8 @@
 #!/bin/sh
 # Tests update.sh's follow (the checkout follows the image the API runs), in a throwaway folder: a
 # remote repository, a checkout of it standing in for the ThinkPad's, and a fake docker whose
-# images are named after the commit they were built from (img-<sha>, or img-dev).
+# images are named after the commit they were built from (img-<sha>, or img-dev). $STATE/want is what the
+# image's name means here, $STATE/registry (when there) what a pull makes it mean.
 #   sh infra/update.test.sh               with sh
 #   SHELLS="sh dash bash" sh infra/update.test.sh
 set -eu
@@ -27,18 +28,31 @@ case "$all" in
   "image inspect --format {{range .Config.Env}}{{println .}}{{end}} img-"*)
     echo "PATH=/usr/bin"
     echo "RELEASE=${all##* img-}" ;;
-  *"config --services") echo api ;;
+  "image inspect --format {{range .RepoDigests}}{{println .}}{{end}} img-"*) echo "breader-server@sha256:${all##* }" ;;
+  "tag img-"*" breader-server:latest") echo "$2" > "$STATE/want" ;;
+  *"config --services") printf 'api\n%s' "$(cat "$STATE/down" 2> /dev/null)" ;;
   *"ps --services"*) echo api ;;
-  *"pull --quiet api") ;;
-  *"pull --quiet") echo pull >> "$STATE/calls" ;;
+  *"pull --quiet api") if [ -f "$STATE/registry" ]; then cp "$STATE/registry" "$STATE/want"; fi ;;
+  *"pull --quiet")
+    echo pull >> "$STATE/calls"
+    if [ -f "$STATE/registry-later" ]; then cp "$STATE/registry-later" "$STATE/want"; fi ;;
   *"up -d --remove-orphans")
     echo up >> "$STATE/calls"
+    cp "$STATE/want" "$STATE/have" ;;
+  *"up -d")
+    echo "up again" >> "$STATE/calls"
     cp "$STATE/want" "$STATE/have" ;;
   "image prune -f") ;;
   *) echo "fake docker: not expected: $all" >&2; exit 1 ;;
 esac
 EOF
-chmod +x "$WORK/bin/docker"
+# The fake cosign: an image is signed when $STATE/signed names it, and by the one key there is.
+cat > "$WORK/fake-cosign" <<'EOF'
+#!/bin/sh
+if [ "$1 $2 $(cat "$3" 2> /dev/null)" != "verify --key the owner's" ]; then exit 1; fi
+grep -qxF "$4" "$STATE/signed" 2> /dev/null
+EOF
+chmod +x "$WORK/bin/docker" "$WORK/fake-cosign"
 export PATH="$WORK/bin:$PATH"
 
 failed=0
@@ -100,6 +114,18 @@ logged_once() { test "$(grep -cF "$1" "$WORK/case/thinkpad/infra/update.log")" =
 quiet() { ! grep -q "not following" "$WORK/case/thinkpad/infra/update.log"; }
 restarted() { grep -qx up "$STATE/calls" 2> /dev/null; }
 not_restarted() { ! test -s "$STATE/calls"; }
+runs() { test "$(cat "$STATE/have")" = "$1"; }
+named() { test "$(cat "$STATE/want")" = "$1"; }
+# A server that takes only signed images, with cosign there. $STATE/registry has a newer one.
+signed_only() {
+  setup
+  cp "$WORK/fake-cosign" "$WORK/bin/cosign"
+  echo "the owner's" > "$WORK/case/cosign.pub"
+  echo "IMAGE_PUBLIC_KEY=$WORK/case/cosign.pub" >> infra/.env
+  cp "$STATE/want" "$STATE/registry"
+  cp "$STATE/have" "$STATE/want"
+}
+sign() { echo "breader-server@sha256:$1" >> "$STATE/signed"; }
 compose_says() { grep -qF "$1" "$WORK/case/thinkpad/infra/compose.yml"; }
 file_says() { test "$(cat "$1")" = "$2"; }
 
@@ -214,6 +240,47 @@ for SH in ${SHELLS:-sh}; do
   check "the old one ran, not a mix of the two" unlogged "the new update.sh ran"
   check "the next check runs the new one" run
   check "and says so" logged "the new update.sh ran"
+
+  signed_only
+  sign "img-$SECOND"
+  check "only signed ones, a signed image: runs" run
+  check "it's the one that runs" runs "img-$SECOND"
+  check "the checkout moves to it" at "$SECOND"
+
+  signed_only
+  check "one that isn't signed: runs" run
+  check "runs again" run
+  check "nothing restarts" not_restarted
+  check "the name stays with the one that runs" named "img-$FIRST"
+  check "the checkout stays" at "$FIRST"
+  check "it says why, once" logged_once "not updating to img-$SECOND"
+  sign "img-$SECOND"
+  check "signed a little later: runs" run
+  check "it's taken then" runs "img-$SECOND"
+
+  signed_only
+  echo tunnel > "$STATE/down"
+  check "one that isn't signed, and a service down: runs" run
+  check "the stack is started again" grep -qx "up again" "$STATE/calls"
+  check "on the image that ran" runs "img-$FIRST"
+
+  signed_only
+  sign "img-$SECOND"
+  echo "img-$FIRST-swapped" > "$STATE/registry-later"
+  check "another image put there once the first was checked: runs" run
+  check "the one that was checked runs" runs "img-$SECOND"
+
+  signed_only
+  sign "img-$SECOND"
+  echo "someone else's" > "$WORK/case/cosign.pub"
+  check "signed with another key: runs" run
+  check "it isn't taken" runs "img-$FIRST"
+
+  signed_only
+  sign "img-$SECOND"
+  rm "$WORK/bin/cosign"
+  check "no cosign here: runs" run
+  check "nothing new is taken" runs "img-$FIRST"
 done
 
 if [ "$failed" -gt 0 ]; then

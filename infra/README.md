@@ -368,6 +368,23 @@ that fails (bad settings, a migration that can't run) shows there too. A lost da
 
 `IMAGE` in `infra/.env` is `ghcr.io/OWNER/breader-server:latest` (owner in lowercase).
 
+**Signed images.** Off until there's a key. With one, a server that updates itself runs only an image
+signed on the machine you ship from, so a stolen GitHub login can't put its own there. To turn it on:
+
+1. Install cosign, the same major version everywhere: here (`brew install cosign`), and on the laptop
+   and GCP in `/usr/local/bin`.
+2. Here, outside the repository: `mkdir -p ~/.breader-sign && cd ~/.breader-sign && cosign generate-key-pair`.
+   Keep `cosign.key` and its password in your password manager, and nowhere else.
+3. `IMAGE_SIGN_KEY=$HOME/.breader-sign/cosign.key` in `infra/.env.ship`, then ship. The image step asks for
+   the key's password (or reads `COSIGN_PASSWORD`).
+4. `cosign.pub` on each server, outside the checkout, and `IMAGE_PUBLIC_KEY=<its full path>` in its `.env`
+   (`infra/.env`, `infra/gcp/.env`). From then on an image that isn't signed is left out, and `update.log`
+   says so.
+
+The image a server runs as you turn it on is trusted as it is. `rollback` refuses a commit whose image isn't
+signed; if you trust one from before the key, sign it: `cosign sign --key ~/.breader-sign/cosign.key <image>@<digest>`.
+It doesn't cover Azure and Modal, which take what `IMAGE` names when you deploy them, nor `compose up` by hand.
+
 ### 7. The laptop
 
 Only one laptop runs the stack at a time (see *Moving the laptop* below).

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests ship.sh's rollback, live and release in a throwaway folder: a real repository, and stand-ins for
-# docker, gh, npx (wrangler) and curl that answer from files and note each change asked for.
+# Tests ship.sh's rollback, live, release and image in a throwaway folder: a real repository, and stand-ins for
+# docker, gh, npx (wrangler), cosign and curl that answer from files and note each change asked for.
 #   bash infra/ship.test.sh
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -18,8 +18,20 @@ cat > "$WORK/bin/docker" <<'EOF2'
 #!/bin/bash
 case "$*" in
   "buildx imagetools inspect "*) test -e "$STATE/image-${4##*:}" ;;
+  "buildx build "*)
+    echo "build" >> "$STATE/calls"
+    while [ "$1" != --metadata-file ]; do shift; done
+    echo '{ "containerimage.digest": "sha256:made" }' > "$2" ;;
   "buildx imagetools create -t "*) echo "latest ${6##*:}" >> "$STATE/calls"; echo "${6##*:}" > "$STATE/latest" ;;
   *) echo "fake docker: not expected: $*" >&2; exit 1 ;;
+esac
+EOF2
+cat > "$WORK/fake-cosign" <<'EOF2'
+#!/bin/bash
+case "$*" in
+  "sign --yes --key "*) echo "sign $(basename "$4") ${*: -1}" >> "$STATE/calls" ;;
+  "verify --key "*) test -f "$3" && test -e "$STATE/signed-${4##*:}" ;;
+  *) echo "fake cosign: not expected: $*" >&2; exit 1 ;;
 esac
 EOF2
 cat > "$WORK/bin/gh" <<'EOF2'
@@ -67,7 +79,7 @@ case "$url" in
   *) echo "fake curl: not expected: $url" >&2; exit 1 ;;
 esac
 EOF2
-chmod +x "$WORK"/bin/*
+chmod +x "$WORK"/bin/* "$WORK/fake-cosign"
 export PATH="$WORK/bin:$PATH"
 
 failed=0
@@ -158,6 +170,17 @@ release() {
   sed 's/^  step_check$/  settings/' infra/ship.sh > infra/release-only.sh
   bash infra/release-only.sh release > "$WORK/said" 2>&1
 }
+# image alone, the same way.
+image() {
+  sed 's/^  step_check$/  settings/' infra/ship.sh > infra/image-only.sh
+  bash infra/image-only.sh image > "$WORK/said" 2>&1
+}
+image_fails() { ! image; }
+# The owner's pair of keys, as cosign makes it.
+with_key() {
+  touch "$WORK/case/cosign.key" "$WORK/case/cosign.pub"
+  echo "IMAGE_SIGN_KEY=$WORK/case/cosign.key" >> infra/.env.ship
+}
 notes() { [ "$(cat "$STATE/notes")" = "$(printf '%b' "$1")" ]; }
 
 echo "rollback:"
@@ -239,6 +262,35 @@ git push -q origin dev
 check "a second one that day" release
 check "has a number" said_call "release create $today.2 "
 check "and tells what came since the first" notes "- feat: two\n- fix: one"
+
+echo "image:"
+setup
+check "with no key, it's made" image
+check "and it says it isn't signed" said "not signed: IMAGE_SIGN_KEY is empty"
+check "and nothing is" calls "build"
+setup
+with_key
+# Only where this machine has no real one.
+if ! command -v cosign > /dev/null; then
+  check "a key with no cosign is refused" image_fails
+  check "it says so" said "brew install cosign"
+  check "before anything is made" calls ""
+fi
+cp "$WORK/fake-cosign" "$WORK/bin/cosign"
+check "with both, it's made" image
+check "and the one that was made is signed" calls "build\nsign cosign.key ghcr.io/anubhav-qt/breader-server@sha256:made"
+rm "$WORK/case/cosign.key"
+check "a key that isn't there is refused" image_fails
+check "it says so" said "names no file"
+setup
+with_key
+check "going back to an image that isn't signed is refused" refused rollback "$OLD"
+check "it says so" said "isn't signed"
+check "it changed nothing" calls ""
+touch "$STATE/signed-$OLD"
+check "to a signed one it works" run rollback "$OLD"
+check "with all it does" said_call "latest $OLD"
+rm "$WORK/bin/cosign"
 
 if [ "$failed" -gt 0 ]; then
   echo "$failed failed"

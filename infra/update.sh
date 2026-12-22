@@ -9,6 +9,7 @@
 # fail, the next check tries again. While the API is meant to run, it also starts whatever in the
 # stack isn't running, and this checkout follows the image (follow, below), so a change to
 # compose.yml or to this script arrives with the release it came in.
+# With IMAGE_PUBLIC_KEY in .env (README.md › Signed images), only an image signed with the owner's key runs.
 set -eu
 cd "$(dirname "$0")"
 DIR=$(pwd)
@@ -133,6 +134,7 @@ if pulling; then
   compose pull --quiet api
   want=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 fi
+PUBLIC_KEY=$(setting IMAGE_PUBLIC_KEY)
 
 # Says why, once: not again while it's still the log's last line, unless run by hand.
 once() {
@@ -178,6 +180,29 @@ follow() {
   moved=yes
 }
 
+# Whether an image is one ship.sh signed: cosign asks the registry for its signature, by the digest
+# it was pulled as.
+signed() {
+  for name in $(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1"); do
+    if cosign verify --key "$PUBLIC_KEY" "$name" > /dev/null 2>&1; then return 0; fi
+  done
+  return 1
+}
+
+# Compose runs whatever IMAGE names here, and a pull has it name the newest: this has it name the
+# image that may run again.
+name_wanted() {
+  if [ -n "$PUBLIC_KEY" ]; then docker tag "$want" "$IMAGE"; fi
+}
+
+if [ -n "$PUBLIC_KEY" ] && [ -n "$api" ]; then
+  if [ "$want" != "$have" ] && ! signed "$want"; then
+    once "not updating to $want: cosign isn't installed, or finds no signature of the owner's on it"
+    want=$have
+  fi
+  name_wanted
+fi
+
 restart=no
 if [ -n "$api" ] && [ "$want" != "$have" ]; then
   echo "$(date '+%F %T') updating to $want"
@@ -191,6 +216,7 @@ fi
 if [ "$moved" = yes ]; then restart=yes; fi
 if [ "$restart" = yes ]; then
   compose pull --quiet
+  name_wanted
   compose up -d --remove-orphans
   docker image prune -f >/dev/null
 fi

@@ -89,6 +89,15 @@ settings() {
     fi
   done
 
+  if [ -n "${IMAGE_SIGN_KEY:-}" ]; then
+    if [ ! -f "$IMAGE_SIGN_KEY" ]; then
+      fail "IMAGE_SIGN_KEY in $SETTINGS names no file"
+    fi
+    if ! command -v cosign > /dev/null; then
+      fail "install cosign, which signs the image: brew install cosign"
+    fi
+  fi
+
   if ! gh auth status > /dev/null 2>&1; then
     fail "sign in to GitHub: gh auth login"
   fi
@@ -162,14 +171,26 @@ step_model() {
     --notes "Round $round of the manga panel model (ai/panels), for the app to run on readers' devices. SHA-256 $(sha256 "$file")."
 }
 
-# The server image: amd64 for the laptop and Render, arm64 for Macs.
+# The server image: amd64 for the laptop and Render, arm64 for Macs. With IMAGE_SIGN_KEY it's signed, by
+# the digest the build says it made, so a server with the public key runs no other (update.sh).
 step_image() {
   say "image"
+  local made
+  local digest
+  made=$(mktemp)
   docker buildx build --platform linux/amd64,linux/arm64 \
     --build-arg "RELEASE=$SHA" \
     -f server/Dockerfile \
     -t "$IMAGE:latest" -t "$IMAGE:$SHA" \
+    --metadata-file "$made" \
     --push .
+  if [ -n "${IMAGE_SIGN_KEY:-}" ]; then
+    digest=$(node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))["containerimage.digest"]' < "$made")
+    cosign sign --yes --key "$IMAGE_SIGN_KEY" "$IMAGE@$digest"
+  else
+    echo "not signed: IMAGE_SIGN_KEY is empty"
+  fi
+  rm -f "$made"
 }
 
 # Migrations only ever add, so the running servers keep working while this runs.
@@ -385,6 +406,10 @@ rollback() {
   fi
   if ! docker buildx imagetools inspect "$IMAGE:$SHA" > /dev/null 2>&1; then
     fail "${SHA:0:7} was never shipped: there's no server image of it"
+  fi
+  # cosign makes the two keys side by side, as cosign.key and cosign.pub.
+  if [ -n "${IMAGE_SIGN_KEY:-}" ] && ! cosign verify --key "${IMAGE_SIGN_KEY%.key}.pub" "$IMAGE:$SHA" > /dev/null 2>&1; then
+    fail "the image of ${SHA:0:7} isn't signed, so no server would take it (infra/README.md, Signed images)"
   fi
   PAGES_API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT/deployments"
   PAGES_TOKEN=$(npx --yes wrangler@4 auth token --json 2> /dev/null \

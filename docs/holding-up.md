@@ -59,6 +59,12 @@ Each Suwayomi is on a network of its own behind a relay, so an extension reaches
 (`infra/compose.test.mjs`). `infra/ship.sh rollback <commit> [--dry]` goes back to a commit that was shipped, and `live` fails on a standby over 14 days
 behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{networks,ship,update}.test.sh`.
 
+## What runs on the servers
+
+With a key set, `ship.sh` signs each image by its digest (cosign, `IMAGE_SIGN_KEY`) and `update.sh` runs no other (`IMAGE_PUBLIC_KEY`): the image's
+name here is always put back to the one that may run, so nothing starts one that was refused.
+To turn signing on: `infra/README.md`, Signed images.
+
 ## Who a limit counts
 
 `callerOf` (`server/src/lib/network.ts`): an IPv4 address, or an IPv6 one's /64, as a home moves about in it. `makeCount` (`lib/http.ts`) keeps
