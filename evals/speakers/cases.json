@@ -1,0 +1,736 @@
+{
+  "$comment": "The who says what golden set (docs/evals.md). cast: the people, as the marker’s cast lines. paras: the passage, a paragraph each, written for this set or from works published before 1929. lines: some words of each line, found once in the passage, and who must read them (- when no one says them; unknown, unknown-man, unknown-woman and crowd as the marking rules have them). inside: someone else’s words inside another’s line. think: a thought, marked as one.",
+  "cases": [
+    {
+      "id": "tags-plain",
+      "tests": "Every line has its tag",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“You’re late,” said Marlo. “The ferry left at noon.”",
+        "“The trains were late,” said Elena.",
+        "“They always are,” Marlo said."
+      ],
+      "lines": [
+        {"words":"You’re late","who":"marlo"},
+        {"words":"The ferry left at noon","who":"marlo"},
+        {"words":"The trains were late","who":"elena"},
+        {"words":"They always are","who":"marlo"}
+      ]
+    },
+    {
+      "id": "turns-untagged",
+      "tests": "Two people taking turns, tagged only at the start",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“Is the bridge still up?” Elena asked.",
+        "“Half of it,” said Marlo.",
+        "“Which half?”",
+        "“The half on this side.”",
+        "“Then I’ll need a boat.”",
+        "“I sold the boat.”",
+        "“To whom?”",
+        "“To the man who took the other half of the bridge.”"
+      ],
+      "lines": [
+        {"words":"Is the bridge still up?","who":"elena"},
+        {"words":"Half of it","who":"marlo"},
+        {"words":"Which half?","who":"elena"},
+        {"words":"The half on this side","who":"marlo"},
+        {"words":"Then I’ll need a boat","who":"elena"},
+        {"words":"I sold the boat","who":"marlo"},
+        {"words":"To whom?","who":"elena"},
+        {"words":"To the man who took","who":"marlo"}
+      ]
+    },
+    {
+      "id": "turns-austen",
+      "tests": "A long untagged talk, from Pride and Prejudice (1813)",
+      "cast": [
+        "cast mrs-bennet F | Mrs. Bennet | Mother of five daughters",
+        "cast mr-bennet M | Mr. Bennet | Her husband"
+      ],
+      "paras": [
+        "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”",
+        "Mr. Bennet replied that he had not.",
+        "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”",
+        "Mr. Bennet made no answer.",
+        "“Do not you want to know who has taken it?” cried his wife, impatiently.",
+        "“You want to tell me, and I have no objection to hearing it.”",
+        "This was invitation enough.",
+        "“What is his name?”",
+        "“Bingley.”",
+        "“Is he married or single?”",
+        "“Oh, single, my dear, to be sure! A single man of large fortune; four or five thousand a year. What a fine thing for our girls!”",
+        "“How so? how can it affect them?”",
+        "“My dear Mr. Bennet,” replied his wife, “how can you be so tiresome? You must know that I am thinking of his marrying one of them.”"
+      ],
+      "lines": [
+        {"words":"have you heard that Netherfield Park","who":"mrs-bennet"},
+        {"words":"But it is","who":"mrs-bennet"},
+        {"words":"for Mrs. Long has just been here","who":"mrs-bennet"},
+        {"words":"Do not you want to know","who":"mrs-bennet"},
+        {"words":"You want to tell me","who":"mr-bennet"},
+        {"words":"What is his name?","who":"mr-bennet"},
+        {"words":"Bingley","who":"mrs-bennet"},
+        {"words":"Is he married or single?","who":"mr-bennet"},
+        {"words":"Oh, single, my dear","who":"mrs-bennet"},
+        {"words":"How so? how can it affect them?","who":"mr-bennet"},
+        {"words":"how can you be so tiresome?","who":"mrs-bennet"}
+      ]
+    },
+    {
+      "id": "four-at-tea",
+      "tests": "Four speakers and a thought in quote marks, from Alice’s Adventures in Wonderland (1865)",
+      "cast": [
+        "cast alice F | Alice | A girl who fell down a rabbit hole",
+        "cast march-hare M | The March Hare | Host of the tea party",
+        "cast hatter M | The Hatter | At the tea party",
+        "cast dormouse M | The Dormouse | Asleep at the tea party"
+      ],
+      "paras": [
+        "“Have some wine,” the March Hare said in an encouraging tone.",
+        "Alice looked all round the table, but there was nothing on it but tea. “I don’t see any wine,” she remarked.",
+        "“There isn’t any,” said the March Hare.",
+        "“Your hair wants cutting,” said the Hatter. He had been looking at Alice for some time with great curiosity, and this was his first speech.",
+        "“You should learn not to make personal remarks,” Alice said with some severity; “it’s very rude.”",
+        "The Hatter opened his eyes very wide on hearing this; but all he said was, “Why is a raven like a writing-desk?”",
+        "“Come, we shall have some fun now!” thought Alice. “I’m glad they’ve begun asking riddles. I believe I can guess that,” she added aloud.",
+        "“Do you mean that you think you can find out the answer to it?” said the March Hare.",
+        "“Exactly so,” said Alice.",
+        "“It is the same thing with you,” said the Hatter, and here the conversation dropped."
+      ],
+      "lines": [
+        {"words":"Have some wine","who":"march-hare"},
+        {"words":"I don’t see any wine","who":"alice"},
+        {"words":"There isn’t any","who":"march-hare"},
+        {"words":"Your hair wants cutting","who":"hatter"},
+        {"words":"You should learn not to","who":"alice"},
+        {"words":"it’s very rude","who":"alice"},
+        {"words":"Why is a raven like","who":"hatter"},
+        {"words":"Come, we shall have some fun now!","who":"alice","think":true},
+        {"words":"I believe I can guess that","who":"alice"},
+        {"words":"Do you mean that you think","who":"march-hare"},
+        {"words":"Exactly so","who":"alice"},
+        {"words":"It is the same thing with you","who":"hatter"}
+      ]
+    },
+    {
+      "id": "quote-inside",
+      "tests": "Someone else’s words inside a line",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "They sat on the step until the lamps were lit.",
+        "“She told me, ‘never come back,’ and she meant it,” said Marlo.",
+        "“She said that to everyone,” said a woman’s voice from the dark. It was Elena.",
+        "“Not in that tone,” said Marlo."
+      ],
+      "lines": [
+        {"words":"She told me","who":"marlo"},
+        {"words":"never come back","who":"unknown-woman","inside":true},
+        {"words":"and she meant it","who":"marlo"},
+        {"words":"She said that to everyone","who":["elena","unknown-woman"]},
+        {"words":"Not in that tone","who":"marlo"}
+      ]
+    },
+    {
+      "id": "quote-inside-named",
+      "tests": "A named person’s words, repeated by another",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry",
+        "cast ines F | Ines | Marlo’s sister"
+      ],
+      "paras": [
+        "“What did Ines say when you asked her?” said Elena.",
+        "“Ines said, ‘The key is under the third stone,’ and shut the window on me,” said Marlo.",
+        "“Then we count stones,” said Elena."
+      ],
+      "lines": [
+        {"words":"What did Ines say","who":"elena"},
+        {"words":"Ines said","who":"marlo"},
+        {"words":"The key is under the third stone","who":"ines","inside":true},
+        {"words":"and shut the window on me","who":"marlo"},
+        {"words":"Then we count stones","who":"elena"}
+      ]
+    },
+    {
+      "id": "quote-inside-self",
+      "tests": "A speaker quoting themselves stays one voice",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“I told the captain, ‘I am done with ferries,’ and I walked out,” said Marlo.",
+        "“And yet here you are, holding a rope,” said Elena.",
+        "“It’s a short rope,” said Marlo."
+      ],
+      "lines": [
+        {"words":"I told the captain","who":"marlo"},
+        {"words":"I am done with ferries","who":"marlo"},
+        {"words":"and I walked out","who":"marlo"},
+        {"words":"And yet here you are","who":"elena"},
+        {"words":"It’s a short rope","who":"marlo"}
+      ]
+    },
+    {
+      "id": "quote-inside-saying",
+      "tests": "A saying inside a line is no one’s speech",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“You know what they say, ‘a wet spring makes a fat barn,’ so stop sulking,” said Elena.",
+        "“Nobody says that,” said Marlo.",
+        "“My grandmother did,” said Elena."
+      ],
+      "lines": [
+        {"words":"You know what they say","who":"elena"},
+        {"words":"a wet spring makes a fat barn","who":"elena"},
+        {"words":"so stop sulking","who":"elena"},
+        {"words":"Nobody says that","who":"marlo"},
+        {"words":"My grandmother did","who":"elena"}
+      ]
+    },
+    {
+      "id": "message-retold",
+      "tests": "A whole message repeated by the one who carried it",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast captain-orr M | Captain Orr | Commands the garrison",
+        "cast tobin M | Tobin | A boy of ten"
+      ],
+      "paras": [
+        "The boy stood up straight and shut his eyes to remember.",
+        "“The captain says, ‘Hold the gate until dark. Light no fires. If I am not back by morning, take everyone south and do not wait,’” Tobin recited.",
+        "“Is that all of it?” asked Elena.",
+        "“He also says my boots are a disgrace,” said Tobin."
+      ],
+      "lines": [
+        {"words":"The captain says","who":"tobin"},
+        {"words":"Hold the gate until dark","who":"captain-orr","inside":true},
+        {"words":"Is that all of it?","who":"elena"},
+        {"words":"He also says my boots","who":"tobin"}
+      ]
+    },
+    {
+      "id": "tag-names-listener",
+      "tests": "The tag names who is spoken to",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Elena shut the door behind them both.",
+        "“Go home,” she told Marlo.",
+        "“I am home,” he answered Elena.",
+        "“Then stay out of my kitchen,” she said to him."
+      ],
+      "lines": [
+        {"words":"Go home","who":"elena"},
+        {"words":"I am home","who":"marlo"},
+        {"words":"Then stay out of my kitchen","who":"elena"}
+      ]
+    },
+    {
+      "id": "tag-heard-by",
+      "tests": "The tag names who hears it",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast captain-orr M | Captain Orr | Commands the garrison"
+      ],
+      "paras": [
+        "The hall was dark. “Bar the gate!” Elena heard Captain Orr shout from the yard.",
+        "“It’s barred already!” she shouted back.",
+        "“Then bar it again!” came the captain’s answer."
+      ],
+      "lines": [
+        {"words":"Bar the gate!","who":"captain-orr"},
+        {"words":"It’s barred already!","who":"elena"},
+        {"words":"Then bar it again!","who":"captain-orr"}
+      ]
+    },
+    {
+      "id": "tag-against-turns",
+      "tests": "The tag breaks the turns: one person speaks twice running",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“You kept the letter,” said Elena.",
+        "“I keep everything,” said Marlo.",
+        "He waited, but she only looked at the stove.",
+        "“It wasn’t addressed to you,” Marlo went on. “I should have said so.”",
+        "“Yes,” said Elena. “You should.”"
+      ],
+      "lines": [
+        {"words":"You kept the letter","who":"elena"},
+        {"words":"I keep everything","who":"marlo"},
+        {"words":"It wasn’t addressed to you","who":"marlo"},
+        {"words":"I should have said so","who":"marlo"},
+        {"words":"Yes","who":"elena"},
+        {"words":"You should.","who":"elena"}
+      ]
+    },
+    {
+      "id": "action-beat",
+      "tests": "No tag, but someone acts in the same paragraph",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Marlo put down the oar. “We wait here.”",
+        "Elena was already unlacing her boots. “You wait. I’ll swim.”",
+        "“It’s November.” He held out his coat all the same."
+      ],
+      "lines": [
+        {"words":"We wait here","who":"marlo"},
+        {"words":"You wait. I’ll swim","who":"elena"},
+        {"words":"It’s November","who":"marlo"}
+      ]
+    },
+    {
+      "id": "name-spoken-to",
+      "tests": "The one named in the line isn’t the one who says it",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "The two of them had stopped at the edge of the ice, she in front and he behind.",
+        "“Elena, stop.”",
+        "“It held yesterday, Marlo.”",
+        "“Yesterday it was colder.”"
+      ],
+      "lines": [
+        {"words":"Elena, stop","who":"marlo"},
+        {"words":"It held yesterday","who":"elena"},
+        {"words":"Yesterday it was colder","who":"marlo"}
+      ]
+    },
+    {
+      "id": "pronoun-tags",
+      "tests": "Only he and she tell them apart",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Elena and Marlo had not spoken since the crossing.",
+        "“There’s soup,” he said at last.",
+        "“Is it yours?” she asked.",
+        "“It’s my sister’s,” he said.",
+        "“Then I’ll have some,” she said."
+      ],
+      "lines": [
+        {"words":"There’s soup","who":"marlo"},
+        {"words":"Is it yours?","who":"elena"},
+        {"words":"It’s my sister’s","who":"marlo"},
+        {"words":"Then I’ll have some","who":"elena"}
+      ]
+    },
+    {
+      "id": "three-in-a-room",
+      "tests": "Three speakers, some untagged",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry",
+        "cast ines F | Ines | Marlo’s sister"
+      ],
+      "paras": [
+        "“Who left the lamp burning?” said Ines.",
+        "“Marlo did,” said Elena.",
+        "“I did not,” said Marlo.",
+        "“Then who?” Ines looked from one to the other.",
+        "“It was lit when I came in,” said Elena, “and your brother was asleep under it.”",
+        "Marlo coughed. “Resting my eyes.”"
+      ],
+      "lines": [
+        {"words":"Who left the lamp burning?","who":"ines"},
+        {"words":"Marlo did","who":"elena"},
+        {"words":"I did not","who":"marlo"},
+        {"words":"Then who?","who":"ines"},
+        {"words":"It was lit when I came in","who":"elena"},
+        {"words":"and your brother was asleep","who":"elena"},
+        {"words":"Resting my eyes","who":"marlo"}
+      ]
+    },
+    {
+      "id": "thought-no-marks",
+      "tests": "A thought with no quote marks",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“Mind the step,” said Marlo.",
+        "I should never have come back, Elena thought.",
+        "“It’s been mended,” he said.",
+        "“So I see,” she said."
+      ],
+      "lines": [
+        {"words":"Mind the step","who":"marlo"},
+        {"words":"I should never have come back","who":"elena","think":true},
+        {"words":"It’s been mended","who":"marlo"},
+        {"words":"So I see","who":"elena"}
+      ]
+    },
+    {
+      "id": "thought-beside-speech",
+      "tests": "One person thinks and speaks in one paragraph",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“Did you count the money?” asked Marlo.",
+        "He knows, thought Elena. “Twice,” she said.",
+        "“And?”",
+        "“And it was the same both times,” she said."
+      ],
+      "lines": [
+        {"words":"Did you count the money?","who":"marlo"},
+        {"words":"He knows","who":"elena","think":true},
+        {"words":"Twice","who":"elena"},
+        {"words":"And?","who":"marlo"},
+        {"words":"And it was the same both times","who":"elena"}
+      ]
+    },
+    {
+      "id": "crowd",
+      "tests": "Several people at once",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast captain-orr M | Captain Orr | Commands the garrison"
+      ],
+      "paras": [
+        "“Who will go?” asked Captain Orr.",
+        "“We will!” they all shouted.",
+        "“I only need one of you,” said the captain.",
+        "“Then I’ll go,” said Elena."
+      ],
+      "lines": [
+        {"words":"Who will go?","who":"captain-orr"},
+        {"words":"We will!","who":"crowd"},
+        {"words":"I only need one of you","who":"captain-orr"},
+        {"words":"Then I’ll go","who":"elena"}
+      ]
+    },
+    {
+      "id": "voice-of-a-man",
+      "tests": "A voice the text gives only a gender",
+      "cast": [
+        "cast elena F | Elena | A courier"
+      ],
+      "paras": [
+        "Someone knocked twice.",
+        "“Who is it?” called Elena.",
+        "“Open the door,” said a man’s voice she did not know.",
+        "“Not until you tell me your name,” she said."
+      ],
+      "lines": [
+        {"words":"Who is it?","who":"elena"},
+        {"words":"Open the door","who":"unknown-man"},
+        {"words":"Not until you tell me","who":"elena"}
+      ]
+    },
+    {
+      "id": "voice-of-no-one",
+      "tests": "A voice the text says nothing about",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Through the fog came a cry. “Ahoy!”",
+        "“Did you hear that?” said Elena.",
+        "“I heard it,” said Marlo. “I don’t know who it is.”",
+        "Nobody ever learned who had called."
+      ],
+      "lines": [
+        {"words":"Ahoy!","who":"unknown"},
+        {"words":"Did you hear that?","who":"elena"},
+        {"words":"I heard it","who":"marlo"},
+        {"words":"I don’t know who it is","who":"marlo"}
+      ]
+    },
+    {
+      "id": "stranger-then-known",
+      "tests": "A voice unknown until the book says whose it is",
+      "cast": [
+        "cast marlo M | Marlo | Keeps the ferry",
+        "cast ines F | Ines | Marlo’s sister"
+      ],
+      "paras": [
+        "A hooded woman stood on the quay.",
+        "“You still tie that knot wrong,” she said.",
+        "“Do I know you?” said Marlo.",
+        "She pushed back the hood. It was his sister Ines, seven years older.",
+        "“You ought to,” said Ines."
+      ],
+      "lines": [
+        {"words":"You still tie that knot wrong","who":"unknown-woman"},
+        {"words":"Do I know you?","who":"marlo"},
+        {"words":"You ought to","who":"ines"}
+      ]
+    },
+    {
+      "id": "scare-quotes",
+      "tests": "Words in quote marks that no one says",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Marlo called it a “shortcut” and set off through the reeds.",
+        "“How long is this shortcut?” asked Elena an hour later.",
+        "The sign on the post said “No Way Through” in red paint.",
+        "“Shorter than the road,” said Marlo.",
+        "She had once read half of “The Drowned Parish” in less time."
+      ],
+      "lines": [
+        {"words":"“shortcut”","who":"-"},
+        {"words":"How long is this shortcut?","who":"elena"},
+        {"words":"“No Way Through”","who":"-"},
+        {"words":"Shorter than the road","who":"marlo"},
+        {"words":"“The Drowned Parish”","who":"-"}
+      ]
+    },
+    {
+      "id": "runs-on",
+      "tests": "One speech over three paragraphs",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "“I’ll tell you how it was,” said Marlo.",
+        "“It was a long winter, and the river froze to the bottom.",
+        "“In March they walked across it, the whole village, with their beds on their backs.",
+        "“Nobody came back for the church bell.”",
+        "“You could have,” said Elena."
+      ],
+      "lines": [
+        {"words":"I’ll tell you how it was","who":"marlo"},
+        {"words":"It was a long winter","who":"marlo"},
+        {"words":"In March they walked across it","who":"marlo"},
+        {"words":"Nobody came back for the church bell","who":"marlo"},
+        {"words":"You could have","who":"elena"}
+      ]
+    },
+    {
+      "id": "telephone",
+      "tests": "The other end of a telephone",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Elena picked up the telephone on the ninth ring.",
+        "“You took your time,” said Marlo, thin and far away on the line.",
+        "“I was asleep.”",
+        "“At noon?”",
+        "“It isn’t noon here.”"
+      ],
+      "lines": [
+        {"words":"You took your time","who":"marlo"},
+        {"words":"I was asleep","who":"elena"},
+        {"words":"At noon?","who":"marlo"},
+        {"words":"It isn’t noon here","who":"elena"}
+      ]
+    },
+    {
+      "id": "letter-read-aloud",
+      "tests": "A letter read out by someone else",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast ines F | Ines | Marlo’s sister"
+      ],
+      "paras": [
+        "Elena broke the seal and held the page to the light.",
+        "“‘Dear sister, the roof has gone and the goat with it. Send nails,’” she read. “That’s all he wrote.”",
+        "“No love to me?” asked Ines.",
+        "“There’s a drawing of the goat,” said Elena."
+      ],
+      "lines": [
+        {"words":"Dear sister, the roof has gone","who":["elena","unknown-man"]},
+        {"words":"That’s all he wrote","who":"elena"},
+        {"words":"No love to me?","who":"ines"},
+        {"words":"There’s a drawing of the goat","who":"elena"}
+      ]
+    },
+    {
+      "id": "first-person",
+      "tests": "The narrator speaks too",
+      "cast": [
+        "cast nell F | Nell | Tells the story",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "I found my brother Marlo mending nets.",
+        "“You could knock,” he said.",
+        "“It’s a beach, Marlo,” I said.",
+        "“There’s a post. You could knock on the post.”",
+        "I knocked on the post. “Happy, Marlo?”"
+      ],
+      "lines": [
+        {"words":"You could knock,","who":"marlo"},
+        {"words":"It’s a beach","who":"nell"},
+        {"words":"There’s a post","who":"marlo"},
+        {"words":"Happy, Marlo?","who":"nell"}
+      ]
+    },
+    {
+      "id": "machine",
+      "tests": "A machine that talks, called it",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast lift N | The lift | An old lift that talks"
+      ],
+      "paras": [
+        "The lift shook itself awake as Elena stepped in.",
+        "“Which floor?” it asked.",
+        "“The top,” said Elena.",
+        "“There has not been a top since the storm,” said the lift.",
+        "“Then as far as you go.”"
+      ],
+      "lines": [
+        {"words":"Which floor?","who":"lift"},
+        {"words":"The top","who":"elena"},
+        {"words":"There has not been a top","who":"lift"},
+        {"words":"Then as far as you go","who":"elena"}
+      ]
+    },
+    {
+      "id": "kinship-words",
+      "tests": "What each calls the other tells who speaks",
+      "cast": [
+        "cast jisu F | Jisu | The younger sister",
+        "cast minho M | Minho | Her older brother",
+        "cast daeho M | Daeho | The youngest brother"
+      ],
+      "paras": [
+        "Jisu, Daeho and their older brother Minho crouched behind the wall.",
+        "“Oppa, they’re coming.”",
+        "“Hyung, I want to go home.”",
+        "“Quiet, both of you,” said Minho."
+      ],
+      "lines": [
+        {"words":"Oppa, they’re coming","who":"jisu"},
+        {"words":"Hyung, I want to go home","who":"daeho"},
+        {"words":"Quiet, both of you","who":"minho"}
+      ]
+    },
+    {
+      "id": "single-quotes",
+      "tests": "A British book: single quotes, with apostrophes",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "‘That’s the boys’ room,’ said Marlo. ‘You can’t sleep there.’",
+        "‘I’ll sleep where it’s warm,’ said Elena.",
+        "‘Then you’ll want the stable,’ he said."
+      ],
+      "lines": [
+        {"words":"That’s the boys’ room","who":"marlo"},
+        {"words":"You can’t sleep there","who":"marlo"},
+        {"words":"I’ll sleep where it’s warm","who":"elena"},
+        {"words":"Then you’ll want the stable","who":"marlo"}
+      ]
+    },
+    {
+      "id": "french-guillemets",
+      "tests": "A French book, in guillemets",
+      "cast": [
+        "cast claire F | Claire | La postière",
+        "cast hugo M | Hugo | Le gardien du phare"
+      ],
+      "paras": [
+        "« Vous êtes en retard », dit Claire.",
+        "« Le bateau aussi », répondit Hugo.",
+        "« Alors personne n’est en retard. »",
+        "Il sourit. « Donnez-moi mes lettres. »"
+      ],
+      "lines": [
+        {"words":"Vous êtes en retard","who":"claire"},
+        {"words":"Le bateau aussi","who":"hugo"},
+        {"words":"Alors personne n’est en retard","who":"claire"},
+        {"words":"Donnez-moi mes lettres","who":"hugo"}
+      ]
+    },
+    {
+      "id": "spanish-dashes",
+      "tests": "A Spanish book: dashes, with speech after the tag",
+      "cast": [
+        "cast lucia F | Lucía | La maestra",
+        "cast ramon M | Ramón | El barquero"
+      ],
+      "paras": [
+        "—¿Dónde está la barca? —preguntó Lucía.",
+        "—En el fondo del río —dijo Ramón—. Desde el martes.",
+        "—¿Y no pensabas decírmelo?",
+        "—Pensaba decírtelo el miércoles —dijo Ramón."
+      ],
+      "lines": [
+        {"words":"¿Dónde está la barca?","who":"lucia"},
+        {"words":"En el fondo del río","who":"ramon"},
+        {"words":"Desde el martes","who":"ramon"},
+        {"words":"¿Y no pensabas decírmelo?","who":"lucia"},
+        {"words":"Pensaba decírtelo el miércoles","who":"ramon"}
+      ]
+    },
+    {
+      "id": "japanese-corners",
+      "tests": "A Japanese book, in corner brackets",
+      "cast": [
+        "cast haru M | ハル | 渡し守",
+        "cast mio F | ミオ | 郵便屋"
+      ],
+      "paras": [
+        "「遅かったね」とハルは言った。",
+        "「電車が止まったの」とミオは答えた。",
+        "「船はもう出たよ」とハルが言った。",
+        "ミオは空を見上げた。「じゃあ、泳ぐわ」"
+      ],
+      "lines": [
+        {"words":"遅かったね","who":"haru"},
+        {"words":"電車が止まったの","who":"mio"},
+        {"words":"船はもう出たよ","who":"haru"},
+        {"words":"じゃあ、泳ぐわ","who":"mio"}
+      ]
+    },
+    {
+      "id": "no-quote-marks",
+      "tests": "A novel with no quote marks at all",
+      "cast": [
+        "cast elena F | Elena | A courier",
+        "cast marlo M | Marlo | Keeps the ferry"
+      ],
+      "paras": [
+        "Is the kettle on, Elena asked.",
+        "It’s been on since Tuesday, said Marlo.",
+        "She lifted the lid. There was no water in it.",
+        "That explains the smell, she said."
+      ],
+      "lines": [
+        {"words":"Is the kettle on","who":"elena"},
+        {"words":"It’s been on since Tuesday","who":"marlo"},
+        {"words":"That explains the smell","who":"elena"}
+      ]
+    }
+  ]
+}

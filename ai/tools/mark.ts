@@ -507,6 +507,21 @@ export function acceptGuesses(book: Book): number {
 }
 
 /**
+ * Settles a marked book's unsure lines, twice, and what's left keeps its best guess. The golden set
+ * marks its passages through here too (evals/speakers).
+ */
+export async function settleTwice(book: Book, lb: Balancer) {
+  stageOf.set(book.key, 'Settling unsure lines (1 of 2)');
+  await settle(book, lb);
+  // Now and then a settle answer decides almost none of them, and the same question again decides
+  // nearly all (Mushoku Vol. 12: 0 of 18, then 17 of 18). So whatever is left gets a second go.
+  stageOf.set(book.key, 'Settling unsure lines (2 of 2)');
+  await settle(book, lb);
+  const kept = acceptGuesses(book);
+  if (kept) console.log(`${book.title}: ${kept} lines still unsure after settling keep their best guess.`);
+}
+
+/**
  * Marks every part of a book not marked yet, remarks the parts a fallback model made, settles the
  * unsure lines, gives everyone their voices (casting.ts) and packs it. flags: to (stop after part n), settle (only settle), no-pack.
  */
@@ -562,14 +577,7 @@ export async function markBook(key: string, lb: Balancer, top: Balancer, flags: 
   }
 
   console.log(`${tag}: settling unsure lines`);
-  stageOf.set(key, 'Settling unsure lines (1 of 2)');
-  await settle(book, lb);
-  // Now and then a settle answer decides almost none of them, and the same question again decides
-  // nearly all (Mushoku Vol. 12: 0 of 18, then 17 of 18). So whatever is left gets a second go.
-  stageOf.set(key, 'Settling unsure lines (2 of 2)');
-  await settle(book, lb);
-  const kept = acceptGuesses(book);
-  if (kept) console.log(`${tag}: ${kept} lines still unsure after settling keep their best guess.`);
+  await settleTwice(book, lb);
   stageOf.set(key, 'Casting the voices');
   const told = loadQueue().books.find((b) => b.key === key)?.lang;
   await castVoices(book, lb, castLang(told));
