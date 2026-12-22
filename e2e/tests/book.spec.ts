@@ -135,3 +135,18 @@ for (const width of [1100, 375]) {
     expect(await firstWord(page)).toMatch(/^c[1-3]/);
   });
 }
+
+test('a long name with no spaces leaves Add book in the window', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Paste text' }).click();
+  const box = page.getByRole('dialog');
+  await box.getByLabel('Text').fill('a'.repeat(200));
+  await box.getByRole('button', { name: 'Continue' }).click();
+  const add = box.getByRole('button', { name: 'Add book' });
+  await expect(add).toBeVisible();
+  const right = async (what: typeof box) => {
+    const at = await what.boundingBox();
+    return at!.x + at!.width;
+  };
+  expect(await right(add)).toBeLessThan(await right(box));
+});

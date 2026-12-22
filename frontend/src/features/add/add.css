@@ -1,4 +1,4 @@
-.add { display: grid; gap: 12px; }
+.add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .add-drop {
   display: grid;
   justify-items: center;
@@ -47,7 +47,8 @@
 .add-busy { display: flex; align-items: center; gap: 12px; padding: 28px 4px; font: var(--ui-w) 13px/1.4 var(--ui); color: var(--ink-2); }
 .add-file { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .add-fic { width: 34px; height: 48px; border-radius: 3px 6px 6px 3px; flex: none; background: var(--bc); box-shadow: inset 0 0 0 1px var(--tile-border); }
-.add-file b { display: block; font-family: var(--read); font-weight: 700; font-size: 26px; line-height: 1; }
+.add-file > div { min-width: 0; }
+.add-file b { display: block; font-family: var(--read); font-weight: 700; font-size: 26px; line-height: 1; overflow-wrap: anywhere; }
 .add-file span { display: block; margin-top: 4px; font: var(--ui-w) 12px/1.3 var(--ui); color: var(--ink-2); }
 .add-choices { display: grid; gap: 8px; }
 .add-choice {
