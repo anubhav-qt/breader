@@ -50,11 +50,16 @@ export interface ExtensionsClient {
 
 const ABOUT = 'query { aboutServer { name } }';
 const LIST = 'mutation { fetchExtensions(input: {}) { extensions { pkgName name lang isNsfw isInstalled hasUpdate } } }';
+const STORES = 'query { extensionStores { nodes { indexUrl } } }';
+const ADD_STORE = 'mutation($url: String!) { addExtensionStore(input: { indexUrl: $url }) { clientMutationId } }';
 const CHANGE = 'mutation($id: String!, $patch: UpdateExtensionPatchInput!) { updateExtension(input: { id: $id, patch: $patch }) { extension { name versionName } } }';
 const SOURCES = 'query { sources { nodes { id name lang extension { pkgName } } } }';
 const LISTED = 'mutation($input: FetchSourceMangaInput!) { fetchSourceManga(input: $input) { mangas { id title } } }';
 const CHAPTERS = 'mutation($id: Int!) { fetchChapters(input: { mangaId: $id }) { chapters { id } } }';
 const PAGES = 'mutation($id: Int!) { fetchChapterPages(input: { chapterId: $id }) { pages } }';
+
+/** The store every Suwayomi here starts with (EXTENSION_STORES, infra/compose.yml). */
+const STORE = 'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb';
 
 /** How long Suwayomi has to say it's there. */
 const ANSWERS_MS = 10_000;
@@ -111,7 +116,15 @@ export function extensionsClient(url: string, fetchFn: typeof fetch = fetch, tim
     return `${x.name} ${x.versionName}`;
   }
 
+  /** Gives Suwayomi its store back: one that couldn't reach it as it started forgets it. */
+  async function keepStore() {
+    const r = await ask<{ extensionStores: { nodes: Array<{ indexUrl: string }> } }>(STORES);
+    if (r.extensionStores.nodes.length > 0) return;
+    await ask(ADD_STORE, { url: STORE });
+  }
+
   async function list(): Promise<StoreExtension[]> {
+    await keepStore();
     const r = await ask<{ fetchExtensions: { extensions: StoreExtension[] } }>(LIST);
     return r.fetchExtensions.extensions;
   }

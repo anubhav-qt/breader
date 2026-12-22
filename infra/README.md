@@ -255,8 +255,8 @@ and 100,000 reads. Only the fallback writes there; the laptop doesn't.
 
 **Manga sources: Suwayomi.** One more service holds manga for every reader: `suwayomi` runs
 Mihon's extensions, from the Keiyoushi store (`EXTENSION_STORES`, its `index.pb`: Keiyoushi took
-`repo.json` away on 2026-12-16, and a Suwayomi that can't fetch its store forgets it at the next
-start). The API asks it itself, so a manga search looks in
+`repo.json` away on 2026-12-16, and a Suwayomi that can't fetch its store as it starts forgets it: Breader
+gives it back as it next asks for the list, `extensions/client.ts`). The API asks it itself, so a manga search looks in
 each installed extension as well as MangaDex, the same for everyone; readers never reach it. Its
 web page has no port of its own. To open it, on the laptop, for as long as the command runs:
 
@@ -758,8 +758,8 @@ It lives in Supabase's `feedback` table, which the ThinkPad's copy doesn't keep.
 (`infra/ship.sh`). It checks this machine is ready, runs type checks, lint and every test against
 the local stand-ins, pushes, publishes a new panel model round, builds and pushes the server image,
 migrates the primary, calls each deploy hook, builds and uploads the app, then waits until every
-server and the app are on the new commit. It then asks each standby (`VITE_API_STANDBY`), which is
-updated by hand, which release it's on, and fails when one is over 14 days older (`STANDBY_DAYS`): run
+server and the app are on the new commit. It then asks each standby (`VITE_API_STANDBY`), which
+takes the newest image as it wakes, which release it's on, and fails when one is over 14 days older (`STANDBY_DAYS`): run
 `sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. No check runs on
 GitHub: all of them run here. With `SHIP_RELEASES=on` in `infra/.env.ship`, the last step
 makes a release on GitHub named by the day, from the commits since the one before.

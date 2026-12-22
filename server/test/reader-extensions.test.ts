@@ -138,6 +138,9 @@ describe('installing on a Suwayomi', () => {
     let old = stale;
     const reply = async (_url: string, init: RequestInit) => {
       const { query } = JSON.parse(String(init.body)) as { query: string };
+      if (query.includes('extensionStores')) {
+        return Response.json({ data: { extensionStores: { nodes: [{ indexUrl: 'https://store.test/index.pb' }] } } });
+      }
       if (query.includes('fetchExtensions')) {
         calls.push('list');
         if (storeHas) {

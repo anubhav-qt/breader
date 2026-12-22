@@ -35,9 +35,8 @@ How to see it worked:
       there once, with WARP connected (`warp-cli --accept-tos connect`, then `disconnect`), so it follows too.
 
 ## The Azure standby (az1)
-It has been seen to take `:latest` as it wakes (2026-11-28 and 2026-12-16); don't count on it. Its settings never follow.
-- [ ] `az login` fails with AADSTS530035 (Microsoft security defaults): finish the sign-in, then run
-      `sh infra/azure/deploy.sh sg southeastasia` and check `az1.breader.site/health`.
+It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-23). Its settings never follow.
+- [ ] To change its settings: `az login`, then `sh infra/azure/deploy.sh sg southeastasia`.
 
 ## The AWS Suwayomi (down 2026-11-09 to 2026-11-18, nobody told)
 - [ ] UptimeRobot: move the `api.` monitor to `/ready`, add `gcp.`'s `/health`, take out `fb.` (`infra/README.md`, Monitoring). What's there
