@@ -435,6 +435,8 @@ async function queueSnapshotLocked() {
   const files = mine.filter((r) => r.source === 'file' && !r.origin);
   s.uploads = (resend ? files : files.filter((r) => !r.fileId || (r.hasCover && !r.coverId))).map((r) => r.id);
   s.recheck = resend ? files.map((r) => r.id) : [];
+  // Each file is tried now, and one of a book no longer here holds up nothing.
+  s.waits = {};
   s.needsSnapshot = false;
   s.resend = false;
   await save(s);
@@ -886,7 +888,9 @@ export interface Unsaved {
 
 export async function unsaved(): Promise<Unsaved> {
   if (!host) return { books: [], changes: 0 };
-  const s = await read();
+  // With the disk not answering, Log out still asks, by what the last sync counted.
+  const s = await read().catch(() => null);
+  if (!s) return { books: [], changes: status.pending };
   const { records, edits } = host.snapshot();
   const here = records.filter((r) => onlyHere(r, s));
   const ids = new Set(here.map((r) => r.id));

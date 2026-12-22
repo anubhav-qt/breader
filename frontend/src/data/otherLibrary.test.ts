@@ -350,6 +350,12 @@ describe('a book whose file is only in this browser', () => {
     expect(await sync.unsaved()).toEqual({ books: [], changes: 0 });
   });
 
+  it('is asked about by count alone when this browser’s library can’t be read', async () => {
+    const { sync } = await browser([inA]);
+    locks.withData = async () => { throw new Error('closed'); };
+    expect(await sync.unsaved()).toEqual({ books: [], changes: 0 });
+  });
+
   it('comes along too when the server took its file but never its card', async () => {
     server.refusedCard = 'a5';
     const { sync } = await browser([]);
@@ -409,6 +415,17 @@ describe('a file that doesn’t reach storage', () => {
     expect(uploads()).toEqual([]);
     expect(waits()).toEqual({});
     expect(last.state).toBe('synced');
+  });
+
+  it('is forgotten when its book is gone and the server asks for everything again', async () => {
+    const later = Date.now() + 3_600_000;
+    const { sync } = await browser([books[0]], { sync: { needsSnapshot: true, resend: true, waits: { gone: { tries: 3, until: later }, u1: { tries: 3, until: later } } } });
+    let state = '';
+    sync.watchSync((s) => { state = s.state; });
+    await sync.flush();
+    expect(server.book('lib-a', 'u1')?.fileId).toMatch(/^lib-a-/);
+    expect(waits()).toEqual({});
+    expect(state).toBe('synced');
   });
 
   it('waits longer each time, 6 hours at most', async () => {
