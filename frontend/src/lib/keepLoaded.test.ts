@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keepLoadedFiles, ownFiles } from './keepLoaded';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepApp, ownFiles } from './keepLoaded';
 
 const HOME = 'https://breader.site';
 
 describe('ownFiles', () => {
   it('keeps this build’s files, each once', () => {
     const names = [`${HOME}/assets/main-1.js`, `${HOME}/assets/Reader-2.js`, `${HOME}/assets/main-1.js`];
-    expect(ownFiles(names, HOME)).toEqual([`${HOME}/assets/main-1.js`, `${HOME}/assets/Reader-2.js`]);
+    expect(ownFiles(names, HOME)).toEqual(['/assets/main-1.js', '/assets/Reader-2.js']);
   });
 
   it('leaves out other sites, the server, pages and odd names', () => {
@@ -27,69 +27,54 @@ describe('ownFiles', () => {
   });
 });
 
-/** A worker container that takes over the page when told. */
-function workers(controller: object | null) {
-  const target = new EventTarget();
-  return Object.assign(target, { controller }) as unknown as ServiceWorkerContainer;
+/** A worker container, with the worker running the page now, if any. */
+function workers(controller: { postMessage: (m: unknown) => void } | null) {
+  return Object.assign(new EventTarget(), { controller }) as unknown as ServiceWorkerContainer;
 }
 
-describe('keepLoadedFiles', () => {
+describe('keepApp', () => {
+  const listed = vi.fn();
+  let page: EventTarget;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    page = new EventTarget();
+    const names = [`${HOME}/assets/Reader-2.js`, 'https://fonts.gstatic.com/a.woff2'];
+    vi.stubGlobal('window', page);
+    vi.stubGlobal('location', { origin: HOME });
+    vi.stubGlobal('performance', { getEntriesByType: () => names.map((name) => ({ name })), setResourceTimingBufferSize: listed });
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
-  function loaded(names: string[]) {
-    vi.stubGlobal('location', { origin: HOME });
-    vi.stubGlobal('performance', { getEntriesByType: () => names.map((name) => ({ name })), setResourceTimingBufferSize: listed });
-    const fetch = vi.fn(async () => new Response(''));
-    vi.stubGlobal('fetch', fetch);
-    return fetch;
-  }
-  const listed = vi.fn();
-
   it('has the browser list more loads than its 250 at first, so no app file is left out', () => {
-    loaded([]);
-    listed.mockClear();
-    keepLoadedFiles(workers(null));
+    keepApp(workers(null));
     expect(listed).toHaveBeenCalledWith(2000);
   });
 
-  it('asks for the loaded files again once the worker takes over and the browser is idle, and only once', () => {
-    vi.useFakeTimers();
-    const fetch = loaded([`${HOME}/assets/Reader-2.js`, 'https://fonts.gstatic.com/a.woff2']);
-    const w = workers(null);
-    keepLoadedFiles(w);
+  it('asks the worker once the page has loaded and is idle, not before', () => {
+    const worker = { postMessage: vi.fn() };
+    keepApp(workers(worker));
     vi.runAllTimers();
-    expect(fetch).not.toHaveBeenCalled();
-    w.dispatchEvent(new Event('controllerchange'));
-    expect(fetch).not.toHaveBeenCalled();
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    page.dispatchEvent(new Event('load'));
+    expect(worker.postMessage).not.toHaveBeenCalled();
     vi.runAllTimers();
-    w.dispatchEvent(new Event('controllerchange'));
-    vi.runAllTimers();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith(`${HOME}/assets/Reader-2.js`);
+    expect(worker.postMessage.mock.calls).toEqual([[{ keep: ['/assets/Reader-2.js'] }]]);
   });
 
-  it('asks for nothing when the worker already runs the page', () => {
-    vi.useFakeTimers();
-    const fetch = loaded([`${HOME}/assets/Reader-2.js`]);
-    const w = workers({});
-    keepLoadedFiles(w);
-    w.dispatchEvent(new Event('controllerchange'));
+  it('asks a worker that takes over, a first visit’s or a new release’s', () => {
+    const container = workers(null);
+    keepApp(container);
+    page.dispatchEvent(new Event('load'));
     vi.runAllTimers();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('never throws when a file can’t be fetched', async () => {
-    vi.useFakeTimers();
-    const fetch = loaded([`${HOME}/assets/Reader-2.js`]);
-    fetch.mockRejectedValue(new Error('offline'));
-    const w = workers(null);
-    keepLoadedFiles(w);
-    w.dispatchEvent(new Event('controllerchange'));
-    expect(() => vi.runAllTimers()).not.toThrow();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
+    const worker = { postMessage: vi.fn() };
+    Object.assign(container, { controller: worker });
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(worker.postMessage.mock.calls).toEqual([[{ keep: ['/assets/Reader-2.js'] }]]);
   });
 });

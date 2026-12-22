@@ -78,3 +78,9 @@ Whatever breaks inside a `Piece` or `Boundary` (`frontend/src/components/Boundar
 `lazyPiece` (`lib/lazyPiece.tsx`), asked for again the next time. The app itself broken shows `AppStopped`. A book opened by its address is tried
 again by itself while nobody answers (`books/keepOpening.ts`); a broken one goes back to the library with one toast. `useLibrary` gives one object
 until the library changes.
+
+## Offline
+
+The worker (`frontend/public/sw.js`) keeps the app a whole build at a time. The build lists its files (`scripts/appFiles.ts`,
+`/assets/files-*.json`), the page says when it's idle (`keepApp`, `lib/keepLoaded.ts`), and a new page takes over only once its files are here. A slow
+page gives way to the kept one after 3 s. With Save-Data on or little room, only what's used is kept.

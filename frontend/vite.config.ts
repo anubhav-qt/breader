@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { appFilesList } from './scripts/appFiles'
 import { sendsSiteHeaders } from './scripts/siteHeaders'
 
 /*
@@ -69,7 +70,7 @@ const phononWasm = (): Plugin => ({
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), ortWasm(), phononWasm(), sendsSiteHeaders()],
+  plugins: [react(), ortWasm(), phononWasm(), appFilesList(), sendsSiteHeaders()],
   // Module workers, so the panel worker can load the runtime it needs on demand.
   worker: { format: 'es', plugins: () => [ortWasm(), phononWasm()] },
   // Served as they are: pre-bundling moves files that find their wasm relative to themselves.

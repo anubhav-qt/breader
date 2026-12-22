@@ -69,8 +69,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   tip, the row's nudge) sit on one floor over the play row, under any box the reader opens, which never moves them;
   one moves only off another, sideways then up (`chrome/Notes.tsx`, `notePlace.ts`). A page turn shows only the new
   notes. The ready line says each part once per book on a device (`useNowReady`, `features/ai/progress.ts`).
-- The app opens offline (`public/sw.js`, built app only). On a first visit its files load before the worker runs, so once
-  it takes over and the browser is idle they're asked for again through it (`lib/keepLoaded.ts`), from the browser's cache.
+- The app opens offline (`public/sw.js`, built app only), a whole build kept at a time: a new one takes over once all its
+  files are here (`scripts/appFiles.ts`, `lib/keepLoaded.ts`).
   A series' page downloads chapters to read offline (`books/kept.ts`): each row's button (download, ring while it comes,
   tick to remove, retry), or Select to pick many, Shift-click for a run (`features/manga/keep.ts`, `KeepButton.tsx`).
 - A piece of the app that fails to load (an old build's file, a dropped connection) reloads the page,

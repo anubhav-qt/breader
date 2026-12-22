@@ -1,11 +1,11 @@
 /*
- * On a first visit the app's files load before its service worker (public/sw.js) is running, so it
- * keeps none of them, and downloaded chapters couldn't open offline until the next visit. Once the
- * worker takes over the page, the files already loaded are asked for again through it, which keeps
- * them; they mostly come from the browser's own cache.
+ * The app opens with no connection because its service worker (public/sw.js) keeps a whole build of
+ * it. The worker fetches the pieces no one has opened yet only once the page says it's idle, so they
+ * never slow the app opening. The page tells it what it loaded too: on a first visit that was before
+ * the worker was running, so it kept none of it.
  */
 
-/** This build's own files among these addresses, each once. */
+/** This build's own files among these addresses, each once, by their paths. */
 export function ownFiles(names: string[], origin: string): string[] {
   const out = new Set<string>();
   for (const name of names) {
@@ -17,7 +17,7 @@ export function ownFiles(names: string[], origin: string): string[] {
     }
     if (url.origin !== origin) continue;
     if (!url.pathname.startsWith('/assets/')) continue;
-    out.add(url.href);
+    out.add(url.pathname);
   }
   return [...out];
 }
@@ -33,18 +33,16 @@ function whenIdle(run: () => void) {
 }
 
 /**
- * Once the worker first takes over this page (after it has loaded), and the browser is idle, has
- * the worker keep the files the page loaded without it.
+ * Once the page has loaded and the browser is idle, has the worker keep the app, and again when a
+ * worker takes over: the first one, or a new release's.
  */
-export function keepLoadedFiles(workers: ServiceWorkerContainer) {
-  if (workers.controller) return;
+export function keepApp(workers: ServiceWorkerContainer) {
   // The browser lists only 250 loads by default; covers and calls could push the app's files out.
   performance.setResourceTimingBufferSize?.(LISTED);
   const keep = () => {
     const names = performance.getEntriesByType('resource').map((e) => e.name);
-    for (const url of ownFiles(names, location.origin)) {
-      void fetch(url).catch(() => {});
-    }
+    workers.controller?.postMessage({ keep: ownFiles(names, location.origin) });
   };
-  workers.addEventListener('controllerchange', () => whenIdle(keep), { once: true });
+  window.addEventListener('load', () => whenIdle(keep));
+  workers.addEventListener('controllerchange', () => whenIdle(keep));
 }
