@@ -680,14 +680,13 @@ export default function App() {
     }
   }, [recordById, lib, ensureKey]);
 
-  const sayNotOpened = useCallback((id: string, err: unknown) => {
+  const sayNotOpened = useCallback((rec: BookRecord | undefined, err: unknown) => {
     let text = 'Couldn’t open this book.';
     if (err instanceof Error) text = err.message;
-    const rec = recordById.get(id);
     // A manga's site may be down or gone: its sheet lists its other copies.
     if (rec?.source === 'remote') say(text, { action: { label: 'Other copies', run: () => chaptersOf(rec) } });
     else say(text);
-  }, [recordById, say, chaptersOf]);
+  }, [say, chaptersOf]);
 
   /** The reader grows out of the card while the book loads, and takes over once both are done. */
   const growOpen = useCallback((rec: BookRecord, rect: DOMRect, at?: Position) => {
@@ -706,7 +705,7 @@ export default function App() {
       },
       (err) => {
         setOpening(null);
-        sayNotOpened(rec.id, err);
+        sayNotOpened(rec, err);
       },
     );
   }, [load, sayNotOpened]);
@@ -790,7 +789,7 @@ export default function App() {
   /** Back from a book that broke, by its address or while read: where it was opened from. */
   const leaveBroken = (id: string, err: unknown) => {
     leaveLoading();
-    sayNotOpened(id, err);
+    sayNotOpened(recordById.get(id), err);
   };
 
   // A reader URL opened directly (or reloaded), or a book opened again at a chapter it hadn't got, loads
@@ -802,7 +801,7 @@ export default function App() {
     if (startAt?.id === id) at = startAt.pos;
     return load(id, undefined, at);
   });
-  const waitAddressed = useEffectEvent((id: string, err: unknown) => sayNotOpened(id, err));
+  const waitAddressed = useEffectEvent((id: string, err: unknown) => sayNotOpened(recordById.get(id), err));
   const dropAddressed = useEffectEvent((id: string, err: unknown) => leaveBroken(id, err));
   useEffect(() => {
     if (!addressed) return;
