@@ -119,7 +119,7 @@ function Connect({ admin, onDone }: { admin: Admin; onDone: () => void }) {
 
 /** The worker's jobs, by what they're called and what they do. */
 const JOBS: Record<string, { name: string; about: string }> = {
-  'backup': { name: 'Nightly backup', about: 'After 3 am, an encrypted copy of the database: 14 days on the ThinkPad, and in R2.' },
+  'backup': { name: 'Nightly backup', about: 'After 3 am, encrypted dumps of the copy and of what only Supabase has: 14 days on the ThinkPad, and in R2.' },
   'restore-drill': { name: 'Restore test', about: 'Once a month, after a backup, restores it to prove it works.' },
   'clean-up': { name: 'Clean-up', about: 'Every hour: removed books after 30 days, files nothing needs, key libraries unused for a year.' },
   'storage-check': { name: 'R2 check', about: 'Once a day, puts back any file missing from R2, from the ThinkPad’s copy.' },

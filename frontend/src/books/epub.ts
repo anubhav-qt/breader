@@ -99,6 +99,19 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
     return url;
   }
 
+  /** Where a picture a chapter names is shown from: its own bytes, or the book's file. None for one on another site. */
+  async function pictureUrl(dir: string, src: string | null): Promise<string> {
+    if (!src) return '';
+    if (/^data:/i.test(src)) return src;
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return '';
+    return blobUrl(resolve(dir, src));
+  }
+  /** Shows a picture from its url, or from nowhere when it has none. */
+  const showFrom = (el: Element, attr: 'src' | 'href', url: string) => {
+    if (url) el.setAttribute(attr, url);
+    else el.removeAttribute(attr);
+  };
+
   // Pass 1: parse every chapter, move images to blob URLs and namespace ids per section.
   const bodies: (Element | null)[] = [];
   const anchors = new Map<string, string>();
@@ -110,14 +123,12 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
     if (!body) continue;
     const dir = dirname(item.href);
     for (const img of Array.from(body.getElementsByTagName('img'))) {
-      const src = img.getAttribute('src');
-      if (src && !/^(https?:|data:)/.test(src)) img.setAttribute('src', await blobUrl(resolve(dir, src)));
+      showFrom(img, 'src', await pictureUrl(dir, img.getAttribute('src')));
     }
     for (const im of Array.from(body.getElementsByTagName('image'))) {
       const href = im.getAttribute('href') || im.getAttributeNS(XLINK, 'href');
-      if (!href) continue;
       im.removeAttributeNS(XLINK, 'href');
-      im.setAttribute('href', await blobUrl(resolve(dir, href)));
+      showFrom(im, 'href', await pictureUrl(dir, href));
     }
     for (const el of Array.from(body.querySelectorAll('[id]'))) {
       const id = el.getAttribute('id')!;
@@ -134,11 +145,7 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
     for (const a of Array.from(body.getElementsByTagName('a'))) {
       const href = a.getAttribute('href');
       if (!href) continue;
-      if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
-        a.setAttribute('target', '_blank');
-        a.setAttribute('rel', 'noopener noreferrer');
-        continue;
-      }
+      if (/^[a-z][a-z0-9+.-]*:/i.test(href)) continue;
       const [p, frag] = href.split('#');
       const target = p ? resolve(dir, p) : spine[i].href;
       const section = sectionOf.get(target);

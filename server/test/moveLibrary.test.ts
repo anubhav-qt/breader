@@ -119,6 +119,17 @@ describe('moving a key library into an account', () => {
     expect(edit).toMatchObject({ title: 'Home name', series: 'Home series', seriesIndex: 2, color: 'sage', genre: 'fantasy', favorite: true, adult: true, status: 'paused', track: false });
   });
 
+  it('never gives the account’s series the other library’s number', async () => {
+    const { home, away, move } = await twoLibraries();
+    const b = book();
+    await send(home, putBook(b), { type: 'edit.put', bookId: b.id, edit: { series: 'Home series' } });
+    await send(away, putBook(b), { type: 'edit.put', bookId: b.id, edit: { series: 'Away series', seriesIndex: 9 } });
+    await move();
+    const [{ edit }] = (await pull(home)).books;
+    expect(edit.series).toBe('Home series');
+    expect(edit.seriesIndex ?? null).toBeNull();
+  });
+
   it('knows the same file or the same series under another id, and keeps the rest apart', async () => {
     const { home, away, to, from, move } = await twoLibraries();
     const sha = newSha();
@@ -292,6 +303,9 @@ describe('moving a key library into an account', () => {
     await expect(moveLibrary(pool as never, from, to, owner)).rejects.toThrow('stopped');
     expect((await pull(home)).books).toEqual([]);
     expect((await pull(away)).books).toHaveLength(1);
+
+    // Not into a library that isn't that account's.
+    await expect(moveLibrary(primary.pool, from, to, 'someone')).rejects.toMatchObject({ code: 'try_again' });
 
     await move();
     const before = await pull(home);

@@ -24,6 +24,8 @@ services:
     image: pgvector/pgvector:pg17
     environment: { POSTGRES_USER: breader, POSTGRES_PASSWORD: breader, POSTGRES_DB: breader }
     ports: ["54333:5432"]
+    # The backup tests dump the primary from here (server/test/pg-tools.ts); Linux needs the name given.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["mirror:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "breader", "-d", "breader"], interval: 2s, retries: 30 }
 

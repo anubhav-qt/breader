@@ -346,6 +346,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - Each sync call names the library the browser holds, and another one's session is refused (`checkHeld`, `openOwn`); an upload that's stuck waits while the rest go on (`waits`).
 - A login merges a key library by the sync's rules (`lib/moveLibrary.ts`); a new column naming a library must be decided in `LIBRARY_COLUMNS` (a test fails otherwise).
 - Cut text with `cutText` (`lib/cutText.ts`), never `slice`: half an emoji stops a sync.
+- A new table says how it comes back after a loss in `KEPT` (`server/src/db/kept.ts`), or a test fails; restoring: `infra/README.md`, Supabase is lost.
 
 ## In progress
 

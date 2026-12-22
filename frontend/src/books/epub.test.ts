@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import JSZip from 'jszip';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { parseEpub } from './epub';
+
+const PIXEL = 'data:image/png;base64,iVBORw0KGgo=';
+
+/** A small EPUB with these chapters (ch1.xhtml, ch2.xhtml...) and one picture, pics/a.png. */
+async function epubOf(...chapters: string[]): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>');
+  const items = chapters.map((_, i) => `<item id="c${i + 1}" href="ch${i + 1}.xhtml" media-type="application/xhtml+xml"/>`);
+  const refs = chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`);
+  zip.file(
+    'OPS/book.opf',
+    `<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Test</dc:title></metadata>
+     <manifest>${items.join('')}<item id="p" href="pics/a.png" media-type="image/png"/><item id="n" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/></manifest>
+     <spine>${refs.join('')}</spine></package>`,
+  );
+  zip.file('OPS/nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="ch2.xhtml#part">Part</a></li></ol></nav></body></html>');
+  zip.file('OPS/pics/a.png', new Uint8Array([1, 2, 3]));
+  chapters.forEach((body, i) => {
+    zip.file(
+      `OPS/ch${i + 1}.xhtml`,
+      `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><body>${body}</body></html>`,
+    );
+  });
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+/** A chapter as the reader shows it. */
+function shown(html: string): HTMLElement {
+  const box = document.implementation.createHTMLDocument('').createElement('div');
+  box.innerHTML = html;
+  return box;
+}
+
+describe('parseEpub', () => {
+  beforeAll(() => {
+    let made = 0;
+    vi.stubGlobal('URL', Object.assign(URL, {
+      createObjectURL: () => `blob:https://breader.test/${(made += 1)}`,
+      revokeObjectURL: () => {},
+    }));
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  it('shows the book’s own pictures and asks no one else for one', async () => {
+    const book = await parseEpub(
+      await epubOf(
+        `<img src="pics/a.png" class="btn"/><img src="${PIXEL}"/><img src="https://spy.test/b.png"/><img src="//spy.test/c.png"/><img src="gone.png"/>
+         <svg xmlns="http://www.w3.org/2000/svg"><image xlink:href="pics/a.png"/><image href="${PIXEL}"/><image href="https://spy.test/d.png"/></svg>`,
+      ),
+      'x',
+    );
+    const page = shown(book.sections[0].html);
+    const pictures = Array.from(page.querySelectorAll('img'), (img) => img.getAttribute('src'));
+    expect(pictures).toEqual(['blob:https://breader.test/1', PIXEL, null, null, null]);
+    const drawn = Array.from(page.querySelectorAll('image'), (im) => im.getAttribute('href'));
+    expect(drawn).toEqual(['blob:https://breader.test/1', PIXEL, null]);
+    expect(book.sections[0].html).not.toContain('spy.test');
+    expect(page.querySelector('[class]')).toBeNull();
+  });
+
+  it('jumps between its chapters and notes, and opens web links apart', async () => {
+    const book = await parseEpub(
+      await epubOf(
+        '<p id="top"><a href="ch2.xhtml#part">1</a> <a href="#top">2</a> <a href="https://example.test/">3</a> <a href="gone.xhtml">4</a></p>',
+        '<p id="part">Here</p>',
+      ),
+      'x',
+    );
+    const [note, up, web, gone] = shown(book.sections[0].html).querySelectorAll('a');
+    expect([note.getAttribute('href'), note.getAttribute('data-href')]).toEqual(['#', '1#s1-part']);
+    expect(up.getAttribute('data-href')).toBe('0#s0-top');
+    expect([web.getAttribute('href'), web.getAttribute('target'), web.getAttribute('rel')]).toEqual(['https://example.test/', '_blank', 'noopener noreferrer']);
+    expect([gone.getAttribute('href'), gone.getAttribute('data-href')]).toEqual(['#', null]);
+    expect(shown(book.sections[1].html).querySelector('p')?.id).toBe('s1-part');
+    expect(book.toc).toEqual([{ title: 'Part', level: 0, section: 1, anchor: 's1-part' }]);
+  });
+});

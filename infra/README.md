@@ -315,8 +315,8 @@ as the API starts on it (`server/src/panels/kept.ts`, `archiveOlder`, round buil
 reader with a seat, or two devices. The archive is never sent to readers; it's kept to compare
 rounds or train on. Pages from Suwayomi are kept by its chapter
 numbers, so a Suwayomi started afresh needs its rows cleared:
-`DELETE FROM page_panels WHERE chapter LIKE 'sw:%'`. A page takes a few hundred bytes. The tables
-aren't fed to the laptop's copy or its backups: lost, a page's panels are only found again.
+`DELETE FROM page_panels WHERE chapter LIKE 'sw:%'`. A page takes a few hundred bytes. `page_panels`
+is fed to the laptop's copy, so it's in its backups; the archive and the offers are in none, as panels are only found again.
 
 The laptop finds them for devices that can't (`frontend/src/features/reader/able.ts`: iPhones,
 iPads, under 4 GB, a panel model that broke there, or no graphics chip and a slow processor), and for
@@ -731,13 +731,16 @@ docker compose -f infra/compose.yml logs --since 1h api worker
 tail infra/update.log
 ```
 
-**Backups.** After 03:00 each night the worker dumps the copy, encrypts it to the backup key, and
-keeps 14 nights in the `backups` volume. It also uploads each dump to `breader-backups/daily/`,
-and Sunday's to `weekly/`.
+**Backups.** After 03:00 each night the worker makes two dumps: the whole copy (`breader-DATE`), and
+straight from Supabase the small tables the copy never has (`breader-primary-DATE`: given access,
+readers' sources, approvals, asks, feedback, votes, the models' answers about books). Each is encrypted
+to the backup key, kept 14 nights in the `backups` volume, and uploaded to `breader-backups/daily/`,
+Sunday's to `weekly/` too. `server/src/db/kept.ts` says for every table which dump has it, or how it's
+made again; a new table must choose.
 
-**Restore test.** Every four weeks, after that night's backup, the worker restores a dump of the
-copy into a scratch database, checks that every table came back row for row, and checks that the
-night's backup in R2 matches the one on the laptop. It can't decrypt the backup itself (the key
+**Restore test.** Every four weeks, after that night's backups, the worker restores dumps of both
+into a scratch database, checks that every table came back row for row, and checks that the
+night's backups in R2 match those on the laptop. It can't decrypt the backup itself (the key
 isn't on the laptop), so that part stays a manual drill, below. A failure shows on the status page
 and in Sentry.
 
@@ -790,22 +793,33 @@ every secret come with it. Copy the file over something private (`scp`, or your 
 manager), never chat or email. Render answers in between; expect one "down" email from the `api.`
 monitor and one from the heartbeat, then two "up" emails.
 
-**Supabase is lost or corrupted.** If the laptop is running, its copy is seconds behind, so
-you lose almost nothing. Otherwise you lose what changed since the last backup, up to a day.
+**Supabase is lost or corrupted.** If the laptop is running, its copy is seconds behind: books,
+places, settings, accounts and files lose almost nothing. What only Supabase has (given access,
+readers' sources, approvals, asks, feedback, votes) comes from last night's backup, so up to a day of
+it is lost. With the laptop gone too, so is up to a day of everything.
 
 1. Stop writers: Render › Settings › **Suspend**, and
    `docker compose -f infra/compose.yml stop api worker`. The app keeps working offline, and
    readers' changes wait in their browsers.
-2. Make `breader.dump`. From the live copy, if the laptop is up (skip step 3):
+2. Take the newest `breader-primary-DATE.dump.age` from `breader-backups/daily/`, or from the laptop with
+   `docker compose -f infra/compose.yml cp worker:/data/backups ./backups`. Then make `breader.dump`. From
+   the live copy, if the laptop is up:
    `docker compose -f infra/compose.yml exec -T mirror pg_dump -U breader -d breader --format=custom > breader.dump`
-   Otherwise take the newest backup from `breader-backups/daily/`, or from the laptop with
-   `docker compose -f infra/compose.yml cp worker:/data/backups ./backups`.
-3. Decrypt a backup where the key is: `age -d -i breader-backup.agekey breader-DATE.dump.age > breader.dump`
+   Otherwise take the newest `breader-DATE.dump.age` from the same place.
+3. Decrypt each backup where the key is:
+   `age -d -i breader-backup.agekey breader-primary-DATE.dump.age > breader-primary.dump`, and the same for
+   `breader.dump` if it came from a backup.
 4. Restore into an empty database. Use a new project (step 2, then update the URLs in
    `infra/.env`, `infra/.env.ship` and Render), or add `--clean --if-exists` to reuse the old one:
    ```sh
    docker run --rm -v "$PWD:/w" -e URL="<session pooler URL>?sslmode=require" ghcr.io/OWNER/breader-server \
      sh -c 'pg_restore --no-owner --no-privileges --exit-on-error -d "$URL" /w/breader.dump'
+   ```
+   Then the tables only Supabase has, into the same database (all of them or none; a row of a library that
+   is no longer there is left out):
+   ```sh
+   docker run --rm -v "$PWD:/w" -e PRIMARY_URL="<session pooler URL>" -e PRIMARY_SSL=require ghcr.io/OWNER/breader-server \
+     node dist/restore.js /w/breader-primary.dump
    ```
 5. Make the copy reload from the restored database, then start everything:
    ```sh
@@ -830,7 +844,7 @@ rclone copy ./files r2:breader-files   # an rclone remote for R2 with the laptop
 ## Restore drill with the key
 
 The worker tests every month that its dumps restore (see Restore test). A few times a year, prove
-the rest by hand: that the backup key opens a real backup. Without touching production:
+the rest by hand: that the backup key opens a real backup (both dumps have the same key; this opens the copy's). Without touching production:
 
 ```sh
 age -d -i breader-backup.agekey breader-DATE.dump.age > breader.dump

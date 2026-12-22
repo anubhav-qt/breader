@@ -80,8 +80,8 @@ export function makeStorage(env: Env) {
       }
     },
 
-    async get(key: string): Promise<Readable> {
-      const r = await s3.send(new GetObjectCommand({ Bucket, Key: key }));
+    async get(key: string, bucket = Bucket): Promise<Readable> {
+      const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       return r.Body as Readable;
     },
 

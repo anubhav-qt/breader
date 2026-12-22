@@ -1,7 +1,7 @@
 import { connectMirror, connectPrimary } from './db/client.ts';
 import { migrationsBeside } from './db/migrations.ts';
 import { loadEnv } from './env.ts';
-import { backupIfDue } from './jobs/backup.ts';
+import { backupIfDue, type Backup } from './jobs/backup.ts';
 import { pruneReadFeed } from './jobs/chores.ts';
 import { cleanUp } from './jobs/cleanup.ts';
 import { restoreDrill } from './jobs/drill.ts';
@@ -12,6 +12,7 @@ import { startCliproxy } from './jobs/cliproxy.ts';
 import { holdLease } from './jobs/lease.ts';
 import { MARKER_PROCESS } from '@breader/shared/health';
 import { startMarker, type MarkerHandle } from './jobs/marker.ts';
+import { primaryToolUrl } from './jobs/pgTools.ts';
 import { repairStorage } from './jobs/repair.ts';
 import { updateYtDlp } from './jobs/ytdlp.ts';
 import { due, recordError, recordLive, recordOk, recordWell } from './jobs/runs.ts';
@@ -26,7 +27,7 @@ import { makeFileMirror } from './mirror/files.ts';
 
 /*
  * The laptop's background process: keeps the copy and the file mirror current, prunes feed
- * records it has read, cleans up, writes the nightly backup and tests that it restores, puts
+ * records it has read, cleans up, writes the nightly backups and tests that they restore, puts
  * back files missing from R2, keeps Suwayomi's extensions current, and runs the AI marker with
  * the proxy for its AI accounts. It never runs on the fallback. The admin page can switch each job
  * off, or run it now (lib/admin.ts), and sees which are running.
@@ -119,16 +120,32 @@ const job = (name: string, fn: (now: boolean) => Promise<object | null>) => asyn
   }
 };
 
+/** The restore test, with a connection to Supabase of its own: it's held throughout, and the lease must never wait for one. */
+async function testRestore(backups: Backup[] = []) {
+  const own = connectPrimary(env, 1);
+  try {
+    return await restoreDrill({
+      mirrorUrl: env.MIRROR_URL!,
+      mirror: mirror!.pool,
+      primary: own.pool,
+      primaryUrl: primaryToolUrl(env),
+      storage,
+      backupBucket: env.S3_BACKUP_BUCKET,
+      backups,
+    });
+  } finally {
+    await own.pool.end();
+  }
+}
+
 const backup = job('backup', async (now) => {
-  const b = await backupIfDue(env, storage, new Date(), now);
-  if (!b) return null;
+  const made = await backupIfDue(env, storage, new Date(), now);
+  if (!made.length) return null;
   // The restore test runs after a backup, once every four weeks.
   if (await due(primary.pool, 'restore-drill', 28)) {
-    void job('restore-drill', () =>
-      restoreDrill({ mirrorUrl: env.MIRROR_URL!, mirror: mirror.pool, storage, backupBucket: env.S3_BACKUP_BUCKET, backup: b }),
-    )();
+    void job('restore-drill', () => testRestore(made))();
   }
-  return { name: b.name, size: b.size, uploaded: b.uploaded };
+  return { made: made.map((b) => ({ name: b.name, size: b.size, uploaded: b.uploaded })) };
 });
 
 const cleanUpJob = job('clean-up', () => cleanUp(primary.pool, storage));
@@ -145,8 +162,8 @@ if (env.BACKUP_RECIPIENT) void every(10 * 60_000, 'backup', backup)();
 else log.warn('BACKUP_RECIPIENT is not set, so nightly backups are off');
 // Once a day, a few minutes after start so a restart loop doesn't list R2 over and over.
 const repair = job('storage-check', () => repairStorage({ mirror: mirror.pool, primary: primary.pool, storage, filesDir: env.FILES_DIR }));
-// The restore test by itself, from the admin page: the copy dumped and restored, without a backup to check.
-const drill = job('restore-drill', () => restoreDrill({ mirrorUrl: env.MIRROR_URL!, mirror: mirror.pool }));
+// The restore test by itself, from the admin page: fresh dumps restored, without a backup to check.
+const drill = job('restore-drill', () => testRestore());
 every(24 * 3_600_000, 'storage check', repair);
 const first = setTimeout(() => void repair(), 10 * 60_000);
 stop.signal.addEventListener('abort', () => clearTimeout(first));

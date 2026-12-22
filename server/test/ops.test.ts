@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,13 +5,14 @@ import { dirname, join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { repairVersions } from '../src/db/restored.ts';
-import { restoreDrill, type PgTools } from '../src/jobs/drill.ts';
+import { restoreDrill } from '../src/jobs/drill.ts';
 import { repairStorage } from '../src/jobs/repair.ts';
 import { addCommand, asJob, readAdminState, takeCommands } from '../src/lib/admin.ts';
 import { clientIp } from '../src/lib/http.ts';
 import { musicImportKey } from '@breader/shared';
 import { aiFile } from './ai-fixture.ts';
 import { app, book, deps, env, mirror, primary, push, registered } from './helpers.ts';
+import { inMirror } from './pg-tools.ts';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const q = (sql: string, params: unknown[] = []) => primary.pool.query(sql, params);
@@ -321,32 +321,42 @@ describe('music scored somewhere else', () => {
   });
 });
 
-/**
- * pg_dump and pg_restore from the mirror's own container, which has the right version. A stack
- * started under another project name says its container in MIRROR_CONTAINER.
- */
-const MIRROR_CONTAINER = process.env.MIRROR_CONTAINER ?? 'breader-dev-mirror-1';
-const inMirror: PgTools = {
-  spawn: (cmd, args) => spawn('docker', ['exec', '-i', MIRROR_CONTAINER, cmd, ...args], { stdio: ['pipe', 'pipe', 'pipe'] }),
-  url: (u) => u.replace('localhost:54333', 'localhost:5432'),
-};
-
 describe('restore test', () => {
-  it('restores a dump of the copy with every row, and checks the backup in R2', async () => {
-    const { b } = await registered();
-    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: book() }));
-    const bucket = env.S3_BACKUP_BUCKET!;
-    const file = Buffer.from(`sealed ${Math.random()}`);
-    const backup = { name: `drill-${Date.now()}.dump.age`, path: '', size: file.length, sha256: sha(file), uploaded: true };
-    await deps.storage.put(`daily/${backup.name}`, file, file.length, bucket, backup.sha256);
+  const drill = { mirrorUrl: env.MIRROR_URL!, mirror: mirror.pool, primary: primary.pool, primaryUrl: env.PRIMARY_URL, tools: inMirror };
 
-    const out = await restoreDrill({ mirrorUrl: env.MIRROR_URL!, mirror: mirror.pool, storage: deps.storage, backupBucket: bucket, backup, tools: inMirror });
+  it('restores a dump of the copy and one of what only Supabase has, with every row', async () => {
+    const { b, libraryId } = await registered();
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: book() }));
+    // The copy hasn't got this library yet, so its rows have nobody to belong to once restored.
+    await q(`INSERT INTO tracker_asks (library_id, key, name) VALUES ($1, 'kitsu', 'Kitsu')`, [libraryId]);
+
+    const out = await restoreDrill(drill);
     expect(out.rows.library_items).toBeGreaterThanOrEqual(0);
     expect(out.rows.migrations).toBeGreaterThanOrEqual(3);
+    expect(out.rows.tracker_asks).toBeGreaterThanOrEqual(1);
+    expect((await primary.pool.query('SELECT 1 FROM tracker_asks WHERE library_id = $1', [libraryId])).rowCount).toBe(1);
+  }, 60_000);
 
-    await expect(
-      restoreDrill({ mirrorUrl: env.MIRROR_URL!, mirror: mirror.pool, storage: deps.storage, backupBucket: bucket, backup: { ...backup, size: backup.size + 1 }, tools: inMirror }),
-    ).rejects.toThrow(/doesn’t match/);
+  it('fails when a table only Supabase has doesn’t come back whole', async () => {
+    await q(`INSERT INTO feedback (kind, body) VALUES ('feedback', 'More dots.')`);
+    // Stands for a table left out of the nightly dump by mistake.
+    const forgetful = { ...inMirror, spawn: (cmd: 'pg_dump' | 'pg_restore', args: string[]) => inMirror.spawn(cmd, args.filter((a) => a !== '--table=public.feedback')) };
+    await expect(restoreDrill({ ...drill, tools: forgetful })).rejects.toThrow(/restored from Supabase differs in feedback \(\d+ rows, got 0\)/);
+  }, 60_000);
+
+  it('checks every backup of the night in R2', async () => {
+    const bucket = env.S3_BACKUP_BUCKET!;
+    const file = Buffer.from(`sealed ${Math.random()}`);
+    const one = { name: `drill-${Date.now()}.dump.age`, path: '', size: file.length, sha256: sha(file), uploaded: true };
+    const two = { ...one, name: `drill-primary-${Date.now()}.dump.age` };
+    const upload = (name: string) => deps.storage.put(`daily/${name}`, file, file.length, bucket, one.sha256);
+    const check = (backups: typeof one[]) => restoreDrill({ ...drill, storage: deps.storage, backupBucket: bucket, backups });
+
+    await upload(one.name);
+    await expect(check([one, two])).rejects.toThrow(`${two.name} isn’t in R2`);
+    await upload(two.name);
+    expect((await check([one, two])).backups).toEqual([one.name, two.name]);
+    await expect(check([one, { ...two, size: two.size + 1 }])).rejects.toThrow(/doesn’t match/);
   }, 60_000);
 });
 

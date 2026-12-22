@@ -28,3 +28,8 @@ readers, never expires.
 Text is cut only between whole characters (`frontend/src/lib/cutText.ts`), as half an emoji can't be kept by Postgres, and the server cleans
 every JSON body (`server/src/lib/cleanText.ts`, `readJson`). A copy that loads afresh sends its readers to the primary first
 (`sendReadersAway`, `server/src/mirror/feed.ts`).
+
+## Backups
+
+Two dumps a night: the copy's, and one straight from Supabase of the tables the copy never has. `server/src/db/kept.ts` says how every table
+comes back, and a test fails on a new one. To restore: `dist/restore.js`, and Supabase is lost in `infra/README.md`.

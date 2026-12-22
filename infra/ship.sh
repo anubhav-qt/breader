@@ -88,7 +88,7 @@ step_check() {
 step_test() {
   say "test"
   if standInsUp; then
-    # The restore test runs pg_dump inside the copy's container (server/test/ops.test.ts).
+    # The restore test runs pg_dump inside the copy's container (server/test/pg-tools.ts).
     MIRROR_CONTAINER=$(docker ps --filter publish=54333 --format '{{.Names}}')
     export MIRROR_CONTAINER
     echo "the stand-ins are up already, the copy in $MIRROR_CONTAINER"
