@@ -780,7 +780,7 @@ tail infra/update.log
 ```
 
 **Backups.** After 03:00 each night the worker makes two dumps: the whole copy (`breader-DATE`), and
-straight from Supabase the small tables the copy never has (`breader-primary-DATE`: given access,
+straight from Supabase the small tables the copy never has (`primary-DATE`: given access,
 readers' sources, approvals, asks, feedback, votes, the models' answers about books). Each is encrypted
 to the backup key, kept 14 nights in the `backups` volume, and uploaded to `breader-backups/daily/`,
 Sunday's to `weekly/` too. `server/src/db/kept.ts` says for every table which dump has it, or how it's
@@ -856,13 +856,13 @@ it is lost. With the laptop gone too, so is up to a day of everything.
      then `az containerapp revision deactivate -n breader-api -g breader-sg --revision <its name>` (not tried yet). It needs a working `az login`, which `TODO.md` still has open.
 
    The updaters leave a server alone while its API is stopped.
-2. Take the newest `breader-primary-DATE.dump.age` from `breader-backups/daily/`, or from the laptop with
+2. Take the newest `primary-DATE.dump.age` from `breader-backups/daily/`, or from the laptop with
    `docker compose -f infra/compose.yml cp worker:/data/backups ./backups`. Then make `breader.dump`. From
    the live copy, if the laptop is up:
    `docker compose -f infra/compose.yml exec -T mirror pg_dump -U breader -d breader --format=custom > breader.dump`
    Otherwise take the newest `breader-DATE.dump.age` from the same place.
 3. Decrypt each backup where the key is:
-   `age -d -i breader-backup.agekey breader-primary-DATE.dump.age > breader-primary.dump`, and the same for
+   `age -d -i breader-backup.agekey primary-DATE.dump.age > primary.dump`, and the same for
    `breader.dump` if it came from a backup.
 4. Restore into an empty database. Use a new project (step 2, then update the URLs in
    `infra/.env`, `infra/.env.ship`, `infra/gcp/.env` on the VM and `infra/azure/.env.sg`), or add `--clean --if-exists` to reuse the old one:
@@ -874,7 +874,7 @@ it is lost. With the laptop gone too, so is up to a day of everything.
    is no longer there is left out):
    ```sh
    docker run --rm -v "$PWD:/w" -e PRIMARY_URL="<session pooler URL>" -e PRIMARY_SSL=require ghcr.io/OWNER/breader-server \
-     node dist/restore.js /w/breader-primary.dump
+     node dist/restore.js /w/primary.dump
    ```
 5. Make the laptop's copy reload from the restored database, then start it:
    ```sh

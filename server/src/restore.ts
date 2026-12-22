@@ -7,12 +7,12 @@ import { log } from './log.ts';
 
 /*
  * The second half of getting Supabase back (infra/README.md, Supabase is lost), once the copy's
- * dump is restored into PRIMARY_URL: loads breader-primary-DATE.dump, the tables the copy never has.
- *   node dist/restore.js breader-primary.dump
+ * dump is restored into PRIMARY_URL: loads primary-DATE.dump, the tables the copy never has.
+ *   node dist/restore.js primary.dump
  */
 const { PRIMARY_URL, PRIMARY_SSL } = process.env;
 const file = process.argv[2];
-if (!PRIMARY_URL || !file) throw new Error('Usage: PRIMARY_URL=… node dist/restore.js breader-primary.dump');
+if (!PRIMARY_URL || !file) throw new Error('Usage: PRIMARY_URL=… node dist/restore.js primary.dump');
 const ssl = PRIMARY_SSL === 'require';
 
 const client = new pg.Client({ connectionString: PRIMARY_URL, ssl: databaseTls(PRIMARY_URL, ssl) });

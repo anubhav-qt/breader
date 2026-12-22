@@ -46,7 +46,7 @@ describe('Supabase’s address for pg_dump', () => {
 describe('the nightly backups', () => {
   const night = new Date(2026, 0, 14, 3, 30);
   const COPY = 'breader-2026-01-14.dump.age';
-  const PRIMARY = 'breader-primary-2026-01-14.dump.age';
+  const PRIMARY = 'primary-2026-01-14.dump.age';
   let dir: string;
   let recipient: string;
   let identity: string;
@@ -84,12 +84,12 @@ describe('the nightly backups', () => {
     const days = Array.from({ length: 16 }, (_, i) => `2025-12-${String(i + 10)}`);
     for (const day of days) {
       await writeFile(join(dir, `breader-${day}.dump.age`), 'old');
-      await writeFile(join(dir, `breader-primary-${day}.dump.age`), 'old');
+      await writeFile(join(dir, `primary-${day}.dump.age`), 'old');
     }
     await run();
     const left = (await readdir(dir)).sort();
     const nights = [...days.slice(-13), '2026-01-14'];
-    expect(left).toEqual([...nights.map((d) => `breader-${d}.dump.age`), ...nights.map((d) => `breader-primary-${d}.dump.age`)].sort());
+    expect(left).toEqual([...nights.map((d) => `breader-${d}.dump.age`), ...nights.map((d) => `primary-${d}.dump.age`)].sort());
   }, 60_000);
 
   it('don’t stop each other: the one that failed is made at the next call', async () => {

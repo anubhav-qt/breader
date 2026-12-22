@@ -39,7 +39,9 @@ interface Dump {
 function nightly(env: Env, mirrorUrl: string, tools: PgTools): Dump[] {
   return [
     { prefix: 'breader-', args: copyDump(tools.url(mirrorUrl)) },
-    { prefix: 'breader-primary-', args: primaryDump(tools.url(primaryToolUrl(env))) },
+    // Not named breader-: a server from before this dump counts every breader- file as one kind, and
+    // after a roll back to one it would delete the copy's.
+    { prefix: 'primary-', args: primaryDump(tools.url(primaryToolUrl(env))) },
   ];
 }
 
