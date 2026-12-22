@@ -166,6 +166,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
   /** Scrolled: how far down the view the reader's place is, to put it back there after a change of size or font. */
   const locY = useRef<number | null>(null);
   const pageRef = useRef(0);
+  /** The page a turn is on its way to: a browser may take a moment to move there, and the next turn counts from it. */
+  const heading = useRef<number | null>(null);
   const pagesRef = useRef(1);
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -379,6 +381,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       const total = measurePages();
       pagesRef.current = total;
       setPages(total);
+      heading.current = null;
       const p = t.kind === 'end' ? total - 1 : t.kind === 'start' ? 0 : pic ? pageAt(pic.getBoundingClientRect()) : pageOf(block, offset);
       pageRef.current = p;
       setPage(p);
@@ -501,10 +504,12 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       glide(v, dir * Math.max(lines, v.clientHeight - (head ? BAR : 0) - footOf(v) - lines));
       return;
     }
-    const np = pageRef.current + dir;
+    const np = (heading.current ?? pageRef.current) + dir;
     if (np < 0) { if (section > 0) goSection(section - 1, { kind: 'end' }, -1); return; }
     if (np >= pagesRef.current) { if (section < n - 1) goSection(section + 1, { kind: 'start' }, 1); return; }
+    heading.current = np;
     const move = () => {
+      if (heading.current === np) heading.current = null;
       pageRef.current = np;
       onPic.current = null;
       if (swap) flushSync(() => setPage(np));
