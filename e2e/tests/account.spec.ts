@@ -44,8 +44,14 @@ test('a reader makes an account, confirms it, logs out and gets the library back
   await openLogin(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('not the password');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  // Typing goes on where it was, though the fields were off while it asked.
+  await expect(page.getByLabel('Password')).toBeFocused();
+  await page.getByLabel('Password').fill('nor this one');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeFocused();
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(card(page)).toBeVisible();

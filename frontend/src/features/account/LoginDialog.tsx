@@ -81,6 +81,8 @@ export function LoginDialog({ start, google, ready, localKey, enter, onDone, onC
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const running = useRef(false);
+  /** What had focus as a step began: the fields are off while it runs, so it loses it. */
+  const focused = useRef<Element | null>(null);
   const latest = useRef({ enter, onDone });
   latest.current = { enter, onDone };
 
@@ -96,6 +98,7 @@ export function LoginDialog({ start, google, ready, localKey, enter, onDone, onC
 
   /** Runs one step of the form, showing its error under it. */
   const attempt = async (fn: () => Promise<void>) => {
+    focused.current = document.activeElement;
     setBusy(true);
     setError(null);
     try {
@@ -106,6 +109,14 @@ export function LoginDialog({ start, google, ready, localKey, enter, onDone, onC
       setBusy(false);
     }
   };
+
+  // A step that failed gives focus back to what had it, unless the reader has moved on meanwhile.
+  useEffect(() => {
+    if (!error || busy) return;
+    const now = document.activeElement;
+    const lost = now === document.body || now?.getAttribute('role') === 'dialog';
+    if (lost && focused.current instanceof HTMLElement) focused.current.focus({ preventScroll: true });
+  }, [error, busy]);
 
   // Logged in: move this browser to the account's library, once the library has loaded.
   useEffect(() => {
