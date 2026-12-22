@@ -45,7 +45,7 @@ vi.mock('../lib/api', () => ({
     },
   },
 }));
-vi.mock('../lib/store', () => ({ store: { get: async () => undefined, set: async () => {} } }));
+vi.mock('../lib/store', () => ({ store: { find: async () => undefined, set: async () => true } }));
 vi.mock('./sync', () => ({ signedIn: <T>(fn: () => Promise<T>) => fn() }));
 vi.mock('../features/reader/settings', () => ({ readSetting: () => undefined, writeSetting: () => {} }));
 vi.mock('../books/remote', async (actual) => ({

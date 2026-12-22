@@ -14,9 +14,11 @@ let queued: Array<{ type: string; edit?: unknown }> = [];
 vi.mock('../lib/store', () => ({
   store: {
     get: async (k: string) => disk.get(k),
-    set: async (k: string, v: unknown) => { disk.set(k, v); },
+    set: async (k: string, v: unknown) => { disk.set(k, v); return true; },
+    save: async (all: Record<string, unknown>) => { for (const [k, v] of Object.entries(all)) disk.set(k, v); },
     del: async (k: string) => { disk.delete(k); },
   },
+  Cleared: class extends Error {},
 }));
 vi.mock('../lib/tabs', () => ({ withData: <T>(fn: () => Promise<T>) => fn(), tell: () => {}, onNews: () => () => {} }));
 vi.mock('./sync', () => ({

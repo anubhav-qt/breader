@@ -5,13 +5,14 @@ import { forget } from '../books/load';
 import { finishedMark, laterMark, type MarkPlace } from '../books/mark';
 import { remoteOf } from '../books/remote';
 import { report } from '../lib/report';
-import { clearLocal, store } from '../lib/store';
+import { Cleared, clearLocal, LIFE, store } from '../lib/store';
 import { onNews, tell, withData } from '../lib/tabs';
 import type { BookEdit, BookRecord, ReadState } from '../books/types';
 import { normColor, pickColor } from './colors';
 import { sampleRecords, shownCover, withCoverKept } from './library';
 import { newId, newLibraryKey } from '../lib/key';
 import { countLocked } from './readTime';
+import { dropLeft, keepLeft, takeLeft } from './lastPlaces';
 import { queueSharedAdd, sendSharedAdds } from './sharedAdds';
 import { shelfCover } from './shelf';
 import { KEYS_STORE } from '../features/keys/store';
@@ -94,10 +95,14 @@ const noCover = new Set<string>();
 let lapsed: ReadonlySet<string> = new Set();
 let view: State = { ready: false, ...EMPTY, covers, lapsed };
 const subscribers = new Set<() => void>();
+/** The library has been read from IndexedDB. Until then nothing says it's empty. */
+let loaded = false;
 let started: Promise<void> | null = null;
 let notice: ((text: string) => void) | undefined;
 let saveTimer = 0;
 let saveAt = 0;
+/** Saves that failed one after another, so the next waits longer. */
+let failedSaves = 0;
 
 const apply = (d: LibraryData, c: Change): LibraryData => ({ ...d, ...c.fn(d) });
 
@@ -105,7 +110,7 @@ const apply = (d: LibraryData, c: Change): LibraryData => ({ ...d, ...c.fn(d) })
 function show() {
   const d = unsaved.reduce(apply, stored);
   showCovers(d.records);
-  view = { ready: true, ...d, covers, lapsed };
+  view = { ready: loaded, ...d, covers, lapsed };
   subscribers.forEach((s) => s());
 }
 
@@ -123,8 +128,10 @@ function showCovers(records: BookRecord[]) {
   for (const id of want) {
     if (covers[id] || coverLoads.has(id) || noCover.has(id)) continue;
     coverLoads.add(id);
-    void store.get<Blob>(`cover:${id}`).then((blob) => {
+    void store.get<Blob>(`cover:${id}`).catch(() => null).then((blob) => {
       coverLoads.delete(id);
+      // It couldn't be read: asked for again as the library next changes.
+      if (blob === null) return;
       if (!blob) { noCover.add(id); return; }
       if (covers[id] || !view.records.some((r) => r.id === id)) return;
       covers = { ...covers, [id]: URL.createObjectURL(blob) };
@@ -139,6 +146,7 @@ function forgetGone(before: LibraryData, after: LibraryData) {
   for (const r of before.records) if (!ids.has(r.id)) forget(r.id);
 }
 
+/** The library as stored. Throws when it can't be read, which is never the same as an empty one. */
 async function loadStored(): Promise<LibraryData> {
   const [records, reads, edits, key] = await Promise.all([
     store.get<BookRecord[]>('records'),
@@ -150,30 +158,39 @@ async function loadStored(): Promise<LibraryData> {
 }
 
 async function writeStored(next: LibraryData, prev: LibraryData) {
-  await Promise.all([
-    next.records !== prev.records && store.set('records', next.records),
-    next.reads !== prev.reads && store.set('reads', next.reads),
-    next.edits !== prev.edits && store.set('edits', next.edits),
-    next.key !== prev.key && (next.key ? store.set('libraryKey', next.key) : store.del('libraryKey')),
-  ]);
+  const changed: Record<string, unknown> = {};
+  if (next.records !== prev.records) changed.records = next.records;
+  if (next.reads !== prev.reads) changed.reads = next.reads;
+  if (next.edits !== prev.edits) changed.edits = next.edits;
+  if (next.key !== prev.key) changed.libraryKey = next.key;
+  if (Object.keys(changed).length) await store.save(changed);
 }
 
 /**
  * With the data lock held: applies this tab's unsaved changes to the library as stored, saves it,
- * and queues the changes for the server. Returns the library as now stored.
+ * and queues the changes for the server. Returns the library as now stored. When it can't be read
+ * or saved it throws, with nothing written and the changes still here.
  */
 async function settleLocked(): Promise<LibraryData> {
   const batch = unsaved.slice();
   const before = await loadStored();
   const next = batch.reduce(apply, before);
   if (batch.length) {
-    await writeStored(next, before);
+    try {
+      await writeStored(next, before);
+    } catch (err) {
+      // They're only in this tab, and shown: whoever waits for them needn't wait for room.
+      batch.forEach((c) => c.done());
+      throw err;
+    }
     await queueLocked(batch.flatMap((c) => c.muts), batch.flatMap((c) => c.uploads));
     tell('library');
   }
   forgetGone(stored, next);
   stored = next;
+  loaded = true;
   unsaved = unsaved.slice(batch.length);
+  if (batch.length) dropLeft();
   batch.forEach((c) => c.done());
   show();
   return next;
@@ -187,13 +204,19 @@ function scheduleSave(wait: number) {
   saveAt = at;
   saveTimer = window.setTimeout(() => {
     saveTimer = 0;
-    withData(settleLocked).catch((err) => {
-      // The changes stay shown and unsaved; try again shortly.
-      console.warn('Couldn’t save the library:', err);
-      report(err, { in: 'library save' });
-      scheduleSave(2000);
-    });
+    withData(settleLocked).then(() => { failedSaves = 0; }, saveFailed);
   }, wait);
+}
+
+/** The changes stay shown and unsaved, and are tried again after 2 seconds, then longer each time, a minute at most. */
+function saveFailed(err: unknown) {
+  if (err instanceof Cleared) return;
+  console.warn('Couldn’t save the library:', err);
+  failedSaves += 1;
+  if (failedSaves === 1) report(err, { in: 'library save' });
+  // Twice in a row is no passing trouble.
+  if (failedSaves === 2) notice?.('This device couldn’t save your changes: it may be full. They’re only here until this page closes.');
+  scheduleSave(Math.min(60_000, 1000 * 2 ** failedSaves));
 }
 
 /**
@@ -229,6 +252,16 @@ export const editToWire = (patch: BookEdit): Edit => ({
 
 /** Whether a book is a manga series read from a catalogue, whose mark goes by its chapters (shared marks.ts). */
 const isSeries = (r: BookRecord) => r.source === 'remote';
+
+/** What's read of a book here, with another reading of it taken in: the later place, the most words and the later mark. */
+function laterRead(local: ReadState | undefined, read: ReadState, series: boolean): ReadState {
+  const wordsRead = Math.max(local?.wordsRead ?? 0, read.wordsRead ?? 0);
+  const mark = laterMark(local?.mark, read.mark, series);
+  const kept = { wordsRead, ...(mark ? { mark } : {}) };
+  if (!local || local.lastOpened < read.lastOpened) return { ...read, ...kept };
+  if (wordsRead > (local.wordsRead ?? 0) || mark !== local.mark) return { ...local, ...kept };
+  return local;
+}
 
 /** Merges what other browsers did. Changes the server hasn't seen yet (`pending`) win. */
 export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[]): { next: LibraryData; gone: string[] } {
@@ -292,14 +325,7 @@ export function mergePull(d: LibraryData, pull: PullResponse, pending: Mutation[
   // The most recent reading session wins. This browser's unsent place is always newer. Words read
   // and the mark only go forward, whichever it is.
   const series = new Set(records.filter(isSeries).map((r) => r.id));
-  for (const { bookId, read } of pull.reads) {
-    const local = reads[bookId];
-    const wordsRead = Math.max(local?.wordsRead ?? 0, read.wordsRead ?? 0);
-    const mark = laterMark(local?.mark, read.mark, series.has(bookId));
-    const kept = { wordsRead, ...(mark ? { mark } : {}) };
-    if (!local || local.lastOpened < read.lastOpened) reads[bookId] = { ...read, ...kept };
-    else if (wordsRead > (local.wordsRead ?? 0) || mark !== local.mark) reads[bookId] = { ...local, ...kept };
-  }
+  for (const { bookId, read } of pull.reads) reads[bookId] = laterRead(reads[bookId], read, series.has(bookId));
   return { next: { ...d, records, edits, reads }, gone };
 }
 
@@ -364,14 +390,53 @@ const host: SyncHost = {
   notice: (text) => notice?.(text),
 };
 
+/** Reads the library for the first time. */
+async function firstLoad() {
+  // A new browser starts with the bundled samples in development, and empty on the live site.
+  if (import.meta.env.DEV && (await store.get('records')) === undefined) await store.save({ records: sampleRecords(Date.now()) });
+  stored = await loadStored();
+  lapsed = new Set((await store.get<string[]>('lapsed')) ?? []);
+  loaded = true;
+}
+
+/** Runs a first step until it works, a second after it fails, then longer each time, up to half a minute. */
+async function untilDone(step: () => Promise<void>) {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      await step();
+      return;
+    } catch (err) {
+      console.warn('Couldn’t read the library:', err);
+      if (tries === 0) report(err, { in: 'library load' });
+      if (tries === 2) notice?.('This device can’t read your books just now. Close this page and open it again.');
+      await new Promise((r) => window.setTimeout(r, Math.min(30_000, 1000 * 2 ** tries)));
+    }
+  }
+}
+
+/** The places a closing page had no time to save, taken in where they're newer. */
+function takeLeftPlaces() {
+  for (const [id, left] of Object.entries(takeLeft())) {
+    const rec = view.records.find((r) => r.id === id);
+    if (!rec) continue;
+    const read = laterRead(view.reads[id], left, isSeries(rec));
+    if (read !== view.reads[id]) saveRead(id, read);
+  }
+  // Nothing newer: nothing to wait for.
+  if (!unsaved.length) dropLeft();
+}
+
+/** The page is closing, and may get no time to save: the last places are kept where that takes none. */
+function leaving() {
+  if (!unsaved.length || store.wasCleared()) return;
+  keepLeft(unsaved.flatMap((c) => c.muts));
+  void withData(settleLocked).catch(() => {});
+}
+
 async function start() {
-  await withData(async () => {
-    // A new browser starts with the bundled samples in development, and empty on the live site.
-    if (!(await store.get('records'))) await store.set('records', import.meta.env.DEV ? sampleRecords(Date.now()) : []);
-    stored = await loadStored();
-    lapsed = new Set((await store.get<string[]>('lapsed')) ?? []);
-  });
+  await untilDone(() => withData(firstLoad));
   show();
+  takeLeftPlaces();
   onNews((news) => {
     if (news === 'reset') window.location.reload();
     if (news !== 'library') return;
@@ -380,10 +445,10 @@ async function start() {
       forgetGone(stored, next);
       stored = next;
       show();
-    });
+    }).catch((err) => { console.warn('Couldn’t read the library again:', err); });
   });
   // Leaving the page: save what's waiting rather than wait for the timer.
-  window.addEventListener('pagehide', () => { if (unsaved.length) void withData(settleLocked); });
+  window.addEventListener('pagehide', leaving);
   void startSync(host);
 }
 
@@ -400,8 +465,16 @@ async function storeCover(id: string, cover: Blob, upload: boolean) {
   await change((d) => ({ records: d.records.map((r) => (r.id === id ? withCoverKept(r, upload) : r)) }), [], { uploads: upload ? [id] : [] });
 }
 
+/** Says that a book's file is only in this page, for want of room. Its library with a key sends it on from here. */
+function sayNotKept() {
+  let then = 'It’s only here until this page closes.';
+  if (view.key) then = 'Leave this page open until it’s synced.';
+  notice?.(`This device couldn’t keep the book: it may be full. ${then}`);
+}
+
 async function addBook(rec: BookRecord, blob: Blob | string, cover?: Blob) {
-  await store.set(`file:${rec.id}`, blob);
+  const first = !view.records.some((r) => r.source === 'file');
+  if (!(await store.set(`file:${rec.id}`, blob))) sayNotKept();
   if (cover) {
     // A new cover waits for its own check (shownCover).
     rec = { ...rec, hasCover: true, coverOk: false };
@@ -413,6 +486,8 @@ async function addBook(rec: BookRecord, blob: Blob | string, cover?: Blob) {
     [{ type: 'book.put', book: toWire(rec) }],
     { uploads: rec.source === 'file' ? [rec.id] : [] },
   );
+  // The browser may clear what it holds when it runs low, unless it's asked not to.
+  if (first) void navigator.storage?.persist?.().catch(() => {});
 }
 
 /**
@@ -665,7 +740,10 @@ function setSharedOnly(id: string, sharedOnly: boolean) {
   put(next);
 }
 
-const sendWaitingAdds = () => sendSharedAdds((id) => view.records.find((r) => r.id === id));
+const sendWaitingAdds = () =>
+  sendSharedAdds((id) => view.records.find((r) => r.id === id)).catch((err) => {
+    console.warn('Couldn’t send the books waiting for shared libraries:', err);
+  });
 
 /** Sends a book of the reader's to the shared libraries they picked, as shared and out of their own books. */
 async function addToShared(rec: BookRecord, tokens: string[]) {
@@ -731,9 +809,10 @@ async function joinAccount(claim?: boolean) {
 }
 
 async function reset() {
-  await store.clear();
+  // Under the lock, so no save of any tab is halfway; none starts after it (lib/store.ts).
+  await withData(() => store.clear());
   // The keyboard's shortcuts are this device's, not the library's: they stay (features/keys).
-  clearLocal([KEYS_STORE]);
+  clearLocal([KEYS_STORE, LIFE]);
   tell('reset');
   window.location.hash = '';
   window.location.reload();

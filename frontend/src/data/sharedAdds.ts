@@ -76,7 +76,7 @@ export async function sendSharedAdds(recordOf: (id: string) => BookRecord | unde
     // Added to while these were going: only the ones sent come off.
     const sentIds = new Set(waiting.map((w) => w.copyId));
     const newer = (await waitingNow()).filter((w) => !sentIds.has(w.copyId));
-    await store.set(KEY, [...next, ...newer]);
+    await store.save({ [KEY]: [...next, ...newer] });
   } finally {
     sending = false;
     if (again) {
@@ -120,5 +120,5 @@ async function addNow(rec: BookRecord, token: string) {
 /** Puts a book on its way to these libraries. */
 export async function queueSharedAdd(bookId: string, tokens: string[]) {
   const waiting = await waitingNow();
-  await store.set(KEY, [...waiting, { bookId, copyId: newId(), tokens }]);
+  await store.save({ [KEY]: [...waiting, { bookId, copyId: newId(), tokens }] });
 }

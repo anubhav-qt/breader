@@ -338,6 +338,12 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   `server/src/manga/pool.ts`). The app skips a server whose `/health` says `busy`, never uses one
   near its egress limit, and asks the next server for the voice and panels when home is away.
 
+## How it holds up
+
+Rules a change must keep; the whole of each in `docs/holding-up.md`.
+
+- The library on this device: a failed read is never an empty library (`lib/store.ts`); the last places are kept as the page closes (`data/lastPlaces.ts`).
+
 ## In progress
 
 - AniList and MyAnimeList import (branch `feat/trackers`; picks and mocks in the owner's memory, trackers):

@@ -8,13 +8,16 @@ const dev = Object.fromEntries(
     .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
 );
 
+/** TEST_DB: the databases' name, so several runs can go at once. */
+const db = process.env.TEST_DB ?? 'breader_test';
+
 export const testEnv: Record<string, string> = {
   NODE_ENV: 'test',
   LOG_LEVEL: 'silent',
   ROLE: 'laptop',
   // TEST_PRIMARY_URL: another Postgres, where something else has the stack's port (a local Supabase takes 54322 too).
-  PRIMARY_URL: process.env.TEST_PRIMARY_URL ?? 'postgres://postgres:postgres@localhost:54322/breader_test',
-  MIRROR_URL: 'postgres://breader:breader@localhost:54333/breader_test',
+  PRIMARY_URL: process.env.TEST_PRIMARY_URL ?? `postgres://postgres:postgres@localhost:54322/${db}`,
+  MIRROR_URL: `postgres://breader:breader@localhost:54333/${db}`,
   KEY_PEPPER: dev.KEY_PEPPER,
   SESSION_SECRET: dev.SESSION_SECRET,
   COOKIE_SECURE: 'false',
@@ -22,7 +25,7 @@ export const testEnv: Record<string, string> = {
   // helpers.ts gives each simulated browser its own address in this header.
   CLIENT_IP_HEADER: 'x-forwarded-for',
   ADMIN_TOKEN: 'test-admin-token-0123456789abcdef0123456789',
-  S3_ENDPOINT: 'http://localhost:9000',
+  S3_ENDPOINT: process.env.TEST_S3_ENDPOINT ?? 'http://localhost:9000',
   S3_BUCKET: 'breader-test',
   S3_BACKUP_BUCKET: 'breader-test-backups',
   S3_ACCESS_KEY_ID: dev.S3_ACCESS_KEY_ID,

@@ -39,3 +39,6 @@ docs/trackers-sync-plan.md
 # The voice eval: fetched voice files and the sound it made (docs/voice-eval.md)
 evals/voice/.files/
 evals/voice/out/
+
+# Sound files made while trying voices
+voice-clips/

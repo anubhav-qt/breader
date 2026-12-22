@@ -20,7 +20,7 @@ async function deviceLocked(): Promise<string> {
   let id = await store.get<string>('device');
   if (!id) {
     id = crypto.randomUUID();
-    await store.set('device', id);
+    await store.save({ device: id });
   }
   return id;
 }
@@ -31,7 +31,7 @@ export async function countLocked(bookId: string, seconds: number): Promise<NewM
   const day = dayOf();
   const total = Math.min(DAY_SECONDS, (times[bookId]?.[day] ?? 0) + Math.round(seconds));
   times[bookId] = { ...times[bookId], [day]: total };
-  await store.set('times', times);
+  await store.save({ times });
   return { type: 'time.put', bookId, day, device: await deviceLocked(), seconds: total };
 }
 

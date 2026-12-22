@@ -10,10 +10,11 @@ import { testEnv } from './env.ts';
 export default async function setup() {
   const env = loadEnv({ ...process.env, ...testEnv });
   for (const url of [env.PRIMARY_URL, env.MIRROR_URL!]) {
-    const admin = new pg.Client({ connectionString: url.replace(/\/breader_test$/, '/postgres') });
+    const admin = new pg.Client({ connectionString: url.replace(/\/[^/]+$/, '/postgres') });
     await admin.connect();
-    await admin.query('DROP DATABASE IF EXISTS breader_test WITH (FORCE)');
-    await admin.query('CREATE DATABASE breader_test');
+    const name = new URL(url).pathname.slice(1);
+    await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await admin.query(`CREATE DATABASE ${name}`);
     await admin.end();
     const pool = new pg.Pool({ connectionString: url, max: 1 });
     await migrate(drizzle(pool), { migrationsFolder: resolve(import.meta.dirname, '../drizzle') });

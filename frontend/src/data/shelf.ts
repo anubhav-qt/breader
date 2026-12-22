@@ -214,7 +214,7 @@ async function sharerCover(coverId: string): Promise<Blob | undefined> {
 async function fetchCover(b: ShelfBook): Promise<Blob | undefined> {
   const from = coverFrom(b);
   if (!from) return undefined;
-  const kept = await store.get<Blob>(`shelfcover:${b.id}`);
+  const kept = await store.find<Blob>(`shelfcover:${b.id}`);
   if (kept) return kept;
   let blob: Blob | undefined;
   if (from === 'site') blob = await remoteCover(b.url);
@@ -286,7 +286,7 @@ export function warmLibrary(token: string) {
 /** The library's last list, from this browser, while the server is asked again. */
 async function warm(token: string) {
   if (!libOf(token)) {
-    const kept = await store.get<Pick<SharedLibrary, 'books' | 'name'> & Partial<SharedLibrary>>(`shared:${token}`);
+    const kept = await store.find<Pick<SharedLibrary, 'books' | 'name'> & Partial<SharedLibrary>>(`shared:${token}`);
     if (kept && !libOf(token)?.books.length) {
       setLib(token, { ...kept, state: 'ready' });
     }
@@ -604,7 +604,7 @@ export async function answerAsk(which: Showing, id: string, give: boolean): Prom
 }
 
 /** The cover this browser holds for a shared book, to give a copy of it the same one. */
-export const shelfCover = (id: string) => store.get<Blob>(`shelfcover:${id}`);
+export const shelfCover = (id: string) => store.find<Blob>(`shelfcover:${id}`);
 
 /** A shared book as a card, as its owner has it. Starting it makes a copy in the reader's library. */
 export function shelfRecord(b: ShelfBook): BookRecord {

@@ -6,7 +6,7 @@ import type { BookEdit, BookRecord, Format, ReadState } from '../books/types';
 import { api, ApiError, OfflineError, type ApiBase } from '../lib/api';
 import { report } from '../lib/report';
 import { tokenForFile } from './shelf';
-import { readLocal, store } from '../lib/store';
+import { Cleared, readLocal, store } from '../lib/store';
 import { onNews, tell, withData, withSync } from '../lib/tabs';
 import { allCountsLocked } from './readTime';
 
@@ -151,7 +151,7 @@ async function load(): Promise<SyncState> {
 }
 
 async function save(s: SyncState) {
-  await store.set(KEY, s);
+  await store.save({ [KEY]: s });
   seen = s;
   setStatus({});
   tell('sync');
@@ -352,7 +352,11 @@ export async function trackersWaiting(): Promise<{ found: Set<string>; checked: 
 
 /** Queue one change for the server. */
 export function record(m: NewMutation) {
-  void withData(() => queueLocked([m]));
+  withData(() => queueLocked([m])).catch((err) => {
+    if (err instanceof Cleared) return;
+    console.warn('Couldn’t queue a change:', err);
+    window.setTimeout(() => record(m), 5000);
+  });
 }
 
 /** This browser's library just got its key: from now on everything it holds syncs. */
@@ -566,7 +570,6 @@ let unsentQueued = false;
  */
 async function queueUnsent() {
   if (unsentQueued) return;
-  unsentQueued = true;
   const unsent: string[] = [];
   for (const r of host!.snapshot().records) {
     if (r.source !== 'file' || r.origin) continue;
@@ -576,6 +579,7 @@ async function queueUnsent() {
     if (data === undefined) continue;
     unsent.push(r.id);
   }
+  unsentQueued = true;
   if (!unsent.length) return;
   await update((s) => {
     for (const id of unsent) {
@@ -627,8 +631,9 @@ async function uploadAll() {
 
 async function fetchCovers(books: Array<Pick<SyncedBook, 'id' | 'coverId' | 'removedAt'>>) {
   for (const b of books) {
-    if (!b.coverId || b.removedAt || (await store.get(`cover:${b.id}`))) continue;
+    if (!b.coverId || b.removedAt) continue;
     try {
+      if (await store.get(`cover:${b.id}`)) continue;
       await host!.cover(b.id, await downloadFile(b.coverId));
     } catch {
       /* the next start tries again */
@@ -649,8 +654,13 @@ export function flush(): Promise<void> {
   flushing ??= withSync(async () => {
     if (!host) return;
     ran = true;
-    // This tab's latest changes join the outbox first.
-    await withData(() => host!.settleLocked());
+    // This tab's latest changes join the outbox first. When they can't, their save is tried again by itself.
+    try {
+      await withData(() => host!.settleLocked());
+    } catch {
+      setStatus({ state: 'error', message: 'This device couldn’t save your changes.' });
+      return;
+    }
     if (!(await read()).libraryId) return setStatus({ state: 'off' });
     setStatus({ state: 'syncing' });
     try {
@@ -813,7 +823,7 @@ export async function startSync(h: SyncHost) {
   window.setInterval(() => { if (document.visibilityState === 'visible') void flush(); }, 120_000);
   // Another tab changed the outbox: keep this tab's sync line current.
   onNews((news) => {
-    if (news === 'sync') void read().then((s) => { seen = s; setStatus({}); });
+    if (news === 'sync') void read().then((s) => { seen = s; setStatus({}); }, () => {});
   });
 
   await flush();

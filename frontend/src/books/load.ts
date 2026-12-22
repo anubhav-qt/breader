@@ -98,7 +98,10 @@ async function openRecord(rec: BookRecord, at?: Position): Promise<LoadedBook> {
     if (!res.ok) throw new Error(`Couldn't load ${rec.url}`);
     book = await parseSource(await res.blob(), rec.format, rec.title);
   } else {
-    let data = await store.get<Blob | string>(`file:${rec.id}`);
+    let data: Blob | string | undefined;
+    // One that can't be read here is fetched, when the server has it.
+    if (rec.fileId) data = await store.find(`file:${rec.id}`);
+    else data = await store.get(`file:${rec.id}`);
     // Added in another browser: fetch it once, then it's kept here too.
     if (data === undefined && rec.fileId) {
       data = await downloadFile(rec.fileId, !!rec.origin || rec.source === 'shelf');

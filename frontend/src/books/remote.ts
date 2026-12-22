@@ -115,7 +115,7 @@ async function kept<T>(key: string, get: () => Promise<T>): Promise<T> {
     void store.set(key, v);
     return v;
   } catch (e) {
-    const had = await store.get<T>(key);
+    const had = await store.find<T>(key);
     const away = e instanceof OfflineError || (e instanceof ApiError && e.status >= 500);
     if (had !== undefined && away) return had;
     throw e;

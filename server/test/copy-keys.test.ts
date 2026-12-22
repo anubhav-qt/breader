@@ -16,7 +16,7 @@ import { testEnv } from './env.ts';
  */
 const FOLDER = migrationsBeside(new URL('../src/api.ts', import.meta.url).href);
 const MIRROR_ADMIN = 'postgres://breader:breader@localhost:54333/postgres';
-const PRIMARY_ADMIN = testEnv.PRIMARY_URL.replace(/\/breader_test$/, '/postgres');
+const PRIMARY_ADMIN = testEnv.PRIMARY_URL.replace(/\/[^/]+$/, '/postgres');
 const COPY_URL = 'postgres://breader_keys:keys-pass@localhost:54333/breader_keys_test';
 const NAME = 'test-keys';
 
