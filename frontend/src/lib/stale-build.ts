@@ -6,6 +6,7 @@
  *
  * Vite guards only the imports it has files to fetch ahead for. The rest (opening a book's format,
  * jszip) fail with the browser's own words, so those reload too (`reloadsForPiece`, report.ts, App.tsx).
+ * Nobody says so for the styles the page itself names, so they're looked at as it starts.
  */
 
 const KEY = 'breader.reloaded-at';
@@ -65,6 +66,34 @@ export function reloadsForPiece(err: unknown): boolean {
   return reloadThisTab();
 }
 
+/** The styles this build's page names. Other sites' never count. */
+function ownStyles(): HTMLLinkElement[] {
+  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]');
+  const ours = `${window.location.origin}/assets/`;
+  return Array.from(links).filter((link) => link.href.startsWith(ours));
+}
+
+/** Whether a stylesheet failed to load: browsers then give an empty one, or one that can't be read. */
+function cameEmpty(sheet: CSSStyleSheet): boolean {
+  try {
+    return sheet.cssRules.length === 0;
+  } catch {
+    return true;
+  }
+}
+
+/** Reloads when the page's own styles are gone. Those of a piece loaded later are Vite's to tell of. */
+function reloadOnMissingStyles() {
+  for (const link of ownStyles()) {
+    if (link.sheet === null) {
+      // Still on its way: Safari may start the app before its styles are here.
+      link.addEventListener('error', () => { reloadThisTab(); });
+    } else if (cameEmpty(link.sheet)) {
+      reloadThisTab();
+    }
+  }
+}
+
 export function reloadOnStaleBuild() {
   window.addEventListener('vite:preloadError', (e) => {
     if (reloadThisTab()) e.preventDefault();
@@ -72,4 +101,5 @@ export function reloadOnStaleBuild() {
   // The pieces Vite doesn't guard, wherever nothing caught them.
   window.addEventListener('error', (e) => { reloadsForPiece(e.error); });
   window.addEventListener('unhandledrejection', (e) => { reloadsForPiece(e.reason); });
+  reloadOnMissingStyles();
 }
