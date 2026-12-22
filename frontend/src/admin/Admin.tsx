@@ -336,7 +336,7 @@ function detailsOf(area: Area, snap: Snapshot): Array<[string, string]> {
   if (area === 'server') {
     const headers = Object.entries(st.request.headers).map(([k, v]) => `${k}: ${v}`).join(', ');
     return [
-      ['Answering', st.server.role === 'laptop' ? 'the ThinkPad' : 'the fallback (Render)'],
+      ['Answering', st.server.role === 'laptop' ? 'the ThinkPad' : 'the fallback'],
       ['Release', st.server.release],
       ['Up for', span(st.server.uptimeSeconds)],
       ['Errors to Sentry', st.server.sentry ? 'on' : 'off: SENTRY_DSN isn’t set'],

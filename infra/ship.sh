@@ -171,7 +171,7 @@ step_model() {
     --notes "Round $round of the manga panel model (ai/panels), for the app to run on readers' devices. SHA-256 $(sha256 "$file")."
 }
 
-# The server image: amd64 for the laptop and Render, arm64 for Macs. With IMAGE_SIGN_KEY it's signed, by
+# The server image: amd64 for the laptop, Azure and GCP, arm64 for Macs. With IMAGE_SIGN_KEY it's signed, by
 # the digest the build says it made, so a server with the public key runs no other (update.sh).
 step_image() {
   say "image"

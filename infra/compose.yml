@@ -251,7 +251,7 @@ services:
   # api.breader.example → http://api:8787, set on the tunnel's Public Hostname page in Cloudflare.
   # It starts with the API, not once it's healthy: waiting for that left it never started when an
   # update's API was slow to come up. Until the API answers, Cloudflare gets a 502 and the app asks
-  # Render.
+  # the next server.
   tunnel:
     image: cloudflare/cloudflared:2026.10.7
     command: ["tunnel", "--no-autoupdate", "run"]

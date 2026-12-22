@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts Suwayomi for the fallback on Azure Container Apps, in the environment deploy.sh made
 # (README.md › Azure, GCP and Modal). Run it again to update it. It sleeps (no replica) until asked:
-# the AWS machine's watch.sh keeps it awake while the ThinkPad is away, and Render asks it then.
+# the AWS machine's watch.sh keeps it awake while the ThinkPad is away, and Azure's API asks it then.
 #   sh infra/azure/suwayomi.sh <name> [commit]       e.g.  sh infra/azure/suwayomi.sh sg
 # Its password is SUWAYOMI_PASSWORD in infra/azure/.env.<name>, letters and digits only
 # (openssl rand -hex 24). Needs the Azure CLI, logged in, and jq.

@@ -59,9 +59,8 @@ const Env = z.object({
   ALLOWED_ORIGINS: list.default([]),
   /**
    * Where the reader's address comes from, for rate limits. Only a header the proxy in front sets
-   * itself can be trusted: cf-connecting-ip behind Cloudflare (the tunnel, and Render's edge), the
-   * right-most x-forwarded-for entry behind one proxy that appends it. Not x-forwarded-for on Render:
-   * its last entry is Render's internal proxy. none: the connection's own address, for local
+   * itself can be trusted: cf-connecting-ip behind Cloudflare (the tunnel), the
+   * right-most x-forwarded-for entry behind one proxy that appends it (Azure). none: the connection's own address, for local
    * development. Anything else lets a script pick its own address.
    */
   CLIENT_IP_HEADER: z.enum(['none', 'cf-connecting-ip', 'x-forwarded-for']).default('none'),
@@ -82,7 +81,7 @@ const Env = z.object({
 
   /**
    * Accounts (src/auth.ts). PUBLIC_URL is this server's own address (https://api.… on the laptop,
-   * https://fb.… on Render): Google sends readers back to it after they log in. APP_URL is the
+   * https://az1.… on Azure): Google sends readers back to it after they log in. APP_URL is the
    * app, for links in emails; it defaults to the first ALLOWED_ORIGINS entry.
    */
   PUBLIC_URL: z.string().url().optional(),
@@ -248,7 +247,7 @@ const Env = z.object({
 export type Env = z.infer<typeof Env>;
 
 /**
- * The ThinkPad, in production: the laptop that is MACHINE=laptop (Render is the fallback). Its SSD
+ * The ThinkPad, in production: the laptop that is MACHINE=laptop. Its SSD
  * has the room to keep manga by the tens of GB.
  */
 export const onThinkPad = (env: Pick<Env, 'ROLE' | 'MACHINE' | 'NODE_ENV'>) =>

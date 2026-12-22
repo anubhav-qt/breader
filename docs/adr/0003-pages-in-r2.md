@@ -53,5 +53,5 @@
 
 ## Setting up (owner, once)
 
-`infra/README.md` › Readers' next chapters in R2: the bucket, its domain, CORS and Cache Rule, the
+`infra/README.md` › The storage pool: the bucket, its domain, CORS and Cache Rule, the
 token, `PAGES_BUCKET` on the ThinkPad and `VITE_PAGES_URL` for the app.

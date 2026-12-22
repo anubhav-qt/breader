@@ -190,7 +190,7 @@ export const sources = {
   series: (id: string, adult: boolean) => ask(() => api.manga.get<SourceSeries>(`/v1/manga/source/${id}${adult ? '?adult=1' : ''}`, 20_000)),
   /**
    * Every chapter. Suwayomi asks its source for them, so it can take a while. When the server can't
-   * reach the site (MangaFire, while only Render is up), R2's copy of the list, if it has one.
+   * reach the site (MangaFire, while home is away), R2's copy of the list, if it has one.
    */
   async chapters(id: string): Promise<MangaChapters> {
     try {

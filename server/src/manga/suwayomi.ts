@@ -36,7 +36,7 @@ import { Speeds } from './speed.ts';
  *
  * A series goes by its source and its address on the site (sw:<source>:<address>), and a chapter
  * by its series' and its own address, never by the number one Suwayomi has it by: so any Suwayomi
- * reads it, the laptop's or the one Render asks while the laptop is away. One that hasn't the
+ * reads it, the laptop's or the one the fallback asks while the laptop is away. One that hasn't the
  * series yet takes it in from its site by its address.
  */
 
@@ -223,7 +223,7 @@ const adultOnly = () => new ApiError(403, 'manga_adult', 'This series is for adu
 
 /**
  * Suwayomi's address, and the login it asks for, when it has one: https://user:password@host, as
- * the one Render reads through over the open internet. The login goes as a header, as fetch takes
+ * the one the fallback reads through over the open internet. The login goes as a header, as fetch takes
  * no address with one in it.
  */
 export function suwayomiAddress(url: string): { base: string; login: Record<string, string> } {

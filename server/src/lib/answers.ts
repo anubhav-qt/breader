@@ -3,7 +3,7 @@ import { log } from '../log.ts';
 import type { Store } from './cache.ts';
 
 /*
- * The fallback has no Redis, and Render's free plan forgets everything on a restart. So the answers
+ * The fallback has no Redis, and forgets everything each time it sleeps. So the answers
  * that cost the sites a call (searches, series, chapter lists, where a series is read) are kept in
  * R2 as well, behind each kind's memory (cache.ts, near()): after a restart they're read back
  * instead of asked again. Pages and covers aren't: they're pictures, on the disk.

@@ -176,7 +176,7 @@ export function makeKeeper(manga: Manga, pool: Pick<pg.Pool, 'query'>, breather 
         try {
           list = await manga.sourceChapters(own.id);
         } catch {
-          // Its pages still go; without a list it opens on Render only from a reader's own copy.
+          // Its pages still go; without a list it opens on the fallback only from a reader's own copy.
         }
       } else {
         id = `mangadex:${own.series}`;

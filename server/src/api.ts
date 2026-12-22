@@ -87,8 +87,8 @@ const stopActivity = shareReaderActivity(redis, role.clustered && isLeader);
 const light = env.ROLE === 'fallback';
 if (light) memoryRoom(2 * 1024 * 1024);
 const storage = makeStorage(env);
-// And what the sites were asked is kept in R2 behind that memory, so a restart there (Render's free
-// plan sleeps and restarts often) reads it back instead of asking again (lib/answers.ts).
+// And what the sites were asked is kept in R2 behind that memory, so a restart there (the
+// fallback sleeps and starts afresh) reads it back instead of asking again (lib/answers.ts).
 let answers: Store | null = redis;
 if (!answers && light) answers = r2Answers(storage);
 // The server voice reads live for signed-in readers on slow devices. Audiobooks are made on readers'
@@ -145,7 +145,7 @@ const manga = mangaOn ? makeManga(mangaOptions) : null;
 let uploads: Uploads | null = null;
 if (manga && storagePool && env.POOL_UPLOADS) uploads = makeUploads({ pool: storagePool, manga });
 // Manga panels from the panel model, for any reader with a seat, wherever there's an engine. Without
-// one, as on Render, readers' devices find them, and panels kept serve all.
+// one readers' devices find them, and panels kept serve all.
 let panels: ReturnType<typeof makePanels> | null = null;
 if (manga && engine) panels = makePanels(env, engine, redis);
 // On GCP, this month's egress, counted each minute (lib/egress.ts): near the owner's limit, /health

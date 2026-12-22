@@ -108,8 +108,8 @@ services:
     healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8790/health"], interval: 10s }
     restart: unless-stopped
 
-  # The Render copy: same image, no mirror. Stop "api" to watch the app fail over to it.
-  # Render's free plan gives it 512 MB, so it has that here too, and the two settings Render has
+  # The fallback, as on Azure: same image, no mirror. Stop "api" to watch the app fail over to it.
+  # It's held to 512 MB, less than Azure's 1 GB, so what fits here fits there, with the same two settings
   # (infra/README.md): Node's heap stops at 256 MB, and glibc keeps to 2 arenas.
   fallback:
     <<: *server

@@ -1014,7 +1014,7 @@ export const feedState = pgTable('feed_state', {
 
 /**
  * How far each read copy has read the feed (ADR 0001, point 6): the laptop's (`laptop`) and each
- * Render's (named by mirror/copy.ts). The feed is pruned only up to the slowest. `lost_txid`: the
+ * other server's (named by mirror/copy.ts). The feed is pruned only up to the slowest. `lost_txid`: the
  * newest txid pruned before this copy read it, so it reloads. A copy unheard of for as long as the
  * feed is kept loses its row, and reloads if it ever comes back.
  */
@@ -1095,7 +1095,7 @@ export const poolBuckets = pgTable('pool_buckets', {
 });
 
 /**
- * Read copies only (the laptop's, and each Render's): the copy's read position in the feed. `fed`:
+ * Read copies only (the laptop's, and each other server's): the copy's read position in the feed. `fed`:
  * the fed tables it was last loaded with, so a table newly fed makes it load afresh. `caught_up_at`:
  * Supabase's time when the feed last found nothing left to copy, so the copy has every write made
  * before it (db/reads.ts).
