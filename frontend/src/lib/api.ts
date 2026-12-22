@@ -1,4 +1,5 @@
 import { isCookieFreePath } from '@breader/shared/public';
+import { newId } from './key';
 import { jsonOnlyList, pickServer, serverList, signsOf, standbyList, tryOrder, type Timings } from './servers';
 
 /*
@@ -10,7 +11,8 @@ import { jsonOnlyList, pickServer, serverList, signsOf, standbyList, tryOrder, t
  * is never asked for manga, the voice or panels. Standby servers (VITE_API_STANDBY,
  * Azure) are timed and asked only while home is away, so they sleep. A timeout, a network error or a gateway
  * error (502–504, or Cloudflare's 530 when a tunnel is down) moves to the next server and retries
- * once; every write is safe to repeat.
+ * once. A write is safe to repeat: most are the same done twice, and the rest go with an id
+ * that has the server do them once (ONCE).
  *
  * Development: :8787 and :8788 of the page's own host, so the session cookie stays same-site
  * whether the app is opened as localhost or 127.0.0.1.
@@ -234,6 +236,46 @@ async function request<T>(method: string, path: string, body?: unknown, timeout 
   return data as T;
 }
 
+/**
+ * Writes that aren't the same done twice: feedback would come in double, a library be made or saved
+ * twice, an ask already said no to be gone, and what's told only once be lost with its answer. Each
+ * goes with a random id, the same on every try, and the server does it once (server lib/once.ts).
+ */
+const ONCE = new Set([
+  '/v1/feedback',
+  '/v1/feedback/replies',
+  '/v1/news/seen',
+  '/v1/shared/answer',
+  '/v1/shared/copy',
+  '/v1/shared/create',
+]);
+/** The ids of those that may have been done though no answer came, by what was sent: sent again, each keeps its id. */
+const unanswered = new Map<string, string>();
+
+/** Whether a failed write may have been done all the same: no answer, or the server broke down on the way. */
+function mayBeDone(e: unknown): boolean {
+  if (e instanceof ApiError) return e.status >= 500;
+  return e instanceof OfflineError;
+}
+
+async function postOnce<T>(path: string, body: unknown, timeout?: number): Promise<T> {
+  const what = `${path} ${JSON.stringify(body)}`;
+  // Two ids' worth of randomness: the answer may hold a library's key.
+  const id = unanswered.get(what) ?? newId() + newId();
+  unanswered.delete(what);
+  try {
+    return await request<T>('POST', `${path}?once=${id}`, body, timeout);
+  } catch (e) {
+    if (mayBeDone(e)) unanswered.set(what, id);
+    throw e;
+  }
+}
+
+function post<T>(path: string, body: unknown = {}, timeout?: number): Promise<T> {
+  if (ONCE.has(path)) return postOnce<T>(path, body, timeout);
+  return request<T>('POST', path, body, timeout);
+}
+
 /*
  * The server voice and panels: from the home server, and a slow answer doesn't move the app
  * elsewhere. When home is away (a gateway error, or no answer), the next server that sends more than
@@ -374,7 +416,7 @@ export const api = {
     raw: (path: string, body: unknown, timeout = TIMEOUT) => manga(path, body, timeout),
   },
   get: <T>(path: string, timeout?: number) => request<T>('GET', path, undefined, timeout),
-  post: <T>(path: string, body: unknown = {}, timeout?: number) => request<T>('POST', path, body, timeout),
+  post,
   del: <T>(path: string) => request<T>('DELETE', path),
   /** Which copy of the server is answering. */
   get via(): ApiBase { return active; },

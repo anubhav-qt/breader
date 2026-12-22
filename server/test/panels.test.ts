@@ -7,7 +7,7 @@ import { purgeOffers } from '../src/jobs/cleanup.ts';
 import type { Manga } from '../src/manga/index.ts';
 import { chapterId, seriesId } from '../src/manga/suwayomi.ts';
 import type { Panels } from '../src/panels/index.ts';
-import { archiveOlder } from '../src/panels/kept.ts';
+import { archiveOlder, GROWN_DAYS } from '../src/panels/kept.ts';
 import { HOLD_MS, makeSeats } from '../src/panels/seats.ts';
 import { browser, deps, primary } from './helpers.ts';
 
@@ -60,6 +60,12 @@ async function reader(app: ReturnType<typeof appWith>, b = browser(undefined, ap
   const r = await b.post('/v1/libraries', { libraryId, key: newLibraryKey() });
   expect(r.status).toBe(201);
   return { b, libraryId };
+}
+
+/** Makes these readers' libraries as old as one whose word on a page's panels counts. */
+async function grown(...readers: { libraryId: string }[]) {
+  const ids = readers.map((r) => r.libraryId);
+  await primary.pool.query('UPDATE libraries SET created_at = now() - make_interval(days => $2) WHERE id = ANY($1)', [ids, GROWN_DAYS + 1]);
 }
 
 /** A browser signed in to the owner's account, with a library of its own. */
@@ -231,6 +237,7 @@ describe('panels kept for every reader', () => {
   it('keeps a device’s panels once another library’s device sends the same', async () => {
     const app = appWith(fake());
     const [one, two, three] = await Promise.all([reader(app), reader(app), reader(app)]);
+    await grown(one, two, three);
     const id = chapter();
     expect((await one.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
     // The same library again counts once.
@@ -251,6 +258,46 @@ describe('panels kept for every reader', () => {
     // Kept now, the page's panels sent again change nothing.
     expect((await two.b.post(pageOf(id), { round: 7, ...WHOLE })).body).toEqual({ kept: true });
     expect((await one.b.get(pageOf(id))).body.panels).toHaveLength(2);
+  });
+
+  it('doesn’t count two libraries on one network, or on a network of each kind, as one home has both', async () => {
+    const app = appWith(fake());
+    const at = (ip: string) => reader(app, browser(ip, app));
+    const first = await at('198.51.100.7');
+    const sameHome = await at('198.51.100.80');
+    const sameHomeV6 = await at('2001:db8:7::1');
+    const elsewhere = await at('198.51.101.7');
+    await grown(first, sameHome, sameHomeV6, elsewhere);
+    const id = chapter();
+    expect((await first.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    expect((await sameHome.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    expect((await sameHomeV6.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    expect((await elsewhere.b.post(pageOf(id), HALVES)).body).toEqual({ kept: true });
+  });
+
+  it('counts a library’s word only once it’s some days old, whichever of the two is new', async () => {
+    const app = appWith(fake());
+    const [old, fresh, other] = await Promise.all([reader(app), reader(app), reader(app)]);
+    await grown(old, other);
+    const id = chapter();
+    expect((await fresh.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    expect((await old.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    expect((await fresh.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    // What the new one sent waits, and counts once it's old enough.
+    const next = chapter();
+    expect((await fresh.b.post(pageOf(next), HALVES)).body).toEqual({ kept: false });
+    await grown(fresh);
+    expect((await other.b.post(pageOf(next), HALVES)).body).toEqual({ kept: true });
+  });
+
+  it('counts nothing sent from a network that isn’t known, as by an older server', async () => {
+    const app = appWith(fake());
+    const [one, two] = await Promise.all([reader(app), reader(app)]);
+    await grown(one, two);
+    const id = chapter();
+    expect((await one.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
+    await primary.pool.query('UPDATE page_panel_offers SET network = NULL WHERE chapter = $1', [`md:${id}`]);
+    expect((await two.b.post(pageOf(id), HALVES)).body).toEqual({ kept: false });
   });
 
   it('keeps the owner’s device’s panels at once', async () => {

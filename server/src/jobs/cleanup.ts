@@ -210,13 +210,23 @@ export async function purgeOffers(pool: pg.Pool): Promise<number> {
   return r.rowCount ?? 0;
 }
 
+/** How long the answers of writes sent once are kept, far longer than the app goes on sending one again. */
+export const DONE_KEEP_DAYS = 3;
+
+/** Writes done once (lib/once.ts) the app no longer sends again. */
+export async function purgeDone(pool: pg.Pool): Promise<number> {
+  const r = await pool.query('DELETE FROM done_once WHERE at < now() - make_interval(days => $1)', [DONE_KEEP_DAYS]);
+  return r.rowCount ?? 0;
+}
+
 export async function cleanUp(pool: pg.Pool, storage: Storage) {
   const tombstones = await purgeTombstones(pool);
   const files = await cleanFiles(pool, storage);
   const libraries = await expireLibraries(pool, storage);
   const logins = await purgeLogins(pool);
   const offers = await purgeOffers(pool);
-  const detail = { tombstones, ...files, libraries, logins, offers };
-  if (tombstones || files.files || files.rows || libraries || logins || offers) log.info(detail, 'cleaned up');
+  const done = await purgeDone(pool);
+  const detail = { tombstones, ...files, libraries, logins, offers, done };
+  if (tombstones || files.files || files.rows || libraries || logins || offers || done) log.info(detail, 'cleaned up');
   return detail;
 }

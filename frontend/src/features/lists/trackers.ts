@@ -202,11 +202,17 @@ export function takeBack(): Finish | 'refused' | null {
   return { tracker: back.tracker, code: back.code, verifier: asked.verifier };
 }
 
+/**
+ * How long the server is given to swap a login's code: the site is asked twice, 15 s each at most
+ * (server trackers/sites.ts). A code works once, so a server only slow isn't given up for the next one.
+ */
+const SWAP_TIMEOUT = 35_000;
+
 /** Sends the login's code to the server, which keeps the site's tokens. */
 export function finishLogin(f: Finish): Promise<TrackerLinkView> {
   // AniList's login has no verifier.
   let verifier: string | undefined;
   if (f.tracker !== 'anilist') verifier = f.verifier;
   const body = { code: f.code, redirect: returnTo(f.tracker), verifier };
-  return signedIn(() => api.post<TrackerLinkView>(`/v1/trackers/${f.tracker}/connect`, body));
+  return signedIn(() => api.post<TrackerLinkView>(`/v1/trackers/${f.tracker}/connect`, body, SWAP_TIMEOUT));
 }

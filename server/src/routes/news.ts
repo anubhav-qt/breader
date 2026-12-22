@@ -6,6 +6,7 @@ import { newsSeen } from '../db/schema.ts';
 import { parse, readJson } from '../lib/errors.ts';
 import { rateLimit } from '../lib/http.ts';
 import { sessionLibrary } from '../lib/library.ts';
+import { once } from '../lib/once.ts';
 
 /*
  * What's new shows once for an account, an address and a device. The device keeps its own note
@@ -29,9 +30,12 @@ export function newsRoutes(deps: Deps) {
       return c.json<NewsSeenAnswer>({ first: true });
     }
     const rows = who.map((w) => ({ who: w, note }));
-    const added = await deps.db.insert(newsSeen).values(rows).onConflictDoNothing().returning({ who: newsSeen.who });
-    const first = added.length === who.length;
-    return c.json<NewsSeenAnswer>({ first });
+    // Asking marks it shown, so an answer lost on the way is given again to the same ask.
+    const answer = await once(c, deps, async (tx) => {
+      const added = await tx.insert(newsSeen).values(rows).onConflictDoNothing().returning({ who: newsSeen.who });
+      return { first: added.length === who.length };
+    });
+    return c.json<NewsSeenAnswer>(answer);
   });
 
   return r;

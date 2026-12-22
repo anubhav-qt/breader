@@ -355,6 +355,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - A batch entry ("Ch.1-7") counts as all its chapters (`manga/ranges.ts`); a search says `short` (a source didn't answer) and `closest` (near names).
 - A dialog or page of its own goes in a `Piece` (`components/Boundary.tsx`), loaded late with `lazyPiece`: broken, it closes alone.
 - Play waits 20 s for a book's language at most, then asks (`voice/lang.ts`). Right-to-left books only scroll (`onlyScrolling`).
+- A new write that mustn't happen twice goes in `ONCE` (`lib/api.ts`) and through `once` on the server (`lib/once.ts`): the app sends a slow one to the next server too.
 
 ## In progress
 

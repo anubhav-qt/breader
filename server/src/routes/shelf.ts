@@ -43,6 +43,7 @@ import { rateLimit } from '../lib/http.ts';
 import { seal, unseal } from '../lib/seal.ts';
 import { coverState } from '../lib/coverState.ts';
 import { sessionLibrary } from '../lib/library.ts';
+import { once } from '../lib/once.ts';
 import { smallCover } from '../lib/smallCover.ts';
 import { hashKey } from '../lib/session.ts';
 import { grantToken, publicTag, publicToken, readable, savesOf, sharedToken, tokenLibrary, type Opened } from '../lib/shelf.ts';
@@ -264,8 +265,8 @@ export function shelfRoutes(deps: Deps) {
    */
   r.post('/shared/create', rateLimit({ name: 'shared-create', max: 10, windowMs: 3_600_000 }), async (c) => {
     const { name } = parse(SharedCreateRequest, await readJson(c));
-    const key = newLibraryKey();
-    const lib = await db.transaction(async (tx) => {
+    const made = await once(c, deps, async (tx) => {
+      const key = newLibraryKey();
       const [row] = await tx
         .insert(libraries)
         .values({
@@ -277,10 +278,10 @@ export function shelfRoutes(deps: Deps) {
         })
         .returning();
       await tx.insert(librarySettings).values({ libraryId: row.id, prefs: { [LIBRARY_NAME]: name }, rev: 0 });
-      return row;
+      return { token: sharedToken(row, env.KEY_PEPPER), name, key } satisfies SharedCreateResponse;
     });
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ token: sharedToken(lib, env.KEY_PEPPER), name, key } satisfies SharedCreateResponse);
+    return c.json(made);
   });
 
   /** The key of a library made only to share, for anyone it's open to; anyone's own library's stays theirs. */
@@ -394,8 +395,8 @@ export function shelfRoutes(deps: Deps) {
       return c.json({ token: sharedToken(again, env.KEY_PEPPER), name: await nameOf(again.id), of: lib.id } satisfies SharedCopyResponse);
     }
     const name = await nameOf(lib.id);
-    const key = newLibraryKey();
-    const copy = await db.transaction(async (tx) => {
+    const copy = await once(c, deps, async (tx) => {
+      const key = newLibraryKey();
       const [row] = await tx
         .insert(libraries)
         .values({
@@ -410,7 +411,7 @@ export function shelfRoutes(deps: Deps) {
       let prefs = {};
       if (name) prefs = { [LIBRARY_NAME]: name };
       await tx.insert(librarySettings).values({ libraryId: row.id, prefs, rev: 0 });
-      return row;
+      return { id: row.id, keyEpoch: row.keyEpoch };
     });
     await takeIn({ id: copy.id, copyOf: lib.id });
     return c.json({ token: sharedToken(copy, env.KEY_PEPPER), name, of: lib.id } satisfies SharedCopyResponse);
@@ -518,21 +519,25 @@ export function shelfRoutes(deps: Deps) {
   r.post('/shared/answer', rateLimit({ name: 'shared-answer', max: 60, windowMs: 60_000 }), async (c) => {
     const { token, id, give } = parse(SharedAnswerRequest, await readJson(c));
     const { id: libraryId } = await answering(c, token);
-    const [grant] = await db
-      .select({ state: libraryGrants.state })
-      .from(libraryGrants)
-      .where(and(eq(libraryGrants.id, id), eq(libraryGrants.libraryId, libraryId)));
-    if (!grant || (grant.state !== 'asked' && grant.state !== 'given')) throw noAsk();
-    if (give) {
-      const [now] = await db.select({ publicAt: libraries.publicAt }).from(libraries).where(eq(libraries.id, libraryId));
-      if (!now?.publicAt) throw notPublic();
-    }
-    let state: SharedAnswerResponse['state'] = 'refused';
-    if (give) state = 'given';
-    else if (grant.state === 'given') state = 'taken';
-    await db.update(libraryGrants).set({ state, answeredAt: new Date() }).where(eq(libraryGrants.id, id));
+    // An ask said no to is no ask any more, so a no is said once.
+    const answer = await once(c, deps, async (tx) => {
+      const [grant] = await tx
+        .select({ state: libraryGrants.state })
+        .from(libraryGrants)
+        .where(and(eq(libraryGrants.id, id), eq(libraryGrants.libraryId, libraryId)));
+      if (!grant || (grant.state !== 'asked' && grant.state !== 'given')) throw noAsk();
+      if (give) {
+        const [now] = await tx.select({ publicAt: libraries.publicAt }).from(libraries).where(eq(libraries.id, libraryId));
+        if (!now?.publicAt) throw notPublic();
+      }
+      let state: SharedAnswerResponse['state'] = 'refused';
+      if (give) state = 'given';
+      else if (grant.state === 'given') state = 'taken';
+      await tx.update(libraryGrants).set({ state, answeredAt: new Date() }).where(eq(libraryGrants.id, id));
+      return { state };
+    });
     c.header('Cache-Control', 'private, no-store');
-    return c.json({ state } satisfies SharedAnswerResponse);
+    return c.json(answer satisfies SharedAnswerResponse);
   });
 
   /**

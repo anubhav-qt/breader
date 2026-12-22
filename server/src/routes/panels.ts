@@ -6,6 +6,7 @@ import { MangaId, MangaPageQuery, PageVote, PanelSeatAsk, PanelsOffer, PanelVote
 import type { AppEnv, Deps } from '../context.ts';
 import { pageVotes, panelVotes } from '../db/schema.ts';
 import { ApiError, parse, readJson, signedOut } from '../lib/errors.ts';
+import { networkOf } from '../lib/network.ts';
 import { ownerCheck } from '../lib/owner.ts';
 import { readSession } from '../lib/session.ts';
 import { makeKept } from '../panels/kept.ts';
@@ -20,7 +21,7 @@ import { makeKept } from '../panels/kept.ts';
  *
  * Whatever's found is kept for every reader (panels/kept.ts): a page anyone's had is theirs with no
  * seat, a chapter's at once, from the fallback too. A device that finds a page's panels itself sends
- * them, and they're kept once another library's device sends the same. Readers on the same page at
+ * them, and they're kept once another library's device, on another network, sends the same. Readers on the same page at
  * once share the one finding.
  *
  * The owner, reading in the Panels layout, gives each panel found a thumbs up or down (panel_votes),
@@ -147,7 +148,8 @@ export function panelRoutes(deps: Deps) {
     const page = pageOf(c);
     const offer = parse(PanelsOffer, await readJson(c));
     if (offer.round !== p.round) throw new ApiError(409, 'panels_round', `The server keeps round ${p.round} of the panel model's panels.`);
-    const done = await kept.offer(page.chapter, page.n, lib, await owner(c), offer);
+    const from = { libraryId: lib, owner: await owner(c), network: networkOf(c.var.ip, env.KEY_PEPPER) };
+    const done = await kept.offer(page.chapter, page.n, from, offer);
     return c.json({ kept: done } satisfies PanelsOffered);
   });
 

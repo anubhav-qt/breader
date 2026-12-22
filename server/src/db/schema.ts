@@ -734,7 +734,7 @@ export const pagePanelsArchive = pgTable(
 );
 
 /**
- * A page's panels as one library's device found them, until another library's agree (panels/kept.ts).
+ * A page's panels as one library's device found them, until another library's on another network agree (panels/kept.ts).
  * Let go of after 30 days unmatched (jobs/cleanup.ts).
  */
 export const pagePanelOffers = pgTable(
@@ -745,6 +745,8 @@ export const pagePanelOffers = pgTable(
     libraryId: text('library_id').notNull().references(() => libraries.id, { onDelete: 'cascade' }),
     round: integer('round').notNull(),
     data: jsonb('data').notNull(),
+    /** The network it was sent from (lib/network.ts), never the address itself; null when it isn't known. */
+    network: text('network'),
     at: at('at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.chapter, t.n, t.libraryId] }), index('page_panel_offers_at_idx').on(t.at)],
@@ -962,6 +964,21 @@ export const newsSeen = pgTable(
     at: at('at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.who, t.note] })],
+);
+
+/**
+ * Writes the app may send again but that mustn't happen twice (lib/once.ts): a hash of each one's
+ * path and random id, and its answer, sealed. Let go of after some days (jobs/cleanup.ts). Not fed.
+ */
+export const doneOnce = pgTable(
+  'done_once',
+  {
+    mark: text('mark').primaryKey(),
+    /** Null only inside the transaction that does the work. */
+    answer: text('answer'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [index('done_once_at_idx').on(t.at)],
 );
 
 /** Every write to a fed table, in the order the worker must read them: (txid, id). */

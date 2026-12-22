@@ -11,6 +11,8 @@ import { MOST_TRACKER_SERIES, TrackerSeries } from './trackers.ts';
 
 /** Ids made in the browser: book ids (b + 16 hex), sample ids (alice) and UUIDs. */
 export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Not a valid id');
+/** The id of a write that mustn't happen twice (?once=): random, made by the app once for each action. */
+export const OnceId = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/, 'Not a valid id');
 export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/, 'Not a SHA-256 hex digest');
 const Millis = z.number().int().nonnegative();
 

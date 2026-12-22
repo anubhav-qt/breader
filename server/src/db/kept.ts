@@ -58,6 +58,7 @@ export const KEPT: Record<string, Kept> = {
   rec_checks: { again: 'the model is asked again as readers open Browse' },
   page_panels_archive: { again: 'an earlier round of the panel model, kept as a release, finds the same panels' },
   page_panel_offers: { again: 'let go of after 30 days anyway; devices send them again as pages are read' },
+  done_once: { again: 'let go of after 3 days anyway; only an ask sent again within moments needs it' },
   pool_chapters: { again: 'chapters are put in the pool again, under the same names, as they are read' },
   pool_buckets: { again: 'measured again each day' },
   job_runs: { again: 'each job writes its row as it runs' },

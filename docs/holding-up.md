@@ -92,3 +92,10 @@ A text file is read in whatever it was saved in (`frontend/src/books/decode.ts`)
 to left only scrolls (`onlyScrolling`, no Layout in Aa). Play waits 20 s for a language at most (5 s with the server away), then asks, and the
 reader's answer beats the server's. The `ai-langs` job always writes one: `und` when it can't tell, asked again after 30 minutes when the models
 were away, and after a day when the file couldn't be read.
+
+## Writes done once
+
+A write that isn't the same done twice (feedback and its replies, What's new, `/shared/create`, `copy`, `answer`) goes with a random id (`?once=`,
+`ONCE`, `frontend/src/lib/api.ts`), the same on each try. The server does it once, whichever server gets it (`once`, `server/src/lib/once.ts`; `done_once`,
+sealed, 3 days). A device's manga panels count only from a library 3 days old, and agree only with one on another network of the same kind
+(`panels/kept.ts`; `lib/network.ts` keeps a keyed mark, never the address).

@@ -57,7 +57,9 @@ describe('finishing a login', () => {
     for (const tracker of ['anilist', 'mal', 'mangabaka'] as const) {
       post.mockClear();
       await finishLogin({ tracker, code: 'c', verifier: 'v'.repeat(43) });
-      const [path, body] = post.mock.calls[0];
+      const [path, body, timeout] = post.mock.calls[0];
+      // Longer than the server waits for the site: the code can't be sent to a second server.
+      expect(timeout).toBeGreaterThan(30_000);
       expect(path).toBe(`/v1/trackers/${tracker}/connect`);
       let verifier: string | undefined = 'v'.repeat(43);
       if (tracker === 'anilist') verifier = undefined;

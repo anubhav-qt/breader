@@ -8,7 +8,8 @@ import { log } from '../log.ts';
  * seat, or found on a reader's own device and sent. A device's are kept once another library's
  * device sends the same, as two devices agreeing is the same model having read the same page, while
  * one alone could say anything; the owner's are kept at once. Until then they wait in
- * page_panel_offers.
+ * page_panel_offers. Anyone can make two libraries, so the two count only when each is some days old
+ * and they're on different networks (lib/network.ts), of one kind: a home often has one of each.
  *
  * Readers asking for the same page at once share one lookup, and one run of the model, whose
  * answer is kept for them all. The last few thousand pages are kept in memory too.
@@ -17,6 +18,13 @@ import { log } from '../log.ts';
 /** Who vouches for a page's panels. */
 export type By = 'server' | 'owner' | 'agreed';
 type Data = Omit<PagePanels, 'round'>;
+
+/** Who sent a page's panels: their library, whether it's the owner's, and their network's mark (null: not known). */
+export interface Sender {
+  libraryId: string;
+  owner: boolean;
+  network: string | null;
+}
 
 export interface Kept {
   /**
@@ -31,14 +39,17 @@ export interface Kept {
    * however many readers ask at once.
    */
   find(chapter: string, n: number, round: number, find: () => Promise<PagePanels>): Promise<PagePanels>;
-  /** A device's panels for the page, from `libraryId`, the owner's or not; true once they're kept. */
-  offer(chapter: string, n: number, libraryId: string, owner: boolean, p: PagePanels): Promise<boolean>;
+  /** A device's panels for the page, and who sent them; true once they're kept. */
+  offer(chapter: string, n: number, from: Sender, p: PagePanels): Promise<boolean>;
 }
 
 /** Pages kept in memory, a few hundred bytes each. */
 const MEMO = 5000;
 /** How alike two devices' panels must be: every one's box overlapping its match by this much. */
 const AGREE = 0.9;
+
+/** How old a library is before its device's word on a page's panels counts. */
+export const GROWN_DAYS = 3;
 
 /** Whole pixels and three places of sureness: as good as found, and half the size. */
 function dataOf(p: PagePanels): Data {
@@ -153,7 +164,7 @@ export function makeKept(pool: pg.Pool): Kept {
         return found;
       });
     },
-    async offer(chapter, n, libraryId, owner, p) {
+    async offer(chapter, n, { libraryId, owner, network }, p) {
       const had = await get(chapter, n);
       if (had && had.round >= p.round) return true;
       if (owner) {
@@ -162,13 +173,18 @@ export function makeKept(pool: pg.Pool): Kept {
       }
       const data = dataOf(p);
       await pool.query(
-        `INSERT INTO page_panel_offers (chapter, n, library_id, round, data) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (chapter, n, library_id) DO UPDATE SET round = EXCLUDED.round, data = EXCLUDED.data, at = now()`,
-        [chapter, n, libraryId, p.round, JSON.stringify(data)],
+        `INSERT INTO page_panel_offers (chapter, n, library_id, round, data, network) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (chapter, n, library_id) DO UPDATE SET round = EXCLUDED.round, data = EXCLUDED.data, network = EXCLUDED.network, at = now()`,
+        [chapter, n, libraryId, p.round, JSON.stringify(data), network],
       );
       const { rows } = await pool.query<{ data: Data }>(
-        'SELECT data FROM page_panel_offers WHERE chapter = $1 AND n = $2 AND round = $3 AND library_id <> $4',
-        [chapter, n, p.round, libraryId],
+        `SELECT o.data FROM page_panel_offers o
+           JOIN libraries other ON other.id = o.library_id
+           JOIN libraries mine ON mine.id = $4
+          WHERE o.chapter = $1 AND o.n = $2 AND o.round = $3 AND o.library_id <> mine.id
+            AND o.network <> $5 AND left(o.network, 2) = left($5, 2)
+            AND greatest(other.created_at, mine.created_at) < now() - make_interval(days => $6)`,
+        [chapter, n, p.round, libraryId, network, GROWN_DAYS],
       );
       if (!rows.some((r) => alike(r.data, data))) return false;
       await save(chapter, n, p, 'agreed');
