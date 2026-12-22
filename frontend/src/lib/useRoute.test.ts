@@ -132,6 +132,15 @@ describe('the app’s place and the browser’s history', () => {
     expect(window.history.length).toBe(steps);
   });
 
+  it('goes back a step from a place put in another’s stead', async () => {
+    act(() => app.goTo({ name: 'read', id: 'b1' }, null));
+    act(() => app.swap({ name: 'read', id: 'b2' }, null));
+    const steps = window.history.length;
+    await step(() => app.goBack(app.library, null));
+    expect(app.route).toEqual(PERSONAL);
+    expect(window.history.length).toBe(steps);
+  });
+
   it('moves the library under a book with no step of its own', () => {
     act(() => app.goTo({ name: 'read', id: 'b1' }, null));
     act(() => app.openTab('shelf'));

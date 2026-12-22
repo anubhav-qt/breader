@@ -87,10 +87,11 @@ describe('moving a key library into an account', () => {
   it('never takes the account back: its later place stays, with the key library’s further mark', async () => {
     const { home, away, move } = await twoLibraries();
     const b = book();
-    await send(home, putBook(b), readPut(b.id, { progress: 0.3, line: 'Mine.', lastOpened: now, wordsRead: 500, mark: { pos: { section: 3, block: 0, offset: 0 }, progress: 0.3, line: '' } }));
-    await send(away, putBook(b), readPut(b.id, { progress: 0.6, line: 'Theirs.', lastOpened: now - DAY, wordsRead: 90, mark: { pos: { section: 6, block: 0, offset: 0 }, progress: 0.6, line: '' } }));
+    await send(home, putBook(b), readPut(b.id, { pos: { section: 3, block: 0, offset: 0 }, progress: 0.3, line: 'Mine.', lastOpened: now, wordsRead: 500, mark: { pos: { section: 3, block: 0, offset: 0 }, progress: 0.3, line: '' } }));
+    await send(away, putBook(b), readPut(b.id, { pos: { section: 6, block: 0, offset: 0 }, progress: 0.6, line: 'Theirs.', lastOpened: now - DAY, wordsRead: 90, mark: { pos: { section: 6, block: 0, offset: 0 }, progress: 0.6, line: '' } }));
     await move();
     const [{ read }] = (await pull(home)).reads;
+    expect(read.pos).toMatchObject({ section: 3 });
     expect(read).toMatchObject({ progress: 0.3, line: 'Mine.', wordsRead: 500, mark: { progress: 0.6 } });
   });
 
@@ -160,6 +161,19 @@ describe('moving a key library into an account', () => {
     await send(away, putBook(book({ title: 'Two', fileId })), putBook(book({ title: 'Three', fileId })));
     await move();
     expect((await pull(home)).books).toHaveLength(2);
+  });
+
+  it('joins a book both have under one id to itself, not to the account’s other card of the file', async () => {
+    const { home, away, to, from, move } = await twoLibraries();
+    const sha = newSha();
+    const fileId = await file(to, sha);
+    const both = book({ title: 'Both', fileId });
+    const other = book({ title: 'Other card', fileId });
+    await send(home, putBook(both), putBook(other));
+    await send(away, putBook({ ...both, fileId: await file(from, sha) }), readPut(both.id, { progress: 0.4 }));
+    await move();
+    const { reads } = await pull(home);
+    expect(reads.map((r: { bookId: string }) => r.bookId)).toEqual([both.id]);
   });
 
   it('counts a file both have once, takes one the account lost, and drops no book for want of room', async () => {
@@ -311,6 +325,12 @@ describe('moving a key library into an account', () => {
     const before = await pull(home);
     await moveLibrary(primary.pool, from, to, owner);
     expect(await pull(home)).toEqual(before);
+    // Nor one that became another account's as it was asked for.
+    const other = await twoLibraries();
+    const [{ theirs }] = await q('SELECT owner_account_id AS theirs FROM libraries WHERE id = $1', [other.to]);
+    await q('UPDATE libraries SET owner_account_id = NULL WHERE id = $1', [other.to]);
+    await q('UPDATE libraries SET owner_account_id = $2 WHERE id = $1', [other.from, theirs]);
+    await expect(moveLibrary(primary.pool, other.from, to, owner)).rejects.toMatchObject({ code: 'try_again' });
     // Someone else's account never gets it.
     await expect(moveLibrary(primary.pool, from, to, 'someone')).rejects.toMatchObject({ code: 'try_again' });
   });

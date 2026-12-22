@@ -165,4 +165,18 @@ describe('clean-up', () => {
     expect(await deps.storage.head(key)).not.toBeNull();
     expect((await reader.b.get(`/v1/files/${fileId}/link`)).status).toBe(200);
   });
+
+  it('keeps an expired library’s stored file while another row has the same one', async () => {
+    const idle = await registered();
+    const reader = await registered();
+    const fileId = await upload(idle.b);
+    const mine = await upload(reader.b);
+    const key = (await blob(fileId)).r2_key;
+    await q('UPDATE blobs SET r2_key = $2 WHERE id = $1', [mine, key]);
+    await q(`UPDATE libraries SET last_active_at = now() - interval '366 days' WHERE id = $1`, [idle.libraryId]);
+
+    await expireLibraries(primary.pool, deps.storage);
+    expect((await blob(fileId)).status).toBe('deleted');
+    expect(await deps.storage.head(key)).not.toBeNull();
+  });
 });
