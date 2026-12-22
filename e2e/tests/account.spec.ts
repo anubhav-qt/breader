@@ -14,7 +14,7 @@ function linkTo(email: string): string | undefined {
 
 async function openLogin(page: Page) {
   await page.getByRole('button', { name: /^Settings/ }).click();
-  await page.getByRole('button', { name: /^Log in Keep/ }).click();
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
 }
 
 test('a reader makes an account, confirms it, logs out and gets the library back by logging in', async ({ page }) => {

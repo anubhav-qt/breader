@@ -20,8 +20,6 @@ interface Props {
   focusKey?: boolean;
   /** This browser has a library on the server (a key, or logged in), so its own may be public and asked about. */
   hasLibrary: boolean;
-  /** This browser holds its library's key. */
-  hasKey: boolean;
 }
 
 /**
@@ -34,7 +32,7 @@ interface Props {
  * A copy saved from Public asks its original's owner to let the reader change it, with a note or
  * none. The owner sees each ask under that library's row, says yes or no, and can take a yes back.
  */
-export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false, hasLibrary, hasKey }: Props) {
+export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey = false, hasLibrary }: Props) {
   const [renaming, setRenaming] = useState<Showing | null>(null);
   /** The pencil pressed, which has the focus back once the name is done. */
   const pencil = useRef<HTMLButtonElement>(null);
@@ -162,7 +160,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
       setMaking(null);
       onShow(r.token);
       await navigator.clipboard.writeText(r.key).then(
-        () => say(`Made “${r.label}”. Its key is copied: give it to the people it’s for.`),
+        () => say(`Made “${r.label}”. Its key is copied.`),
         () => say(`Made “${r.label}”. Its key: ${r.key}`),
       );
       onClose();
@@ -355,7 +353,6 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
               )}
               {asking === which && (
                 <div className="lm-ask">
-                  <p>Anyone can find and open it.</p>
                   <div>
                     <button type="button" className="btn btn-quiet" onClick={() => setAsking(null)}>Cancel</button>
                     <button type="button" className="btn btn-primary" onClick={() => void publish(which, true)}>Make public</button>
@@ -391,7 +388,7 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
             autoFocus
             value={making}
             maxLength={60}
-            placeholder="Its name, like Book club"
+            placeholder="Name"
             aria-label="Name for the new shared library"
             onChange={(e) => setMaking(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setMaking(null); } }}
@@ -400,11 +397,6 @@ export function LibraryMenu({ sharing, ownCount, onShow, onClose, say, focusKey 
         </form>
       )}
       {error && <p className="lm-error" role="alert">{error}</p>}
-      {hasKey && (
-        <p className="lm-note">
-          Your key opens your whole library. Give it only to people you trust.
-        </p>
-      )}
     </motion.div>
   );
 }

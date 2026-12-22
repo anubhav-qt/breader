@@ -20,7 +20,7 @@ const SCOPES: Array<{ v: Scope; label: string }> = [
 /** The drop up from the bottom line: how far back to go. `read` is how far the reader has really read. */
 export function RevisitMenu({ chapters, current, read, onPick }: { chapters: Chapter[]; current: number; read: number; onPick: (s: Scope) => void }) {
   const sub: Record<Scope, string> = {
-    chapter: chapters.length > 1 ? chapterName(chapters, current) : 'What you’ve read of it',
+    chapter: chapters.length > 1 ? chapterName(chapters, current) : '',
     recent: `From ${chapterName(chapters, Math.max(0, current - 4))}`,
     all: `${Math.round(read * 100)}% of the book`,
   };
@@ -33,7 +33,7 @@ export function RevisitMenu({ chapters, current, read, onPick }: { chapters: Cha
           <button key={s.v} type="button" className="p-item rv-scope" onClick={() => onPick(s.v)}>
             <span className="rv-scope-t">
               <span className="p-item-t">{s.label}</span>
-              <span className="rv-sub">{sub[s.v]}</span>
+              {sub[s.v] && <span className="rv-sub">{sub[s.v]}</span>}
             </span>
           </button>
         ))}
@@ -141,7 +141,7 @@ export function RevisitWindow({ chapters, current, scope, load }: WindowProps) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           enterKeyHint="search"
-          placeholder="A name, a place or a word"
+          placeholder="Find"
           autoComplete="off"
           spellCheck={false}
           aria-label="Find in these notes"

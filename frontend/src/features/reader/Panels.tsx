@@ -30,10 +30,10 @@ function Offline({ remote, at, kept, now, queued, failed, full }: { remote: NonN
         ? `Not all of them came: ${failed}`
         : done.length
           ? `${done.length === 1 ? '1 chapter' : `${done.length} chapters`} kept to read offline, ${mb} MB`
-          : 'Keep chapters in this browser to read them offline.';
+          : '';
   return (
     <div className="p-offline" aria-live="polite">
-      <span>{text}</span>
+      {text && <span>{text}</span>}
       <span className="p-offline-b">
         {now ? (
           <button type="button" onClick={stopKeeping}>Stop</button>
@@ -188,10 +188,9 @@ export function Segmented<T extends string | number>({ label, value, options, on
   label: string;
   value: T;
   /**
-   * `muted`: not ready yet. It looks off, and a tap still reaches onChange, which says why. `line`: a
-   * few words under the name on what it means.
+   * `muted`: not ready yet. It looks off, and a tap still reaches onChange, which says why.
    */
-  options: Array<{ v: T; label: string; content?: Elements; muted?: boolean; line?: string }>;
+  options: Array<{ v: T; label: string; content?: Elements; muted?: boolean }>;
   onChange: (v: T) => void;
   /** Its label said already, by a heading above it: only screen readers hear it here. */
   bare?: boolean;
@@ -214,7 +213,6 @@ export function Segmented<T extends string | number>({ label, value, options, on
             onClick={() => onChange(o.v)}
           >
             {o.content ?? <span className="seg-name">{o.label}</span>}
-            {o.line && <span className="seg-line">{o.line}</span>}
           </button>
         ))}
       </div>
@@ -267,10 +265,9 @@ function ServerPanels({ inPanels }: { inPanels: boolean }) {
           <button type="button" className="tg" role="switch" aria-checked={s.chosen} aria-label="Panels on server" onClick={flip} />
         </div>
       )}
-      {s.seated && !able.panels && <p className="p-note">Breader’s computer finds this manga’s panels, as this device can’t.</p>}
       {s.full && (
         <p className="p-note p-seats" aria-live="polite">
-          {`Breader’s computer is full: ${s.used}/${s.seats} readers are using it. Panels come here once there’s room.`}
+          {`Breader’s computer is full: ${s.used}/${s.seats} readers.`}
         </p>
       )}
     </>
@@ -353,7 +350,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
           <Segmented label="Margins" value={settings.pdfMargins ?? 'trim'} onChange={(v) => update((s) => ({ ...s, pdfMargins: v }))} options={[{ v: 'trim', label: 'Trimmed' }, { v: 'full', label: 'As printed' }]} />
           {pdfId && (
             <>
-              <p className="p-note">Just for this book</p>
+              <p className="p-note">This book</p>
               <Segmented label="Scan" value={pdfLook.sharp ? 'sharp' : 'plain'} onChange={(v) => setPdfLook({ sharp: v === 'sharp' })} options={[{ v: 'plain', label: 'Plain' }, { v: 'sharp', label: 'Sharper' }]} />
               {settings.pdfMargins !== 'full' && (
                 <Segmented label="Gap" value={pdfLook.gap ?? 0} onChange={(v) => setPdfLook({ gap: v as 0 | 1 | 2 })} options={[{ v: 0, label: 'Usual' }, { v: 1, label: 'Less' }, { v: 2, label: 'None' }]} />

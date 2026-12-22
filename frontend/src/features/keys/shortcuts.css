@@ -1,6 +1,5 @@
 /* Settings, Keyboard shortcuts (Shortcuts.tsx). Key caps look as the guide's do. */
 
-.ks-tip { margin: 0 0 14px; font: var(--ui-w) 11.5px/1.35 var(--ui); color: var(--ink-2); }
 .ks-set + .ks-set { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .ks-set h3 { margin: 0 0 6px; font: var(--ui-w-strong) 12px/1.2 var(--ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
 

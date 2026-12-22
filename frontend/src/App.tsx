@@ -1033,7 +1033,7 @@ export default function App() {
   /** A library made while adding: its key goes on the clipboard, to give to the people it's for. */
   const madeLibrary = useCallback((label: string, key: string) => {
     navigator.clipboard.writeText(key).then(
-      () => say(`Made “${label}”. Its key is copied: give it to the people it’s for.`),
+      () => say(`Made “${label}”. Its key is copied.`),
       () => say(`Made “${label}”. Its key: ${key}`),
     );
   }, [say]);
@@ -1966,7 +1966,6 @@ export default function App() {
                   ownCount={ownShared}
                   focusKey={librariesOpen === 'key'}
                   hasLibrary={loggedIn || !!lib.key}
-                  hasKey={!!lib.key}
                   onShow={(which: Showing) => { showLibrary(which); openTab('shelf'); }}
                   onClose={close}
                   say={say}

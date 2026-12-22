@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Modal } from '../../components/Modal';
 import {
-  GROUPS, SHORTCUTS, andList, changeable, comboOf, isChanged, isMac, keyName, readBindings, refused, removeKey, resetAllKeys,
+  GROUPS, SHORTCUTS, andList, changeable, comboOf, isChanged, keyName, readBindings, refused, removeKey, resetAllKeys,
   resetKeys, setKey, shortcut, useBindings, type Held, type Shortcut, type ShortcutId,
 } from './bindings';
 import './shortcuts.css';
@@ -165,7 +165,6 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose} width={560} className="ks">
-      <p className="ks-tip">{`Hold Shift, Alt or ${MOD} while pressing a key to make a combo.`}</p>
       <div ref={body}>
         {GROUPS.map((g) => (
           <section key={g.id} className="ks-set" aria-labelledby={`ks-${g.id}`}>
@@ -182,8 +181,6 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
     </Modal>
   );
 }
-
-const MOD = isMac ? 'Cmd' : 'Ctrl';
 
 const namesOfAll = (ids: ShortcutId[]) => andList(ids.map((h) => shortcut(h).name));
 

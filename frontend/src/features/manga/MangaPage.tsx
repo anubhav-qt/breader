@@ -486,11 +486,6 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     else count = extras ? `${plural(whole, 'chapter')} · ${plural(extras, 'extra')}` : plural(whole, 'chapter');
   }
 
-  // Every copy's in one, as Breader's own.
-  const ready = places.filter((p) => p.state === 'ready').length;
-  let copiesNote = '';
-  if (settled && ready > 1) copiesNote = `Each chapter from the sharpest of ${ready} copies`;
-
   // Oldest first, as they're read; newest first, the numbered ones turned round, the extras after them still.
   const order = chapters.map((_, i) => i);
   if (newest) {
@@ -653,8 +648,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
         <section className="mdc" aria-label="Where it’s read from">
           <div className="mds-ch-head">
             <span>From Breader</span>
-            {!settled && <span className="mdc-note"><Ring size={14} /><span>Finding the best of each chapter</span></span>}
-            {copiesNote && <span className="mdc-note">{copiesNote}</span>}
+            {!settled && <span className="mdc-note"><Ring size={14} /><span className="sr-only">Finding copies…</span></span>}
           </div>
         </section>
 
@@ -673,13 +667,13 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
           <span className="mds-ch-tools">
             {hereAt >= 0 && <button type="button" className="mds-here" onClick={toHere}>{`You’re on Ch. ${here ?? ''}`}</button>}
             {keepableIds.length > 0 && !picking && (
-              <button ref={selectRef} type="button" className="mds-order mds-select" onClick={(e) => startPicking(e.detail === 0)} title="Select chapters to download">
+              <button ref={selectRef} type="button" className="mds-order mds-select" onClick={(e) => startPicking(e.detail === 0)}>
                 <IconSelect />
                 <span>Select</span>
               </button>
             )}
             {chapters.length > 1 && (
-              <button type="button" className="mds-order" onClick={flipOrder} title={newest ? 'Show the first chapter first' : 'Show the latest chapter first'}>
+              <button type="button" className="mds-order" onClick={flipOrder}>
                 <IconOrder />
                 <span>{newest ? 'Newest first' : 'Oldest first'}</span>
               </button>

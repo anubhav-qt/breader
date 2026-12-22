@@ -98,11 +98,9 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
     go();
   };
 
-  // Logged out, the books are only in this browser: what logging in is for, under it.
   let ending = (
-    <button type="button" className="acct-item acct-login" onClick={() => leaveFor(onLogin)}>
+    <button type="button" className="acct-item" onClick={() => leaveFor(onLogin)}>
       <span>Log in</span>
-      <small>Keep your books on every device</small>
     </button>
   );
   if (user && losing) {

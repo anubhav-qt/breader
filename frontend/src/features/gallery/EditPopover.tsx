@@ -56,13 +56,10 @@ function FirstSwitch({ bookId, progress }: { bookId: string; progress: AiProgres
   // The first look is made up, so nothing shows until the server has said.
   if (progress.known === false || progress.stage === 'done') return null;
   return (
-    <>
-      <div className="ep-share">
-        <span className="ep-label" id="ep-first">Do this one first</span>
-        <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby="ep-first" aria-describedby="ep-first-why" onClick={() => setFirstBook(on ? null : bookId).catch(() => {})} />
-      </div>
-      <p className="ep-note" id="ep-first-why">Goes before your other books. Takes a few hours.</p>
-    </>
+    <div className="ep-share">
+      <span className="ep-label" id="ep-first">Do this one first</span>
+      <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby="ep-first" onClick={() => setFirstBook(on ? null : bookId).catch(() => {})} />
+    </div>
   );
 }
 
@@ -382,13 +379,13 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
       {book.source === 'remote' && <Download book={book} />}
       <div className="ep-actions">
         {onChapters && (
-          <button type="button" className="ep-act" title="Its chapters, and the language they’re read in" onClick={onChapters}>
+          <button type="button" className="ep-act" onClick={onChapters}>
             <IconList />
             <span>Chapters</span>
           </button>
         )}
         {onCheck && unsure && (
-          <button type="button" className="ep-act" title="Whether it’s the series on your list" onClick={onCheck}>
+          <button type="button" className="ep-act" onClick={onCheck}>
             <IconCheck />
             <span>Check</span>
           </button>
@@ -398,7 +395,6 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
             type="button"
             className={`ep-act ep-done${finished ? ' is-on' : ''}`}
             aria-pressed={finished}
-            title={finished ? 'Not finished after all' : 'Mark as finished'}
             style={colorVars(book.color)}
             onClick={() => onFinish(!finished)}
           >

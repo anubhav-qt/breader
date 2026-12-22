@@ -124,7 +124,6 @@ label.clbl { display: block; }
 .seg-cards button:hover:not(:disabled, .is-muted, .is-on) { background: var(--r-line); }
 .seg-cards button.is-on { background: var(--r-bg); color: var(--r-fg); box-shadow: inset 0 0 0 1.5px var(--r-fg); }
 .seg-name { font: var(--ui-w-strong) 13px/1.2 var(--ui); }
-.seg-line { font: var(--ui-w) 11.5px/1.3 var(--ui); color: var(--r-mu); text-wrap: balance; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sws { display: flex; gap: 10px; }
 .sw {

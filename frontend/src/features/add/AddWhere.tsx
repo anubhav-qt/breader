@@ -92,12 +92,11 @@ export function AddWhere({ onChoose, onCreated }: Props) {
                 autoFocus
                 value={name}
                 maxLength={60}
-                placeholder="Its name, like Book club"
+                placeholder="Name"
                 aria-label="Name for the new shared library"
                 onChange={(e) => setName(e.target.value)}
               />
             )}
-            {making && <p className="add-found">It gets its own key, to give to the people it’s for.</p>}
             {error && <p className="add-error" role="alert">{error}</p>}
           </div>
         )}

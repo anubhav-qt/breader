@@ -19,18 +19,18 @@ export function AddWhat({ onBooks, onManga, onList, onClose }: Props) {
       <div className="add-choices">
         <button type="button" className="add-choice" onClick={onBooks}>
           <IconAddBook />
-          <span><b>Books</b><span>EPUB, PDF, TXT, Markdown or CBZ, or pasted text.</span></span>
+          <span><b>Books</b></span>
           <IconChevron className="add-go" />
         </button>
         <button type="button" className="add-choice" disabled={!onManga} onClick={onManga ?? undefined}>
           <IconSearch />
-          <span><b>Manga</b><span>{onManga ? 'Find a series in Browse.' : 'The laptop has nowhere to find manga right now.'}</span></span>
+          <span><b>Manga</b>{!onManga && <span>Breader’s computer can’t look for manga right now.</span>}</span>
           <IconChevron className="add-go" />
         </button>
         {onList && (
           <button type="button" className="add-choice" onClick={onList}>
             <IconDownload />
-            <span><b>Lists</b><span>From AniList, MyAnimeList or MangaBaka.</span></span>
+            <span><b>Lists</b></span>
             <IconChevron className="add-go" />
           </button>
         )}

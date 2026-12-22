@@ -14,7 +14,7 @@ export function WhoReads({ shared, many = false, onChange }: { shared: boolean; 
         </button>
         <button type="button" role="radio" aria-checked={shared} className={`add-choice${shared ? ' is-on' : ''}`} onClick={() => onChange(true)}>
           <IconPeople />
-          <span><b>Shared with your key</b><span>Only public domain, or yours to share.</span></span>
+          <span><b>Shared with your key</b></span>
           <i className="add-radio" />
         </button>
       </div>

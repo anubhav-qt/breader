@@ -6,7 +6,7 @@ import { Choice, Step } from '../../components/Steps';
 import { DotIcon } from '../reader/chrome/parts';
 import { BACK, ON, PAUSE, PLAY } from '../reader/chrome/icons';
 import { voiceByKey } from '../reader/voice/catalog';
-import { audiobookVoice, handheld } from '../reader/voice/prefs';
+import { audiobookVoice } from '../reader/voice/prefs';
 import { LANG_CHOICES, OTHER, pickedLang, setPickedLang, speaksNow } from '../reader/voice/lang';
 import { measure, setMode, useSpeed, type Mode } from './speed';
 import {
@@ -151,7 +151,6 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
   if (asking && !picked) ready = false;
   if (asking && picked === OTHER) ready = false;
   const est = (md: Mode) => `~${minutes(timeToMake(words * left, engine, md))}`;
-  const phone = handheld();
 
   const go = async () => {
     setStarting(true);
@@ -175,8 +174,8 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
         <p className="ab-now">{voice && <b>{voice.name}</b>}<span>{size}</span></p>
       )}
       <Step n={1} title="Speed">
-        <Choice on={mode === 'max'} name="Maximum" line={`${est('max')} · uses the whole ${phone ? 'phone' : 'computer'}`} onPick={() => setMode('max')} />
-        <Choice on={mode === 'min'} name="Minimal" line={`${est('min')} · leaves room for other apps`} onPick={() => setMode('min')} />
+        <Choice on={mode === 'max'} name="Maximum" line={est('max')} onPick={() => setMode('max')} />
+        <Choice on={mode === 'min'} name="Minimal" line={est('min')} onPick={() => setMode('min')} />
       </Step>
       {asking && (
         <Step n={2} title="Language" className="ab-langs">
@@ -190,7 +189,6 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
         </button>
         {onBack && <button type="button" className="btn btn-ghost" onClick={onBack}>Back</button>}
       </div>
-      <p className="ab-note">Made on this device while Breader is open, and kept in this browser until you export it; clearing site data removes it.</p>
     </div>
   );
 }
@@ -224,7 +222,7 @@ function Making({ book, engine, m, first, onCarryOn, lead, children }: {
   let line: string;
   if (m.state === 'making') {
     if (stage) line = stage;
-    else if (first && made === 0 && chapters > 1) line = `Chapter 1 in ${togo(firstEnd - m.done)}: listen then, or wait for the whole book`;
+    else if (first && made === 0 && chapters > 1) line = `Chapter 1 in ${togo(firstEnd - m.done)}`;
     else if (chapters > 1) line = `${made} of ${chapters} chapters made · the rest in ${togo(m.total - m.done)}`;
     else line = `${Math.round(p * 100)}% · ready in ${togo(m.total - m.done)}`;
   } else if (m.state === 'paused') {
@@ -338,9 +336,7 @@ function PlayerView({ book, engine, ab, hear, onEngine, onOther, onCarryOn }: {
           <RemoveButton id={book.id} engine={engine} />
         </div>
       )}
-      <p className="ab-note">
-        {ready ? `${megabytes(m.bytes / 1e6)} · in this browser only. Export the MP3 to keep it for good.` : 'Export the MP3 once it’s all made.'}
-      </p>
+      {ready && <p className="ab-note">{megabytes(m.bytes / 1e6)}</p>}
     </div>
   );
 }

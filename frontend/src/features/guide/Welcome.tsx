@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Piece } from '../../components/Boundary';
 import { IconChevron, IconDownload, IconPaste, IconPlus, IconSearch } from '../../components/icons';
 import { ImportProgress } from '../lists/ImportProgress';
@@ -18,8 +18,6 @@ const Demo = lazyPiece(() => import('./Demo').then((m) => ({ default: m.Demo }))
  */
 
 type Act = { label: string; run: () => void } | null;
-
-const hasMouse = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /** The cards; a tap on one shows how it's done, with `actOf` its button. */
 function Cards({ list, actOf }: { list: Card[]; actOf: (id: DemoId) => Act }) {
@@ -77,7 +75,6 @@ function mangaAct(id: DemoId, run: { onBrowse: (() => void) | null; onAdd: () =>
 
 /** Your own books, none yet. */
 export function WelcomeBooks({ onAdd, onPaste, onPublic, onGuide }: { onAdd: () => void; onPaste: () => void; onPublic: () => void; onGuide: () => void }) {
-  const mouse = useMemo(hasMouse, []);
   return (
     <div className="wl">
       <Cards list={BOOKS} actOf={(id) => booksAct(id, { onAdd, onPaste, onPublic })} />
@@ -87,7 +84,6 @@ export function WelcomeBooks({ onAdd, onPaste, onPublic, onGuide }: { onAdd: () 
         <button type="button" className="btn btn-primary wl-main" onClick={onAdd}><IconPlus /><span> Add a book</span></button>
         <button type="button" className="btn btn-quiet wl-second" onClick={onPaste}><IconPaste /><span> Paste text</span></button>
       </div>
-      {mouse && <span className="wl-note">or drop files anywhere here</span>}
     </div>
   );
 }
@@ -110,14 +106,11 @@ export function WelcomeManga({ onBrowse, onList, onAdd, onPublic, onGuide }: { o
   );
 }
 
-/** Your shared books, none yet: what sharing is, and the two ways in. */
+/** Your shared books, none yet: the two ways in. */
 export function WelcomeShared({ manga, onShare, onOpen, onGuide }: { manga: boolean; onShare: () => void; onOpen: () => void; onGuide: () => void }) {
   return (
     <div className="wl">
       <h1 className="wl-h">Share with people you trust</h1>
-      <p className="wl-p">
-        {`${manga ? 'Manga' : 'Books'} you share show here. Anyone with your key can read them and keep a copy.`}
-      </p>
       <div className="wl-acts">
         <button type="button" className="btn btn-primary wl-main" onClick={onShare}><IconPlus /><span>{` ${manga ? 'Share a manga' : 'Share a book'}`}</span></button>
         <button type="button" className="btn btn-quiet wl-second" onClick={onOpen}>Open someone’s library</button>

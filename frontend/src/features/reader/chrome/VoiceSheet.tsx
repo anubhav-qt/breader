@@ -49,14 +49,14 @@ const SOON: Record<Soon, string> = {
 };
 /** 1 voice, 2 (hers and his), or a voice for each character. */
 type Count = 1 | 2 | 'cast';
-const counts = (ready: boolean, castReady: boolean): Array<{ v: Count; label: string; muted?: boolean; line: string }> => [
-  { v: 1, label: '1 voice', line: 'One for all' },
-  { v: 2, label: '2 voices', muted: !ready, line: 'Hers and his' },
-  { v: 'cast', label: 'Characters', muted: !castReady, line: 'One each' },
+const counts = (ready: boolean, castReady: boolean): Array<{ v: Count; label: string; muted?: boolean }> => [
+  { v: 1, label: '1 voice' },
+  { v: 2, label: '2 voices', muted: !ready },
+  { v: 'cast', label: 'Characters', muted: !castReady },
 ];
-const MODES: Array<{ v: Mode; label: string; line: string }> = [
-  { v: 'normal', label: 'Normal', line: 'A voice reads aloud' },
-  { v: 'immersive', label: 'Immersive', line: 'Words light up as it reads' },
+const MODES: Array<{ v: Mode; label: string }> = [
+  { v: 'normal', label: 'Normal' },
+  { v: 'immersive', label: 'Immersive' },
 ];
 
 const mb = (n: number) => `${n > 0 && n < 500_000 ? '<1' : Math.round(n / 1e6)} MB`;
@@ -262,7 +262,6 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
           {characters && <CastSection book={bookId} design={round.cast} playing={playing} engine={ENGINE} lang={shown}>{null}</CastSection>}
           {/* A phone picks where it reads. Anything else: this device when it keeps up, else Breader's computer (able.ts). */}
           {phone && speech.allowed && <OnServer />}
-          {server && !phone && <p className="p-note vs-where">Breader’s computer reads this aloud, as this device is too slow to keep up.</p>}
         </Step>
       )}
       <Step n={speedN} title={mode === 'immersive' ? 'Pace' : 'Speed'}>
@@ -350,7 +349,7 @@ export function NotYet({ what, off, onAi, onClose }: { what: Soon; off: boolean;
           <p className="p-note" aria-live="polite">{off ? 'Once on, it stays on.' : 'In the queue.'}</p>
         </>
       ) : (
-        <p className="p-note">{off ? 'Turn on AI from its ⋯ in your library.' : 'In the queue.'}</p>
+        <p className="p-note">{off ? 'The AI is off.' : 'In the queue.'}</p>
       )}
       <button type="button" className="vs-go" ref={asked ? undefined : first} onClick={onClose}>{asked && off ? 'Not now' : 'I’ll wait'}</button>
     </MiddleCard>

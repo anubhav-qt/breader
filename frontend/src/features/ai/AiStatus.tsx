@@ -245,7 +245,7 @@ export function AiSwitch({ id, label, note, why, on, locked = false, p, book, st
         <button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={`${id}-l`} aria-describedby={why ? `${id}-why` : undefined} disabled={locked} onClick={() => onChange(!on)} />
       </div>
       {note && <p className="ai-else">{note}</p>}
-      {offer ? <Offer design={ai} on={on} compact={compact} /> : <Status p={shown} design={ai} book={book} compact={compact} />}
+      {offer ? <Offer design={ai} compact={compact} /> : <Status p={shown} design={ai} book={book} compact={compact} />}
       {why && <p className="ai-why" id={`${id}-why`}>{why}</p>}
     </div>
   );
@@ -269,17 +269,10 @@ export function BookAiSwitch({ bookId, color, on, label, note, why, progress, on
 }
 
 /** What it unlocks, before it's on: the same parts each design shows once it is, all still to come. */
-function Offer({ design, on, compact = false }: { design: AiDesign; on: boolean; compact?: boolean }) {
+function Offer({ design, compact = false }: { design: AiDesign; compact?: boolean }) {
   const none: AiProgress = { stage: 'off', features: { two: 'waiting', cast: 'waiting', music: 'waiting', revisit: 'waiting' } };
   if (design === 'A') return <Tiles p={none} compact={compact} />;
-  if (design === 'B') {
-    return (
-      <div className="ai-status">
-        <Meter p={none} />
-        {on && <span className="ai-sub">In the queue once added</span>}
-      </div>
-    );
-  }
+  if (design === 'B') return <div className="ai-status"><Meter p={none} /></div>;
   if (design === 'C') return <p className="ai-offer">2 voices · Characters · Music · Revisit</p>;
   if (design === 'D') return <Steps p={none} />;
   return <p className="ai-note">{OFFER}</p>;

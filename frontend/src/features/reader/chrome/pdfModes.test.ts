@@ -84,9 +84,9 @@ describe('with Immersive picked', () => {
 
   it('any other book still offers it', () => {
     setCanLight(true);
-    expect(playRow('flow')).toContain('Voices, speed and Immersive');
-    expect(sheet(true, nothing)).toContain('Words light up as it reads');
-    expect(sheet(true)).toContain('Words light up as it reads');
+    expect(playRow('flow')).toContain('Voices and modes');
+    expect(sheet(true, nothing)).toContain('Immersive');
+    expect(sheet(true)).toContain('Immersive');
   });
 
   it('a PDF’s keys leave out the light’s, and keep the rest', () => {

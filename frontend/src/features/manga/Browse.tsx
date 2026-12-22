@@ -58,10 +58,10 @@ const SORTS: Array<{ v: BrowseSort; label: string }> = [
   { v: 'rated', label: 'Top rated' },
 ];
 
-const KINDS: Array<{ v: MangaKind; label: string; about: string }> = [
-  { v: 'manga', label: 'Manga', about: 'Manga: from Japan' },
-  { v: 'manhwa', label: 'Manhwa', about: 'Manhwa: from Korea, mostly webtoons' },
-  { v: 'manhua', label: 'Manhua', about: 'Manhua: from China' },
+const KINDS: Array<{ v: MangaKind; label: string }> = [
+  { v: 'manga', label: 'Manga' },
+  { v: 'manhwa', label: 'Manhwa' },
+  { v: 'manhua', label: 'Manhua' },
 ];
 const SHOWN_KINDS = KINDS.map((k) => k.v);
 
@@ -782,13 +782,13 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           <div className="mdx-right">
             <div className="mdx-dots" role="group" aria-label="Show">
               {KINDS.map((k) => (
-                <button key={k.v} type="button" className="mdx-dot" aria-pressed={kinds.includes(k.v)} title={k.about} onClick={() => flipKind(k.v)}>
+                <button key={k.v} type="button" className="mdx-dot" aria-pressed={kinds.includes(k.v)} onClick={() => flipKind(k.v)}>
                   <span className="mdx-led" />
                   <span>{k.label}</span>
                 </button>
               ))}
               <span className="mdx-rule" />
-              <button type="button" className="mdx-dot" aria-pressed={prefs.adult} title={prefs.adultOnly ? 'Series for adults only' : 'Series for adults too'} onClick={flip18}>
+              <button type="button" className="mdx-dot" aria-pressed={prefs.adult} onClick={flip18}>
                 <span className="mdx-led" />
                 <span>{prefs.adultOnly ? '18+ only' : '18+'}</span>
               </button>
@@ -819,7 +819,6 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
           {asking18 && (
             <Modal title="Show 18+ series" onClose={() => onAsking18(false)} width={420}>
               <div className="rm">
-                <p className="rm-ask">Only series for adults, or mixed in with everything else?</p>
                 <div className="rm-actions">
                   <button type="button" className="btn btn-quiet" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: false }); }}>Mixed</button>
                   <button type="button" className="btn btn-primary" onClick={() => { onAsking18(false); set({ adult: true, adultOnly: true }); }}>Only 18+</button>

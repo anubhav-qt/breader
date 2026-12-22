@@ -115,7 +115,7 @@ export function PlayBar({ book, narration, immersion, transport, panel, body, mu
   const speed = main && <Speed />;
   // In Immersive, play lights the words; a voice reading them is a button of its own.
   const aloud = immersion && narration && !narration.playing && !immersion.running && (
-    <button type="button" className="pl-chip" onClick={narration.toggle} data-tip="Read aloud, from where you pick">
+    <button type="button" className="pl-chip" onClick={narration.toggle}>
       <DotIcon rows={PLAY} />
       <span>Voice</span>
     </button>
@@ -255,11 +255,9 @@ function mainAction(narration: Props['narration'], immersion: Props['immersion']
   if (immersion?.running) return { icon: PAUSE, label: 'Pause the light', word: 'Pause', act: immersion.pause };
   if (immersion) {
     const word = immersion.begun ? 'Continue' : 'Begin';
-    let label = `${word}: light the words at your pace`;
-    if (immersion.voice) label = `${word}: a voice reads as the words light up`;
-    return { icon: PLAY, label, word, act: immersion.choose };
+    return { icon: PLAY, label: word, word, act: immersion.choose };
   }
-  if (narration) return { icon: PLAY, label: 'Read aloud from here', word: 'Listen', act: narration.toggle };
+  if (narration) return { icon: PLAY, label: 'Read aloud', word: 'Listen', act: narration.toggle };
   return null;
 }
 
@@ -331,11 +329,7 @@ function Speed() {
 
 function VoicesButton({ open, canImmerse, dot, onClick }: { open: boolean; canImmerse: boolean; dot: boolean; onClick: () => void }) {
   let name = 'Voices';
-  let tip = 'Voices and speed';
-  if (canImmerse) {
-    name = 'Voices and modes';
-    tip = 'Voices, speed and Immersive';
-  }
+  if (canImmerse) name = 'Voices and modes';
   return (
     <button
       type="button"
@@ -344,7 +338,7 @@ function VoicesButton({ open, canImmerse, dot, onClick }: { open: boolean; canIm
       aria-label={name}
       aria-expanded={open}
       aria-haspopup="dialog"
-      data-tip={tip}
+      data-tip={name}
     >
       <DotIcon rows={VOICES} />
     </button>
@@ -354,8 +348,8 @@ function VoicesButton({ open, canImmerse, dot, onClick }: { open: boolean; canIm
 /** E's tray: Normal or Immersive, as a small switch. */
 function ModeSwitch({ mode, onPick }: { mode: 'normal' | 'immersive'; onPick: (m: 'normal' | 'immersive') => void }) {
   const options: Array<Option<'normal' | 'immersive'>> = [
-    { v: 'normal', label: 'Normal', tip: 'The page as it is, the voice reading along' },
-    { v: 'immersive', label: 'Immersive', tip: 'The page dims, and the words light up as you read' },
+    { v: 'normal', label: 'Normal' },
+    { v: 'immersive', label: 'Immersive' },
   ];
   return <Ways label="Mode" now={mode} options={options} onPick={onPick} />;
 }
@@ -363,7 +357,6 @@ function ModeSwitch({ mode, onPick }: { mode: 'normal' | 'immersive'; onPick: (m
 interface Option<T> {
   v: T;
   label: string;
-  tip: string;
 }
 
 /**
@@ -406,7 +399,7 @@ function Ways<T extends string>({ label, now, options, onPick, className = '' }:
     <>
       <span className={`pl-seg pl-wide ${className}`} role="radiogroup" aria-label={label}>
         {options.map((o) => (
-          <button key={o.v} type="button" role="radio" aria-checked={now === o.v} className={now === o.v ? 'is-on' : ''} onClick={() => onPick(o.v)} data-tip={o.tip}>
+          <button key={o.v} type="button" role="radio" aria-checked={now === o.v} className={now === o.v ? 'is-on' : ''} onClick={() => onPick(o.v)}>
             {icon(o.v)}
             <span>{o.label}</span>
           </button>
@@ -474,19 +467,19 @@ function Split({ mode, canImmerse, narration, immersion, loading, onListen, onLi
   return (
     <>
       {narration && (
-        <button type="button" className={`pl-pill${listening ? ' is-on' : ''}`} onClick={onListen} data-tip="The voice reads the page as it is">
+        <button type="button" className={`pl-pill${listening ? ' is-on' : ''}`} onClick={onListen}>
           <DotIcon rows={listenIcon} />
           <span>{listenWord}</span>
         </button>
       )}
       {canImmerse && (
         <span className={`pl-pill-wrap${immersion ? ' is-on' : ''}`}>
-          <button type="button" className={`pl-pill is-light${immersion ? ' is-on' : ''}`} onClick={onLight} data-tip="The page dims, and the words light up as you read">
+          <button type="button" className={`pl-pill is-light${immersion ? ' is-on' : ''}`} onClick={onLight}>
             <DotIcon rows={lightIcon} />
             <span>{lightWord}</span>
           </button>
           {immersion && (
-            <button type="button" className="pl-pill-x" onClick={onLeave} aria-label="Leave Immersive" data-tip="Back to the page as it is">
+            <button type="button" className="pl-pill-x" onClick={onLeave} aria-label="Leave Immersive" data-tip="Leave Immersive">
               <DotIcon rows={CROSS} />
             </button>
           )}
@@ -502,7 +495,7 @@ function LeaveTag({ onLeave }: { onLeave: () => void }) {
     <span className="pl-tag">
       <DotIcon rows={LIGHT} />
       <span>Immersive</span>
-      <button type="button" className="pl-tag-x" onClick={onLeave} aria-label="Leave Immersive" data-tip="Back to the page as it is">
+      <button type="button" className="pl-tag-x" onClick={onLeave} aria-label="Leave Immersive" data-tip="Leave Immersive">
         <DotIcon rows={CROSS} />
       </button>
     </span>
@@ -536,7 +529,7 @@ function Nudge({ going, onTry }: { going: boolean; onTry: () => void }) {
           transition={springs.snappy}
         >
           <DotIcon rows={LIGHT} />
-          <Typed text="Try Immersive: the page dims and the words light up as you read." />
+          <Typed text="Try Immersive?" />
           <button type="button" className="i3-begin" onClick={() => { finish(); onTry(); }}>Try it</button>
           <button type="button" className="pl-nudge-x" onClick={finish} aria-label="Not now">
             <DotIcon rows={CROSS} />
@@ -612,13 +605,11 @@ function ImmersiveCard({ wrap, voice, canListen, music, onAi, onPick, onClose }:
         <button type="button" role="radio" aria-checked={!voice} className={voice ? '' : 'is-on'} onClick={() => onPick(false)}>
           <DotIcon rows={LIGHT} />
           <b>Read</b>
-          <span>The words light up at your pace</span>
         </button>
         {canListen && (
           <button type="button" role="radio" aria-checked={voice} className={voice ? 'is-on' : ''} onClick={() => onPick(true)}>
             <DotIcon rows={PLAY} />
             <b>Listen</b>
-            <span>A voice reads them as they light up</span>
           </button>
         )}
       </div>
@@ -641,9 +632,9 @@ function Modes({ now, canListen, canImmerse, onPick }: {
   canImmerse: boolean;
   onPick: (v: Way) => void;
 }) {
-  const options: Array<Option<Way>> = [{ v: 'read', label: 'Read', tip: 'Just the page' }];
-  if (canListen) options.push({ v: 'listen', label: 'Listen', tip: 'The voice reads the page as it is' });
-  if (canImmerse) options.push({ v: 'immersive', label: 'Immersive', tip: 'The page dims, and the words light up as you read' });
+  const options: Array<Option<Way>> = [{ v: 'read', label: 'Read' }];
+  if (canListen) options.push({ v: 'listen', label: 'Listen' });
+  if (canImmerse) options.push({ v: 'immersive', label: 'Immersive' });
   if (options.length < 2) return null;
   return <Ways label="How to read" now={now} options={options} onPick={onPick} className="pl-modes" />;
 }
@@ -688,14 +679,14 @@ function Peek({ bits, mode, canImmerse, narration, immersion, panel, aloud, voic
     strip = (
       <>
         {narration && (
-          <button type="button" className="pl-word" onClick={onListen} data-tip="The voice reads the page as it is">
+          <button type="button" className="pl-word" onClick={onListen}>
             <DotIcon rows={PLAY} />
             <span>Listen</span>
           </button>
         )}
         {canImmerse && narration && <span className="pl-sep" aria-hidden="true">·</span>}
         {canImmerse && (
-          <button type="button" className={`pl-word${immersion ? ' is-on' : ''}`} onClick={onLight} data-tip="The page dims, and the words light up as you read">
+          <button type="button" className={`pl-word${immersion ? ' is-on' : ''}`} onClick={onLight}>
             <DotIcon rows={LIGHT} />
             <span>{lightWord}</span>
           </button>
@@ -707,7 +698,7 @@ function Peek({ bits, mode, canImmerse, narration, immersion, panel, aloud, voic
     <>
       <span className="pl-strip">
         {strip}
-        <button type="button" className={`pl-icon pl-up${open ? ' is-open' : ''}`} onClick={() => setOpen(!open)} aria-label="More" aria-expanded={open} data-tip="Play, the mode and the voices">
+        <button type="button" className={`pl-icon pl-up${open ? ' is-open' : ''}`} onClick={() => setOpen(!open)} aria-label="More" aria-expanded={open} data-tip="More">
           <DotIcon rows={UP} />
         </button>
       </span>

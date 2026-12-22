@@ -15,7 +15,7 @@ import { hintText, readyText } from '../../ai/words';
 import { useRound } from '../../design/round';
 import type { Paragraph, Sentence } from '../narration';
 import type { Asleep } from '../sleep';
-import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES, VOICES } from './icons';
+import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES } from './icons';
 import { SpeakerChip } from './Cast';
 import { useGiveFocusBack, useTakeFocus } from './dropFocus';
 import { ChapterLabel, CloseDots, Digits, DotIcon, Typed } from './parts';
@@ -143,7 +143,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
       </div>
     );
   } else if (kept) {
-    ask = <span className="i3-say" role="status"><Typed text="Kept. Change it in" /><DotIcon rows={VOICES} /></span>;
+    ask = <span className="i3-say" role="status"><Typed text="Kept." /></span>;
   }
 
   // What the AI has just made, said for a moment; and in the note design, where it is, on opening and as it moves on.
@@ -165,25 +165,25 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   return (
     <>
       <div ref={headRef} className={`i3-head${head || panel ? ' is-on' : ''}`} onPointerEnter={() => setHead(true)} onPointerLeave={() => setHead(false)}>
-        <button type="button" className="i3-side" onClick={onBack} aria-label="Back to library" data-tip="Back to your books"><span>‹</span><span className="i3-back-word"> Library</span></button>
-        <button type="button" className={`i3-mid${panel === 'toc' ? ' is-open' : ''}`} onClick={() => toggle('toc')} aria-label={`Contents. ${label}`} aria-expanded={panel === 'toc'} data-tip="The chapters, to jump to one">
+        <button type="button" className="i3-side" onClick={onBack} aria-label="Back to library" data-tip="Library"><span>‹</span><span className="i3-back-word"> Library</span></button>
+        <button type="button" className={`i3-mid${panel === 'toc' ? ' is-open' : ''}`} onClick={() => toggle('toc')} aria-label={`Contents. ${label}`} aria-expanded={panel === 'toc'} data-tip="Contents">
           <Typed text={label} />
           <span className="i3-caret" aria-hidden="true">▾</span>
         </button>
         <div className="i3-ends">
           <AiHeadButton p={aiProgress} book={bookId} open={panel === 'ai'} onClick={() => toggle('ai')} />
           {search && (
-            <button type="button" className={`i3-side i3-icon${panel === 'find' ? ' is-open' : ''}`} onClick={() => toggle('find')} aria-label="Search the book" aria-expanded={panel === 'find'} aria-haspopup="dialog" data-tip="Find words in the book">
+            <button type="button" className={`i3-side i3-icon${panel === 'find' ? ' is-open' : ''}`} onClick={() => toggle('find')} aria-label="Search the book" aria-expanded={panel === 'find'} aria-haspopup="dialog" data-tip="Search">
               <DotIcon rows={SEARCH} />
             </button>
           )}
           {manga?.coloured && (
-            <button type="button" className={`i3-side i3-icon i3-coloured${manga.coloured.on ? ' is-open' : ''}`} onClick={manga.coloured.toggle} aria-label="Coloured" aria-pressed={manga.coloured.on} data-tip={manga.coloured.on ? 'Back to the pages as they were' : 'The pages in colour'}>
+            <button type="button" className={`i3-side i3-icon i3-coloured${manga.coloured.on ? ' is-open' : ''}`} onClick={manga.coloured.toggle} aria-label="Coloured" aria-pressed={manga.coloured.on} data-tip="Coloured">
               <DotIcon rows={SWATCHES} />
             </button>
           )}
-          <button type="button" className={`i3-side i3-aa${panel === 'look' ? ' is-open' : ''}`} onClick={() => toggle('look')} aria-label="Appearance" aria-expanded={panel === 'look'} data-tip={book.kind === 'manga' ? 'Layout, direction and theme' : 'Typeface, size, spacing and theme'}>Aa</button>
-          <button type="button" className={`i3-side i3-icon${focus.on ? ' is-open' : ''}`} onClick={focus.toggle} aria-label="Full screen" aria-pressed={focus.on} data-tip={focus.on ? 'Leave full screen' : `Just the ${book.kind === 'manga' ? 'pages' : 'words'}, on the whole screen`}>
+          <button type="button" className={`i3-side i3-aa${panel === 'look' ? ' is-open' : ''}`} onClick={() => toggle('look')} aria-label="Appearance" aria-expanded={panel === 'look'} data-tip="Appearance">Aa</button>
+          <button type="button" className={`i3-side i3-icon${focus.on ? ' is-open' : ''}`} onClick={focus.toggle} aria-label="Full screen" aria-pressed={focus.on} data-tip={focus.on ? 'Leave full screen' : 'Full screen'}>
             <DotIcon rows={focus.on ? SHRINK : GROW} />
           </button>
         </div>

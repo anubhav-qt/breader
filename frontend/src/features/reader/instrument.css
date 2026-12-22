@@ -565,7 +565,6 @@
 .vs-step-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--r-fill); color: var(--r-mu); font-size: 11px; font-variant-numeric: tabular-nums; }
 .vs-step-b > :last-child { margin-bottom: 18px; }
 .vs-step-b > .ctl + .ctl.tgrow { margin-top: -4px; }
-.vs-where { margin: -6px 0 18px; }
 .vs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--read); font-size: 22px; line-height: 1; }
 .vs-tag { margin-left: auto; padding-left: 8px; font: var(--ui-w) 11.5px/1 var(--ui); letter-spacing: 0.06em; color: var(--r-mu); }
 .vs-hear { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; font-size: 12px; color: var(--r-mu); transition: color 140ms ease, background-color 140ms ease; }

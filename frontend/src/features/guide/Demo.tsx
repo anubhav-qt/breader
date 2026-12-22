@@ -551,8 +551,8 @@ function useAudiobookScene({ narrow }: { narrow: boolean }) {
               <div className="ab-make">
                 <p className="ab-now"><b>Everly</b><span> · 120 MB</span></p>
                 <Step n={1} title="Speed">
-                  <Choice on name="Maximum" line="~29 min · uses the whole computer" onPick={noop} />
-                  <Choice name="Minimal" line="~1½ h · leaves room for other apps" onPick={noop} />
+                  <Choice on name="Maximum" line="~29 min" onPick={noop} />
+                  <Choice name="Minimal" line="~1½ h" onPick={noop} />
                 </Step>
                 <div className="ab-actions"><button type="button" className="btn btn-primary ab-go is-wide">Download as audiobook</button></div>
               </div>
@@ -721,7 +721,6 @@ function SharedList({ pub }: { pub: 'off' | 'asking' | 'on' }) {
           <button type="button" className="lm-icon"><IconPencil /></button>
           {pub === 'asking' && (
             <div className="lm-ask">
-              <p>Anyone can find and open it.</p>
               <div>
                 <button type="button" className="btn btn-quiet">Cancel</button>
                 <button type="button" className="btn btn-primary dm-make">Make public</button>

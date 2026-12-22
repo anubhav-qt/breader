@@ -34,7 +34,7 @@ test('Personal, a book and the login window', async ({ page }) => {
   await check(page, 'Personal');
   await page.getByRole('button', { name: /^Settings/ }).click();
   await check(page, 'Settings');
-  await page.getByRole('button', { name: /^Log in Keep/ }).click();
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await check(page, 'Log in');
   await page.keyboard.press('Escape');
   await openBook(page);
@@ -51,7 +51,7 @@ test('Public, Browse and a series’ chapter', async ({ page, context }) => {
   await page.getByRole('tab', { name: /^Personal/ }).click();
   await page.getByRole('radio', { name: 'Manga' }).click();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByRole('button', { name: /^Manga Find/ }).click();
+  await page.getByRole('button', { name: 'Manga', exact: true }).click();
   await check(page, 'Browse');
   await page.goto('/');
   await page.getByRole('button', { name: /^Far Series, / }).click();

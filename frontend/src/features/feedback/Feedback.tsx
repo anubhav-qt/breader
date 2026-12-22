@@ -54,7 +54,7 @@ export function Feedback({ onClose, onSent }: { onClose: () => void; onSent: () 
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }}
       />
       <div className="fb-foot">
-        {error ? <p className="fb-error" role="alert">{error}</p> : <p className="fb-note">Only what you write is sent.</p>}
+        {error && <p className="fb-error" role="alert">{error}</p>}
         {length > FEEDBACK_CHARS * 0.8 && (
           <span className={length > FEEDBACK_CHARS ? 'fb-count fb-over' : 'fb-count'}>{`${length} / ${FEEDBACK_CHARS}`}</span>
         )}

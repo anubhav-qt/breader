@@ -11,7 +11,6 @@
 }
 .fb-text:focus { border-color: var(--accent); }
 .fb-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 18px; margin: 8px 0 14px; font: var(--ui-w) 12px/1.4 var(--ui); }
-.fb-note { margin: 0; color: var(--ink-3, var(--ink-2)); }
 .fb-error { margin: 0; color: var(--danger); }
 .fb-count { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .fb-over { color: var(--danger); }

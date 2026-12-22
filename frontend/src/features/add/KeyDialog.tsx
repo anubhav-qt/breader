@@ -21,7 +21,7 @@ function syncLine(s: SyncStatus): string | null {
   switch (s.state) {
     case 'syncing': return 'Syncing…';
     case 'synced': return s.pending ? waiting : `Synced${isStandby(s.via) ? ' through the backup server' : ''}.`;
-    case 'offline': return `Offline.${s.pending ? ` ${waiting}.` : ''} Your books are safe in this browser.`;
+    case 'offline': return `Offline.${s.pending ? ` ${waiting}.` : ''}`;
     case 'error': return s.message ?? 'Sync stopped. Breader will try again.';
     default: return null;
   }

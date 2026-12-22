@@ -12,7 +12,7 @@ import { recordFromBook } from '../../books/record';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
 import { springs } from '../../lib/springs';
-import { detectSeries, seriesKey, spellSeries, type FoundSeries, type SeriesName } from '../gallery/series';
+import { detectSeries, seriesKey, spellSeries, type SeriesName } from '../gallery/series';
 import { SeriesField, type SeriesValue } from '../gallery/SeriesField';
 import { GenreField } from '../gallery/GenreField';
 import type { Where } from './AddWhere';
@@ -31,7 +31,6 @@ interface Ready {
   book: LoadedBook;
   format: Format;
   color: string;
-  found: FoundSeries | null;
   series: SeriesValue;
   genre: string;
 }
@@ -99,7 +98,6 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
             book,
             format,
             color,
-            found: series,
             series: { name: series?.name ?? '', num: series?.index !== undefined ? String(series.index) : '' },
             genre,
           });
@@ -235,9 +233,6 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
                         />
                       </div>
                     </div>
-                    {r.found && r.series.name.trim() === r.found.name && (
-                      <span className="add-found">{r.found.from === 'file' ? 'Series found in the book’s details' : 'Series guessed from its title'}</span>
-                    )}
                   </>
                 )}
               </div>

@@ -12,7 +12,7 @@ import { cutText } from '../../lib/cutText';
 import { springs } from '../../lib/springs';
 import { AI_LABEL, AI_WHY } from '../../books/ai';
 import { AiSwitch } from '../ai/AiStatus';
-import { detectSeries, spellSeries, type FoundSeries, type SeriesName } from '../gallery/series';
+import { detectSeries, spellSeries, type SeriesName } from '../gallery/series';
 import { SeriesField, type SeriesValue } from '../gallery/SeriesField';
 import { GenreField } from '../gallery/GenreField';
 import { BulkAdd } from './BulkAdd';
@@ -29,7 +29,7 @@ type Step =
   | { kind: 'reading'; name: string }
   /** Several files at once (BulkAdd.tsx). */
   | { kind: 'bulk'; files: File[] }
-  | { kind: 'decide'; book: LoadedBook; data: Blob | string; format: Format; name: string; size: number; color: string; found: FoundSeries | null }
+  | { kind: 'decide'; book: LoadedBook; data: Blob | string; format: Format; name: string; size: number; color: string }
   | { kind: 'error'; message: string };
 
 interface Props {
@@ -80,7 +80,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     setInSeries(!!found);
     setSeries({ name: found?.name ?? '', num: found?.index !== undefined ? String(found.index) : '' });
     setGenre(genreFor({ author: book.author, series: found?.name, subjects: book.kind !== 'pdf' ? book.subjects : undefined }));
-    setStep({ kind: 'decide', book, data, format, name, size, color: nextColor(), found });
+    setStep({ kind: 'decide', book, data, format, name, size, color: nextColor() });
   };
 
   const read = async (file: File) => {
@@ -208,7 +208,6 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
               >
                 <IconUpload />
                 <b>{manga ? 'Drop manga here' : 'Drop books here'}</b>
-                <span>{manga ? 'CBZ files, a volume or a chapter each, one or several' : 'EPUB, PDF, TXT, Markdown or CBZ, one or several'}</span>
                 <button type="button" className="btn btn-primary" onClick={() => fileInput.current?.click()}>Choose files</button>
                 <input ref={fileInput} type="file" accept={ACCEPT} multiple hidden onChange={(e) => pick(Array.from(e.target.files ?? []))} />
               </div>
@@ -226,7 +225,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
           {step.kind === 'paste' && (
             <>
               <label className="add-label" htmlFor="paste-title">Title</label>
-              <input id="paste-title" className="add-input" placeholder="Taken from the first line if empty" value={pasted.title} onChange={(e) => paste({ ...pasted, title: e.target.value })} />
+              <input id="paste-title" className="add-input" placeholder="Optional" value={pasted.title} onChange={(e) => paste({ ...pasted, title: e.target.value })} />
               <label className="add-label" htmlFor="paste-text">Text</label>
               <textarea id="paste-text" className="add-text" autoFocus value={pasted.text} onChange={(e) => paste({ ...pasted, text: e.target.value })} />
               <div className="add-actions">
@@ -270,9 +269,6 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
                     transition={springs.snappy}
                   >
                     <SeriesField id="add-series-name" value={series} known={knownSeries} inputClass="add-input" onChange={setSeries} autoFocus={!series.name} />
-                    {step.found && series.name.trim() === step.found.name && (
-                      <span className="add-found">{step.found.from === 'file' ? 'Found in the book’s details' : 'Guessed from its title'}</span>
-                    )}
                   </motion.div>
                 )}
               </AnimatePresence>

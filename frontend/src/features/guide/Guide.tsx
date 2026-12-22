@@ -106,10 +106,7 @@ export function Guide({ seenAt, initial = '', go, onClose }: Props) {
       {!shown.length && <p className="gd-none">Nothing called that. Try another word.</p>}
 
       <div className="gd-tips">
-        <span className="gd-tips-text">
-          <b id="gd-tips">Tips</b>
-          <span>A short tip now and then, each once, and a dot on settings when there’s something new.</span>
-        </span>
+        <b id="gd-tips">Tips</b>
         <button type="button" className="switch" role="switch" aria-checked={kept.tips} aria-labelledby="gd-tips" onClick={() => setTips(!kept.tips)} />
       </div>
       {kept.told.length > 0 && (
