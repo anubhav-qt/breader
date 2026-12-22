@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import type { BookRecord } from '../../books/types';
+import { Piece } from '../../components/Boundary';
 import { Toast, type ToastMessage } from '../../components/Toast';
+import { lazyPiece } from '../../lib/lazyPiece';
 import { IconDownload, IconSpeaker } from '../../components/icons';
 import { DotIcon } from '../reader/chrome/parts';
 import { PAUSE, PLAY } from '../reader/chrome/icons';
@@ -19,7 +21,7 @@ import './audiobook.css';
 
 type Book = BookRecord;
 
-const AudiobookDialog = lazy(() => import('./AudiobookDialog').then((m) => ({ default: m.AudiobookDialog })));
+const AudiobookDialog = lazyPiece(() => import('./AudiobookDialog').then((m) => ({ default: m.AudiobookDialog })));
 
 /* Which book's dialog is open */
 
@@ -68,9 +70,9 @@ export function AudiobookHost() {
   }), []);
   return createPortal(
     <>
-      <Suspense fallback={null}>
-        <AnimatePresence>{o && <AudiobookDialog key={o.book.id} book={o.book} listen={o.listen} onClose={closeAudiobook} />}</AnimatePresence>
-      </Suspense>
+      <AnimatePresence>
+        {o && <Piece key={o.book.id} onFail={closeAudiobook}><AudiobookDialog book={o.book} listen={o.listen} onClose={closeAudiobook} /></Piece>}
+      </AnimatePresence>
       <Toast toast={note?.message ?? null} onDone={(id) => setNote((n) => (n?.message.id === id ? null : n))} className="ab-toast" />
     </>,
     document.body,

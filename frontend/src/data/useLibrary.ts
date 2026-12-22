@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Edit, Mutation, NewMutation, PullResponse } from '@breader/shared/protocol';
 import type { ListStatus } from '@breader/shared/manga';
 import { forget } from '../books/load';
@@ -828,6 +828,8 @@ const subscribe = (fn: () => void) => {
 };
 const getView = () => view;
 
+const ACTIONS = { nextColor, addBook, addRemote, queueTrackers, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, saveReading, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
+
 export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
   const { onNotice } = opts;
   useEffect(() => { notice = onNotice; }, [onNotice]);
@@ -835,7 +837,8 @@ export function useLibrary(opts: { onNotice?: (text: string) => void } = {}) {
     started ??= start().then(sendWaitingAdds);
   }, []);
   const state = useSyncExternalStore(subscribe, getView);
-  return { ...state, nextColor, addBook, addRemote, queueTrackers, setRemoteUrl, setCover, startShelfBook, removeBook, restoreBook, saveRead, saveReading, setFinished, addReadTime, editBook, setShared, setSharedOnly, addToShared, setKey, makeKey, joinAccount, reset };
+  // One object until the library changes, so what's made from it isn't made anew at every render.
+  return useMemo(() => ({ ...state, ...ACTIONS }), [state]);
 }
 
 export type Library = ReturnType<typeof useLibrary>;

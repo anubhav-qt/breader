@@ -4,6 +4,8 @@ import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/global.css';
 import App from './App.tsx';
+import { AppStopped } from './components/AppStopped';
+import { Boundary } from './components/Boundary';
 import { report } from './lib/report';
 import { forgiveMovedNodes } from './lib/translators';
 import { reloadOnStaleBuild } from './lib/stale-build';
@@ -18,7 +20,9 @@ startPicking();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Boundary instead={<AppStopped />}>
+      <App />
+    </Boundary>
   </StrictMode>,
 );
 

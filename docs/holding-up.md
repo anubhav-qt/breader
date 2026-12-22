@@ -71,3 +71,10 @@ Suwayomi itself being away is never blamed on a copy (`EngineAway`, `server/src/
 ("Ch.1-7 (Batch)") is read as such (`manga/ranges.ts`, `holds` on `MangaChapter`): at its first chapter, or as an extra when its chapters are there
 too. Descriptions go through `manga/plain.ts`, names through `decoded` (`shared/src/entities.ts`). A search says when a source didn't answer
 (`short`) and gives up to 3 near names when it finds nothing (`closest`).
+
+## When a piece of the app breaks
+
+Whatever breaks inside a `Piece` or `Boundary` (`frontend/src/components/Boundary.tsx`) closes alone, never the page. Pieces loaded late use
+`lazyPiece` (`lib/lazyPiece.tsx`), asked for again the next time. The app itself broken shows `AppStopped`. A book opened by its address is tried
+again by itself while nobody answers (`books/keepOpening.ts`); a broken one goes back to the library with one toast. `useLibrary` gives one object
+until the library changes.

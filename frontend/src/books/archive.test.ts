@@ -25,6 +25,10 @@ function lying(data: ArrayBuffer): ArrayBuffer {
 }
 
 describe('a book’s archive', () => {
+  it('says a file that’s no archive is broken, in a reader’s words', async () => {
+    await expect(openArchive(new Blob(['not a book']), small)).rejects.toThrow('This file is broken, so it can’t be opened.');
+  });
+
   it('gives its files whole, words in any script and pictures alike', async () => {
     const picture = Uint8Array.from({ length: 90_000 }, (_, i) => (i * 7919) % 251);
     const zip = await openArchive(await zipOf({ 'a/one.xhtml': '\uFEFF<p>Ça, 結奈 and 🎏</p>', 'pic.png': picture }), small);

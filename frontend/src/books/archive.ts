@@ -71,7 +71,7 @@ export interface Archive {
 
 export async function openArchive(data: Blob | ArrayBuffer, limits: Limits = LIMITS): Promise<Archive> {
   const { default: Zip } = await import('jszip');
-  const zip = await Zip.loadAsync(data);
+  const zip = await Zip.loadAsync(data).catch(() => { throw new Error('This file is broken, so it can’t be opened.'); });
   const paths = Object.keys(zip.files).filter((path) => !zip.files[path].dir);
   if (paths.length > limits.files) throw new BookTooBig();
 

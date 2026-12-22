@@ -11,10 +11,18 @@ import type { Library } from './useLibrary';
 
 vi.mock('idb-keyval', async () => (await import('../lib/fakeDisk')).keyval);
 // The hook, run by hand: its effects at once, and what it shows as it is now.
+const memo = vi.hoisted(() => {
+  let kept: { deps: unknown[]; value: unknown } | null = null;
+  return (make: () => unknown, deps: unknown[]) => {
+    if (!kept || kept.deps.some((d, i) => d !== deps[i])) kept = { deps, value: make() };
+    return kept.value;
+  };
+});
 vi.mock('react', () => ({
   useEffect: (run: () => void) => { run(); },
   useSyncExternalStore: (_: unknown, now: () => unknown) => now(),
   useState: (v: unknown) => [v, () => {}],
+  useMemo: memo,
 }));
 vi.mock('../books/load', () => ({ forget: () => {} }));
 vi.mock('../books/remote', () => ({ remoteOf: () => null }));
@@ -257,5 +265,18 @@ describe('a page that closes right after a turn', () => {
     await seconds(2);
     expect(lib().reads).toMatchObject({ b1: { progress: 0.3 }, b2: { progress: 0.5 } });
     expect(localStorage.getItem('breader.lastPlaces.v1')).toBeNull();
+  });
+});
+
+describe('the library the app is given', () => {
+  it('is the same one until something in it changes', async () => {
+    const lib = await openTab();
+    lib();
+    await seconds(1);
+    const before = lib();
+    expect(lib()).toBe(before);
+    before.setFinished('b1', true, { progress: 0, line: '', lastOpened: 1 });
+    expect(lib()).not.toBe(before);
+    expect(lib().setFinished).toBe(before.setFinished);
   });
 });

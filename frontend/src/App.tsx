@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { animate } from 'motion';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
@@ -22,6 +22,10 @@ import { PreviewBar, type AppTheme } from './components/PreviewBar';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AudiobookHost, AudiobookNav } from './features/audiobook/Audiobook';
 import { AddWhat } from './features/add/AddWhat';
+import { Boundary, Piece } from './components/Boundary';
+import { keepOpening } from './books/keepOpening';
+import { idIn } from './lib/idIn';
+import { lazyPiece } from './lib/lazyPiece';
 import { CATEGORIES, categoryOf, countOf, type Category } from './books/category';
 import { isEmptyFile } from './books/empty';
 import { coverOf, detectFormat, forget, loadRecord, parseSource, titleFromName } from './books/load';
@@ -81,10 +85,10 @@ import { allHidden, useAdultShown, withoutAdult } from './lib/adultShown';
 type Route = { name: 'library' } | { name: 'read'; id: string } | { name: 'series'; id: string };
 
 function parseHash(): Route {
-  const read = window.location.hash.match(/^#\/read\/(.+)$/);
-  if (read) return { name: 'read', id: decodeURIComponent(read[1]) };
-  const series = window.location.hash.match(/^#\/manga\/(.+)$/);
-  if (series) return { name: 'series', id: decodeURIComponent(series[1]) };
+  const read = idIn(window.location.hash, /^#\/read\/(.+)$/);
+  if (read) return { name: 'read', id: read };
+  const series = idIn(window.location.hash, /^#\/manga\/(.+)$/);
+  if (series) return { name: 'series', id: series };
   return { name: 'library' };
 }
 
@@ -234,7 +238,7 @@ const RETURN_PARAMS = ['login', 'error', 'verify', 'reset'];
  * The reader, Browse, a series' page and Add book come in pieces of their own, so the library
  * opens on less. Each is fetched once the app is idle, so it's here before it's wanted.
  */
-/** The reader's code once it's here: a book opens only after it is (startLoad), so it never waits on it. */
+/** The reader's code once it's here: a book opens only after it is (load), so it never waits on it. */
 let readerCode: typeof import('./features/reader/Reader') | null = null;
 const loadReader = () => import('./features/reader/Reader').then((m) => {
   readerCode = m;
@@ -244,15 +248,15 @@ const loadBrowse = () => import('./features/manga/Browse');
 const loadFeed = () => import('./features/shared/PublicFeed');
 const loadPage = () => import('./features/manga/MangaPage');
 const loadAdd = () => import('./features/add/AddBook');
-const Browse = lazy(() => loadBrowse().then((m) => ({ default: m.Browse })));
-const PublicFeed = lazy(() => loadFeed().then((m) => ({ default: m.PublicFeed })));
-const MangaPage = lazy(() => loadPage().then((m) => ({ default: m.MangaPage })));
-const AddBook = lazy(() => loadAdd().then((m) => ({ default: m.AddBook })));
-const Guide = lazy(() => import('./features/guide/Guide').then((m) => ({ default: m.Guide })));
-const News = lazy(() => import('./features/news/News').then((m) => ({ default: m.News })));
-const Demo = lazy(() => import('./features/guide/Demo').then((m) => ({ default: m.Demo })));
-const Feedback = lazy(() => import('./features/feedback/Feedback').then((m) => ({ default: m.Feedback })));
-const Shortcuts = lazy(() => import('./features/keys/Shortcuts').then((m) => ({ default: m.Shortcuts })));
+const Browse = lazyPiece(() => loadBrowse().then((m) => ({ default: m.Browse })));
+const PublicFeed = lazyPiece(() => loadFeed().then((m) => ({ default: m.PublicFeed })));
+const MangaPage = lazyPiece(() => loadPage().then((m) => ({ default: m.MangaPage })));
+const AddBook = lazyPiece(() => loadAdd().then((m) => ({ default: m.AddBook })));
+const Guide = lazyPiece(() => import('./features/guide/Guide').then((m) => ({ default: m.Guide })));
+const News = lazyPiece(() => import('./features/news/News').then((m) => ({ default: m.News })));
+const Demo = lazyPiece(() => import('./features/guide/Demo').then((m) => ({ default: m.Demo })));
+const Feedback = lazyPiece(() => import('./features/feedback/Feedback').then((m) => ({ default: m.Feedback })));
+const Shortcuts = lazyPiece(() => import('./features/keys/Shortcuts').then((m) => ({ default: m.Shortcuts })));
 /* The dialogs and menus too: none shows as the library opens. */
 const loadLogin = () => import('./features/account/LoginDialog');
 const loadKey = () => import('./features/add/KeyDialog');
@@ -265,16 +269,16 @@ const loadOwn = () => import('./features/shared/OwnLibraryMenu');
 const loadEditPopover = () => import('./features/gallery/EditPopover');
 /** A book's audiobook dialog and the making (audiobook/Audiobook.tsx shows it). */
 const loadAudiobooks = () => Promise.all([import('./features/audiobook/AudiobookDialog'), import('./features/audiobook/audiobooks')]);
-const LoginDialog = lazy(() => loadLogin().then((m) => ({ default: m.LoginDialog })));
-const KeyDialog = lazy(() => loadKey().then((m) => ({ default: m.KeyDialog })));
-const AddWhere = lazy(() => loadWhere().then((m) => ({ default: m.AddWhere })));
-const AddTo = lazy(() => loadAddTo().then((m) => ({ default: m.AddTo })));
+const LoginDialog = lazyPiece(() => loadLogin().then((m) => ({ default: m.LoginDialog })));
+const KeyDialog = lazyPiece(() => loadKey().then((m) => ({ default: m.KeyDialog })));
+const AddWhere = lazyPiece(() => loadWhere().then((m) => ({ default: m.AddWhere })));
+const AddTo = lazyPiece(() => loadAddTo().then((m) => ({ default: m.AddTo })));
 const loadPublicBook = () => import('./features/shared/PublicBook');
-const PublicBook = lazy(() => loadPublicBook().then((m) => ({ default: m.PublicBook })));
-const RemoveDialog = lazy(() => loadRemove().then((m) => ({ default: m.RemoveDialog })));
-const LibraryMenu = lazy(() => loadLibraries().then((m) => ({ default: m.LibraryMenu })));
-const OwnLibraryMenu = lazy(() => loadOwn().then((m) => ({ default: m.OwnLibraryMenu })));
-const DesignBar = lazy(() => import('./features/design/DesignBar').then((m) => ({ default: m.DesignBar })));
+const PublicBook = lazyPiece(() => loadPublicBook().then((m) => ({ default: m.PublicBook })));
+const RemoveDialog = lazyPiece(() => loadRemove().then((m) => ({ default: m.RemoveDialog })));
+const LibraryMenu = lazyPiece(() => loadLibraries().then((m) => ({ default: m.LibraryMenu })));
+const OwnLibraryMenu = lazyPiece(() => loadOwn().then((m) => ({ default: m.OwnLibraryMenu })));
+const DesignBar = lazyPiece(() => import('./features/design/DesignBar').then((m) => ({ default: m.DesignBar })));
 const LATER = [loadReader, loadBrowse, loadPage, loadAdd, loadLogin, loadKey, loadWhere, loadAddTo, loadPublicBook, loadRemove, loadLibraries, loadOwn, loadEditPopover, loadAudiobooks];
 function loadSoon() {
   const all = () => { for (const load of LATER) void load().catch(() => {}); };
@@ -715,7 +719,8 @@ export default function App() {
     await flush();
   }, [ensureKey]);
 
-  const startLoad = useCallback(async (id: string, given?: BookRecord, at?: Position) => {
+  /** Loads a book for the reader. null when it's no longer wanted; throws when it can't be loaded. */
+  const load = useCallback(async (id: string, given?: BookRecord, at?: Position) => {
     const rec = given ?? recordById.get(id);
     if (!rec) return null;
     const run = openRun.current;
@@ -743,14 +748,18 @@ export default function App() {
       if (run !== openRun.current) return null;
       // Its format's reader couldn't be fetched: the page reloads onto a build that has it (lib/stale-build.ts).
       if (reloadsForPiece(e)) return null;
-      let text = 'Couldn’t open this book.';
-      if (e instanceof Error) text = e.message;
-      // A manga's site may be down or gone: its sheet lists its other copies.
-      if (rec.source === 'remote') say(text, { action: { label: 'Other copies', run: () => chaptersOf(rec) } });
-      else say(text);
-      return null;
+      throw e;
     }
-  }, [recordById, lib, say, chaptersOf, ensureKey]);
+  }, [recordById, lib, ensureKey]);
+
+  const sayNotOpened = useCallback((id: string, err: unknown) => {
+    let text = 'Couldn’t open this book.';
+    if (err instanceof Error) text = err.message;
+    const rec = recordById.get(id);
+    // A manga's site may be down or gone: its sheet lists its other copies.
+    if (rec?.source === 'remote') say(text, { action: { label: 'Other copies', run: () => chaptersOf(rec) } });
+    else say(text);
+  }, [recordById, say, chaptersOf]);
 
   /** The reader grows out of the card while the book loads, and takes over once both are done. */
   const growOpen = useCallback((rec: BookRecord, rect: DOMRect, at?: Position) => {
@@ -759,14 +768,20 @@ export default function App() {
     const run = openRun.current;
     setRevealing(null);
     setOpening({ id: rec.id, rect });
-    void startLoad(rec.id, rec, at).then((b) => {
-      // Gone back from: another book may be opening by now, and this one has no say over it.
-      if (run !== openRun.current) return;
-      if (!b) setOpening(null);
-      // Waited for, the loader becomes the word first (Reveal.tsx), then the book takes over.
-      else if (openAnimDone.current) setRevealing({ id: rec.id, run });
-    });
-  }, [startLoad]);
+    load(rec.id, rec, at).then(
+      (b) => {
+        // Gone back from: another book may be opening by now, and this one has no say over it.
+        if (run !== openRun.current) return;
+        if (!b) setOpening(null);
+        // Waited for, the loader becomes the word first (Reveal.tsx), then the book takes over.
+        else if (openAnimDone.current) setRevealing({ id: rec.id, run });
+      },
+      (err) => {
+        setOpening(null);
+        sayNotOpened(rec.id, err);
+      },
+    );
+  }, [load, sayNotOpened]);
 
   /** The word written out once a book that was waited for is in: then it opens, unless gone back from meanwhile. */
   const revealed = useCallback(() => {
@@ -815,11 +830,6 @@ export default function App() {
     lib.editBook(rec?.source === 'shelf' ? (await lib.startShelfBook(rec)).id : id, patch);
   }, [recordById, lib, ensureKey]);
 
-  // A reader URL opened directly (or reloaded) loads without the transition.
-  useEffect(() => {
-    if (route.name === 'read' && loaded?.id !== route.id && !opening && lib.ready) void startLoad(route.id);
-  }, [route, loaded, opening, lib.ready, startLoad]);
-
   // A book's address this browser has no book for (a link from another device, a book taken out):
   // once the library, its first sync and the shared library showing are in, back to the library.
   useEffect(() => {
@@ -850,6 +860,44 @@ export default function App() {
     back();
   }, [back]);
 
+  /** Back from a book that broke, by its address or while read: where it was opened from. */
+  const leaveBroken = (id: string, err: unknown) => {
+    leaveLoading();
+    sayNotOpened(id, err);
+  };
+
+  // A reader URL opened directly (or reloaded), or a book opened again at a chapter it hadn't got, loads
+  // without the transition: tried again by itself while nobody answers (books/keepOpening.ts).
+  let addressed: string | null = null;
+  if (route.name === 'read' && loaded?.id !== route.id && !opening && lib.ready && recordById.has(route.id)) addressed = route.id;
+  const openAddressed = useEffectEvent((id: string) => {
+    let at: Position | undefined = undefined;
+    if (startAt?.id === id) at = startAt.pos;
+    return load(id, undefined, at);
+  });
+  const waitAddressed = useEffectEvent((id: string, err: unknown) => sayNotOpened(id, err));
+  const dropAddressed = useEffectEvent((id: string, err: unknown) => leaveBroken(id, err));
+  useEffect(() => {
+    if (!addressed) return;
+    return keepOpening({
+      open: () => openAddressed(addressed),
+      onWait: (err) => waitAddressed(addressed, err),
+      onBroken: (err) => dropAddressed(addressed, err),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressed]);
+
+  /** For a dialog that broke, or whose code never came: it closes, and says so. */
+  const whenBroken = (close: () => void) => () => {
+    close();
+    say('Couldn’t open that.');
+  };
+  /** A tab that broke is left, and made afresh the next time it's opened. */
+  const leaveTab = (t: Tab) => whenBroken(() => {
+    setTab('mine');
+    setSeen((had) => new Set([...had].filter((x) => x !== t)));
+  });
+
   // A series' page opened from its address alone, with nothing kept in the history (a link, say): from
   // its card in My manga, or the library when it isn't in it.
   useEffect(() => {
@@ -877,11 +925,10 @@ export default function App() {
       setStartAt({ id: rec.id, pos });
       loadedId.current = null;
       setLoaded(null);
-      void startLoad(rec.id, rec, pos);
     };
     window.addEventListener('breader:reopen', onReopen);
     return () => window.removeEventListener('breader:reopen', onReopen);
-  }, [route, recordById, startLoad]);
+  }, [route, recordById]);
 
   // The open series' copy stopped answering (books/down.ts): its next best copy loads behind the page,
   // then takes its place where the reader is, with no loader. If that fails too, it stays as it is.
@@ -1950,7 +1997,7 @@ export default function App() {
             onTab={(t: Tab) => { setPeek(null); setTab(t); }}
             onAdd={() => setChoosing(true)}
             libraries={(close) => (
-              <Suspense key="libraries" fallback={null}>
+              <Piece key="libraries" onFail={whenBroken(close)}>
                 <LibraryMenu
                   sharing={sharing}
                   ownCount={ownShared}
@@ -1961,12 +2008,12 @@ export default function App() {
                   onClose={close}
                   say={say}
                 />
-              </Suspense>
+              </Piece>
             )}
-            ownMenu={() => (
-              <Suspense key="own" fallback={null}>
+            ownMenu={(close) => (
+              <Piece key="own" onFail={whenBroken(close)}>
                 <OwnLibraryMenu name={labels.mine} count={items.mine.length} category={category} />
-              </Suspense>
+              </Piece>
             )}
             librariesOpen={librariesOpen !== false}
             onLibrariesOpen={(o) => setLibrariesOpen(o ? 'list' : false)}
@@ -2039,12 +2086,12 @@ export default function App() {
             />
           ))}
           {lib.ready && seen.has('public') && (
-            <Suspense fallback={null}>
+            <Piece onFail={leaveTab('public')}>
               <PublicFeed category={category} adult={adultShown} coversOnly={coversOnly} now={now} hidden={tab !== 'public' || !!peek} onLibrary={setPeek} onBook={pickPublic} />
-            </Suspense>
+            </Piece>
           )}
           {lib.ready && mdOn !== false && seen.has('browse') && (
-            <Suspense fallback={null}>
+            <Piece onFail={leaveTab('browse')}>
               <Browse
                 hidden={!manga || tab !== 'browse'}
                 have={haveSeries}
@@ -2055,7 +2102,7 @@ export default function App() {
                 onPick={pickInBrowse}
                 onLibrary={libraryOnServer}
               />
-            </Suspense>
+            </Piece>
           )}
           </main>
         </div>
@@ -2063,7 +2110,7 @@ export default function App() {
 
       <AnimatePresence>
         {sheet && route.name !== 'library' && (
-          <Suspense key={`series-${seriesId(sheet)}`} fallback={null}>
+          <Piece key={`series-${seriesId(sheet)}`} onFail={whenBroken(leaveSeries)}>
           <MangaPage
             found={sheet.found}
             from={sheet.from}
@@ -2083,14 +2130,14 @@ export default function App() {
             onTrack={(rec, on) => void editBook(rec.id, { track: on })}
             onBack={leaveSeries}
           />
-          </Suspense>
+          </Piece>
         )}
       </AnimatePresence>
 
       {shown && shownRec && Reader && (
         <div className={`rd-host${leaving ? ' is-leaving' : ''}`} ref={hostRef}>
+          <Boundary key={`${shown.id}:${swaps}`} onFail={() => leaveBroken(shown.id, null)}>
           <Reader
-            key={`${shown.id}:${swaps}`}
             record={shownRec}
             title={lib.edits[shown.id]?.title}
             color={normColor(lib.edits[shown.id]?.color ?? shownRec.color, shownRec.title)}
@@ -2111,6 +2158,7 @@ export default function App() {
             // A series opened a few chapters at a time, with the next few added as it's read on.
             onBook={(grown) => setLoaded((l) => (l && l.id === shown.id ? { id: l.id, book: grown } : l))}
           />
+          </Boundary>
         </div>
       )}
       <AnimatePresence>
@@ -2189,7 +2237,7 @@ export default function App() {
           />
         )}
         {adding && (
-          <Suspense key="add" fallback={null}>
+          <Piece key="add" onFail={whenBroken(() => setAdding(null))}>
           <AddBook
             initialFile={adding.file}
             initialMode={adding.mode}
@@ -2204,11 +2252,11 @@ export default function App() {
             whereTo={whereTo}
             makeKey={lib.makeKey}
           />
-          </Suspense>
+          </Piece>
         )}
-        {askingWhere && <Suspense key="add-where" fallback={null}><AddWhere onChoose={chooseWhere} onCreated={madeLibrary} /></Suspense>}
+        {askingWhere && <Piece key="add-where" onFail={whenBroken(() => chooseWhere(null))}><AddWhere onChoose={chooseWhere} onCreated={madeLibrary} /></Piece>}
         {publicBook && (
-          <Suspense key="public-book" fallback={null}>
+          <Piece key="public-book" onFail={whenBroken(() => setPublicBook(null))}>
             <PublicBook
               book={publicBook.book}
               from={publicBook.from}
@@ -2222,10 +2270,10 @@ export default function App() {
               onAddTo={() => openAddTo([publicBook.book], true)}
               onClose={() => setPublicBook(null)}
             />
-          </Suspense>
+          </Piece>
         )}
         {addingTo && (
-          <Suspense key="add-to" fallback={null}>
+          <Piece key="add-to" onFail={whenBroken(closeAddTo)}>
             <AddTo
               entries={addingTo.entries}
               shown={addingTo.shown}
@@ -2237,11 +2285,11 @@ export default function App() {
               onMade={madeLibrary}
               onClose={closeAddTo}
             />
-          </Suspense>
+          </Piece>
         )}
-        {asking && <Suspense key="remove" fallback={null}><RemoveDialog title={asking.title} from={asking.from} manga={asking.category === 'manga'} onChoose={chooseRemove} onClose={() => setAsking(null)} /></Suspense>}
+        {asking && <Piece key="remove" onFail={whenBroken(() => setAsking(null))}><RemoveDialog title={asking.title} from={asking.from} manga={asking.category === 'manga'} onChoose={chooseRemove} onClose={() => setAsking(null)} /></Piece>}
         {askingAll && (
-          <Suspense key="remove-all" fallback={null}>
+          <Piece key="remove-all" onFail={whenBroken(() => setAskingAll(null))}>
             <RemoveDialog
               title={askingAll.title}
               count={askingAll.shared.length}
@@ -2250,42 +2298,42 @@ export default function App() {
               onChoose={chooseRemoveAll}
               onClose={() => setAskingAll(null)}
             />
-          </Suspense>
+          </Piece>
         )}
-        {keyOpen && <Suspense key="key" fallback={null}><KeyDialog libraryKey={lib.key} loggedIn={loggedIn} onClose={() => setKeyOpen(false)} onShared={openShared} onOpen={openKey} /></Suspense>}
+        {keyOpen && <Piece key="key" onFail={whenBroken(() => setKeyOpen(false))}><KeyDialog libraryKey={lib.key} loggedIn={loggedIn} onClose={() => setKeyOpen(false)} onShared={openShared} onOpen={openKey} /></Piece>}
         {/* A key made as a series was read waits for the reader to close. */}
         {whatsNew && (
-          <Suspense key="news" fallback={null}>
+          <Piece key="news" onFail={whenBroken(() => setWhatsNew(null))}>
             <News notes={whatsNew} onClose={() => setWhatsNew(null)} onFeedback={() => { setWhatsNew(null); setFeedbackOpen(true); }} onDemo={(id) => { setWhatsNew(null); setNewsDemo(id); }} />
-          </Suspense>
+          </Piece>
         )}
         {newsDemo && (
-          <Suspense key="news-demo" fallback={null}>
+          <Piece key="news-demo" onFail={whenBroken(() => setNewsDemo(null))}>
             <Demo id={newsDemo} act={demoAct(newsDemo)} onClose={() => setNewsDemo(null)} />
-          </Suspense>
+          </Piece>
         )}
         {implemented && (
-          <Suspense key="implemented" fallback={null}>
+          <Piece key="implemented" onFail={whenBroken(() => setImplemented(null))}>
             <News notes={[implemented]} onClose={() => setImplemented(null)} onFeedback={() => { setImplemented(null); setFeedbackOpen(true); }} onDemo={(id) => { setImplemented(null); setNewsDemo(id); }} />
-          </Suspense>
+          </Piece>
         )}
         {feedbackOpen && (
-          <Suspense key="feedback" fallback={null}>
+          <Piece key="feedback" onFail={whenBroken(() => setFeedbackOpen(false))}>
             <Feedback onClose={() => setFeedbackOpen(false)} onSent={() => setFeedbackOpen(false)} />
-          </Suspense>
+          </Piece>
         )}
         {shortcutsOpen && (
-          <Suspense key="shortcuts" fallback={null}>
+          <Piece key="shortcuts" onFail={whenBroken(() => setShortcutsOpen(false))}>
             <Shortcuts onClose={() => setShortcutsOpen(false)} />
-          </Suspense>
+          </Piece>
         )}
         {guide && (
-          <Suspense key="guide" fallback={null}>
+          <Piece key="guide" onFail={whenBroken(() => setGuide(null))}>
             <Guide seenAt={guide.seenAt} initial={guide.q} go={showMe} onClose={() => setGuide(null)} />
-          </Suspense>
+          </Piece>
         )}
         {login && (
-          <Suspense key="login" fallback={null}>
+          <Piece key="login" onFail={whenBroken(() => setLogin(null))}>
             <LoginDialog
               start={login}
               google={account.google}
@@ -2295,7 +2343,7 @@ export default function App() {
               onDone={onLoggedIn}
               onClose={() => setLogin(null)}
             />
-          </Suspense>
+          </Piece>
         )}
       </AnimatePresence>
 
@@ -2312,7 +2360,7 @@ export default function App() {
           onReset={() => void lib.reset()}
         />
       )}
-      {devTools && <Suspense fallback={null}><DesignBar /></Suspense>}
+      {devTools && <Piece><DesignBar /></Piece>}
     </MotionConfig>
   );
 }

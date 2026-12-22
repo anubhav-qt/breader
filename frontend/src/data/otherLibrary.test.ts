@@ -22,7 +22,7 @@ let saveFails: (entries: Record<string, unknown>) => boolean = () => false;
 let refusesFile: (url: string) => Error | null = () => null;
 
 // The library is a hook: here it's called once, outside React.
-vi.mock('react', () => ({ useEffect: (fn: () => void) => { fn(); }, useState: (v: unknown) => [v, () => {}], useSyncExternalStore: (_sub: unknown, get: () => unknown) => get() }));
+vi.mock('react', () => ({ useEffect: (fn: () => void) => { fn(); }, useState: (v: unknown) => [v, () => {}], useSyncExternalStore: (_sub: unknown, get: () => unknown) => get(), useMemo: (make: () => unknown) => make() }));
 vi.mock('../lib/api', () => ({
   ApiError,
   OfflineError,

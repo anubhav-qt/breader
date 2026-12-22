@@ -1,11 +1,13 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Piece } from '../../components/Boundary';
 import { IconChevron, IconDownload, IconPaste, IconPlus, IconSearch } from '../../components/icons';
 import { ImportProgress } from '../lists/ImportProgress';
+import { lazyPiece } from '../../lib/lazyPiece';
 import type { DemoId } from './Demo';
 import { BOOKS, MANGA, type Card } from './cards';
 import './guide.css';
 
-const Demo = lazy(() => import('./Demo').then((m) => ({ default: m.Demo })));
+const Demo = lazyPiece(() => import('./Demo').then((m) => ({ default: m.Demo })));
 
 /*
  * An empty library, saying what it's for and how to fill it: the one thing to do first, big, a
@@ -36,13 +38,13 @@ function Cards({ list, actOf }: { list: Card[]; actOf: (id: DemoId) => Act }) {
         ))}
       </ul>
       {open && (
-        <Suspense fallback={null}>
+        <Piece onFail={() => setOpen(null)}>
           <Demo
             id={open}
             act={act && { label: act.label, run: () => { setOpen(null); act.run(); } }}
             onClose={() => setOpen(null)}
           />
-        </Suspense>
+        </Piece>
       )}
     </>
   );

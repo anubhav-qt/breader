@@ -1,9 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BookEdit } from '../../books/types';
 import { canRemove, canShare } from '../../data/library';
 import type { ShelfItem } from '../../data/useLibrary';
+import { Piece } from '../../components/Boundary';
 import { IconPlus } from '../../components/icons';
+import { lazyPiece } from '../../lib/lazyPiece';
 import { ImportProgress } from '../lists/ImportProgress';
 import { Groups } from './Groups';
 import { Hero } from './Hero';
@@ -19,7 +21,7 @@ import './gallery.css';
 import type { Elements } from '../../lib/elements';
 
 /** A book's edit popover comes in a piece of its own, fetched once the app is idle (App's loadSoon). */
-const EditPopover = lazy(() => import('./EditPopover').then((m) => ({ default: m.EditPopover })));
+const EditPopover = lazyPiece(() => import('./EditPopover').then((m) => ({ default: m.EditPopover })));
 
 interface Props {
   books: ShelfItem[];
@@ -204,11 +206,10 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
           onSeries={showSeries}
         />
       )}
-      <Suspense fallback={null}>
-        <AnimatePresence>
-          {editing && editingBook && (
+      <AnimatePresence>
+        {editing && editingBook && (
+          <Piece key={editing.id} onFail={closeEdit}>
             <EditPopover
-              key={editing.id}
               book={editingBook}
               seriesNames={seriesNames}
               noSeries={manga}
@@ -228,9 +229,9 @@ export function Gallery({ books, seriesNames, place, view, manga = false, covers
               canFirst={canBeFirst(editingBook) && books.filter(canBeFirst).length > 1}
               onClose={closeEdit}
             />
-          )}
-        </AnimatePresence>
-      </Suspense>
+          </Piece>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {open && (
           <SeriesDialog
