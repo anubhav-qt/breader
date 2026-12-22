@@ -95,7 +95,7 @@ const feed = makeFeed(primary.pool, mirror.pool, { blob: files.enqueue, acks: ()
 
 const every = (ms: number, name: string, fn: () => Promise<unknown>) => {
   const run = () => fn().catch((err) => log.warn({ err }, `${name} failed`));
-  const t = setInterval(run, ms);
+  const t = setInterval(() => void run(), ms);
   stop.signal.addEventListener('abort', () => clearInterval(t));
   return run;
 };

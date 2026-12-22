@@ -105,9 +105,10 @@ async function save(page: Page, edit: Edit): Promise<Label | string> {
 const api = (): Plugin => ({
   name: 'panels-api',
   configureServer(server) {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- a local labelling tool; its requests are answered inside the try
     server.middlewares.use(async (req, res, next) => {
-      const url = new URL(req.url ?? '/', 'http://here');
       try {
+        const url = new URL(req.url ?? '/', 'http://here');
         if (url.pathname === '/api/pages') {
           // One set from ?set=, or every set's pages without it.
           const asked = url.searchParams.get('set');

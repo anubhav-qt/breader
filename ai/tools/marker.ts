@@ -914,14 +914,6 @@ export function progressOf(key: string, phase: Phase, parts: number[] | null): P
   return { step, parts: done, of: parts.length, percent };
 }
 
-/** Each task's steps, by the admin page's keys (frontend/src/admin/types.ts, STEPS), in order. */
-const STEP_KEYS: Record<Phase, string[]> = {
-  marks: ['fetch', 'research', 'cast', 'mark', 'check', 'redo', 'settle', 'voices', 'save'],
-  music: ['fetch', 'research', 'gather', 'plan', 'score', 'check', 'store', 'save'],
-  notes: ['fetch', 'research', 'roster', 'write', 'check', 'review', 'save'],
-};
-/** Music uploaded from the admin page goes through steps of its own. */
-const UPLOAD_KEYS = ['read', 'store', 'save'];
 /** The steps done part by part, whose parts the page shows one by one. */
 const PART_STEPS = new Set(['mark', 'redo', 'score', 'write']);
 

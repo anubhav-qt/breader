@@ -123,7 +123,7 @@ step_test() {
   npm ci
   npm --prefix ai ci
   npm run typecheck
-  npm run lint -w frontend
+  npm run lint
   # CI: a test that can't run fails, and isn't left out.
   CI=true npm test
   npx playwright install --only-shell chromium webkit

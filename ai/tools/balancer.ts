@@ -285,7 +285,6 @@ export class Balancer {
     }
     if (!worthWaiting) {
       for (const r of rest) {
-        const s = st(r);
         const cooling = coolingLeft(r.model, now);
         if (!cooling && hasPlace(r)) return r;
         if (!cooling) { wait = Math.min(wait, 5000); break; }

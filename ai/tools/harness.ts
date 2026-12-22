@@ -77,7 +77,7 @@ export interface Task {
   system: string;
   /** What to do, with everything it starts from as things stand. Built again after a compaction. */
   brief: () => string;
-  tools: AgentTool<any>[];
+  tools: AgentTool[];
   /** Why it isn't finished yet, or null when it is. Asked when the model calls finish. */
   unfinished: () => string | null;
   /** For the call log. */

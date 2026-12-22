@@ -401,6 +401,7 @@ if (isLeader && manga && (env.MANGA_KEEP ?? onThinkPad(env))) {
     }
   };
   const again = (ms: number) => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- run() catches its own failures
     adultAt = setTimeout(async () => {
       const more = await run();
       if (prefetching.signal.aborted) return;
@@ -498,6 +499,7 @@ if (isLeader && tidier) {
     }
   };
   const again = (ms: number) => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- check() catches its own failures
     coversAt = setTimeout(async () => {
       const more = await check();
       if (prefetching.signal.aborted) return;

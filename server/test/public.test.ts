@@ -216,6 +216,7 @@ describe('every answer', () => {
       app.request('/v1/auth/get-session', { headers: { origin: ORIGIN } }),
       app.request('/nowhere'),
     ];
+    // eslint-disable-next-line @typescript-eslint/await-thenable -- app.request answers at once or later; Promise.all takes both
     for (const res of await Promise.all(asked)) {
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
       expect(res.headers.get('content-security-policy')).toMatch(/default-src 'none'.*frame-ancestors 'none'/);

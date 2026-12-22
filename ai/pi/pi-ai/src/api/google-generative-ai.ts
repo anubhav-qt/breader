@@ -63,7 +63,8 @@ export const stream: StreamFunction<"google-generative-ai", GoogleOptions> = (
 	const stream = new AssistantMessageEventStream();
 	const normalizedContext = collapseSystemMessages(context);
 
-	(async () => {
+	// Its own try/catch puts a failure into the stream.
+	void (async () => {
 		const output: AssistantMessage = {
 			role: "assistant",
 			content: [],

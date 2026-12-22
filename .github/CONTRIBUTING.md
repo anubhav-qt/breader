@@ -55,7 +55,7 @@ More on the stack is in [infra/README.md](../infra/README.md).
 5. Before you push, these must pass:
    ```sh
    npm run typecheck
-   npm run lint -w frontend
+   npm run lint
    npm test
    npx playwright install --only-shell chromium webkit   # once
    npm run test:browser

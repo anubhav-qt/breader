@@ -28,7 +28,7 @@ jobs:
       # The marker's types need its own packages.
       - run: npm --prefix ai ci
       - run: npm run typecheck
-      - run: npm run lint -w frontend
+      - run: npm run lint
       - run: npm test -w frontend
 
   server:

@@ -159,7 +159,7 @@ describe('panels on the server', () => {
       while (!text.includes(want)) text += (await stream.read()).value ?? '';
     };
     await until('data: {"used":0,"seats":1}');
-    panels.seats.take(libraryId, 'device-one', false);
+    void panels.seats.take(libraryId, 'device-one', false);
     await until('data: {"used":1,"seats":1}');
     await stream.cancel();
   });

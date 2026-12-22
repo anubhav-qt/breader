@@ -134,7 +134,7 @@ test('a fix answers with only what’s missing, and a line it has takes the old 
   const lines = readFileSync(marksFile(book, 1), 'utf8').trim().split('\n').sort();
   assert.deepEqual(lines, MARKS.trim().split('\n').sort());
   const asked = calls.filter((c) => c.user.includes('# Fix these')).at(-1)!.user;
-  assert.match(asked, /Quotes with no mark\. Each needs a line:\n0:2\.1 is “[^”]+”\n  in \[0:2\] \S+/, 'with the paragraph beside it');
+  assert.match(asked, /Quotes with no mark\. Each needs a line:\n0:2\.1 is “[^”]+”\n {2}in \[0:2\] \S+/, 'with the paragraph beside it');
 });
 
 test('a part is asked for with every quote’s number, or told it has none', () => {

@@ -5,7 +5,7 @@
 ## How I checked it
 
 - [ ] `npm run typecheck` passes
-- [ ] `npm run lint -w frontend` passes
+- [ ] `npm run lint` passes
 - [ ] `npm test` passes
 - [ ] Tests added or updated for what changed
 - [ ] Tried every button and field I touched in a browser, with empty, very long and odd input

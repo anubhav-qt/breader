@@ -18,7 +18,7 @@ const PICTURES = 3;
 const SEARCH_WORDS = 3;
 
 /** A bracketed part with none inside it: a group's or artist's name, a tag. Sites rarely search them. */
-const BRACKETED = /[\[(【][^\[(【\])】]*[\])】]/g;
+const BRACKETED = /[[(【][^[(【\])】]*[\])】]/g;
 
 /** A title without its bracketed parts, the innermost first, so "[A (B)] C" is "C". */
 function outsideBrackets(title: string): string {

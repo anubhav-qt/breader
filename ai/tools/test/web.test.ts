@@ -152,8 +152,8 @@ test('an NVIDIA model searches on SearXNG, once, and Codex takes over when SearX
   const asked: string[] = [];
   let searxDown = false;
   const server = createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c) => { raw += c; });
+    // What it sends isn't looked at.
+    req.resume();
     req.on('end', () => {
       asked.push(req.url ?? '');
       res.setHeader('content-type', 'application/json');
@@ -185,7 +185,7 @@ test('an NVIDIA model searches on SearXNG, once, and Codex takes over when SearX
     apiKey: 'k',
   } as never;
 
-  assert.match(await webSearch(brain, 'who scored it?'), /1\. A: https:\/\/a\.example\/\n   From SearXNG\./);
+  assert.match(await webSearch(brain, 'who scored it?'), /1\. A: https:\/\/a\.example\/\n {3}From SearXNG\./);
   assert.deepEqual(asked, ['/search?q=who+scored+it%3F&format=json']);
 
   searxDown = true;

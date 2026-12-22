@@ -73,7 +73,7 @@ export interface Models {
   models: ModelLine[];
 }
 
-let state: Models = existsSync(FILE) ? readJson<Models>(FILE) : { firstListAt: null, listedAt: null, sweptAt: null, checking: null, models: [] };
+const state: Models = existsSync(FILE) ? readJson<Models>(FILE) : { firstListAt: null, listedAt: null, sweptAt: null, checking: null, models: [] };
 state.checking = null;
 // Lists of Gemini models kept from before: no stage picks one now.
 delete (state as { gemini?: unknown }).gemini;

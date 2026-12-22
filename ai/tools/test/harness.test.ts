@@ -258,8 +258,8 @@ test('Codex thinks at medium, which the proxy reads from a budget; NVIDIA keeps 
     return null;
   }) as never);
   const nim = 'nim-nvidia--nemotron-3.5-super-vl-120b-a12b';
-  stream({ id: 'gpt-6.1-terra', provider: 'codex' } as never, { messages: [] } as never, { reasoning: 'high', apiKey: 'k' });
-  stream({ id: nim, provider: 'nvidia' } as never, { messages: [] } as never, { reasoning: 'high', apiKey: 'k' });
+  void stream({ id: 'gpt-6.1-terra', provider: 'codex' } as never, { messages: [] } as never, { reasoning: 'high', apiKey: 'k' });
+  void stream({ id: nim, provider: 'nvidia' } as never, { messages: [] } as never, { reasoning: 'high', apiKey: 'k' });
   assert.deepEqual(given, [
     { id: 'gpt-6.1-terra', options: { reasoning: 'medium', apiKey: 'k', thinkingBudgets: { medium: 8192 } } },
     { id: nim, options: { reasoning: 'high', apiKey: 'k' } },

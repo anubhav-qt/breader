@@ -36,8 +36,9 @@ class OwnClient extends pg.Client {
   }
 
   /** As pg's own. A question asked with a callback is the pool's, which ends the connection itself. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- it must take and give back what every one of pg's own shapes does
   override query(...args: any[]): any {
-    const asked = (super.query as (...a: any[]) => unknown)(...args);
+    const asked = (super.query as (...a: unknown[]) => unknown)(...args);
     if (asked instanceof Promise) {
       asked.catch((err: Error) => {
         if (err.message === QUERY_LATE) void this.end();
