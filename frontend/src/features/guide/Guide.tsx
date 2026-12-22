@@ -39,7 +39,7 @@ export function Guide({ seenAt, initial = '', go, onClose }: Props) {
   const hit = (text: string) => words.every((w) => text.toLowerCase().includes(w));
   const bindings = useBindings();
   const caps = (f: Feature) => capsOf(bindings, f.keys ?? []);
-  const shown = words.length ? all.filter((f) => hit(`${f.name} ${f.what} ${f.where} ${f.group} ${caps(f).join(' ')}`)) : all;
+  const shown = words.length ? all.filter((f) => hit(`${f.name} ${f.what} ${f.where} ${f.group} ${caps(f).join(' ')} ${f.also ?? ''}`)) : all;
   const fresh = shown.filter((f) => f.since !== undefined && f.since > seenAt);
 
   const row = (f: Feature, isNew: boolean) => {

@@ -2,6 +2,7 @@ import { downloadFile } from '../data/sync';
 import { store } from '../lib/store';
 import { countWords } from '../lib/format';
 import { decodeText } from './decode';
+import { plainNumbers } from './bigLetter';
 import { giveDirections } from './direction';
 import { escapeHtml } from './escape';
 import { refuseBlank } from './refused';
@@ -26,8 +27,11 @@ export function looksLikeMarkdown(text: string): boolean {
   return /^(#{1,3} |\* |- |> |```)/m.test(text);
 }
 
+/** Unseen marks that turn the words after them round, as some systems put in a file's name. */
+const TURNING_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 export const titleFromName = (name: string) =>
-  name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase());
+  name.replace(TURNING_MARKS, '').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase());
 
 /** A file or pasted text, opened. A file that can't be a book here is refused with its reason (refused.ts). */
 export async function parseSource(input: Blob | string, format: Format, fallbackTitle: string): Promise<LoadedBook> {
@@ -35,6 +39,7 @@ export async function parseSource(input: Blob | string, format: Format, fallback
   if (book.kind === 'flow') {
     refuseBlank(book);
     giveDirections(book);
+    plainNumbers(book);
   }
   return book;
 }

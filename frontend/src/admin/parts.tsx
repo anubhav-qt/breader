@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { PartState } from './types';
 import type { Elements } from '../lib/elements';
 
@@ -49,8 +49,17 @@ export function Seg<T extends string>({ value, options, onChange, label }: {
   onChange: (v: T) => void;
   label: string;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  // On a phone the row is wider than the screen and slides: the picked one starts in the middle.
+  useLayoutEffect(() => {
+    const picked = row.current?.querySelector('[aria-checked="true"]');
+    if (!row.current || !picked) return;
+    const shown = row.current.getBoundingClientRect();
+    const at = picked.getBoundingClientRect();
+    row.current.scrollLeft += at.left + at.width / 2 - (shown.left + shown.width / 2);
+  }, [value]);
   return (
-    <div className="adm-seg" role="radiogroup" aria-label={label}>
+    <div ref={row} className="adm-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button key={o.v} type="button" role="radio" aria-checked={value === o.v} aria-label={o.name} onClick={() => onChange(o.v)}>
           {o.label}

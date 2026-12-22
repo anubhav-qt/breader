@@ -260,8 +260,8 @@ label.clbl { display: block; }
 /* Book style: indents, centred chapter heads, a drop cap. Modern: spaced paragraphs, left heads. */
 .st-book .fv-flow p + p { text-indent: 1.5em; }
 .st-book .fv-flow h1, .st-book .fv-flow h2, .st-book .fv-flow h3 { text-align: center; }
-/* A placeholder's author line isn't prose, so it never takes the drop cap. */
-.st-book .fv-flow :is(h1, h2) + p:not(.ph-author)::first-letter { -webkit-initial-letter: 2; initial-letter: 2; font-weight: var(--rws); margin-right: 0.08em; }
+/* A placeholder's author line isn't prose, so it never takes the drop cap; nor does a number (books/bigLetter.ts). */
+.st-book .fv-flow :is(h1, h2) + p:not(.ph-author, [data-plain])::first-letter { -webkit-initial-letter: 2; initial-letter: 2; font-weight: var(--rws); margin-right: 0.08em; }
 .st-modern .fv-flow p { margin-bottom: 0.8em; }
 .st-modern .fv-flow h1, .st-modern .fv-flow h2 { font-size: 2em; }
 

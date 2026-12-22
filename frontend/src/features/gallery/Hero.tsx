@@ -227,7 +227,8 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
   const drawn = !b.coverUrl || broken;
 
   let eyebrow = when(b, now);
-  let foot = progressText(b);
+  // On two lines, the dot stays with the words before it.
+  let foot = progressText(b).replace(' · ', '\u00a0· ');
   if (manga) {
     foot = chapterText(b);
   } else if (n.vol) {

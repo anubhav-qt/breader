@@ -26,6 +26,8 @@ export interface Feature {
   /** The day it came, for New. */
   since?: number;
   go?: Go;
+  /** What else readers call it, for the search alone. */
+  also?: string;
   /** Only where there's a mouse: dragging a file in. */
   mouse?: boolean;
 }
@@ -39,7 +41,7 @@ export const FEATURES: Feature[] = [
   { id: 'paste', group: 'Start', name: 'Paste text', what: 'Paste any text and read it as a book.', where: '+ Add, then Books, then Paste text', go: 'paste' },
   { id: 'drop', group: 'Start', name: 'Drop files in', what: 'Drop book files anywhere on the library to add them.', where: 'The library', mouse: true },
   { id: 'browse', group: 'Start', name: 'Find manga', what: 'Search MangaDex and other sites at once, or look through what’s popular, new or top rated.', where: '+ Add, then Manga', go: 'browse' },
-  { id: 'login', group: 'Start', name: 'Log in', what: 'Keeps your books and places on every device. Email or Google.', where: 'Settings, then Log in', go: 'login' },
+  { id: 'login', group: 'Start', name: 'Log in', what: 'Keeps your books and places on every device. Email or Google.', where: 'Settings, then Log in', go: 'login', also: 'account password backup' },
   { id: 'whats-new', group: 'Start', name: 'What’s new', what: 'After each update, a note says in a line or two what changed. It shows once.', where: 'Shows by itself, over the library', since: day(2026, 11, 9) },
   { id: 'see-how', group: 'Start', name: 'See how', what: 'On an empty shelf, tap a card to watch how it’s done, then start it.', where: 'The cards under Start with a book, or a manga', since: day(2026, 11, 9) },
   { id: 'feedback', group: 'Start', name: 'Request a feature / Feedback', what: 'Ask for something Breader should do, or tell us what you think. We read every one.', where: 'Settings, then Request a feature / Feedback', since: day(2026, 11, 9) },
@@ -50,7 +52,7 @@ export const FEATURES: Feature[] = [
   { id: 'recent', group: 'Your library', name: 'Recent', what: 'What you read last, big, in its cover’s colour. Pick another in its ⋯, or From the Cover to go back.', where: 'The top of the library', since: day(2026, 12, 4) },
   { id: 'group-by', group: 'Your library', name: 'Group by', what: 'The rest of your books by series, status, genre or date; manga by status, genre or date.', where: 'The heading under Recent', since: day(2026, 12, 4) },
   { id: 'find-title', group: 'Your library', name: 'Find a title', what: 'Show only the books or manga whose title has what you type.', where: 'The magnifier beside the heading under Recent', since: day(2026, 12, 4) },
-  { id: 'edit', group: 'Your library', name: 'Edit a book', what: 'Its name, series, genres and colour. Mark it finished or a favourite, or remove it.', where: 'The ⋯ on its card, or right-click the card' },
+  { id: 'edit', group: 'Your library', name: 'Edit a book', what: 'Its name, series, genres and colour. Mark it finished or a favourite, or remove it.', where: 'The ⋯ on its card, or right-click the card', also: 'delete rename' },
   { id: 'any-colour', group: 'Your library', name: 'Any colour', what: 'Give a book any colour: tap the rainbow after the colours, or type or paste its code, like #2f6f8f.', where: 'The ⋯ on its card, under Colour', since: day(2026, 11, 9) },
   { id: 'series', group: 'Your library', name: 'Series', what: 'Books of a series sit together, in order. Breader guesses the series as you add a book.', where: 'A book’s ⋯, then Series' },
   { id: 'select', group: 'Your library', name: 'Select', what: 'Pick many books to add to libraries or remove at once.', where: 'The ticked circle at the top', go: 'select' },
@@ -62,12 +64,12 @@ export const FEATURES: Feature[] = [
   { id: 'contents', group: 'Reading', name: 'Chapters', what: 'Jump to any chapter.', where: 'The chapter’s name, at the top of a book' },
   { id: 'jump', group: 'Reading', name: 'Jump anywhere', what: 'The dots along the bottom are the whole book. Click one to go there.', where: 'The bottom of a book', keys: ['jump'] },
   { id: 'find', group: 'Reading', name: 'Find', what: 'Search the book for words.', where: 'The magnifier, at the top of a book', keys: ['find'] },
-  { id: 'look', group: 'Reading', name: 'Look', what: 'Typeface, size, spacing and theme. Pages or scrolling.', where: 'Aa, at the top of a book', keys: ['bigger', 'smaller'] },
+  { id: 'look', group: 'Reading', name: 'Look', what: 'Typeface, size, spacing and theme. Pages or scrolling.', where: 'Aa, at the top of a book', keys: ['bigger', 'smaller'], also: 'font dark mode night' },
   { id: 'full', group: 'Reading', name: 'Full screen', what: 'Just the words on the whole screen.', where: 'The corners icon, at the top of a book', keys: ['full'] },
-  { id: 'place', group: 'Reading', name: 'Your place', what: 'Kept as you read. Read on from an earlier chapter and Breader asks which place to keep.', where: 'Happens by itself' },
+  { id: 'place', group: 'Reading', name: 'Your place', what: 'Kept as you read. Read on from an earlier chapter and Breader asks which place to keep.', where: 'Happens by itself', also: 'bookmark' },
 
   // Listening
-  { id: 'listen', group: 'Listening', name: 'Listen', what: 'A voice reads the page aloud, from where you pick.', where: 'Listen, at the bottom of a book', keys: ['toggle'] },
+  { id: 'listen', group: 'Listening', name: 'Listen', what: 'A voice reads the page aloud, from where you pick.', where: 'Listen, at the bottom of a book', keys: ['toggle'], also: 'read aloud tts text to speech' },
   { id: 'immersive', group: 'Listening', name: 'Immersive', what: 'The page dims and the words light up at your pace, with a voice or without.', where: 'Immersive, at the bottom of a book' },
   { id: 'voices', group: 'Listening', name: 'Voices and speed', what: 'Voices in the book’s language, each with a hello to hear before it downloads.', where: 'The button right of Read, Listen and Immersive', keys: ['slower', 'faster'] },
   { id: 'languages', group: 'Listening', name: 'Five languages', what: 'Books in English, French, German, Spanish and Portuguese read aloud in voices of their own language. Others can use this device’s own voice, where it has one.', where: 'Happens by itself', since: day(2026, 11, 28, 19) },
@@ -86,7 +88,7 @@ export const FEATURES: Feature[] = [
   { id: 'first', group: 'AI reading along', name: 'Do this one first', what: 'The AI reads this book before your others.', where: 'A book’s ⋯, while its AI is reading' },
 
   // Audiobooks
-  { id: 'audiobook', group: 'Audiobooks', name: 'Make an audiobook', what: 'Any book, made on this device while Breader is open, and kept as MP3. Listen while the rest is made.', where: 'The arrow on a book’s card', since: day(2026, 11, 7) },
+  { id: 'audiobook', group: 'Audiobooks', name: 'Make an audiobook', what: 'Any book but a PDF, made on this device while Breader is open, and kept as MP3. Listen while the rest is made.', where: 'The arrow on a book’s card', since: day(2026, 11, 7) },
   { id: 'audiobook-bar', group: 'Audiobooks', name: 'Keep listening', what: 'Close the audiobook and it plays on. Play and pause stay at the top, beside Select.', where: 'The top of the library', keys: ['toggle', 'back5', 'on5', 'back10', 'on10', 'prev', 'next'], since: day(2026, 11, 7) },
 
   // Manga

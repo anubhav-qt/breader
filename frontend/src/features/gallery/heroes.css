@@ -90,7 +90,8 @@
 /* Where Hero.tsx measures each word, unseen. */
 .hero-face > .hero-probe { position: absolute; top: 0; left: 0; width: max-content; max-width: none; visibility: hidden; white-space: nowrap; }
 .hero-foot { display: grid; gap: 9px; width: 100%; margin-top: auto; padding-top: 14px; }
-.hero-foot .t-meta { overflow: hidden; text-overflow: ellipsis; }
+/* How far takes a second line where the card is narrow: cut short, it says nothing of the time left. */
+.hero-foot .t-meta { white-space: normal; text-wrap: balance; }
 .hero .tile-tools { top: 14px; right: 14px; }
 .hero .tile-hit { z-index: 4; }
 

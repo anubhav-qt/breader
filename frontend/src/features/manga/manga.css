@@ -175,7 +175,7 @@
 .mdx-have { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--canvas); }
 .mdx-have svg { width: 15px; height: 15px; }
 .mdx-badge { position: absolute; top: 8px; left: 8px; padding: 4px 6px; border-radius: 6px; background: var(--danger); color: #FFFFFF; font: var(--ui-w) 11px/1 var(--ui); }
-.mdx-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: var(--read); font-size: 23px; line-height: 0.95; }
+.mdx-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-family: var(--read); font-size: 23px; line-height: 1.1; }
 .mdx-meta { font: var(--ui-w) 11.5px/1.25 var(--ui); color: var(--ink-2); }
 .mdx-card.is-ghost .mdx-cover { animation: mdx-wait 1.1s ease-in-out infinite alternate; }
 @keyframes mdx-wait { from { opacity: 0.5; } to { opacity: 1; } }
