@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests ship.sh's rollback and live in a throwaway folder: a real repository, and stand-ins for
+# Tests ship.sh's rollback, live and release in a throwaway folder: a real repository, and stand-ins for
 # docker, gh, npx (wrangler) and curl that answer from files and note each change asked for.
 #   bash infra/ship.test.sh
 set -euo pipefail
@@ -24,7 +24,15 @@ esac
 EOF2
 cat > "$WORK/bin/gh" <<'EOF2'
 #!/bin/bash
-[ "$*" = "auth status" ]
+case "$*" in
+  "auth status") ;;
+  # The tag is made on GitHub, as the real one does.
+  "release create "*)
+    echo "$*" >> "$STATE/calls"
+    cat > "$STATE/notes"
+    git --git-dir "$STATE/../remote.git" tag "$3" "$5" ;;
+  *) echo "fake gh: not expected: $*" >&2; exit 1 ;;
+esac
 EOF2
 cat > "$WORK/bin/npx" <<'EOF2'
 #!/bin/bash
@@ -136,6 +144,7 @@ calls() {
   sed 's/^/        /' "$STATE/calls"
   return 1
 }
+said_call() { grep -qF "$1" "$STATE/calls"; }
 branch_stays() { test "$(git rev-parse HEAD)" = "$NEW"; }
 
 # live alone, with check's look at Docker, Node and git left out: they aren't what is tested.
@@ -144,6 +153,12 @@ live() {
   bash infra/live-only.sh live > "$WORK/said" 2>&1
 }
 live_fails() { ! live; }
+# release alone, the same way.
+release() {
+  sed 's/^  step_check$/  settings/' infra/ship.sh > infra/release-only.sh
+  bash infra/release-only.sh release > "$WORK/said" 2>&1
+}
+notes() { [ "$(cat "$STATE/notes")" = "$(printf '%b' "$1")" ]; }
 
 echo "rollback:"
 setup
@@ -202,6 +217,28 @@ echo "$NEW" > "$STATE/latest"
 echo "nothing" > frontend/dist/index.html
 check "a build with no main file fails" live_fails
 check "it says so" said "names no main file"
+
+echo "release:"
+setup
+check "off, nothing is made" release
+check "it says so" said "SHIP_RELEASES is off"
+check "and GitHub isn't told" calls ""
+echo "SHIP_RELEASES=on" >> infra/.env.ship
+today=$(date +%Y.%m.%d)
+check "on, one is made" release
+check "named by its day, at this commit" calls "release create $today --target $NEW --title $today --latest --notes-file -"
+check "the first tells of its own commit" notes "- the bad one"
+check "the same ship again makes no other" release
+check "it says so" said "$today is out already"
+check "nothing more was asked" calls "release create $today --target $NEW --title $today --latest --notes-file -"
+git tag panels-abc
+commit 2026-01-21 "fix: one" > /dev/null
+commit 2026-01-22 "feat: two" > /dev/null
+git tag panels-def
+git push -q origin dev
+check "a second one that day" release
+check "has a number" said_call "release create $today.2 "
+check "and tells what came since the first" notes "- feat: two\n- fix: one"
 
 if [ "$failed" -gt 0 ]; then
   echo "$failed failed"

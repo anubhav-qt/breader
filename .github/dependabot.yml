@@ -1,0 +1,19 @@
+# One pull request a week for each place, with everything inside the ranges package.json allows.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/ai"]
+    schedule: { interval: weekly }
+    versioning-strategy: increase-if-necessary
+    groups:
+      packages:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]

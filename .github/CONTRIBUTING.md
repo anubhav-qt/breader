@@ -24,7 +24,7 @@ Fixing a typo or a broken link needs no issue: open a pull request straight away
 | `frontend/` | The app (React, Vite). Most features live in `frontend/src/features/<name>/`, books are read in `frontend/src/books/`. |
 | `server/` | The API, the worker and the voice and panel engine (Hono, Postgres via drizzle). |
 | `shared/` | Types and zod schemas both sides use. |
-| `ai/` | Tooling for the panel model and voices. You can ignore it for most changes. |
+| `ai/` | The AI marker, the panel model and voices. You can ignore it for most changes. |
 | `infra/` | How it runs: the local stack and production. |
 | `docs/adr/` | The big decisions and why they were made. |
 
@@ -36,9 +36,10 @@ You need Node 24 and Docker.
 
 ```sh
 npm install
+npm --prefix ai install
 npm run stack      # the local server and its stand-ins
 npm run web        # the app on http://localhost:5173
-npm test           # server tests; need the stack running
+npm test           # every test; the server's need the stack running
 ```
 
 Working on the app alone? `npm install` then `npm run web` is enough: books you add stay in your browser, and only syncing, accounts and manga search need the stack.
@@ -57,6 +58,7 @@ More on the stack is in [infra/README.md](../infra/README.md).
    npm run lint -w frontend
    npm test
    ```
+   GitHub runs the same on your pull request.
 6. Open a pull request into `dev` and fill in the template. A review follows within a few days.
 
 ## How the code reads

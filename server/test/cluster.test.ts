@@ -19,7 +19,7 @@ import { makeShelf } from '../src/manga/shelf.ts';
 import { readerAsked, readersQuiet, shareReaderActivity } from '../src/manga/walk.ts';
 import { HOLD_MS, makeRedisSeats } from '../src/panels/seats.ts';
 
-const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
+const REDIS_URL = process.env.TEST_REDIS_URL!;
 const runId = crypto.randomUUID().slice(0, 8);
 
 async function probeRedis(url: string): Promise<boolean> {
@@ -37,6 +37,8 @@ async function probeRedis(url: string): Promise<boolean> {
 }
 
 const hasRedis = await probeRedis(REDIS_URL);
+// These tests may be left out on a reader's machine, never where they decide what ships (GitHub, infra/ship.sh).
+if (!hasRedis && process.env.CI) throw new Error(`no Redis at ${REDIS_URL}: start the stack's`);
 const createdRedis: Redis[] = [];
 const dirs: string[] = [];
 const servers: ServerType[] = [];

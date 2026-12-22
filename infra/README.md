@@ -30,10 +30,10 @@ and covers, below). See `docs/adr/0001-four-servers.md`.
 ## Local development
 
 ```sh
-npm install
-npm run stack      # Postgres ×2, RustFS (stands in for R2), api :8787, fallback :8788, worker
+npm install && npm --prefix ai install
+npm run stack      # Postgres ×2, RustFS (stands in for R2), Redis, api :8787, fallback :8788, worker
 npm run web        # the app on http://localhost:5173
-npm test           # server tests (need the stack running), then the app's
+npm test           # server tests (need the stack running), then the app's, the marker's and infra's
 npm run stack:down
 ```
 
@@ -738,7 +738,9 @@ the local stand-ins, pushes, publishes a new panel model round, builds and pushe
 migrates the primary, calls each deploy hook, builds and uploads the app, then waits until every
 server and the app are on the new commit. It then asks each standby (`VITE_API_STANDBY`), which is
 updated by hand, which release it's on, and fails when one is over 14 days older (`STANDBY_DAYS`): run
-`sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. There is no CI on GitHub.
+`sh infra/azure/deploy.sh sg southeastasia`. `infra/ship.sh app live` runs only the steps named. GitHub runs the same checks on each push to
+`dev` and each pull request (`.github/workflows/ci.yml`). With `SHIP_RELEASES=on` in `infra/.env.ship`, the last step
+makes a release on GitHub named by the day, from the commits since the one before.
 A What's new note at the top of `frontend/src/features/news/notes.ts` goes in only after the owner
 approves each line (ship.sh doesn't demand one): readers from before see it once, in a dialog over the library, and only once for an account, an address and a device (the
 app asks `POST /v1/news/seen` first, `server/src/routes/news.ts`; an address is kept only as an

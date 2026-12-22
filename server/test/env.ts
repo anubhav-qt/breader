@@ -25,6 +25,8 @@ export const testEnv: Record<string, string> = {
   // helpers.ts gives each simulated browser its own address in this header.
   CLIENT_IP_HEADER: 'x-forwarded-for',
   ADMIN_TOKEN: 'test-admin-token-0123456789abcdef0123456789',
+  // Not 6379, where another project's Redis may answer.
+  TEST_REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:56379',
   S3_ENDPOINT: process.env.TEST_S3_ENDPOINT ?? 'http://localhost:9000',
   S3_BUCKET: 'breader-test',
   S3_BACKUP_BUCKET: 'breader-test-backups',

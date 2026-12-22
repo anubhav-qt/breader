@@ -38,11 +38,13 @@ services:
     ports: ["${DEV_BIND:-127.0.0.1}:9000:9000"]
     volumes: ["s3:/data"]
 
-  # The cache in front of MangaDex and the other manga sources, and of the AI's notes. Only the servers reach it; to look
+  # The cache in front of MangaDex and the other manga sources, and of the AI's notes. To look
   # inside: docker compose -f infra/compose.dev.yml exec redis redis-cli
   redis:
     image: redis:8-alpine
     command: ["redis-server", "--maxmemory", "1gb", "--maxmemory-policy", "allkeys-lru"]
+    # For the server's tests, on a port of its own: 6379 may be another project's.
+    ports: ["${DEV_BIND:-127.0.0.1}:56379:6379"]
     volumes: ["redis:/data"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 30 }
 

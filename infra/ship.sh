@@ -6,7 +6,7 @@
 #   infra/ship.sh rollback <commit>          goes back to a commit that was shipped
 #   infra/ship.sh rollback <commit> --dry    says what that would do, and changes nothing
 #
-# Steps: check, test, push, model, image, migrate, deploy, app, live.
+# Steps: check, test, push, model, image, migrate, deploy, app, live, release.
 # Settings come from infra/.env.ship (copy infra/.env.ship.example). The laptop picks the new
 # image up by itself within 5 minutes (infra/update.sh); other servers are told by their deploy
 # hooks (DEPLOY_HOOKS); `live` waits until every server in VITE_API_SERVERS is on it, then asks each
@@ -20,7 +20,7 @@ PROJECT=breader
 export CLOUDFLARE_ACCOUNT_ID=84647e95d51947e4149cbfc398afc4e1
 SETTINGS=infra/.env.ship
 SHA=$(git rev-parse HEAD)
-STEPS=(check test push model image migrate deploy app live)
+STEPS=(check test push model image migrate deploy app live release)
 # How many days a standby may be behind before `live` fails.
 STANDBY_DAYS=14
 # How often `live` asks a server, and how many times: every 10 seconds for 15 minutes.
@@ -106,25 +106,24 @@ step_test() {
     export MIRROR_CONTAINER
     echo "the stand-ins are up already, the copy in $MIRROR_CONTAINER"
   else
-    docker compose -f infra/compose.dev.yml up -d --wait primary mirror s3
+    docker compose -f infra/compose.dev.yml up -d --wait primary mirror s3 redis
   fi
   until curl -s -o /dev/null http://localhost:9000; do
     sleep 1
   done
   npm ci
+  npm --prefix ai ci
   npm run typecheck
   npm run lint -w frontend
-  npm test
-  node --test infra/compose.test.mjs
-  sh infra/update.test.sh
-  bash infra/ship.test.sh
+  # CI: a test that can't run fails, and isn't left out.
+  CI=true npm test
 }
 
-# Postgres, its copy and S3 answering on the ports the tests use (server/test/env.ts), from this
+# Postgres, its copy, S3 and Redis answering on the ports the tests use (server/test/env.ts), from this
 # stack or another checkout's.
 standInsUp() {
   local port
-  for port in 54322 54333 9000; do
+  for port in 54322 54333 9000 56379; do
     if ! (exec 3<> "/dev/tcp/localhost/$port") 2> /dev/null; then
       return 1
     fi
@@ -300,6 +299,37 @@ waitFor() {
     sleep "$ASK_EVERY"
   done
   echo "$1 is on ${SHA:0:7}"
+}
+
+# A release of this ship on GitHub, named by its day, with the commits since the one before. Only with
+# SHIP_RELEASES=on in infra/.env.ship.
+step_release() {
+  say "release"
+  if [ "${SHIP_RELEASES:-off}" != on ]; then
+    echo "SHIP_RELEASES is off"
+    return
+  fi
+  git fetch -q --tags origin
+  local last
+  last=$(git describe --tags --abbrev=0 --match '20[0-9][0-9].[0-9][0-9].[0-9][0-9]*' "$SHA" 2> /dev/null) || last=""
+  if [ -n "$last" ] && [ "$(git rev-parse "$last^{commit}")" = "$SHA" ]; then
+    echo "$last is out already"
+    return
+  fi
+  local day
+  day=$(date +%Y.%m.%d)
+  local tag=$day
+  local nth=2
+  while git rev-parse --verify --quiet "refs/tags/$tag" > /dev/null; do
+    tag="$day.$nth"
+    nth=$((nth + 1))
+  done
+  # The first one tells of its own commit alone.
+  local since="$SHA^!"
+  if [ -n "$last" ]; then
+    since="$last..$SHA"
+  fi
+  git log --format='- %s' "$since" | gh release create "$tag" --target "$SHA" --title "$tag" --latest --notes-file -
 }
 
 # Cloudflare's API, for the one thing wrangler can't do: put an older build back. The token goes in
