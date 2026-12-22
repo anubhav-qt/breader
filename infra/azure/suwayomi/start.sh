@@ -2,11 +2,12 @@
 # Suwayomi for the fallback on Azure Container Apps (README.md › Suwayomi on Azure). It keeps nothing
 # between wakes, so each start it waits until Suwayomi answers and puts in the extensions Breader
 # reads from (infra/aws/extensions.sh). Suwayomi keeps running if that fails.
-# The app's start command fetches this file from GitHub (infra/azure/suwayomi.sh).
+# The app's start command fetches this file from GitHub, at the commit infra/azure/suwayomi.sh was run
+# for, and says where extensions.sh is at the same one.
 
-EXTENSIONS=${EXTENSIONS_SH:-https://raw.githubusercontent.com/anubhav-qt/breader/dev/infra/aws/extensions.sh}
+EXTENSIONS=${EXTENSIONS_SH:?infra/azure/suwayomi.sh sets it}
 
-# The store's address, set here too so a change reaches Azure at its next wake without suwayomi.sh.
+# The store's address, whatever the app was set up with.
 # keiyoushi took repo.json away on 2026-12-16; index.pb is the store itself.
 export EXTENSION_STORES='["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"]'
 

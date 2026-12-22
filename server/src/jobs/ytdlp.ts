@@ -5,10 +5,14 @@ import { dirname, join } from 'node:path';
 /*
  * Keeps yt-dlp current, which the AI marker finds and downloads its soundtracks with
  * (ai/tools/youtube.ts). YouTube changes its pages often and an old yt-dlp stops working, so once
- * a day the worker has pip fetch the newest. Only the server's image has it (server/Dockerfile).
+ * a day the worker has pip fetch the newest that has been out for OUT_FOR, as a bad release put out
+ * with a stolen login is mostly found and taken down within a day or two. Only the server's image
+ * has it (server/Dockerfile, which waits as long).
  */
 
 const YT_DLP = '/opt/yt-dlp/bin/yt-dlp';
+/** 3 days, as pip reads it. */
+const OUT_FOR = 'P3D';
 
 function run(bin: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -28,7 +32,7 @@ export async function updateYtDlp(ytDlp = process.env.YT_DLP || YT_DLP): Promise
   const pip = join(dirname(ytDlp), 'pip');
   if (!existsSync(pip)) return null;
   const before = await run(ytDlp, ['--version']);
-  await run(pip, ['install', '--no-cache-dir', '--quiet', '--upgrade', 'yt-dlp[default]']);
+  await run(pip, ['install', '--no-cache-dir', '--quiet', '--upgrade', `--uploaded-prior-to=${OUT_FOR}`, 'yt-dlp[default]']);
   const after = await run(ytDlp, ['--version']);
   if (after === before) return null;
   return { from: before, to: after };

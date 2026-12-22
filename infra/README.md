@@ -534,6 +534,9 @@ update. Its address is `az1.`: in Cloudflare DNS a TXT `asuid.az1` with the app'
 renews only so), then `az containerapp hostname add` and `bind --validation-method CNAME`. Set
 `CLIENT_IP_HEADER=x-forwarded-for`. Add it to the Google OAuth client and to `VITE_API_STANDBY` in
 `infra/.env.ship`: the app asks it only while home is away, so it sleeps otherwise.
+Its Suwayomi is `sh infra/azure/suwayomi.sh sg`. It fetches `suwayomi/start.sh` and `infra/aws/extensions.sh`
+from GitHub at each wake, at the commit that was dev's newest when you ran it, so a later push changes
+nothing there: run it again after a change to either.
 
 **GCP.** An e2-micro, Debian, IPv6 only (no public IPv4). Make a tunnel in Cloudflare
 (`gcp.breader.example` → `http://localhost:8787`). Put its token on the VM without showing it

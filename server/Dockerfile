@@ -65,12 +65,14 @@ RUN arch=amd64 && sum=fb058791b2957a09542782213fda57eab97b12c5d21560e0a64b8741a0
 FROM node:24-trixie-slim
 # pg_dump for backups (must be at least the copy's major version), tini to forward signals, wget
 # for the health checks. ffmpeg and yt-dlp for the marker's music (ai/tools/youtube.ts, sound.ts):
-# yt-dlp in a Python venv the worker can write to, since it keeps it current every day (jobs/ytdlp.ts).
+# yt-dlp in a Python venv the worker can write to, since it keeps it current every day (jobs/ytdlp.ts),
+# with the newest that has been out for 3 days. Debian's own pip is too old to be told that.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends postgresql-client-17 tini tzdata ffmpeg python3 python3-venv wget ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
   && python3 -m venv /opt/yt-dlp \
-  && /opt/yt-dlp/bin/pip install --no-cache-dir "yt-dlp[default]" \
+  && /opt/yt-dlp/bin/pip install --no-cache-dir "pip==26.2.2" \
+  && /opt/yt-dlp/bin/pip install --no-cache-dir --uploaded-prior-to=P3D "yt-dlp[default]" \
   && mkdir -p /data/files /data/backups /data/voices /data/manga /data/egress && chown -R node:node /data /opt/yt-dlp
 ENV YT_DLP=/opt/yt-dlp/bin/yt-dlp
 # Native ONNX Runtime would send telemetry over HTTPS.

@@ -62,7 +62,8 @@ behind. The dev stack answers this machine alone (`DEV_BIND`). Tests: `infra/{ne
 ## What runs on the servers
 
 With a key set, `ship.sh` signs each image by its digest (cosign, `IMAGE_SIGN_KEY`) and `update.sh` runs no other (`IMAGE_PUBLIC_KEY`): the image's
-name here is always put back to the one that may run, so nothing starts one that was refused.
+name here is always put back to the one that may run, so nothing starts one that was refused. Azure's Suwayomi fetches its scripts at a commit,
+never a branch (`infra/azure/suwayomi.sh`). yt-dlp is taken only once it has been out for 3 days (`server/src/jobs/ytdlp.ts`, the Dockerfile).
 To turn signing on: `infra/README.md`, Signed images.
 
 ## Who a limit counts

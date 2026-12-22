@@ -2,19 +2,31 @@
 # Puts Suwayomi for the fallback on Azure Container Apps, in the environment deploy.sh made
 # (README.md › Suwayomi on Azure). Run it again to update it. It sleeps (no replica) until asked:
 # the AWS machine's watch.sh keeps it awake while the ThinkPad is away, and Render asks it then.
-#   sh infra/azure/suwayomi.sh <name> [branch]       e.g.  sh infra/azure/suwayomi.sh sg
+#   sh infra/azure/suwayomi.sh <name> [commit]       e.g.  sh infra/azure/suwayomi.sh sg
 # Its password is SUWAYOMI_PASSWORD in infra/azure/.env.<name>, letters and digits only
 # (openssl rand -hex 24). Needs the Azure CLI, logged in, and jq.
+# It fetches its scripts from GitHub at each wake, at the commit given here (dev's newest by default),
+# so a later push changes nothing there: after a change to them, run this again.
 set -eu
 
 NAME=${1:?the server name, as in .env.NAME}
-BRANCH=${2:-dev}
-FILE="$(dirname "$0")/.env.$NAME"
+FILE="infra/azure/.env.$NAME"
 GROUP="breader-$NAME"
 ENVIRONMENT="breader-$NAME"
 APP="breader-sw"
 IMAGE="ghcr.io/suwayomi/suwayomi-server:v2.4.2366"
-RAW="https://raw.githubusercontent.com/anubhav-qt/breader/$BRANCH/infra"
+
+cd "$(dirname "$0")/../.."
+git fetch -q origin
+if ! COMMIT=$(git rev-parse --verify --quiet "${2:-origin/dev}^{commit}"); then
+  echo "there's no commit ${2:-origin/dev} here" >&2
+  exit 1
+fi
+if [ -z "$(git branch -r --contains "$COMMIT")" ]; then
+  echo "push $COMMIT first: Azure fetches it from GitHub" >&2
+  exit 1
+fi
+RAW="https://raw.githubusercontent.com/anubhav-qt/breader/$COMMIT/infra"
 
 PASSWORD=$(grep '^SUWAYOMI_PASSWORD=' "$FILE" | cut -d= -f2-)
 if [ -z "$PASSWORD" ]; then
@@ -26,8 +38,8 @@ SUB=$(az account show --query id --output tsv)
 ENV_ID=$(az containerapp env show --name "$ENVIRONMENT" --resource-group "$GROUP" --query id --output tsv)
 LOCATION=$(az containerapp env show --name "$ENVIRONMENT" --resource-group "$GROUP" --query location --output tsv)
 
-# The start script comes from GitHub, so a change to it needs no image. If GitHub can't be
-# reached, Suwayomi starts as it is, without putting in extensions.
+# The start script comes from GitHub, so it needs no image of its own. If GitHub can't be reached,
+# Suwayomi starts as it is, without putting in extensions.
 START="curl -fsSL --max-time 60 $RAW/azure/suwayomi/start.sh -o /tmp/start.sh && exec sh /tmp/start.sh || exec /home/suwayomi/startup_script.sh"
 
 BODY=$(mktemp)

@@ -10,7 +10,7 @@
     "test": "npm test -w server && npm test -w frontend && npm run test:ai && npm run test:infra",
     "test:ai": "npm --prefix ai test && vitest run --root evals/voice",
     "test:browser": "playwright test -c e2e",
-    "test:infra": "node --test infra/compose.test.mjs && sh infra/update.test.sh && bash infra/ship.test.sh && sh infra/aws/watch.test.sh",
+    "test:infra": "node --test infra/compose.test.mjs && sh infra/update.test.sh && bash infra/ship.test.sh && sh infra/aws/watch.test.sh && sh infra/azure/suwayomi.test.sh",
     "eval:voice": "tsx evals/voice/run.ts",
     "typecheck": "npm run typecheck -w shared -w server && npm run typecheck:ai && npm run build -w frontend",
     "typecheck:ai": "npm --prefix ai run typecheck && tsc -p evals/voice && tsc -p e2e"
