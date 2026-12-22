@@ -111,12 +111,21 @@ async function spread(pool: pg.Pool): Promise<number> {
   return books;
 }
 
+/** What the model is told a book by, beside its passages. */
+export type AskedAbout = Pick<AdultWanted, 'title' | 'author'>;
+
 /** The prompt: the book's title and author, then its passages. */
-function promptFor(w: AdultWanted, passages: string[]): string {
+function promptFor(w: AskedAbout, passages: string[]): string {
   const lines = [`Title: ${w.title}`];
   if (w.author) lines.push(`Author: ${w.author}`);
   for (const [i, p] of passages.entries()) lines.push('', `Passage ${i + 1}:`, p);
   return lines.join('\n');
+}
+
+/** What the model says of a book, and which model: null when it gave no answer. The golden set asks through here too (evals/adult). */
+export async function askAdult(tidier: Tidier, w: AskedAbout, passages: string[]): Promise<{ adult: boolean | null; by: string }> {
+  const told = await tidier.json<unknown>(SYSTEM, promptFor(w, passages), { timeout: CALL_TIMEOUT, thinking: 'medium', later: true });
+  return { adult: toldAdult(told.value), by: told.model };
 }
 
 /** A book's passages. None for one with no words (a scanned PDF) or one that can't be read: its title and author are still asked about. */
@@ -135,10 +144,9 @@ async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: AdultWa
     const bytes = await storage.read(w.r2Key, signal);
     if (!bytes) return null;
     const passages = await passagesOf(sample, bytes, w, signal);
-    const told = await tidier.json<unknown>(SYSTEM, promptFor(w, passages), { timeout: CALL_TIMEOUT, thinking: 'medium', later: true });
-    const adult = toldAdult(told.value);
+    const { adult, by } = await askAdult(tidier, w, passages);
     if (adult === null) return null;
-    return { adult, by: told.model };
+    return { adult, by };
   } catch (err) {
     log.warn({ err, key: w.key }, 'No model could tell whether a book is 18+');
     return null;
