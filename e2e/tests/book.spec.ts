@@ -86,3 +86,35 @@ test('a book opens at the same words after a reload, and after the letters grow'
   await page.reload();
   await expect.poll(() => onScreen(page, place)).toBe(true);
 });
+
+for (const width of [1100, 375]) {
+  test(`the toast after a jump covers none of the page’s words, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await withClock(page);
+    await addBook(page);
+    await openBook(page);
+    for (let i = 0; i < 4; i += 1) {
+      await later(page, 30);
+      await turned(page, () => page.keyboard.press('ArrowRight'));
+    }
+    await page.keyboard.press('End');
+    await page.getByRole('button', { name: /^Contents/ }).click();
+    await page.getByRole('button', { name: /^Chapter 4/ }).last().click();
+    await expect.poll(() => firstWord(page)).toMatch(/^c4/);
+    await later(page, 5);
+    await page.keyboard.press('Escape');
+    await openBook(page);
+    await settled(page);
+    const goBack = page.getByRole('button', { name: 'Go back' });
+    await expect(goBack).toBeVisible();
+    // Once it has stopped moving in.
+    await expect.poll(async () => {
+      const toast = await page.locator('.rd-toast .toast').boundingBox();
+      const words = await page.locator('.fv-flow h1, .fv-flow h2').last().boundingBox();
+      return toast!.y >= 0 && toast!.y + toast!.height <= words!.y;
+    }).toBe(true);
+    await goBack.click();
+    await expect(goBack).toBeHidden();
+    expect(await firstWord(page)).toMatch(/^c[1-3]/);
+  });
+}

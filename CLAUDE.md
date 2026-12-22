@@ -67,7 +67,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   shows its chapters coming as rows (`features/manga/ChapterSkeleton.tsx`). The reader's code loads with the book.
 - The reader's notes that come and go (the AI's ready line, a plain note, the bar's question, the toast, the touch
   tip, the row's nudge) sit on one floor over the play row, under any box the reader opens, which never moves them;
-  one moves only off another, sideways then up (`chrome/Notes.tsx`, `notePlace.ts`). A page turn shows only the new
+  one moves only off another, sideways then up (`chrome/Notes.tsx`, `notePlace.ts`). A toast that waits for an
+  answer ("You were reading in…") sits in the top line instead, over no words (`reader.css`). A page turn shows only the new
   notes. The ready line says each part once per book on a device (`useNowReady`, `features/ai/progress.ts`).
 - The app opens offline (`public/sw.js`, built app only), a whole build kept at a time: a new one takes over once all its
   files are here (`scripts/appFiles.ts`, `lib/keepLoaded.ts`).

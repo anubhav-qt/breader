@@ -16,6 +16,14 @@
 /* In a book: a note like the others (chrome/Notes.tsx), on their floor over the bottom controls and
    under the chrome, so a box the reader opens comes in front. In the page's own colours. */
 .toast-host.rd-toast { bottom: var(--note-floor); z-index: 4; }
+/* One that waits for an answer would hide the page's last lines until it has one. It sits in the top
+   line instead, over the chapter's name and between its buttons, so it covers no words. */
+.toast-host.rd-toast:has(> .is-stay) { top: 0; bottom: auto; height: 76px; align-items: center; z-index: 6; }
+.rd-toast > .toast.is-stay { max-width: clamp(340px, calc(var(--pw) - 180px), calc(100vw - 24px)); }
+/* On a phone its buttons go under the words: two lines of them fit over the page, so a long chapter's name is cut. */
+@media (max-width: 639.98px) {
+  .rd .toast.is-stay .toast-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
 /* The same size as the notes beside it; only its colour sets it apart. */
 .rd .toast {
   padding: 7px 10px;

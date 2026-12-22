@@ -8,6 +8,8 @@ import { moved, placeNote, type Box, type Shift } from './notePlace';
  * a box the reader opens never moves them: it covers them. A note stays where it is. Only when it really
  * overlaps another does it move: sideways first, 12px inside the screen, and only if that can't
  * help, above the other, 6px apart. The note that came first keeps its place.
+ *
+ * A toast that waits for an answer isn't on the floor: it sits in the top line, over no words (reader.css).
  */
 
 /** Every note that keeps out of the others' way. */
