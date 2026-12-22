@@ -54,7 +54,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   each minute, `runCopy`). A reload sends the copy 1 MB of rows at a time (`piecesOf`, `feed.ts`), and a
   connection lost while in use fails its query, never the process (`makePool`). Reads that may come from a copy
   use `c.var.read` (`server/src/db/reads.ts`); writes and a reader's own fresh writes go to the primary.
-- The fallback has 512 MB and no Redis (`light` in `server/src/api.ts`): each kind of answer gets
+- The fallback has 1 GB (`infra/azure/deploy.sh`; the stack's has 512 MB) and no Redis (`light` in `server/src/api.ts`): each kind of answer gets
   2 MB of memory (`memoryRoom`, `server/src/lib/cache.ts`), no daily prefetch, a small warm-up, and
   manga's answers kept in R2 under `answers/` so a restart reads them back (`server/src/lib/answers.ts`).
 - The app knows every server (`VITE_API_SERVERS`, home first), times their `/health` and picks
@@ -421,8 +421,8 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - ADR 0001 (`docs/adr/0001-four-servers.md`): 4 servers, regional read copies, edge-cached
   pages, the app picks the server (no Worker). Point 1 built: pages and covers are public
   (`shared/src/public.ts`), skip CORS, sent with no cookie; errors are `no-store`. Live since 2026-11-07, kept by a
-  Cloudflare Cache Rule (`infra/README.md`). Built, not shipped: points 5 to 7 and the app picking,
-  for any servers and databases. Not built: points 3 and 4, and the busy sign.
+  Cloudflare Cache Rule (`infra/README.md`). Points 5 to 7 and the app picking,
+  for any servers and databases, live since 2026-11-24; the busy sign is off unless `BUSY_LAG_MS` is set. Not built: points 3 and 4.
 - New reader audit: `docs/new-reader-audit.md`, what a fresh visit finds, what's fixed, how to test one.
   A reader's first key is made quietly (`makeKey`); one tip, once and even with tips off (`keep-books`,
   App.tsx, `always` in `features/guide/hints.ts`), offers Show key and Log in to a logged-out reader with books.

@@ -1,17 +1,20 @@
 # Running Breader
 
 Every write lands in Supabase first. The laptop keeps a live copy, answers the app, and runs the
-background work. A free Render server answers while the laptop is off. The app is static files on
-Cloudflare Pages, and book files live in Cloudflare R2. Everything is on free plans; the domain
-is the one cost. `breader.example` stands in for the real domain below.
+background work. A server on Azure wakes and answers while the laptop is off, and a small one on GCP
+answers API calls for readers in the Americas. The app is static files on Cloudflare Pages, and book
+files live in Cloudflare R2. Everything is on free plans; the domain is the one cost.
+`breader.example` stands in for the real domain below.
+
+This file is how it's set up and run from day to day. When something breaks: `docs/runbook.md`.
 
 | Address | Goes to | Runs |
 | --- | --- | --- |
 | `breader.example` | Cloudflare Pages | the app |
 | `api.breader.example` | Cloudflare Tunnel → the laptop | `api` (ROLE=laptop), plus `worker`, `mirror`, `tunnel` |
-| `fb.breader.example` | Render, Singapore | the same image as ROLE=fallback |
-| `az1.breader.example` | Azure Container Apps, Southeast Asia | the same, asleep when unused (ADR 0004) |
-| `gcp.breader.example` | Cloudflare Tunnel → a GCP e2-micro | the same, API calls alone (JSON only, no manga), plus a standby feeder (ADR 0004) |
+| `az1.breader.example` | Azure Container Apps, Southeast Asia | the fallback: the same image as ROLE=fallback, asleep until the laptop is away (ADR 0004) |
+| `sw.breader.example` | Cloudflare Tunnel → a small AWS machine | the watcher that wakes Azure (`infra/aws/watch.sh`), and a spare Suwayomi the app no longer uses |
+| `gcp.breader.example` | Cloudflare Tunnel → a GCP e2-micro | the same image, API calls alone (JSON only, no manga), plus a standby feeder (ADR 0004) |
 | `<workspace>--breader-engine-engine.modal.run` | Modal | an engine on call for the voices and panels (ADR 0004) |
 | — | Supabase, Mumbai | Postgres, the source of truth |
 | — | Cloudflare R2 | book files (`breader-files`) and backups (`breader-backups`) |
@@ -47,8 +50,8 @@ The status page is at http://localhost:8787/admin, with the `ADMIN_TOKEN` from `
 ## Setting up production
 
 Do these in order. Each step says which settings it produces; they go in `infra/.env` (from
-`.env.example`), `infra/.env.ship` (from `.env.ship.example`, for shipping), Render, or Cloudflare
-Pages. Save both files in your password manager.
+`.env.example`), `infra/.env.ship` (from `.env.ship.example`, for shipping), or the `.env` of a server
+beside home (step 8). Save them all in your password manager.
 
 ### 1. Domain
 
@@ -66,7 +69,7 @@ Buy the domain at Cloudflare Registrar, so its DNS is already on Cloudflare.
    so every server knows the database is really Supabase's. Without it connections are encrypted, not checked.
 
 Both poolers work over IPv4. The direct connection is IPv6-only on the free plan. Free projects
-pause after 7 days without activity; the worker and the monitor on `fb.` keep it active.
+pause after 7 days without activity; the worker and the monitor on `api.`'s `/ready` keep it active.
 
 ### 3. R2
 
@@ -79,11 +82,11 @@ pause after 7 days without activity; the worker and the monitor on `fb.` keep it
 3. `breader-backups` › Settings › Object lifecycle rules: delete prefix `daily/` after 7 days and
    prefix `weekly/` after 28 days.
    `breader-files` › Settings › Object lifecycle rules: delete prefix `answers/` after 35 days.
-   Render keeps manga's answers there (step 8), each for a month at most, and R2 forgets nothing
+   The fallback keeps manga's answers there, each for a month at most, and R2 forgets nothing
    by itself.
 4. Manage API tokens, two tokens:
    - **laptop**: Object Read & Write on both buckets → `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
-   - **render**: Object Read & Write on `breader-files` only
+   - **fallback**: Object Read & Write on `breader-files` only, for the servers beside home (step 8)
 5. The S3 endpoint `https://ACCOUNT_ID.r2.cloudflarestorage.com` → `S3_ENDPOINT`.
 
 ### 4. Backup key
@@ -113,7 +116,7 @@ which are public.
 Each service is given only the settings it reads. One the worker, `migrate` or the engine starts to
 read goes in its list in `compose.yml`; `node --test infra/compose.test.mjs` fails until it does.
 
-The laptop and Render need the same `KEY_PEPPER`, `SESSION_SECRET` and `ADMIN_TOKEN`. Changing
+Every server needs the same `KEY_PEPPER`, `SESSION_SECRET` and `ADMIN_TOKEN`. Changing
 `KEY_PEPPER` stops every library key from working, and changing `SESSION_SECRET` signs every
 reader out.
 
@@ -125,26 +128,26 @@ so (in development with the email's link).
   Breader, your support email, authorised domain `breader.example`. Audience: External, then
   **Publish app** (email and profile need no review). Clients › Create client › Web application:
   JavaScript origin `https://breader.example`, redirect URIs
-  `https://api.breader.example/v1/auth/callback/google` and
-  `https://fb.breader.example/v1/auth/callback/google`. Its ID and secret → `GOOGLE_CLIENT_ID`
-  and `GOOGLE_CLIENT_SECRET` (laptop and Render).
+  `https://api.breader.example/v1/auth/callback/google` and the same on `az1.` and `gcp.`. Its ID
+  and secret → `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (every server).
 - Email: Resend (free, 100 a day, 3,000 a month) › Domains › add `breader.example` and put the
   records it shows into Cloudflare DNS (DNS only), then wait for Verified. API keys › create one
-  with sending access → `RESEND_API_KEY` (laptop and Render). Mail comes from
+  with sending access → `RESEND_API_KEY` (every server). Mail comes from
   `hello@breader.site` unless `MAIL_FROM` says otherwise.
 - `PUBLIC_URL` is each server's own address, where Google sends readers back:
-  `https://api.breader.example` on the laptop, `https://fb.breader.example` on Render.
+  `https://api.breader.example` on the laptop, `https://az1.breader.example` on Azure.
 
 **The server voice.** The laptop can read aloud for devices too slow for a voice of their own,
 in the app's own voices (Phonon, ADR 0005), sending each sentence as
 MP3 (about 22 MB an hour). There's no switch: the app checks the device as a book opens
 (`frontend/src/features/reader/able.ts`: under 2 GB, no workers, or making sound under 1.5 times
 faster than it's said) and only such a device reads on the server; the check stays on the device.
-It's open to any reader signed in with a confirmed address (laptop only; Render is too small to
-speak); a slow device that isn't signed in reads itself as best it can. Each login has its own line
+It's open to any reader signed in with a confirmed address (the laptop's engine, or Modal's through
+Azure while the laptop is away); a slow device that isn't signed in reads itself as best it can. Each login has its own line
 at the engine, so one reader can't hold up the rest, and past 24 sentences waiting it answers busy.
-Such a device reads only on the laptop, never itself mid-book (it couldn't keep up, and hasn't the
-voice): busy, the app asks again for up to a minute; away or off, reading stops and says so.
+Such a device reads only on a server, never itself mid-book (it couldn't keep up, and hasn't the
+voice): busy, the app asks again for up to a minute; the laptop away, it asks Azure; none there, reading
+stops and says so.
 Each language's Phonon model downloads into the `voices` volume the first time it's asked for,
 about 65 to 80 MB, and each voice after it a few hundred KB, from Breader's R2 bucket `breader-models`
 (`models.breader.site`; `node infra/models.mjs` puts them there from Hugging Face). The ThinkPad's
@@ -204,7 +207,7 @@ ago), the API fetches the first 100 series of each of Browse's orders, with ever
 each kind alone, and everything their sheets ask for: other places, copies, chapters and covers.
 The status page shows it as **Manga prefetch**. Browse's AniList lists (Popular, Trending, Top
 rated) are warmed every 15 minutes too: the first 20 pages of each (600 series), and 5 of each kind
-alone, each series looked for on the sites and its cover kept. Render, with 512 MB, does less
+alone, each series looked for on the sites and its cover kept. The fallback does less
 ahead of readers: no daily prefetch, and only 2 pages of each list and 1 of each kind. A list's page and where a series is
 read are given straight away for a month, and asked again behind the reader after 6 hours and 3
 days. The app asks where a whole page of series is read in one call
@@ -242,14 +245,13 @@ production needs none of them in `.env`; one set there wins. After a new key or 
 `npm run seal-trackers -w server` on a machine with `infra/.env.mal` and `infra/.env`, commit the file
 and ship. A token that doesn't open it leaves the trackers off and says so in the API's log. The sync
 runs every minute on the ThinkPad; `TRACKER_SYNC=true` or `false` says otherwise elsewhere.
-Render has it too, with Suwayomi's sources through the one on AWS (*Suwayomi on AWS for Render*),
-without the panel model: readers' devices find panels there, and panels kept serve all. It has no
+The fallback has it too, with a Suwayomi of its own beside it on Azure (*Azure, GCP and Modal*). It has no
 Redis, so each kind of answer gets 2 MB of its memory, the ones used longest ago going first, and
 what the sites were asked (searches, series, chapter lists, where a series is read) is kept in R2
 as well, under `answers/` in `breader-files` (`server/src/lib/answers.ts`): after a restart it's
 read back, not asked again. R2 slow (2 s) or down is a miss, never an error. To stay inside R2's
 free plan, an answer that hasn't changed isn't written again, and a day stops at 20,000 writes
-and 100,000 reads. Only Render writes there; the laptop doesn't.
+and 100,000 reads. Only the fallback writes there; the laptop doesn't.
 
 **Manga sources: Suwayomi.** One more service holds manga for every reader: `suwayomi` runs
 Mihon's extensions, from the Keiyoushi store (`EXTENSION_STORES`, its `index.pb`: Keiyoushi took
@@ -298,7 +300,7 @@ It needs no setting up: new or wiped, it fetches the store's list at its first i
 
 A series from a source is known by the source and its address on the site
 (`sw:<source>:<address>`, the address in base64url), the same on every Suwayomi, so the laptop's
-and the one on AWS read the same libraries. One a Suwayomi hasn't seen yet is taken in by its
+and Azure's read the same libraries. One a Suwayomi hasn't seen yet is taken in by its
 address the first time it's asked for: a backup holding that one series is restored, then it's
 taken out of Suwayomi's library again. Libraries from before this kept Suwayomi's own number for a
 series (`sw:353`), which only the laptop's knew; a device still sending one never writes it over
@@ -325,7 +327,7 @@ what they find is what the round was scored on (`ai/panels/README.md`, Keeping t
 
 A page's panels, once anyone has them, are kept in Supabase for every reader (`page_panels`, by
 chapter and page, either size of it), and the app asks for a chapter's as it opens, with no seat
-and from Render too, before its own model runs: a page someone's read is a lookup, on any device,
+and from any server, before its own model runs: a page someone's read is a lookup, on any device,
 iPhones included. What the laptop finds is kept at once, and so is what the owner's devices find;
 what any other device finds waits in `page_panel_offers` until a second library's device finds the
 same (as many panels, each overlapping its match by 90%), so no one reader can put wrong panels on
@@ -348,12 +350,12 @@ on leaving the layout or the manga, or after 75 seconds without a word. The lapt
 besides. When they're all taken, the app says how full it is, live, and takes the first seat that
 frees up. The model runs in the engine (above), and readers' pages take turns. A bigger
 machine, or another engine, finds more pages at once: then raise `PANEL_SEATS` with it.
-Render never has it.
+While the laptop is away, Azure hands the work to Modal's engine (ADR 0004); GCP finds none.
 
 Errors go to Sentry (free plan, 5,000 errors a month). At sentry.io create a project on the
 **Browser JavaScript** platform (one project takes the app, the API, the worker and migrations,
 each tagged by `component`, and the server's by `role` and `release` too), then copy Project
-settings › Client keys › DSN → `SENTRY_DSN` (laptop and Render) and `VITE_SENTRY_DSN` (Pages).
+settings › Client keys › DSN → `SENTRY_DSN` (every server) and `VITE_SENTRY_DSN` (`infra/.env.ship`).
 Without them, errors are only logged. The server's are sent from its first line on, so a start
 that fails (bad settings, a migration that can't run) shows there too. A lost database connection isn't sent
 (it retries by itself; a long outage shows on the uptime monitor), nor the app's noise (`frontend/src/lib/noise.ts`).
@@ -363,7 +365,7 @@ that fails (bad settings, a migration that can't run) shows there too. A lost da
 1. Push the repository. Sign in on the machine you ship from: `gh auth login`, then
    `gh auth refresh -s write:packages` and `gh auth token | docker login ghcr.io -u OWNER --password-stdin`.
 2. The first `npm run ship` builds `ghcr.io/OWNER/breader-server`. Your profile › Packages ›
-   breader-server › Package settings: make it **public**, so the laptop and Render can pull without
+   breader-server › Package settings: make it **public**, so every server can pull it without
    credentials. It holds code only, no settings.
 
 `IMAGE` in `infra/.env` is `ghcr.io/OWNER/breader-server:latest` (owner in lowercase).
@@ -393,7 +395,7 @@ On a Mac:
 
 1. Docker Desktop › Settings › General: **Start Docker Desktop when you sign in**.
 2. System Settings › Battery › Options: **Prevent automatic sleeping on power adapter when the
-   display is off**. A closed lid still sleeps the Mac; Render answers until it wakes.
+   display is off**. A closed lid still sleeps the Mac; Azure answers until it wakes.
 
 On Linux (Arch shown; other distributions name the packages differently):
 
@@ -429,7 +431,7 @@ Then, on either:
    failed migration is tried again every 5 minutes. A service you stop yourself stays stopped
    only while the API is stopped too.
    The tunnel starts with the API without waiting for it to be healthy: until the API answers,
-   Cloudflare gets a 502 and the app asks Render.
+   Cloudflare gets a 502 and the app asks the next server.
 5. `curl https://api.breader.example/ready` shows `"role":"laptop"` and the copy's lag.
 
 The update check also moves this checkout to the commit each image was built from (`follow` in
@@ -439,46 +441,34 @@ only to a commit on that branch's remote. Local edits, local commits or a branch
 stop it; it says why once in `update.log` and tries again each check. `sh infra/update.test.sh`
 tests it (`SHELLS="sh dash bash"` for each shell).
 
-### 8. Render
+### 8. The servers beside home
 
-New › Web Service › **Existing image** `ghcr.io/OWNER/breader-server:latest`, region
-**Singapore**, instance **Free**, health check path `/health`. Environment:
+The laptop alone runs all of Breader. Two more servers run the same image with `ROLE=fallback`, both set
+up below (*Azure, GCP and Modal*):
 
-```
-ROLE=fallback            NODE_ENV=production      PRIMARY_URL=<transaction pooler URL>
-PRIMARY_SSL=require      KEY_PEPPER=<same>        SESSION_SECRET=<same>
-ALLOWED_ORIGINS=https://breader.example           COOKIE_DOMAIN=breader.example
-COOKIE_SECURE=true       S3_ENDPOINT=<same>       S3_BUCKET=breader-files
-S3_REGION=auto           S3_FORCE_PATH_STYLE=true
-S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY = the render token (files bucket only)
-CLIENT_IP_HEADER=cf-connecting-ip                 ADMIN_TOKEN=<same>
-SENTRY_DSN=<the DSN>     PUBLIC_URL=https://fb.breader.example
-GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / RESEND_API_KEY = <same>
-NODE_OPTIONS=--max-old-space-size=256             MALLOC_ARENA_MAX=2
-```
+- **Azure** (`az1.`) is the fallback. It sleeps, and the AWS machine wakes it once the laptop has missed
+  10 minutes (*Suwayomi on AWS, and the watcher*).
+- **GCP** (`gcp.`) answers API calls for readers in the Americas, always on.
 
-The last two keep it inside the free plan's 512 MB: Node's heap stops at 256 MB, and glibc keeps
-to 2 arenas, not one for each thread. `npm run stack` gives its fallback the same three limits.
+Each has its own list of settings to fill in: `infra/azure/.env.example`, `infra/gcp/.env.example`. Leave out
+`S3_BACKUP_BUCKET`, `BACKUP_RECIPIENT` and `TUNNEL_TOKEN`: they make no backups. `NODE_OPTIONS` and
+`MALLOC_ARENA_MAX=2` keep them small: Node's heap is held, and glibc keeps to 2 arenas, not one for each
+thread. `npm run stack` runs a fallback too, held to 512 MB.
 
-Leave out `MIRROR_URL`, `S3_BACKUP_BUCKET`, `BACKUP_RECIPIENT` and `TUNNEL_TOKEN`; the fallback
-has no copy and makes no backups. Render sets `PORT` itself.
-
-`CLIENT_IP_HEADER` tells the server where the reader's address is, for its rate limits. Both
-servers read `cf-connecting-ip`: the laptop sits behind the tunnel (set in `compose.yml`), and
-Render sits behind Cloudflare's edge too. Cloudflare sets that header itself and refuses a request
-that brings its own (error 1000). Don't use `x-forwarded-for` on Render: its last entry is
-Render's internal proxy, which would put every reader under one limit. Once `fb.` answers, check:
+`CLIENT_IP_HEADER` tells a server where the reader's address is, for its rate limits. Behind a Cloudflare
+tunnel (the laptop, GCP) it's `cf-connecting-ip`: Cloudflare sets that header itself and refuses a request
+that brings its own (error 1000). Azure is DNS only, so there it's `x-forwarded-for`, whose last entry is
+the address Azure saw. After setting up a server, check:
 
 ```sh
 curl -s -H "authorization: Bearer $ADMIN_TOKEN" -H 'x-forwarded-for: 6.6.6.6' \
-  https://fb.breader.example/admin/status | grep -o '"request":{[^}]*}'
+  https://az1.breader.example/admin/status | grep -o '"request":{[^}]*}'
 ```
 
-`ip` must be your own address (`curl -s ifconfig.me`), not 6.6.6.6 and not a `10.…` address;
-`headers` lists what arrived.
+`ip` must be your own address (`curl -s ifconfig.me`), not 6.6.6.6 and not a `10.…` address, which would
+put every reader under one limit; `headers` lists what arrived.
 
-Settings › Custom Domains: add `fb.breader.example`, then in Cloudflare DNS add the CNAME it shows,
-**DNS only** (grey cloud). Settings › Deploy Hook → `DEPLOY_HOOKS` in `infra/.env.ship`.
+Render (`fb.`) was the fallback until 2026-11-24. The app no longer asks it, and nothing here needs it.
 
 ### More servers and read copies
 
@@ -486,7 +476,7 @@ Any machine or service that runs the server image can be another server, and any
 read copy. Per region: a server, a copy, both, or neither. The primary (`PRIMARY_URL`) stays the
 only writer.
 
-A server: the env of the Render one above, with its own `PUBLIC_URL`. Add its address to
+A server: the settings in `infra/azure/.env.example`, with its own `PUBLIC_URL`. Add its address to
 `VITE_API_SERVERS` and its deploy hook, if it has one, to `DEPLOY_HOOKS` (both in
 `infra/.env.ship`), then ship the app. Give it a monitor on `/ready`.
 
@@ -536,7 +526,8 @@ renews only so), then `az containerapp hostname add` and `bind --validation-meth
 `infra/.env.ship`: the app asks it only while home is away, so it sleeps otherwise.
 Its Suwayomi is `sh infra/azure/suwayomi.sh sg`. It fetches `suwayomi/start.sh` and `infra/aws/extensions.sh`
 from GitHub at each wake, at the commit that was dev's newest when you ran it, so a later push changes
-nothing there: run it again after a change to either.
+nothing there: run it again after a change to either. Its address goes in Azure's `SUWAYOMI_URL`
+(`https://breader:<the password>@<its address>`).
 
 **GCP.** An e2-micro, Debian, IPv6 only (no public IPv4). Make a tunnel in Cloudflare
 (`gcp.breader.example` → `http://localhost:8787`). Put its token on the VM without showing it
@@ -577,11 +568,13 @@ only an ask that shows it: put it in `infra/aws/.env` on the AWS machine first (
 in each server's `.env`. After a change to `watch.sh`, pull it
 on the AWS machine: `git -C ~/breader pull --ff-only`. R2 shows only where `POOL_MEMBERS` names it first.
 
-### Suwayomi on AWS for Render
+### Suwayomi on AWS, and the watcher
 
-Render has no room for Suwayomi, so a second one runs on AWS for it, and series from its sources
-open while the laptop is away too (`infra/aws/`). It's Suwayomi alone, with a login, behind a
-tunnel of its own; panels aren't found there.
+A small machine on AWS (`infra/aws/`) does two things. Its **watcher** (`watch.sh`, a timer, every minute)
+asks the laptop's `/health`; after 10 misses in a row it also asks each address in `WAKE_URLS` every minute,
+which keeps Azure's API and its Suwayomi awake until the laptop answers again. It also runs a
+**Suwayomi** with a login, behind a tunnel of its own (`sw.`), made for Render in October 2026. The app
+hasn't used that one since 2026-11-24; it's left as a spare.
 
 1. AWS, on the Free plan, region **Asia Pacific (Mumbai)**. EC2 › Launch instance: Ubuntu Server
    24.04 LTS, **64-bit (Arm)**, **t4g.small** (2 vCPU, 2 GB), your SSH key, 30 GB gp3, a public
@@ -593,17 +586,21 @@ tunnel of its own; panels aren't found there.
    ```sh
    curl -fsSL https://raw.githubusercontent.com/anubhav-qt/breader/dev/infra/aws/setup.sh | sh
    ```
-   It adds 2 GB of swap, installs Docker, checks out `infra/`, and sets a timer that runs
-   `extensions.sh` once a day.
+   It adds 2 GB of swap, installs Docker, checks out `infra/`, and sets two timers: `extensions.sh`
+   once a day, and `watch.sh` every minute.
 4. Write `~/breader/infra/aws/.env` from `.env.example` (the tunnel's token, and a password from
-   `openssl rand -hex 24`), log in again so Docker lets you in, then:
+   `openssl rand -hex 24`), and add what the watcher wakes, in quotes, with a space between:
+   ```sh
+   WAKE_URLS="https://az1.breader.example/health https://<the Azure Suwayomi's address>"
+   HOME_HEALTH=https://api.breader.example/health
+   ```
+   Log in again so Docker lets you in, then:
    ```sh
    docker compose -f ~/breader/infra/aws/compose.yml up -d
    ~/breader/infra/aws/extensions.sh     # installs MangaFire, Weeb Central and Asura Scans
+   ~/breader/infra/aws/watch.sh; cat ~/.breader-watch     # 0 while the laptop answers
    ```
-5. Render › Environment: `SUWAYOMI_URL=https://breader:<the password>@sw.breader.example`, then
-   Manual Deploy. A series from Weeb Central opens at `fb.breader.example`.
-6. An alarm that reboots the machine when it stops answering for 15 minutes (on the Mac, signed in
+5. An alarm that reboots the machine when it stops answering for 15 minutes (on the Mac, signed in
    to the AWS account, with the instance's id):
    ```sh
    aws cloudwatch put-metric-alarm --region ap-south-1 --alarm-name breader-sw-reboot \
@@ -614,17 +611,13 @@ tunnel of its own; panels aren't found there.
      --alarm-actions arn:aws:automate:ap-south-1:ec2:reboot
    ```
 
-Suwayomi may use 1.3 GB at most (`compose.yml`); past that only it restarts. On 2026-11-08 it
-filled memory and swap, the machine lost its network address, and Weeb Central and Asura stayed
-shut on the fallback for 10 days until a reboot. The cap and the alarm stop that.
-
-MangaFire turns AWS's addresses away (Cloudflare), so it's read through the laptop alone. While the
-laptop's away, the app reads a MangaFire series from its Weeb Central copy (the one after it in its
-url) and tells readers who have one, and goes back to MangaFire once the laptop is back
-(`frontend/src/books/remote.ts` readFrom).
+Suwayomi may use 1.3 GB at most (`compose.yml`); past that only it restarts. The cap and the alarm came
+after it took the machine down for 10 days (`docs/incidents/2026-11-09.md`). MangaFire turns AWS's
+addresses away (Cloudflare), which is why the fallback's Suwayomi is on Azure, which it answers.
 
 Its web page: `ssh -L 4567:localhost:4567 ubuntu@<its address>`, then http://localhost:4567 with
-the login. After a new Suwayomi in `compose.yml`: `git -C ~/breader pull --ff-only` and the `up -d` again.
+the login. After a change to `compose.yml` or `watch.sh`: `git -C ~/breader pull --ff-only`, and for
+`compose.yml` the `up -d` again.
 
 ### 9. Cloudflare Pages
 
@@ -684,8 +677,7 @@ Done on breader.site 2026-11-07: the rule is `public pages and covers`, Tiered C
 A shared book's small cover (`/v1/shared/cover/<id>.webp`) needs no rule: Cloudflare caches the
 `.webp` ending by itself and keeps it as its `cache-control` says (a week).
 
-`fb.` is not cached this way: it is DNS only, behind Render's own Cloudflare, and Render's edge
-cache is for paid services only.
+`az1.` is not cached this way: it is DNS only, so Cloudflare's cache isn't in front of it.
 
 ### The storage pool: readers' chapters in free buckets
 
@@ -745,7 +737,7 @@ Add a heartbeat check with a 5-minute period and 5 minutes' grace, and put its U
 means the worker stopped, the laptop is off, or the copy is stuck. UptimeRobot heartbeats need a
 paid plan at the time of writing; Healthchecks.io's free plan has them.
 
-The status page, `https://api.breader.example/admin` (or `fb.` while the laptop is off), asks for
+The status page, `https://breader.example/admin` (every server's `/admin` leads there), asks for
 `ADMIN_TOKEN` and shows which server answered, how far behind the copy is, how full Supabase and R2
 are, and when each worker job last worked or failed. It fits one screen: what needs you across
 the top, then four panes that each scroll by themselves (the AI marker, health, accounts and music,
@@ -772,16 +764,16 @@ release took away (Pages answers those with the app's page): it reloads onto the
 a minute at most (`frontend/src/lib/stale-build.ts`), and the service worker never keeps such a page
 in place of a file.
 The laptop picks the image up within 5 minutes. For those
-minutes the laptop and Render can run different versions. So a migration only ever adds: a new
+minutes the servers can run different versions, and Azure for longer. So a migration only ever adds: a new
 table, or a nullable column. Removals ship in a later release, once no running version reads them.
 `/health` shows each server's `release` (the commit).
 
-**Status.** The status page at `https://api.breader.example/admin` has it all on one page. From
+**Status.** The status page at `https://breader.example/admin` has it all on one page. From
 a terminal:
 
 ```sh
 curl -s https://api.breader.example/ready   # primary up, the copy's lag
-curl -s https://fb.breader.example/ready
+curl -s https://gcp.breader.example/health  # /health alone: every byte sent there counts
 docker compose -f infra/compose.yml ps
 docker compose -f infra/compose.yml logs --since 1h api worker
 tail infra/update.log
@@ -832,23 +824,8 @@ the same books would be done twice.
 
 ## When something breaks
 
-**A release is bad.** Go back to the last good commit (`git log`, or `/health`'s `release` from before):
-
-```sh
-infra/ship.sh rollback <commit> --dry   # what it would do; changes nothing
-infra/ship.sh rollback <commit>
-```
-
-It puts that commit's build back on Pages, points the image's `:latest` at that commit's, tells
-`DEPLOY_HOOKS`, and waits until every server and the app are on it: about 5 minutes, as each server
-looks for a new image that often. The database keeps the newer migrations, which only ever add, so older code runs
-on it. The checkouts on the servers stay on the newer `compose.yml`. Azure isn't moved: set `IMAGE` in
-`infra/azure/.env.sg` to that commit's image and run `deploy.sh` if home is away too. The next
-`infra/ship.sh` ships `dev` again, so fix or revert the cause there first. `bash infra/ship.test.sh` tests it.
-
-**The laptop is off or broken.** Nothing to do: the app is on Render. For a new laptop, run step 7
-with the saved `infra/.env`. The worker rebuilds the copy from Supabase and downloads every file
-from R2.
+What broke, how it shows and what to do: `docs/runbook.md`, a way back from a bad release too. Here are the
+long ones it leads to.
 
 **Moving the laptop.** Stop the old one before starting the new one. Two stacks at once would
 both answer `api.` through the same tunnel, both run the nightly jobs, and each tell Supabase to
@@ -861,17 +838,24 @@ infra/update.sh --uninstall
 
 Then run step 7 on the new one with the same `infra/.env`: the tunnel token, heartbeat URL and
 every secret come with it. Copy the file over something private (`scp`, or your password
-manager), never chat or email. Render answers in between; expect one "down" email from the `api.`
-monitor and one from the heartbeat, then two "up" emails.
+manager), never chat or email. The worker rebuilds the copy from Supabase and downloads every file from R2.
+GCP and Azure answer in between; expect one "down" email from the `api.`
+monitor and one from the heartbeat, then two "up" emails. A lost laptop is the same, without the old one to
+stop.
 
 **Supabase is lost or corrupted.** If the laptop is running, its copy is seconds behind: books,
 places, settings, accounts and files lose almost nothing. What only Supabase has (given access,
 readers' sources, approvals, asks, feedback, votes) comes from last night's backup, so up to a day of
 it is lost. With the laptop gone too, so is up to a day of everything.
 
-1. Stop writers: Render › Settings › **Suspend**, and
-   `docker compose -f infra/compose.yml stop api worker`. The app keeps working offline, and
-   readers' changes wait in their browsers.
+1. Stop every server that writes. The app keeps working offline, and readers' changes wait in their browsers.
+   - The laptop: `docker compose -f infra/compose.yml stop api worker`.
+   - GCP, on the VM: `docker compose -f ~/breader/infra/gcp/compose.yml stop api` (and `standby`, if it runs).
+   - The watcher, on the AWS machine: `sudo systemctl stop breader-watch.timer`, or it wakes Azure in 10 minutes.
+   - Azure, which any reader's app can wake: `az containerapp revision list -n breader-api -g breader-sg -o table`,
+     then `az containerapp revision deactivate -n breader-api -g breader-sg --revision <its name>` (not tried yet). It needs a working `az login`, which `TODO.md` still has open.
+
+   The updaters leave a server alone while its API is stopped.
 2. Take the newest `breader-primary-DATE.dump.age` from `breader-backups/daily/`, or from the laptop with
    `docker compose -f infra/compose.yml cp worker:/data/backups ./backups`. Then make `breader.dump`. From
    the live copy, if the laptop is up:
@@ -881,7 +865,7 @@ it is lost. With the laptop gone too, so is up to a day of everything.
    `age -d -i breader-backup.agekey breader-primary-DATE.dump.age > breader-primary.dump`, and the same for
    `breader.dump` if it came from a backup.
 4. Restore into an empty database. Use a new project (step 2, then update the URLs in
-   `infra/.env`, `infra/.env.ship` and Render), or add `--clean --if-exists` to reuse the old one:
+   `infra/.env`, `infra/.env.ship`, `infra/gcp/.env` on the VM and `infra/azure/.env.sg`), or add `--clean --if-exists` to reuse the old one:
    ```sh
    docker run --rm -v "$PWD:/w" -e URL="<session pooler URL>?sslmode=require" ghcr.io/OWNER/breader-server \
      sh -c 'pg_restore --no-owner --no-privileges --exit-on-error -d "$URL" /w/breader.dump'
@@ -892,7 +876,7 @@ it is lost. With the laptop gone too, so is up to a day of everything.
    docker run --rm -v "$PWD:/w" -e PRIMARY_URL="<session pooler URL>" -e PRIMARY_SSL=require ghcr.io/OWNER/breader-server \
      node dist/restore.js /w/breader-primary.dump
    ```
-5. Make the copy reload from the restored database, then start everything:
+5. Make the laptop's copy reload from the restored database, then start it:
    ```sh
    docker compose -f infra/compose.yml exec mirror psql -U breader -d breader -c "UPDATE mirror_state SET loaded_at = NULL"
    docker compose -f infra/compose.yml up -d
@@ -902,7 +886,14 @@ it is lost. With the laptop gone too, so is up to a day of everything.
    ones. The new timeline tells every browser that the server lost changes, so each one sends
    everything it holds again: books, places, edits and files that R2 still has, which aren't
    uploaded again.
-6. Resume Render.
+6. Once the laptop answers and its log says so, start the others: GCP's copy reloads the same way, then its API,
+   then Azure and the watcher.
+   ```sh
+   docker compose -f ~/breader/infra/gcp/compose.yml exec copy psql -U breader -d breader -c "UPDATE mirror_state SET loaded_at = NULL"
+   docker compose -f ~/breader/infra/gcp/compose.yml up -d
+   ```
+   Azure: `sh infra/azure/deploy.sh sg southeastasia` if its settings changed, then `az containerapp revision activate`
+   with the same name as before. The watcher: `sudo systemctl start breader-watch.timer`.
 
 **R2 is lost.** The laptop holds a copy of every file, in the same layout as the bucket, and the
 worker's daily R2 check puts back whatever is missing. To do it at once, for a whole bucket:

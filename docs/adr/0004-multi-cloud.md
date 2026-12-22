@@ -1,6 +1,9 @@
 # ADR 0004: Free servers on several clouds
 
-- Status: built on branch `feat/multi-cloud`, 2026-11-24. Not deployed; no account is wired up.
+- Status: accepted and live in part, 2026-12-22. Live since 2026-11-24: Azure as the standby with its own
+  Suwayomi, woken by the AWS machine; Modal as Azure's engine; GCP for the Americas, API calls only. Render,
+  in point 2, left the app the same day. Not set up yet: the storage pool past R2 (B2, Tigris, Fastly).
+- Status on 2026-11-24, before the deploy: built on branch `feat/multi-cloud`, no account wired up.
 - Goal: more servers near readers for $0, without a new writer. Readers keep reading when the
   ThinkPad is off, and the costly parts (pictures, the voices) go where they're free.
 

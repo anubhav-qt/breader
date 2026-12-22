@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs on the AWS machine (Ubuntu 24.04, arm64), once and again after a change: swap, Docker, the
 # repository's infra/ folder only, the daily timer for extensions.sh and the minute timer for
-# watch.sh. README.md › Suwayomi on AWS for Render.
+# watch.sh. README.md › Suwayomi on AWS, and the watcher.
 set -eu
 
 # 2 GB more room on disk, so a busy moment slows Suwayomi down instead of stopping it.

@@ -1,6 +1,7 @@
 # 0007: Hot-path sync push in one Postgres function
 
 Date: 2026-12-07
+Status: accepted, built (c7482df) and live
 
 ## Context
 

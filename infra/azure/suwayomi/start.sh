@@ -1,5 +1,5 @@
 #!/bin/sh
-# Suwayomi for the fallback on Azure Container Apps (README.md › Suwayomi on Azure). It keeps nothing
+# Suwayomi for the fallback on Azure Container Apps (README.md › Azure, GCP and Modal). It keeps nothing
 # between wakes, so each start it waits until Suwayomi answers and puts in the extensions Breader
 # reads from (infra/aws/extensions.sh). Suwayomi keeps running if that fails.
 # The app's start command fetches this file from GitHub, at the commit infra/azure/suwayomi.sh was run

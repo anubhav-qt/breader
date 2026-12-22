@@ -1,6 +1,7 @@
 # NNNN: Title of the decision
 
 Date: YYYY-MM-DD
+Status: proposed, accepted, or replaced by another; built or live since when
 
 ## Context
 

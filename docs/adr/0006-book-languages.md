@@ -1,6 +1,6 @@
 # ADR 0006: Books read aloud in their own language
 
-- Status: accepted 2026-11-28, built in the `breader-langs` worktree, not shipped yet.
+- Status: accepted 2026-11-28, built 2026-11-29 (d22afd3) and live.
 - Goal: a French, German, Spanish or Portuguese book reads aloud in voices of its own language,
   on every device and on the ThinkPad, the same way English does (ADR 0005).
 

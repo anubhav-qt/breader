@@ -1,6 +1,11 @@
 # ADR 0001: Four servers, one writer, the edge as storage
 
-- Status: proposed, 2026-11-07. Points 1 to 8 and "the app picks" are decided by the owner.
+- Status: accepted and live in part, 2026-12-22. Live: point 1 since 2026-11-07, points 5 to 7 and the app
+  picking since 2026-11-24. Built since: point 9 (`shared/src/public.ts`), and the busy sign, off unless
+  `BUSY_LAG_MS` is set. The servers became other ones: ADR 0004 puts GCP and Azure in place of point 2's Renders,
+  and Render left the app on 2026-11-24. Not built: points 3 and 4. Points 10 to 17: not checked.
+  What follows is how it was decided then.
+- Status on 2026-11-07: proposed. Points 1 to 8 and "the app picks" are decided by the owner.
   So is how the app picks. Points 9 to 17 wait for the owner's yes.
 - Goal: far more readers at once, from anywhere, still $0 a month.
 
@@ -177,7 +182,7 @@ The owner chose the app (above).
 
 - Point 5 is new work, not a switch: the API reads nothing from a copy today, not even on the
   ThinkPad (`server/src/api.ts` gives every route Supabase's pool). Each read must be sorted into
-  "may come from a copy" and "must come from Mumbai". `backend-design.html` §2 planned browsing
+  "may come from a copy" and "must come from Mumbai". `docs/history/backend-design.html` §2 planned browsing
   reads from the copy; the code never did it. The ThinkPad reads its own copy too, by the same
   30-second rule.
 - AWS is no free home for the database (checked 2026-11-07, aws.amazon.com/free): new accounts

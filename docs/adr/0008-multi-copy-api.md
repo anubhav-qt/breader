@@ -1,6 +1,7 @@
 # 0008: Four clustered API copies with shared coordination
 
 Date: 2026-12-07
+Status: accepted, built (3b404ba) and live
 
 ## Context
 

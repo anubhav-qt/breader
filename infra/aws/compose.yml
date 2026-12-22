@@ -1,6 +1,6 @@
 # Breader's second Suwayomi, for Render (the fallback), on a t4g.small in AWS Mumbai: Render has no
 # room to run one, and the laptop's is away whenever the laptop is. Render reaches it through this
-# tunnel at sw.breader.example, logging in as breader (README.md › Suwayomi on AWS for Render).
+# tunnel at sw.breader.example, logging in as breader (README.md › Suwayomi on AWS, and the watcher).
 #
 #   docker compose -f infra/aws/compose.yml up -d
 

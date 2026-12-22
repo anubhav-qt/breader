@@ -1,7 +1,7 @@
 # ADR 0005: Phonon is the only voice
 
 - Status: accepted 2026-11-28. The owner heard Phonon 31M's samples and said: remove Piper and
-  Kokoro, keep only this. Research: `docs/tts-research.md`.
+  Kokoro, keep only this. Research: `docs/history/tts-research.md`.
 - Goal: one voice model everywhere, better than both old ones, lighter than Kokoro, nothing GPL.
 
 ## Decided with the owner
