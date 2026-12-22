@@ -228,6 +228,14 @@ function extractApart(b: QueueBook): Promise<void> {
 interface Opens { times: number; why?: string }
 const opensFile = (key: string) => join(bookDir(key), 'opening.json');
 
+/** Books being opened now: each one's note, as it was before. */
+const openNow = new Map<string, Opens>();
+
+/** The marker was told to end, by an update for one: what it has open isn't why. */
+export function uncountOpens() {
+  for (const [file, before] of openNow) writeJson(file, before);
+}
+
 /**
  * Opens a book with a note on disk that it's being opened. The note stays when it fails or the
  * marker ends with it open, and past MOST_OPENS the book is set aside: a file that ends the marker
@@ -239,6 +247,7 @@ async function opening<T>(b: QueueBook, open: () => Promise<T>): Promise<T> {
   if (before.times >= MOST_OPENS) throw new Error(`It can’t be opened, so it’s set aside. ${before.why ?? 'The marker ended each time it was open.'}`);
   const times = before.times + 1;
   writeJson(file, { times });
+  openNow.set(file, before);
   try {
     const opened = await open();
     rmSync(file);
@@ -247,6 +256,8 @@ async function opening<T>(b: QueueBook, open: () => Promise<T>): Promise<T> {
     if (current()?.controller.signal.aborted) writeJson(file, before);
     else writeJson(file, { times, why: e instanceof Error ? e.message : String(e) });
     throw e;
+  } finally {
+    openNow.delete(file);
   }
 }
 

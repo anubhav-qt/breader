@@ -16,7 +16,7 @@ import { epub } from './lantern.ts';
 const work = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
 process.env.AI_WORK = join(work, 'work');
 process.env.AI_OUT = join(work, 'out');
-const { openAgain, openBook, startBook } = await import('../fetch.ts');
+const { openAgain, openBook, startBook, uncountOpens } = await import('../fetch.ts');
 const { bookDir, isFetched, readJson, writeJson } = await import('../lib.ts');
 const { newJob, runIn } = await import('../jobs.ts');
 
@@ -80,4 +80,17 @@ test('a book stopped from the admin page while it opens isn’t counted against 
   job.controller.abort();
   await assert.rejects(going);
   assert.equal(readJson<{ times: number }>(note(b)).times, 0);
+});
+
+test('a marker that’s told to end counts no book it has open against it', async () => {
+  const bytes = await epub();
+  const b = bookOf('told', bytes);
+  const going = startBook(b, bytes);
+  assert.equal(readJson<{ times: number }>(note(b)).times, 1);
+  uncountOpens();
+  assert.equal(readJson<{ times: number }>(note(b)).times, 0);
+  await going;
+  assert.equal(existsSync(note(b)), false);
+  uncountOpens();
+  assert.equal(existsSync(note(b)), false);
 });

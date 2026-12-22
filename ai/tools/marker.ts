@@ -13,7 +13,7 @@ import { castPass } from './cast.ts';
 import { addSeriesVoices, castLang, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
 import { control, controlLoop, readControl } from './control.ts';
 import { prodClient, prodPool } from './env.ts';
-import { castFromFile, fetchBook, openAgain, openBook, startCast } from './fetch.ts';
+import { castFromFile, fetchBook, openAgain, openBook, startCast, uncountOpens } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
 import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
@@ -1300,8 +1300,12 @@ async function sendLastStop(pool: pg.Pool) {
 
 /** Saves what it's doing before it ends: when the worker stops it, and when it crashes. */
 function stopsSaved(pool: pg.Pool) {
-  process.once('SIGTERM', () => void stopFor('SIGTERM', 143, pool));
-  process.once('SIGINT', () => void stopFor('SIGINT', 130, pool));
+  const told = (signal: string, code: number) => {
+    uncountOpens();
+    void stopFor(signal, code, pool);
+  };
+  process.once('SIGTERM', () => told('SIGTERM', 143));
+  process.once('SIGINT', () => told('SIGINT', 130));
   const crashed = (e: unknown) => {
     console.error(e);
     void stopFor(`crashed: ${message(e)}`, 1, pool);
