@@ -1,5 +1,5 @@
-import JSZip from 'jszip';
 import { countWords } from '../lib/format';
+import { openArchive } from './archive';
 import { sanitize, WEB_PICTURE } from './sanitize';
 import type { FlowBook, Section, TocItem } from './types';
 
@@ -54,8 +54,8 @@ function seriesOf(opf: Document): FlowBook['series'] {
 const MIN_PICTURE = 8 * 1024;
 
 export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string): Promise<FlowBook> {
-  const zip = await JSZip.loadAsync(data);
-  const read = (p: string) => zip.file(p)?.async('string');
+  const zip = await openArchive(data);
+  const read = zip.text;
 
   const container = await read('META-INF/container.xml');
   if (!container) throw new Error('This EPUB has no META-INF/container.xml.');
@@ -89,9 +89,8 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
   async function blobUrl(path: string): Promise<string> {
     const hit = blobUrls.get(path);
     if (hit) return hit;
-    const f = zip.file(path);
-    if (!f) return '';
-    const bytes = await f.async('arraybuffer');
+    const bytes = await zip.picture(path);
+    if (!bytes) return '';
     const url = URL.createObjectURL(new Blob([bytes], { type: typeOf.get(path) || '' }));
     urls.push(url);
     blobUrls.set(path, url);
@@ -209,11 +208,11 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
   // dividers, not pictures.
   const coverId = byTag(opf, 'meta').find((m) => m.getAttribute('name') === 'cover')?.getAttribute('content');
   const named = Array.from(manifest.values()).find((m) => m.props.includes('cover-image')) || (coverId ? manifest.get(coverId) : undefined);
-  const coverPath = named && /^image\//.test(named.type) && zip.file(named.href)
+  const coverPath = named && /^image\//.test(named.type) && zip.paths.includes(named.href)
     ? named.href
     : images.find((im) => im.size >= MIN_PICTURE && /^image\//.test(typeOf.get(im.path) || ''))?.path;
-  const coverFile = coverPath ? zip.file(coverPath) : null;
-  const cover = coverFile ? new Blob([await coverFile.async('arraybuffer')], { type: typeOf.get(coverPath!) }) : undefined;
+  const coverBytes = coverPath ? await zip.picture(coverPath) : undefined;
+  const cover = coverBytes ? new Blob([coverBytes], { type: typeOf.get(coverPath!) }) : undefined;
 
   return {
     kind: 'flow',

@@ -348,6 +348,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - Cut text with `cutText` (`lib/cutText.ts`), never `slice`: half an emoji stops a sync.
 - A new table says how it comes back after a loss in `KEPT` (`server/src/db/kept.ts`), or a test fails; restoring: `infra/README.md`, Supabase is lost.
 - A new outside host the app asks goes in `frontend/scripts/siteHeaders.ts` (the build's security policy), or the browser blocks it.
+- Books are unpacked only by `books/archive.ts` (limits); the marker opens each in its own process (`ai/tools/cli/open.ts`). A file the parsers import from outside `books/` also goes in `server/Dockerfile` and `.dockerignore`.
 
 ## In progress
 

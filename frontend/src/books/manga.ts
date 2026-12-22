@@ -1,3 +1,4 @@
+import { LIMITS, openArchive } from './archive';
 import { pictureSize, type Size } from './imagesize';
 import { WORDS_PER_MANGA_PAGE } from '../lib/format';
 import type { MangaBook, TocItem } from './types';
@@ -120,18 +121,13 @@ export async function filesOf(blob: Blob): Promise<Page[]> {
     if (entries.some((e) => e.method === 8) && !canInflate()) throw new Error('No inflating here');
     return entries.map((e) => ({ name: e.name, read: (type) => readEntry(blob, e, type), start: (n) => readStart(blob, e, n) }));
   } catch {
-    const JSZip = (await import('jszip')).default;
-    const zip = await JSZip.loadAsync(blob);
-    return Object.values(zip.files)
-      .filter((f) => !f.dir)
-      .map((f) => ({
-        name: f.name.replace(/\\/g, '/'),
-        read: async (type) => {
-          const b = await f.async('blob');
-          return b.slice(0, b.size, type);
-        },
-        start: async (n) => (await f.async('uint8array')).subarray(0, n),
-      }));
+    const zip = await openArchive(blob, { ...LIMITS, spare: Infinity });
+    const read = async (path: string) => (await zip.picture(path)) ?? new Uint8Array();
+    return zip.paths.map((path) => ({
+      name: path.replace(/\\/g, '/'),
+      read: async (type) => new Blob([await read(path)], { type }),
+      start: async (n) => (await read(path)).subarray(0, n),
+    }));
   }
 }
 

@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import type { Tidier } from '../lib/tidier.ts';
 import { log } from '../log.ts';
-import type { Sampler, Storage } from './langs.ts';
+import { Unreadable, type Sampler, type Storage } from './langs.ts';
 
 /*
  * Whether each book is 18+, for the app's 18+ switch (Personal, Shared, Public). Asked of the model
@@ -119,13 +119,22 @@ function promptFor(w: AdultWanted, passages: string[]): string {
   return lines.join('\n');
 }
 
+/** A book's passages. None for one with no words (a scanned PDF) or one that can't be read: its title and author are still asked about. */
+async function passagesOf(sample: Sampler, bytes: Buffer, w: AdultWanted, signal?: AbortSignal): Promise<string[]> {
+  try {
+    return await sample(bytes, w.format, signal);
+  } catch (err) {
+    if (err instanceof Unreadable) return [];
+    throw err;
+  }
+}
+
 /** Whether one book is 18+ and who said it, or null when it can't be had now: it's asked about again later. */
 async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: AdultWanted, signal?: AbortSignal): Promise<{ adult: boolean; by: string } | null> {
   try {
     const bytes = await storage.read(w.r2Key, signal);
     if (!bytes) return null;
-    // A book with no words to sample (a scanned PDF) is still asked about by its title and author.
-    const passages = await sample(bytes, w.format, signal);
+    const passages = await passagesOf(sample, bytes, w, signal);
     const told = await tidier.json<unknown>(SYSTEM, promptFor(w, passages), { timeout: CALL_TIMEOUT, thinking: 'medium', later: true });
     const adult = toldAdult(told.value);
     if (adult === null) return null;

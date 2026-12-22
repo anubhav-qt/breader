@@ -39,3 +39,10 @@ comes back, and a test fails on a new one. To restore: `dist/restore.js`, and Su
 `frontend/scripts/siteHeaders.ts` writes the build's `_headers`: a Content-Security-Policy from the build's own servers and buckets, and no
 framing. A new outside host goes there. `vite preview` sends them too. A book's HTML asks other sites for its pictures and nothing else, and keeps none of its own
 classes (`books/sanitize.ts`). The API's answers carry their own (`server/src/app.ts`).
+
+## Files made to break us
+
+Every EPUB and CBZ is unpacked by `frontend/src/books/archive.ts`, counted as it unpacks and refused past `LIMITS`. The marker extracts each
+book in a process of its own (`ai/tools/cli/open.ts`, 4 GB of heap) with a note on disk (`opening.json`): one that was open twice when the
+marker ended, or failed twice, is set aside until the admin's Try now. A file the app's parsers import from outside `books/` must be in
+`server/Dockerfile`'s COPY and `.dockerignore`.

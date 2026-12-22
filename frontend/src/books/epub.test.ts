@@ -61,6 +61,19 @@ describe('parseEpub', () => {
     expect(page.querySelector('[class]')).toBeNull();
   });
 
+  it('has the cover it names, or else its first real picture', async () => {
+    const zip = await JSZip.loadAsync(await epubOf('<p>x</p>'));
+    const opf = await zip.file('OPS/book.opf')!.async('string');
+    zip.file('OPS/book.opf', opf.replace('id="p" ', 'id="p" properties="cover-image" '));
+    const named = await parseEpub(await zip.generateAsync({ type: 'arraybuffer' }), 'x');
+    expect([named.cover?.size, named.cover?.type]).toEqual([3, 'image/png']);
+
+    const unnamed = await JSZip.loadAsync(await epubOf('<img src="pics/a.png"/><p>x</p>'));
+    expect((await parseEpub(await unnamed.generateAsync({ type: 'arraybuffer' }), 'x')).cover).toBeUndefined();
+    unnamed.file('OPS/pics/a.png', new Uint8Array(9000));
+    expect((await parseEpub(await unnamed.generateAsync({ type: 'arraybuffer' }), 'x')).cover?.size).toBe(9000);
+  });
+
   it('jumps between its chapters and notes, and opens web links apart', async () => {
     const book = await parseEpub(
       await epubOf(

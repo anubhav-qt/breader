@@ -8,11 +8,11 @@ import { build } from 'esbuild';
 // bundle is (server/build.mjs). jsdom and pdf.js load files of their own at run time, so they stay
 // packages beside it (server/Dockerfile copies them), and pg tries pg-native only when asked to.
 const here = dirname(fileURLToPath(import.meta.url));
-// The sampler (tools/cli/sample.ts) beside it: the server sends it a book file for the passages its
+// Beside it the opener (tools/cli/open.ts), which it reads each book's file with, and the sampler (tools/cli/sample.ts): the server sends it a book file for the passages its
 // language is told by (server/src/jobs/langs.ts).
 await build({
   absWorkingDir: here,
-  entryPoints: { marker: 'tools/cli/marker.ts', sample: 'tools/cli/sample.ts' },
+  entryPoints: { marker: 'tools/cli/marker.ts', open: 'tools/cli/open.ts', sample: 'tools/cli/sample.ts' },
   outdir: 'dist',
   bundle: true,
   platform: 'node',

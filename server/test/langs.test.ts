@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
-import { checkLangs, imageSampler, UNDETERMINED, toldLang, type Sampler, type Storage } from '../src/jobs/langs.ts';
+import { checkLangs, imageSampler, UNDETERMINED, toldLang, Unreadable, type Sampler, type Storage } from '../src/jobs/langs.ts';
 import { ModelsOffline, type Asking, type Tidier } from '../src/lib/tidier.ts';
 import { newLibraryKey } from '@breader/shared';
 import { book, browser, deps, primary, push, registered } from './helpers.ts';
@@ -191,6 +191,35 @@ describe('the model tells books’ languages', () => {
     expect((await pulled(b, bad.id)).lang).toBeUndefined();
   });
 
+  it('asks the reader of a book the sampler can never read, and tries it no more', async () => {
+    const { b } = await registered();
+    const broken = text('it');
+    const bad = book({ fileId: await upload(b, broken) });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: bad }));
+    let tries = 0;
+    const failing: Sampler = async (bytes) => {
+      expect(bytes).toBe(broken);
+      tries += 1;
+      throw new Unreadable('It filled the memory.');
+    };
+    // Its file alone, and not from the store, which goes by the clock moved on below.
+    const { rows: [{ key }] } = await primary.pool.query('SELECT r2_key AS key FROM blobs WHERE id = $1', [bad.fileId]);
+    const alone: Storage = { read: async (asked) => (asked === key ? broken : null) };
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ['Date'], now });
+    try {
+      for (let i = 0; i < 5; i++) {
+        vi.setSystemTime(now + i * 60 * 60_000);
+        await checkLangs(primary.pool, model(), alone, failing);
+        if (i < 2) expect((await pulled(b, bad.id)).lang).toBeUndefined();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(tries).toBe(3);
+    expect((await pulled(b, bad.id)).lang).toBe(UNDETERMINED);
+  });
+
   it('never asks about manga, from Browse or uploaded, nor samples', async () => {
     const { b } = await registered();
     const comic = text('ja');
@@ -272,6 +301,7 @@ describe('the image’s sampler', () => {
   it('throws when the script fails, with what it said, or answers with no JSON', async () => {
     const fails = script('fails', `process.stderr.write('Not a book.'); process.exit(1);`);
     await expect(fails(Buffer.from('x'), 'EPUB')).rejects.toThrow('Not a book.');
+    await expect(fails(Buffer.from('x'), 'EPUB')).rejects.toBeInstanceOf(Unreadable);
     const garbled = script('garbled', `process.stdout.write('{passages');`);
     await expect(garbled(Buffer.from('x'), 'EPUB')).rejects.toThrow();
   });
@@ -286,6 +316,12 @@ describe('the image’s sampler', () => {
     const stop = new AbortController();
     const going = stuck(Buffer.from('x'), 'EPUB', stop.signal);
     stop.abort();
-    await expect(going).rejects.toThrow();
+    await expect(going).rejects.not.toBeInstanceOf(Unreadable);
+  });
+
+  it('gives a book only so much memory', async () => {
+    const heap = script('heap', `process.stdout.write(JSON.stringify({ passages: [String(process.getBuiltinModule('v8').getHeapStatistics().heap_size_limit)] }));`);
+    const [limit] = await heap(Buffer.from('x'), 'EPUB');
+    expect(Number(limit)).toBeLessThan(3500 * 1024 * 1024);
   });
 });

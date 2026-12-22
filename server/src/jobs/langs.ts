@@ -24,10 +24,14 @@ const PER_RUN = 50;
 const CALL_TIMEOUT = 60_000;
 /** How long the sampler may take over one book before it's left for the next run. */
 const SAMPLE_TIMEOUT = 60_000;
+/** The memory it may take: a novel of 2 million words takes about 1 GB, and a file made to fill the memory gets no more. */
+const SAMPLER_HEAP_MB = 3072;
+/** A book the sampler couldn't read this many times, on this server, never will be. */
+const MOST_READS = 3;
 /** A book no model could answer about, or reach, waits this long before it's asked again. */
 const RETRY_AFTER = 30 * 60_000;
 /**
- * Kept for a book with no words to tell it by (a scanned PDF), or while no model can be reached:
+ * Kept for a book with no words to tell it by (a scanned PDF), one that can't be read, or while no model can be reached:
  * undetermined, in ISO 639. The app asks the reader.
  */
 export const UNDETERMINED = 'und';
@@ -36,6 +40,8 @@ const OFFLINE = 'offline';
 
 /** When each book no model could answer about was last tried, by its SHA-256, on this server. */
 const failedAt = new Map<string, number>();
+/** How many times the sampler couldn't read a book, by its SHA-256, on this server. */
+const unread = new Map<string, number>();
 
 function waitingKeys(now: number): string[] {
   const keys: string[] = [];
@@ -56,7 +62,10 @@ export interface Storage {
   read(key: string, signal?: AbortSignal): Promise<Buffer | null>;
 }
 
-/** A book file's passages, from its bytes and format. */
+/** The sampler couldn't read a book: broken, or made to fill the memory. */
+export class Unreadable extends Error {}
+
+/** A book file's passages, from its bytes and format. Unreadable when the file can't be read. */
 export type Sampler = (bytes: Buffer, format: string, signal?: AbortSignal) => Promise<string[]>;
 
 const SYSTEM = `You tell which language a book is written in. You're given a few passages from it: one from near its start and some from further in.
@@ -157,6 +166,15 @@ async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: LangWan
       log.warn({ err, key: w.key }, 'No model could be reached about a book’s language: its readers are asked');
       return { lang: UNDETERMINED, by: OFFLINE };
     }
+    if (err instanceof Unreadable) {
+      const times = (unread.get(w.key) ?? 0) + 1;
+      unread.set(w.key, times);
+      if (times >= MOST_READS) {
+        unread.delete(w.key);
+        log.warn({ err, key: w.key }, 'A book can’t be read to tell its language: its readers are asked');
+        return { lang: UNDETERMINED, by: 'unreadable' };
+      }
+    }
     log.warn({ err, key: w.key }, 'No model could tell a book’s language');
     return null;
   }
@@ -208,7 +226,7 @@ export function imageSampler(script = join(process.cwd(), 'ai/dist/sample.js')):
   if (!existsSync(script)) return null;
   return (bytes, format, signal) =>
     new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [script, format], { stdio: ['pipe', 'pipe', 'pipe'], signal, timeout: SAMPLE_TIMEOUT });
+      const child = spawn(process.execPath, [`--max-old-space-size=${SAMPLER_HEAP_MB}`, script, format], { stdio: ['pipe', 'pipe', 'pipe'], signal, timeout: SAMPLE_TIMEOUT });
       const out: Buffer[] = [];
       const err: Buffer[] = [];
       child.stdout.on('data', (d: Buffer) => out.push(d));
@@ -217,7 +235,7 @@ export function imageSampler(script = join(process.cwd(), 'ai/dist/sample.js')):
       child.on('close', (code) => {
         if (code !== 0) {
           // Why it stopped comes last, after any warnings.
-          reject(new Error(`The sampler stopped (${code}): ${Buffer.concat(err).toString().trim().slice(-300)}`));
+          reject(new Unreadable(`The sampler stopped (${code}): ${Buffer.concat(err).toString().trim().slice(-300)}`));
           return;
         }
         try {

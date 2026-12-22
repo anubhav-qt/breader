@@ -4,6 +4,8 @@
  * never sits in memory whole: only the pages being looked at do.
  */
 
+import { BookTooBig, LIMITS } from './archive';
+
 export interface ZipEntry {
   name: string;
   /** 0 when stored as it is, 8 when deflated. */
@@ -116,13 +118,21 @@ export function canInflate(): boolean {
   }
 }
 
-/** One file out of the zip, as a Blob of the given type. */
-export async function readEntry(blob: Blob, e: ZipEntry, type = ''): Promise<Blob> {
+/** One file out of the zip, as a Blob of the given type: `most` bytes of it, or it's refused. */
+export async function readEntry(blob: Blob, e: ZipEntry, type = '', most = LIMITS.picture): Promise<Blob> {
   const start = await startOf(blob, e);
   const data = blob.slice(start, start + e.packed, type);
   if (e.method === 0) return data;
   if (e.method !== 8) throw new Error(`Can't open zip method ${e.method}`);
-  return new Response(inflating(data), type ? { headers: { 'Content-Type': type } } : undefined).blob();
+  let size = 0;
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform(piece, out) {
+      size += piece.length;
+      if (size > most) throw new BookTooBig();
+      out.enqueue(piece);
+    },
+  });
+  return new Response(inflating(data).pipeThrough(counted), type ? { headers: { 'Content-Type': type } } : undefined).blob();
 }
 
 /** A file's first n bytes (fewer when it's smaller), inflating no more of it than that. */

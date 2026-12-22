@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { checkAdultBooks, toldAdult } from '../src/jobs/adultBooks.ts';
-import type { Sampler, Storage } from '../src/jobs/langs.ts';
+import { Unreadable, type Sampler, type Storage } from '../src/jobs/langs.ts';
 import type { Asking, Tidier } from '../src/lib/tidier.ts';
 import { book, browser, deps, primary, push, registered } from './helpers.ts';
 
@@ -32,6 +32,7 @@ function model() {
 const sampler: Sampler = async (bytes) => {
   const text = bytes.toString();
   if (text.startsWith('nowords')) return [];
+  if (text.startsWith('broken')) throw new Unreadable('It filled the memory.');
   return [text];
 };
 const storage = deps.storage as Storage;
@@ -138,6 +139,19 @@ describe('the model marks 18+ books', () => {
     expect((await pulled(b, first.id)).adult).toBeUndefined();
     await tellAll(model());
     expect((await pulled(b, first.id)).adult).toBe(false);
+  });
+
+  it('asks about a book that can’t be read by its title and author', async () => {
+    const { b } = await registered();
+    const title = `Unreadable ${Math.random()}`;
+    const bad = book({ title, author: 'Someone', fileId: await upload(b, Buffer.from(`broken ${title}`)) });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: bad }));
+    const m = model();
+    await tellAll(m);
+    const prompt = m.asked.find((p) => p.includes(title))!;
+    expect(prompt).toContain('Author: Someone');
+    expect(prompt).not.toContain('Passage');
+    expect(await primary.pool.query('SELECT 1 FROM book_adult ba JOIN blobs f ON f.sha256 = ba.key WHERE f.id = $1', [bad.fileId])).toMatchObject({ rowCount: 1 });
   });
 
   it('never asks about manga, from Browse or uploaded, nor samples', async () => {

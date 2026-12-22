@@ -1,10 +1,12 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import type { AiFile } from '../../shared/src/ai.ts';
 import { prodEnv } from './env.ts';
-import { extract } from './extract.ts';
+import { current } from './jobs.ts';
 import { bookDir, isFetched, loadBook, loadQueue, OUT, QUEUE, readJson, ROOT, writeJson, writeText, type Book, type QueueBook } from './lib.ts';
 import type { Cast } from './validate.ts';
 
@@ -16,6 +18,13 @@ import type { Cast } from './validate.ts';
  */
 
 const EXT = { EPUB: 'epub', PDF: 'pdf', TXT: 'txt', MD: 'md', Text: 'txt' } as const;
+/** A book's own file, in its folder. */
+export const sourceName = (format: QueueBook['format']) => `source.${EXT[format]}`;
+
+/** The memory a book may take to open, as much as Node gives a program by itself: a novel of 6 million words takes about 3 GB. */
+const OPENER_HEAP_MB = 4096;
+/** How many times a book may be open when the marker ends, or fail to open, before it's set aside. */
+const MOST_OPENS = 2;
 
 /** The file store (R2), with the production settings, and its bucket. */
 export function fileStore() {
@@ -181,11 +190,67 @@ export async function startBook(b: QueueBook, bytes: Uint8Array): Promise<{ book
   const sha = createHash('sha256').update(bytes).digest('hex');
   if (sha !== b.sha256) throw new Error(`The file for ${b.title} doesn’t match what the server recorded. Stop and tell the owner.`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `source.${EXT[b.format]}`), bytes);
+  writeFileSync(join(dir, sourceName(b.format)), bytes);
+  return opening(b, async () => {
+    await extractApart(b);
+    const book = loadBook(b.key);
+    return { book, seeded: startFiles(b, book) };
+  });
+}
 
-  const book = await extract(b.key, b.sha256, bytes, b.format, b.title);
-  const seeded = startFiles(b, book);
-  return { book, seeded };
+/** Extracts a book in a process of its own (cli/open.ts), so one that fills its memory ends that and not the marker. */
+function extractApart(b: QueueBook): Promise<void> {
+  const built = import.meta.url.endsWith('.js');
+  const script = fileURLToPath(new URL(built ? 'open.js' : 'cli/open.ts', import.meta.url));
+  // Run from its source, it needs what this process reads TypeScript with.
+  const loader = built ? [] : process.execArgv.filter((arg) => !arg.startsWith('--test'));
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [...loader, `--max-old-space-size=${OPENER_HEAP_MB}`, script], {
+      stdio: ['pipe', 'ignore', 'pipe'],
+      signal: current()?.controller.signal,
+    });
+    let said = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { said = (said + chunk).slice(-4000); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else if (said.includes('heap out of memory')) reject(new Error('Opening it filled the memory.'));
+      else reject(new Error(said.trim().slice(-300) || `The opener stopped (${code}).`));
+    });
+    // One that stopped before it read this: its error is the one to keep.
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify({ key: b.key, sha256: b.sha256, format: b.format, title: b.title }));
+  });
+}
+
+interface Opens { times: number; why?: string }
+const opensFile = (key: string) => join(bookDir(key), 'opening.json');
+
+/**
+ * Opens a book with a note on disk that it's being opened. The note stays when it fails or the
+ * marker ends with it open, and past MOST_OPENS the book is set aside: a file that ends the marker
+ * would otherwise be the first it opens each time it starts, and no other book would get its turn.
+ */
+async function opening<T>(b: QueueBook, open: () => Promise<T>): Promise<T> {
+  const file = opensFile(b.key);
+  const before: Opens = existsSync(file) ? readJson<Opens>(file) : { times: 0 };
+  if (before.times >= MOST_OPENS) throw new Error(`It can’t be opened, so it’s set aside. ${before.why ?? 'The marker ended each time it was open.'}`);
+  const times = before.times + 1;
+  writeJson(file, { times });
+  try {
+    const opened = await open();
+    rmSync(file);
+    return opened;
+  } catch (e) {
+    if (current()?.controller.signal.aborted) writeJson(file, before);
+    else writeJson(file, { times, why: e instanceof Error ? e.message : String(e) });
+    throw e;
+  }
+}
+
+/** Lets a book set aside be opened again. */
+export function openAgain(key: string) {
+  rmSync(opensFile(key), { force: true });
 }
 
 /** Downloads a book from R2 and starts its folder (startBook). */
@@ -195,8 +260,10 @@ export async function fetchBook(b: QueueBook): Promise<{ book: Book; seeded: str
 
 /** A book ready to work on: fetched when it isn't here yet, with every file its work starts from. */
 export async function openBook(b: QueueBook): Promise<Book> {
-  if (!isFetched(b.key)) await fetchBook(b);
-  const book = loadBook(b.key);
-  startFiles(b, book);
-  return book;
+  if (!isFetched(b.key)) return (await fetchBook(b)).book;
+  return opening(b, async () => {
+    const book = loadBook(b.key);
+    startFiles(b, book);
+    return book;
+  });
 }

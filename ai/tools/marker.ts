@@ -13,7 +13,7 @@ import { castPass } from './cast.ts';
 import { addSeriesVoices, castLang, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
 import { control, controlLoop, readControl } from './control.ts';
 import { prodClient, prodPool } from './env.ts';
-import { castFromFile, fetchBook, openBook, startCast } from './fetch.ts';
+import { castFromFile, fetchBook, openAgain, openBook, startCast } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
 import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
@@ -1375,6 +1375,8 @@ export function asked(c: Command) {
   if (c.kind === 'retry') {
     const f = failuresOf(task).get(id);
     if (f) f.next = 0;
+    const b = seen?.books.find((one) => one.sha256 === id);
+    if (b) openAgain(b.key);
     wake();
     return;
   }
