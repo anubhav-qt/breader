@@ -155,17 +155,22 @@ async function passagesOf(storage: Storage, sample: Sampler, w: LangWanted, file
   }
 }
 
+/** What the model says of a book's passages, and which model: null when it named no language. The golden set asks through here too (evals/lang). */
+export async function askLang(tidier: Tidier, passages: string[]): Promise<{ lang: string | null; by: string }> {
+  const prompt = passages.map((p, i) => `Passage ${i + 1}:\n${p}`).join('\n\n');
+  const told = await tidier.json<unknown>(SYSTEM, prompt, { timeout: CALL_TIMEOUT, thinking: 'low' });
+  return { lang: toldLang(told.value), by: told.model };
+}
+
 /** The language of one book and who said it: undetermined when it can't be told now. */
 async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: LangWanted, fileTimeout: number, signal?: AbortSignal): Promise<Told> {
   const passages = await passagesOf(storage, sample, w, fileTimeout, signal);
   if (!passages) return { lang: UNDETERMINED, by: UNREAD };
   if (passages.length === 0) return { lang: UNDETERMINED, by: 'none' };
-  const prompt = passages.map((p, i) => `Passage ${i + 1}:\n${p}`).join('\n\n');
   try {
-    const told = await tidier.json<unknown>(SYSTEM, prompt, { timeout: CALL_TIMEOUT, thinking: 'low' });
-    const lang = toldLang(told.value);
-    if (lang) return { lang, by: told.model };
-    log.warn({ key: w.key, model: told.model }, 'The model named no language for a book: its readers are asked');
+    const { lang, by } = await askLang(tidier, passages);
+    if (lang) return { lang, by };
+    log.warn({ key: w.key, model: by }, 'The model named no language for a book: its readers are asked');
   } catch (err) {
     log.warn({ err, key: w.key }, 'No model could tell a book’s language: its readers are asked');
   }

@@ -153,6 +153,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   (`infra/models.mjs`). No uploads. The player sets the speed.
   The engine runs a worker for each core but one; panels only as many as their threads fit.
   The admin page's Infra part shows the voice's speed there.
+- The other golden sets (`evals/`, `docs/evals.md`): a book's language, 18+ books, same series, who says what. Any change
+  to one of their prompts or models runs its set first and after (`npm run eval:lang` and the like); none has a baseline yet.
 - The voice eval (`evals/voice/`, `docs/voice-eval.md`, `npm run eval:voice`): 25 cases said as the reader says them
   (`sentencesIn` in `reader/sentences.ts`, `inTwo`, Phonon, `framed` in `voice/frame.ts`), 3 runs each, graded by gaps,
   loudness and Whisper's words; `--against evals/voice/results/dev.json` lists what broke. Mac only. Any change to how

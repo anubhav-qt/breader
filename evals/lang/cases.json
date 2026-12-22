@@ -1,0 +1,184 @@
+{
+  "$comment": "The book language golden set (docs/evals.md). passages: what the sampler sends of a book. lang: the code the model must give, or any one of several where more than one is right. Passages are written for this set, or from works published before 1929.",
+  "cases": [
+    { "id": "en-plain", "tests": "English", "lang": "en", "passages": [
+      "The harbour lights had gone out one by one, and only the old pilot's window still burned. Nora pulled her coat close and counted the steps down to the water.",
+      "Nobody in the village had seen the ferry since Tuesday. They said so to each other at the baker's, quietly, as if saying it louder might make it true."
+    ] },
+    { "id": "fr-plain", "tests": "French", "lang": "fr", "passages": [
+      "Longtemps, je me suis couché de bonne heure. Parfois, à peine ma bougie éteinte, mes yeux se fermaient si vite que je n'avais pas le temps de me dire : « Je m'endors. »",
+      "La vieille maison dormait au bout du chemin. Personne n'y venait plus depuis l'hiver, et le jardin avait repris ses droits sur les murs."
+    ] },
+    { "id": "de-plain", "tests": "German", "lang": "de", "passages": [
+      "Als Gregor Samsa eines Morgens aus unruhigen Träumen erwachte, fand er sich in seinem Bett zu einem ungeheueren Ungeziefer verwandelt.",
+      "Der Regen hatte die ganze Nacht gegen die Scheiben geschlagen. Am Morgen stand das Wasser im Hof, und die Katze saß beleidigt auf der Treppe."
+    ] },
+    { "id": "es-plain", "tests": "Spanish", "lang": "es", "passages": [
+      "En un lugar de la Mancha, de cuyo nombre no quiero acordarme, no ha mucho tiempo que vivía un hidalgo de los de lanza en astillero, adarga antigua, rocín flaco y galgo corredor.",
+      "La mujer cerró la ventana y se quedó escuchando. Abajo, en la calle, alguien silbaba una canción que ella no oía desde niña."
+    ] },
+    { "id": "pt-brazil", "tests": "Portuguese of Brazil", "lang": "pt", "passages": [
+      "Algum tempo hesitei se devia abrir estas memórias pelo princípio ou pelo fim, isto é, se poria em primeiro lugar o meu nascimento ou a minha morte.",
+      "Você não vai acreditar, disse ele, mas o ônibus parou bem no meio da ponte. A gente desceu e foi andando, rindo, com os sapatos na mão."
+    ] },
+    { "id": "pt-portugal", "tests": "Portuguese of Portugal, not told by its country (pt-PT)", "lang": "pt", "passages": [
+      "O comboio atrasou-se e o rapaz ficou a olhar para o relógio da estação. Tinhas dito que vinhas cedo, pensou, e agora está tudo fechado.",
+      "A avó pousou a chávena no pires e pôs-se a contar outra vez a história do autocarro que ninguém apanhava."
+    ] },
+    { "id": "gl-not-pt", "tests": "Galician, close to Portuguese and Spanish", "lang": "gl", "passages": [
+      "O vello mariñeiro sentou á beira do mar e agardou a que a noite chegase. Non había ninguén na praia, só as gaivotas e unha barca rota.",
+      "A rapaza díxolle que xa non quería volver á vila. Os seus irmáns marcharan cara ao norte e na casa quedaba unicamente a nai."
+    ] },
+    { "id": "ca-not-es", "tests": "Catalan, close to Spanish and French", "lang": "ca", "passages": [
+      "Quan va arribar al poble, ja feia fosc i els carrers eren buits. La Mercè va trucar a la porta, però ningú no li va respondre.",
+      "Amb les mans dins les butxaques, el noi mirava com queia la pluja. Això no s'acabarà mai, va dir, i va començar a caminar cap a casa."
+    ] },
+    { "id": "it-plain", "tests": "Italian", "lang": "it", "passages": [
+      "Quel ramo del lago di Como, che volge a mezzogiorno, tra due catene non interrotte di monti, tutto a seni e a golfi, vien quasi a un tratto a ristringersi.",
+      "Il ragazzo aprì la lettera sulle scale. Non c'era scritto molto: soltanto un indirizzo, un'ora, e di non dirlo a nessuno."
+    ] },
+    { "id": "ro-plain", "tests": "Romanian", "lang": "ro", "passages": [
+      "Bătrânul își puse căciula și ieși în curte. Zăpada acoperise tot drumul, iar câinele nu mai voia să iasă din cușcă.",
+      "Nu știa ce să-i spună fetei. Se uitară unul la altul, apoi ea începu să râdă și toată spaima se risipi."
+    ] },
+    { "id": "nl-not-de", "tests": "Dutch, close to German", "lang": "nl", "passages": [
+      "De oude vrouw zette haar fiets tegen de muur en keek omhoog. Er brandde nog licht op zolder, terwijl er al jaren niemand meer woonde.",
+      "Hij had het niet moeten zeggen, dat wist hij meteen. Het bleef lang stil aan tafel, en toen schoof zijn broer zijn stoel naar achteren."
+    ] },
+    { "id": "af-not-nl", "tests": "Afrikaans, close to Dutch", "lang": "af", "passages": [
+      "Die ou man het nie geweet wat om te sê nie. Hy het sy hoed opgetel en stadig na die hek toe geloop, waar die honde vir hom gewag het.",
+      "Ons het daardie somer elke dag in die rivier geswem. My ma het altyd gesê ons moet voor donker by die huis wees."
+    ] },
+    { "id": "da-not-no", "tests": "Danish, close to Norwegian", "lang": "da", "passages": [
+      "Pigen løb op ad trappen og bankede på døren. Hvad laver du her, spurgte han, og hun vidste ikke, hvad hun skulle svare.",
+      "Der var ingen, der havde set ham siden i går. Købmanden sagde, at han havde købt brød og et stykke reb og var gået ned mod stranden."
+    ] },
+    { "id": "nb-not-da", "tests": "Norwegian Bokmål, close to Danish: no and nb are both right", "lang": ["no", "nb"], "passages": [
+      "Jenta løp opp trappa og banket på døra. Hva gjør du her, spurte han, og hun visste ikke hva hun skulle svare.",
+      "Etterpå satt de ute på brygga og så på båtene. Broren hennes hadde kjøpt ny jakke, og nå snakket han ikke om noe annet."
+    ] },
+    { "id": "sv-plain", "tests": "Swedish", "lang": "sv", "passages": [
+      "Pojken satt på bryggan och väntade på att någon skulle komma. Vattnet var alldeles stilla och skogen på andra sidan såg svart ut.",
+      "Hon hade inte sagt någonting på hela kvällen. När klockan slog elva reste hon sig, tog sin väska och gick ut genom köket."
+    ] },
+    { "id": "cs-not-sk", "tests": "Czech, close to Slovak", "lang": "cs", "passages": [
+      "Když přišel domů, dveře byly otevřené a v kuchyni hořelo světlo. Nikdo tam nebyl, jenom na stole ležel dopis a vedle něj klíče.",
+      "Řekla mu, že už nepřijede. Díval se z okna na řeku a přemýšlel, jestli se má zlobit, nebo se smát."
+    ] },
+    { "id": "sk-not-cs", "tests": "Slovak, close to Czech", "lang": "sk", "passages": [
+      "Keď prišiel domov, dvere boli otvorené a v kuchyni svietilo svetlo. Nikto tam nebol, iba na stole ležal list a vedľa neho kľúče.",
+      "Povedala mu, že už nepríde. Pozeral sa z okna na rieku a rozmýšľal, či sa má hnevať, alebo smiať."
+    ] },
+    { "id": "sr-or-hr-latin", "tests": "Serbian or Croatian in Latin letters, short: either is right", "lang": ["sr", "hr", "bs", "sh"], "passages": [
+      "Starac je stajao na vratima i gledao kako pada kiša. Drva je bilo sve manje, a zima je bila duga."
+    ] },
+    { "id": "hr-clear", "tests": "Croatian by its own words and spelling", "lang": "hr", "passages": [
+      "Tijekom cijeloga tjedna padala je kiša, a vlak je kasnio svaki dan. Na kolodvoru su ljudi čekali bez riječi i gledali prema zapadu.",
+      "Tko je to učinio, pitala je djevojka. Nitko joj nije htio odgovoriti, pa je uzela kruh i otišla prema mlijekari."
+    ] },
+    { "id": "sr-cyrillic", "tests": "Serbian in Cyrillic, not Russian", "lang": "sr", "passages": [
+      "Старац је седео поред прозора и гледао како пада снег. Нико није долазио већ данима, а њега је било страх да изађе.",
+      "Девојчица је узела хлеб и потрчала низ улицу. Чекај ме, викнуо је дечак, али га она није чула."
+    ] },
+    { "id": "ru-plain", "tests": "Russian", "lang": "ru", "passages": [
+      "Все счастливые семьи похожи друг на друга, каждая несчастливая семья несчастлива по-своему. Все смешалось в доме Облонских.",
+      "Он закрыл за собой дверь и долго стоял на лестнице. Внизу кто-то смеялся, пахло снегом и керосином."
+    ] },
+    { "id": "uk-not-ru", "tests": "Ukrainian, close to Russian", "lang": "uk", "passages": [
+      "Дівчина вийшла на ґанок і подивилася на небо. Уже третій день не було дощу, і земля біля хати потріскалася.",
+      "Він нічого не відповів, лише взяв шапку й пішов до річки. Їй здалося, що він більше не повернеться."
+    ] },
+    { "id": "bg-not-ru", "tests": "Bulgarian, close to Russian", "lang": "bg", "passages": [
+      "Старецът седеше до прозореца и гледаше как вали снегът. Никой не беше идвал от няколко дни, а дървата свършваха.",
+      "Момичето взе хляба и се затича надолу по улицата. Чакай ме, извика момчето, но тя не го чу."
+    ] },
+    { "id": "pl-verse", "tests": "Polish, in verse", "lang": "pl", "passages": [
+      "Litwo! Ojczyzno moja! ty jesteś jak zdrowie; Ile cię trzeba cenić, ten tylko się dowie, Kto cię stracił.",
+      "Wieczorem chłopiec wrócił do domu i nikomu nie powiedział, co widział nad rzeką. Siostra patrzyła na niego długo, ale o nic nie pytała."
+    ] },
+    { "id": "fi-verse", "tests": "Finnish, in old verse", "lang": "fi", "passages": [
+      "Mieleni minun tekevi, aivoni ajattelevi lähteäni laulamahan, saa'ani sanelemahan.",
+      "Vanha mies istui ikkunan ääressä ja katsoi, kuinka lumi satoi. Kukaan ei ollut käynyt moneen päivään."
+    ] },
+    { "id": "tr-plain", "tests": "Turkish", "lang": "tr", "passages": [
+      "Yaşlı adam pencerenin önünde oturmuş, yağan karı seyrediyordu. Günlerdir kimse uğramamıştı ve odun da bitmek üzereydi.",
+      "Kız ekmeği aldı, sokaktan aşağı koşmaya başladı. Beni bekle, diye bağırdı çocuk, ama o duymadı."
+    ] },
+    { "id": "ja-plain", "tests": "Japanese, with many Chinese characters", "lang": "ja", "passages": [
+      "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
+      "雨は朝から降り続いていた。彼女は駅の前で傘を閉じ、誰もいない道を静かに歩き出した。"
+    ] },
+    { "id": "zh-plain", "tests": "Chinese, with no spaces between words", "lang": "zh", "passages": [
+      "话说天下大势，分久必合，合久必分。",
+      "雨从早上一直下到现在。她在车站门口收起伞，沿着没有人的街道慢慢地走着。"
+    ] },
+    { "id": "ko-plain", "tests": "Korean", "lang": "ko", "passages": [
+      "비는 아침부터 계속 내리고 있었다. 그녀는 역 앞에서 우산을 접고 아무도 없는 길을 천천히 걸었다.",
+      "할머니는 아무 말도 하지 않고 창밖을 바라보았다. 내일이면 모두 떠날 것이다."
+    ] },
+    { "id": "ar-plain", "tests": "Arabic, written right to left", "lang": "ar", "passages": [
+      "جلس الرجل العجوز قرب النافذة ينظر إلى المطر. لم يزره أحد منذ أيام، ولم يبق في البيت إلا القليل من الخبز.",
+      "أخذت البنت المفتاح وخرجت إلى الشارع. انتظريني، صاح أخوها، لكنها لم تسمعه."
+    ] },
+    { "id": "fa-not-ar", "tests": "Persian, in Arabic letters", "lang": "fa", "passages": [
+      "پیرمرد کنار پنجره نشسته بود و به باران نگاه می‌کرد. چند روز بود که هیچ‌کس به خانه‌اش نیامده بود.",
+      "دختر کلید را برداشت و به خیابان رفت. برادرش گفت صبر کن، اما او چیزی نشنید."
+    ] },
+    { "id": "hi-plain", "tests": "Hindi, a language with no voices here", "lang": "hi", "passages": [
+      "बूढ़ा आदमी खिड़की के पास बैठा बारिश देख रहा था। कई दिनों से कोई उससे मिलने नहीं आया था।",
+      "लड़की ने चाबी उठाई और गली की ओर दौड़ी। रुको, उसके भाई ने कहा, लेकिन उसने नहीं सुना।"
+    ] },
+    { "id": "el-plain", "tests": "Greek", "lang": "el", "passages": [
+      "Ο γέρος καθόταν δίπλα στο παράθυρο και κοίταζε τη βροχή. Κανείς δεν είχε έρθει εδώ και μέρες.",
+      "Το κορίτσι πήρε το κλειδί και βγήκε στον δρόμο. Περίμενέ με, φώναξε ο αδελφός της, αλλά εκείνη δεν άκουσε."
+    ] },
+    { "id": "la-old", "tests": "Latin", "lang": "la", "passages": [
+      "Gallia est omnis divisa in partes tres, quarum unam incolunt Belgae, aliam Aquitani, tertiam qui ipsorum lingua Celtae, nostra Galli appellantur."
+    ] },
+    { "id": "haw-three-letters", "tests": "Hawaiian, which has only a three-letter code", "lang": "haw", "passages": [
+      "Ua hele ke keiki i kahakai i ke kakahiaka. Ua nānā ʻo ia i ke kai a ua noho ma luna o ka pōhaku nui.",
+      "ʻAʻohe kanaka ma ka hale. Ua kāhea aku ʻo ia i kona makuahine, akā ʻaʻole ʻo ia i pane mai."
+    ] },
+    { "id": "ru-with-french", "tests": "A Russian novel that opens in French", "lang": "ru", "passages": [
+      "Eh bien, mon prince. Gênes et Lucques ne sont plus que des apanages, des поместья, de la famille Buonaparte.",
+      "Так говорила в июле 1805 года известная Анна Павловна Шерер, фрейлина и приближенная императрицы Марии Феодоровны, встречая важного и чиновного князя Василия, первого приехавшего на ее вечер.",
+      "Он молча поклонился и отошел к окну. За окном стояли кареты, и кучера грели руки у костра."
+    ] },
+    { "id": "en-with-spanish", "tests": "An English story with Spanish speech and names", "lang": "en", "passages": [
+      "“¿Dónde está mi hermano?” Lucía asked. The guard shrugged and looked past her at the road to Santa Rosa.",
+      "“No lo sé, señorita,” he said at last. She thanked him, though there was nothing to thank him for, and led the mule back to the plaza.",
+      "By evening the whole of Calle Mayor knew that Ignacio Vela had gone, and that he had taken the church silver with him."
+    ] },
+    { "id": "fr-english-preface", "tests": "A French story after a publisher's page in English", "lang": "fr", "passages": [
+      "This edition was prepared by volunteers from the original printing. Spelling has been left as it was. No part of the cover may be used without permission.",
+      "Le facteur posa sa sacoche sur la table et demanda un verre d'eau. Il n'avait pas de lettre, dit-il, seulement une nouvelle.",
+      "Elle attendit que la porte se referme pour pleurer. Dehors, les enfants jouaient encore, et le chien aboyait après les feuilles."
+    ] },
+    { "id": "de-with-english-words", "tests": "Modern German full of English words", "lang": "de", "passages": [
+      "Das Meeting war um neun, der Call um zehn, und Jonas hatte noch kein einziges Update geschrieben. Sein Laptop zeigte seit gestern nur einen blauen Screen.",
+      "Sorry, sagte Mia und stellte ihm einen Coffee to go hin. Du siehst aus, als hättest du im Office geschlafen."
+    ] },
+    { "id": "en-japanese-names", "tests": "An English light novel full of Japanese names and honorifics", "lang": "en", "passages": [
+      "“Senpai, wait!” Haruka-chan ran after him, one hand on her hat. Takumi pretended not to hear and turned toward Shinjuku Station.",
+      "The onigiri had gone cold by the time Yamamoto-sensei came back. “Gomen,” he said, and sat down on the tatami without another word."
+    ] },
+    { "id": "en-old", "tests": "English in 17th-century spelling", "lang": "en", "passages": [
+      "As I walk'd through the wilderness of this world, I lighted on a certain place, where was a Denn; And I laid me down in that place to sleep: And as I slept I dreamed a Dream."
+    ] },
+    { "id": "fr-old", "tests": "French in 16th-century spelling", "lang": "fr", "passages": [
+      "C'est icy un livre de bonne foy, lecteur. Il t'advertit dés l'entree, que je ne m'y suis proposé aucune fin, que domestique et privee."
+    ] },
+    { "id": "pt-old", "tests": "Portuguese in spelling from before 1911", "lang": "pt", "passages": [
+      "Elle sahiu da pharmacia sem dizer palavra. Aquella manhan era fria, e o theatro ainda estava fechado, com os cartazes rasgados pelo vento.",
+      "Ella tinha apenas vinte annos, e já lhe parecia que toda a sua vida cabia n'aquella carta."
+    ] },
+    { "id": "de-old", "tests": "German in 18th-century spelling", "lang": "de", "passages": [
+      "Er trat an die Thür und bath um ein Stück Brod. Es mußte schon spät seyn, denn kein Licht war im ganzen Thale zu sehen.",
+      "Sey ruhig, mein Kind, sprach die Alte, ein jeder Theil des Weges hat sein Ende."
+    ] },
+    { "id": "es-very-short", "tests": "One short line", "lang": "es", "passages": ["¿Quién anda ahí? No había nadie."] },
+    { "id": "fr-pdf-lines", "tests": "A page of a PDF: a page number, a running title and words cut by hyphens (no PDF was ever told, before 2026-12-18)", "lang": "fr", "passages": [
+      "12 LE PHARE La mer mon- tait encore. Le gardien descendit l'esca- lier en tenant la lampe devant lui, car les marches étaient mouillées. LE PHARE 13 Il pensa à sa fille."
+    ] }
+  ]
+}

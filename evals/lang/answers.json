@@ -1,0 +1,21 @@
+{
+  "$comment": "What a model may write back, and the language Breader must read in it: null when it names none, 'none' when it isn't an answer at all, so the next model is asked. Checked without a key. open: read wrong today, so its test must fail until it's fixed.",
+  "answers": [
+    { "id": "plain", "says": "{\"lang\": \"fr\"}", "lang": "fr" },
+    { "id": "fenced", "says": "```json\n{\"lang\": \"de\"}\n```", "lang": "de" },
+    { "id": "fenced-unnamed", "says": "```\n{\"lang\":\"es\"}\n```", "lang": "es" },
+    { "id": "capitals-and-spaces", "says": "{\"lang\": \" PT \"}", "lang": "pt" },
+    { "id": "three-letters", "says": "{\"lang\": \"haw\"}", "lang": "haw" },
+    { "id": "three-letters-for-one-with-two", "says": "{\"lang\": \"fra\"}", "lang": "fr", "open": true },
+    { "id": "more-than-asked", "says": "{\"lang\": \"it\", \"why\": \"its articles\"}", "lang": "it" },
+    { "id": "a-name", "says": "{\"lang\": \"French\"}", "lang": null },
+    { "id": "with-its-country", "says": "{\"lang\": \"pt-BR\"}", "lang": null },
+    { "id": "a-list", "says": "{\"lang\": [\"fr\", \"en\"]}", "lang": null },
+    { "id": "nothing", "says": "{\"lang\": null}", "lang": null },
+    { "id": "another-field", "says": "{\"language\": \"fr\"}", "lang": null },
+    { "id": "bare-null", "says": "null", "lang": null },
+    { "id": "words-round-it", "says": "The book is in French: {\"lang\": \"fr\"}", "lang": "none" },
+    { "id": "cut-off", "says": "{\"lang\": \"f", "lang": "none" },
+    { "id": "empty", "says": "", "lang": "none" }
+  ]
+}
