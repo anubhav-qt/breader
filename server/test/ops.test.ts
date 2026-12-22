@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { repairVersions } from '../src/db/restored.ts';
 import { restoreDrill } from '../src/jobs/drill.ts';
 import { repairStorage } from '../src/jobs/repair.ts';
@@ -335,6 +335,20 @@ describe('restore test', () => {
     expect(out.rows.migrations).toBeGreaterThanOrEqual(3);
     expect(out.rows.tracker_asks).toBeGreaterThanOrEqual(1);
     expect((await primary.pool.query('SELECT 1 FROM tracker_asks WHERE library_id = $1', [libraryId])).rowCount).toBe(1);
+  }, 60_000);
+
+  it('starts from the clean template, which a newer image never refuses', async () => {
+    // Told by its SQL: making the usual template refused would stop every other run on this Postgres.
+    const asked = vi.spyOn(mirror.pool, 'query');
+    try {
+      await restoreDrill(drill);
+      const sent = asked.mock.calls.map(([sql]) => String(sql));
+      const creates = sent.filter((sql) => sql.startsWith('CREATE DATABASE'));
+      expect(creates).toHaveLength(1);
+      expect(creates[0]).toMatch(/ TEMPLATE template0$/);
+    } finally {
+      asked.mockRestore();
+    }
   }, 60_000);
 
   it('fails when a table only Supabase has doesn’t come back whole', async () => {

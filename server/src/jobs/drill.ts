@@ -77,7 +77,8 @@ export async function restoreDrill(opts: {
   };
 
   await opts.mirror.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
-  await opts.mirror.query(`CREATE DATABASE "${dbName}"`);
+  // The usual template is refused once the image's glibc is newer than the one the data was made on; template0 never is.
+  await opts.mirror.query(`CREATE DATABASE "${dbName}" TEMPLATE template0`);
   const scratch = new pg.Client({ connectionString: dst.href });
   // A lost connection fails its query, never the process.
   scratch.on('error', () => {});
