@@ -7,7 +7,7 @@ import type { Db } from '../db/client.ts';
 import { libraries, libraryItems, librarySettings, readingStates, syncClients, syncMeta } from '../db/schema.ts';
 import { coverState } from '../lib/coverState.ts';
 import { ApiError, parse, pgCode, readJson, signedOut } from '../lib/errors.ts';
-import { noteLibraryActivity, requireLibrary, sessionLibrary } from '../lib/library.ts';
+import { checkHeld, noteLibraryActivity, requireLibrary, sessionLibrary } from '../lib/library.ts';
 import { endSession, readSession } from '../lib/session.ts';
 import { log } from '../log.ts';
 import { lapsedIn } from '../lib/shelf.ts';
@@ -23,6 +23,7 @@ const Since = z.coerce.number().int().min(0).default(0);
  */
 const PushBatch = z.object({
   clientId: PushRequest.shape.clientId,
+  libraryId: PushRequest.shape.libraryId,
   mutations: z.array(z.looseObject({ id: z.number().int().positive() })).min(1).max(SYNC.maxMutations),
 });
 const ms = (d: Date | null) => (d ? d.getTime() : null);
@@ -171,6 +172,7 @@ export function syncRoutes(deps: Deps) {
     }
 
     const body = parse(PushBatch, await readJson(c));
+    checkHeld(body.libraryId, session.libraryId);
     const hot = prepareHotBatch(body.mutations, Date.now());
     if (hot) {
       const { rows } = await db.execute<HotPushRow>(sql`
@@ -363,6 +365,7 @@ export function syncRoutes(deps: Deps) {
   r.get('/sync/pull', requireLibrary(deps), async (c) => {
     const since = parse(Since, c.req.query('since'));
     const libraryId = c.var.library.id;
+    checkHeld(c.req.query('library'), libraryId);
     const readDb = c.var.read?.db ?? db;
     const fromCopy = readDb !== db;
     let out = await pullFrom(readDb, libraryId, since, fromCopy);

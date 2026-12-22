@@ -18,6 +18,10 @@ export class ApiError extends Error {
 export const signedOut = () =>
   new ApiError(401, 'signed_out', 'This browser isn’t signed in to a library. Open it again with your key.');
 
+/** The session is on another library than the one this browser holds (protocol.ts, PushRequest). */
+export const otherLibrary = () =>
+  new ApiError(409, 'other_library', 'This browser is signed in to another library. Open yours again with its key, or log in.');
+
 /** Validates a request body or query, turning zod's issues into one readable 400. */
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const r = schema.safeParse(value);

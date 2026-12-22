@@ -453,6 +453,74 @@ describe('sync', () => {
     }
   });
 
+  describe('from a browser holding another library than its session is on', () => {
+    /** A browser holding library A whose session is on library B. */
+    async function moved() {
+      const a = await registered();
+      const b = await registered();
+      const inB = book({ title: 'Only in B' });
+      await b.b.post('/v1/sync/push', push('seed', { type: 'book.put', book: inB }));
+      return { b: b.b, held: a.libraryId, heldKey: a.key, session: b.libraryId, inB };
+    }
+    /** Everything a push may change of a library. */
+    async function rows(libraryId: string) {
+      const out: unknown[] = [];
+      for (const table of ['libraries', 'library_items', 'reading_states', 'reading_time', 'library_settings', 'sync_clients', 'blobs']) {
+        let column = 'library_id';
+        if (table === 'libraries') column = 'id';
+        if (table === 'blobs') column = 'owner_library_id';
+        out.push((await primary.pool.query(`SELECT * FROM ${table} WHERE ${column} = $1`, [libraryId])).rows);
+      }
+      return out;
+    }
+
+    it.each([
+      ['in one Postgres call', (id: string) => ({ type: 'read.put', bookId: id, read: { progress: 0.9, line: '', lastOpened: Date.now() } })],
+      ['change by change', () => ({ type: 'book.put', book: book({ title: 'Only in A' }) })],
+    ])('refuses a push that would go %s, and changes nothing', async (_way, change) => {
+      const { b, held, session, inB } = await moved();
+      const before = await rows(session);
+      const r = await b.post('/v1/sync/push', { ...push('held', change(inB.id)), libraryId: held });
+      expect(r.status).toBe(409);
+      expect(r.body.code).toBe('other_library');
+      expect(await rows(session)).toEqual(before);
+      expect(b.cookie).not.toBe('');
+      // The same change is taken from a browser that holds this library, or doesn't say.
+      for (const libraryId of [session, undefined]) {
+        const ok = await b.post('/v1/sync/push', { ...push('right', change(inB.id)), libraryId });
+        expect(ok.body.rejected).toEqual([]);
+      }
+    });
+
+    it('refuses a pull, and gives the books to a browser that holds them or doesn’t say', async () => {
+      const { b, held, session } = await moved();
+      for (const since of [0, 1, 900]) {
+        const r = await b.get(`/v1/sync/pull?since=${since}&library=${held}`);
+        expect([r.status, r.body.code]).toEqual([409, 'other_library']);
+      }
+      expect((await b.get(`/v1/sync/pull?since=0&library=${session}`)).body.books).toHaveLength(1);
+      expect((await b.get('/v1/sync/pull?since=0')).body.books).toHaveLength(1);
+    });
+
+    it('refuses an upload', async () => {
+      const { b, held, session } = await moved();
+      const before = await rows(session);
+      const file = { sha256: 'ab'.repeat(32), size: 5, mime: 'text/plain', kind: 'book' };
+      const r = await b.post('/v1/uploads', { ...file, libraryId: held });
+      expect([r.status, r.body.code]).toEqual([409, 'other_library']);
+      expect(await rows(session)).toEqual(before);
+      expect((await b.post('/v1/uploads', { ...file, libraryId: session })).status).toBe(200);
+    });
+
+    it('takes its changes once its own library is open again', async () => {
+      const { b, held, heldKey } = await moved();
+      await b.post('/v1/session/key', { key: heldKey });
+      const r = await b.post('/v1/sync/push', { ...push('back', { type: 'book.put', book: book({ title: 'Only in A' }) }), libraryId: held });
+      expect(r.status).toBe(200);
+      expect((await b.get(`/v1/sync/pull?since=0&library=${held}`)).body.books.map((x: { title: string }) => x.title)).toEqual(['Only in A']);
+    });
+  });
+
   it('refreshes last_active_at on the hot path once a day', async () => {
     const { b, libraryId } = await registered();
     const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000);

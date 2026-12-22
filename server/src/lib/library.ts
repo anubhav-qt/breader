@@ -4,7 +4,7 @@ import { LIMITS, type LibraryInfo } from '@breader/shared';
 import type { AppEnv, Deps, LibraryRow } from '../context.ts';
 import { libraries } from '../db/schema.ts';
 import { log } from '../log.ts';
-import { signedOut } from './errors.ts';
+import { otherLibrary, signedOut } from './errors.ts';
 import { endSession, readSession, type Session } from './session.ts';
 
 const DAY = 86_400_000;
@@ -38,6 +38,11 @@ export async function sessionLibrary(c: Context<AppEnv>, deps: Deps): Promise<Li
     return null;
   }
   return lib;
+}
+
+/** Refuses a browser whose session is on another library than the one it holds; an older app doesn't say which. */
+export function checkHeld(held: string | undefined, sessionLibraryId: string): void {
+  if (held !== undefined && held !== sessionLibraryId) throw otherLibrary();
 }
 
 /** Key-only libraries expire after a year unused; note use at most once a day. */

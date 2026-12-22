@@ -204,8 +204,16 @@ type OmitEach<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 /** A mutation before the outbox gives it an id. */
 export type NewMutation = OmitEach<Mutation, 'id'>;
 
+/**
+ * The library this browser holds, sent with every push, pull (`library=`) and upload. A session on
+ * another library is refused with `other_library` before anything changes, so two libraries never
+ * mix. Older apps leave it out.
+ */
+const Holding = Id.optional();
+
 export const PushRequest = z.object({
   clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+  libraryId: Holding,
   mutations: z.array(Mutation).min(1).max(SYNC.maxMutations),
 });
 export type PushRequest = z.infer<typeof PushRequest>;
@@ -634,6 +642,7 @@ export const UploadRequest = z.object({
   mime: z.string().max(100),
   /** voice: a voice's model, pack or settings. sample: a line said in it. */
   kind: z.enum(['book', 'cover', 'voice', 'sample']),
+  libraryId: Holding,
 });
 export type UploadRequest = z.infer<typeof UploadRequest>;
 

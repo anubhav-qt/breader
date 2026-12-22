@@ -4,6 +4,7 @@ import { SYNC } from '@breader/shared/limits';
 import type { AccountResponse, Book, LibraryResponse, Mutation, NewMutation, PullResponse, PushResponse, SyncedBook, UploadRequest, UploadResponse } from '@breader/shared/protocol';
 import type { BookEdit, BookRecord, Format, ReadState } from '../books/types';
 import { api, ApiError, OfflineError, type ApiBase } from '../lib/api';
+import { putFile, UploadError } from '../lib/putFile';
 import { report } from '../lib/report';
 import { tokenForFile } from './shelf';
 import { Cleared, readLocal, store } from '../lib/store';
@@ -25,6 +26,9 @@ import { allCountsLocked } from './readTime';
  * If the server loses changes it had already taken (it was restored from a backup), its timeline
  * changes, or its rev drops below one this browser pulled. The browser then sends everything it
  * holds again, files included, before it takes anything from the server.
+ *
+ * Every request says which library this browser holds. When the session is on another one (a move
+ * that stopped half way), the server refuses it, and the browser opens its own again (openOwn).
  */
 
 interface SyncState {
@@ -47,6 +51,10 @@ interface SyncState {
   uploads: string[];
   /** Of those, books to ask about again although they have a file id: the server may have lost it. */
   recheck?: string[];
+  /** Of those, books whose upload failed, by id: how many times, and when it's tried again. */
+  waits?: Record<string, { tries: number; until: number }>;
+  /** Books the server wouldn't take the card of. */
+  refused?: string[];
   /** Books removed here recently, so a resend can remove them again. */
   removed?: Array<{ id: string; at: number }>;
 }
@@ -56,6 +64,13 @@ export interface LibraryData {
   reads: Record<string, ReadState>;
   edits: Record<string, BookEdit>;
   key: string | null;
+}
+
+/** Books only this browser has, on their way into the library it's opening (carry). */
+export interface Carried {
+  records: BookRecord[];
+  reads: Record<string, ReadState>;
+  edits: Record<string, BookEdit>;
 }
 
 /**
@@ -69,8 +84,11 @@ export interface SyncHost {
   settleLocked(): Promise<LibraryData>;
   /** Merges a pull into the stored library. `pending` are changes the server hasn't seen yet; they win. */
   applyLocked(pull: PullResponse, pending: Mutation[]): Promise<void>;
-  /** Replaces the library with the one a key or a login opened. */
-  replaceLocked(pull: PullResponse, key: string | null): Promise<void>;
+  /**
+   * Replaces the library with the one a key or a login opened, but for the books carried along.
+   * `also` is saved with it, all or nothing.
+   */
+  replaceLocked(pull: PullResponse, key: string | null, carried: Carried, also: Record<string, unknown>): Promise<void>;
   /** Copies of shared books that lapsed: read too little of to keep, and no longer shared (PullResponse). */
   lapsed(ids: string[]): void;
   /** A book's file (and cover) reached the server: note their ids, and tell the server. */
@@ -101,6 +119,11 @@ const MIME: Record<Format, string> = {
 };
 const COVER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const DAY = 86_400_000;
+const MINUTE = 60_000;
+/** A failed upload is tried again after 2 minutes, then twice as long each time, 6 hours at most. */
+const waitAfter = (tries: number) => Math.min(360 * MINUTE, MINUTE * 2 ** tries);
+/** After this many uploads in a row fail, the rest wait for the next sync: storage itself may be away. */
+const FAILS_IN_A_ROW = 2;
 /**
  * Raised when the pull gains a field that an older app drops (18+ marks, languages). The server
  * ships before the app, so a tab still on the old app may pull a book's new field and lose it; a
@@ -123,7 +146,7 @@ const fresh = (libraryId: string | null = null): SyncState => ({
   uploads: [],
 });
 
-/** The server lost changes this browser sent: start again from a resend. */
+/** The sync starts over: the server lost changes this browser sent, or this browser's library has another id. */
 class Resend extends Error {}
 
 let host: SyncHost | null = null;
@@ -365,6 +388,24 @@ export async function adopt() {
   schedule(0);
 }
 
+/** Everything the reader changed on a card, as one change. */
+const wholeEdit = (bookId: string, e: BookEdit): NewMutation => ({
+  type: 'edit.put',
+  bookId,
+  edit: {
+    title: e.title?.trim() || null,
+    color: e.color ?? null,
+    favorite: !!e.favorite,
+    series: e.series ?? null,
+    seriesIndex: e.seriesIndex ?? null,
+    genre: e.genre ?? null,
+    ai: !!e.ai,
+    adult: e.adult ?? null,
+    status: e.status ?? null,
+    track: e.track === false ? false : null,
+  },
+});
+
 /**
  * Queue the whole library: every book, reading place, card edit and the reader settings. On a
  * resend, books go without their file ids (the server keeps the ones it has), removals go again,
@@ -381,7 +422,7 @@ async function queueSnapshotLocked() {
   const muts: NewMutation[] = mine.map((r) => ({ type: 'book.put', book: resend && !r.origin ? { ...toWire(r), fileId: null, coverId: null } : toWire(r) }));
   for (const [bookId, read] of Object.entries(reads)) if (ids.has(bookId)) muts.push({ type: 'read.put', bookId, read: readToWire(read) });
   for (const [bookId, e] of Object.entries(edits)) {
-    if (ids.has(bookId)) muts.push({ type: 'edit.put', bookId, edit: { title: e.title?.trim() || null, color: e.color ?? null, favorite: !!e.favorite, series: e.series ?? null, seriesIndex: e.seriesIndex ?? null, genre: e.genre ?? null, ai: !!e.ai, adult: e.adult ?? null, status: e.status ?? null, track: e.track === false ? false : null } });
+    if (ids.has(bookId)) muts.push(wholeEdit(bookId, e));
   }
   const prefs = readLocal<Record<string, unknown> | null>(SETTINGS, null);
   if (prefs) muts.push({ type: 'settings.put', prefs });
@@ -450,30 +491,63 @@ async function register() {
   });
 }
 
-/** Runs a request, reopening the session with the stored key if the cookie was lost. */
+/** Runs a request, opening this browser's own library again if its session was lost or is on another one. */
 export async function signedIn<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    if (!(e instanceof ApiError) || e.code !== 'signed_out') throw e;
-    // Breader may still be starting: with no library open there's no key to reopen it with.
-    const key = host?.snapshot().key;
-    if (!key) throw e;
-    try {
-      await api.post<LibraryResponse>('/v1/session/key', { key });
-    } catch (again) {
-      if (!(again instanceof ApiError) || again.code !== 'unknown_key') throw again;
-      // The server no longer knows this library: register it again and send everything.
-      await update((s) => {
-        s.registered = false;
-        s.rev = 0;
-        s.timeline = undefined;
-        s.needsSnapshot = true;
-        s.resend = true;
-      });
-      throw new Resend();
-    }
+    if (!(e instanceof ApiError) || (e.code !== 'signed_out' && e.code !== 'other_library')) throw e;
+    // Breader may still be starting: with no library open there's none to open again.
+    if (!host || !(await openOwn())) throw e;
     return fn();
+  }
+}
+
+/** Opens a session on the library this browser holds. False when neither a key nor a login opens it. */
+async function openOwn(): Promise<boolean> {
+  const { libraryId } = await read();
+  if (!libraryId) return false;
+  const key = host!.snapshot().key;
+  if (!key) return (await openByLogin()) === libraryId;
+  const opened = await openByKey(key);
+  if (opened === libraryId) return true;
+  // The key is saved with the books, so they're this other id's: the browser goes on as that library.
+  await update((s) => {
+    s.libraryId = opened;
+    s.rev = 0;
+    s.timeline = undefined;
+  });
+  throw new Resend();
+}
+
+async function openByKey(key: string): Promise<string> {
+  try {
+    const r = await api.post<LibraryResponse>('/v1/session/key', { key });
+    return r.library.id;
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== 'unknown_key') throw e;
+    // The server no longer knows this library: register it again and send everything.
+    await update((s) => {
+      s.registered = false;
+      s.rev = 0;
+      s.timeline = undefined;
+      s.needsSnapshot = true;
+      s.resend = true;
+    });
+    throw new Resend();
+  }
+}
+
+/** Opens the account's library for a browser that holds no key. Null when it isn't logged in. */
+async function openByLogin(): Promise<string | null> {
+  try {
+    // Without a session first: a login takes over a key library's session, and this one isn't ours.
+    await api.del('/v1/session');
+    const r = await api.post<AccountResponse>('/v1/session/account', { claim: false });
+    return r.library?.id ?? null;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null;
+    throw e;
   }
 }
 
@@ -482,16 +556,19 @@ async function pushAll() {
     const s = await read();
     const batch = s.outbox.slice(0, SYNC.maxMutations);
     if (!batch.length) return;
-    const res = await signedIn(() => api.post<PushResponse>('/v1/sync/push', { clientId: s.clientId, mutations: batch }, 15_000));
+    const res = await signedIn(() => api.post<PushResponse>('/v1/sync/push', { clientId: s.clientId, libraryId: s.libraryId, mutations: batch }, 15_000));
     if (lost(s, res)) {
       await startResend(res.timeline);
       throw new Resend();
     }
     await update((cur) => {
       cur.outbox = cur.outbox.filter((m) => m.id > res.lastMutationId);
+      const taken = new Set(batch.flatMap((m) => (m.type === 'book.put' ? [m.book.id] : [])));
+      cur.refused = (cur.refused ?? []).filter((id) => !taken.has(id));
       for (const r of res.rejected) {
         const m = batch.find((x) => x.id === r.id);
         if (m?.type === 'book.put' && r.code !== 'file_missing') {
+          cur.refused.push(m.book.id);
           host!.notice(`“${m.book.title}” stays in this browser only: the server couldn’t take it.`);
           continue;
         }
@@ -516,7 +593,7 @@ export function pullSince(s: Pick<SyncState, 'rev' | 'fields'>): number {
 
 async function pullNow() {
   const s = await read();
-  const res = await signedIn(() => api.get<PullResponse>(`/v1/sync/pull?since=${pullSince(s)}`));
+  const res = await signedIn(() => api.get<PullResponse>(`/v1/sync/pull?since=${pullSince(s)}&library=${s.libraryId}`));
   if (lost(s, res)) {
     await startResend(res.timeline);
     throw new Resend();
@@ -542,10 +619,10 @@ const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toStr
 /** Hash, ask, upload straight to storage, confirm. Returns the server's file id. */
 async function uploadBlob(blob: Blob, mime: string, kind: UploadRequest['kind']): Promise<string> {
   const sha256 = hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
-  const ask = await signedIn(() => api.post<UploadResponse>('/v1/uploads', { sha256, size: blob.size, mime, kind }));
+  const { libraryId } = await read();
+  const ask = await signedIn(() => api.post<UploadResponse>('/v1/uploads', { sha256, size: blob.size, mime, kind, libraryId }));
   if (ask.status === 'upload' && ask.upload) {
-    const put = await fetch(ask.upload.url, { method: 'PUT', headers: ask.upload.headers, body: blob });
-    if (!put.ok) throw new Error(`The upload was refused (${put.status}).`);
+    await putFile(ask.upload.url, ask.upload.headers, blob);
     await signedIn(() => api.post(`/v1/uploads/${ask.fileId}/complete`));
   }
   return ask.fileId;
@@ -588,45 +665,81 @@ async function queueUnsent() {
   });
 }
 
+/** Sends the files waiting. One that fails waits its turn again, and those behind it go on. */
 async function uploadAll() {
-  const s = await read();
-  const recheck = new Set(s.recheck ?? []);
-  for (const id of s.uploads) {
-    const rec = host!.snapshot().records.find((r) => r.id === id);
-    const drop = () => update((cur) => {
-      cur.uploads = cur.uploads.filter((x) => x !== id);
-      cur.recheck = (cur.recheck ?? []).filter((x) => x !== id);
-    });
-    if (!rec || rec.source !== 'file' || rec.origin) { await drop(); continue; }
-    const again = recheck.has(id);
+  let failed = 0;
+  for (const id of (await read()).uploads) {
+    if (failed === FAILS_IN_A_ROW) return;
+    const until = (await read()).waits?.[id]?.until ?? 0;
+    if (until > Date.now()) continue;
     try {
-      let fileId = rec.fileId;
-      if (!fileId || again) {
-        // Asking again costs nothing when the server has the file: it answers "ready".
-        const data = await store.get<Blob | string>(`file:${id}`);
-        if (data === undefined) {
-          if (!fileId) host!.notice(`“${rec.title}” couldn’t be kept in this browser, so it didn’t sync. Remove it and add the file again.`);
-          await drop();
-          continue;
-        }
-        const mime = MIME[rec.format];
-        fileId = await uploadBlob(typeof data === 'string' ? new Blob([data], { type: mime }) : data, mime, 'book');
-      }
-      let coverId = rec.coverId;
-      if ((!coverId || again) && rec.hasCover) {
-        const cover = await store.get<Blob>(`cover:${id}`);
-        if (cover && COVER_TYPES.has(cover.type)) coverId = await uploadBlob(cover, cover.type, 'cover');
-      }
-      await host!.linked(id, { fileId, coverId });
-      await drop();
+      await uploadBook(id);
+      failed = 0;
     } catch (e) {
-      // Told to wait (429), it stays queued and goes with a later sync.
-      if (e instanceof ApiError && e.status < 500 && e.status !== 429 && e.code !== 'signed_out') {
-        host!.notice(`“${rec.title}” stays in this browser only. ${e.message}`);
-        await drop();
-      } else throw e;
+      if (!(e instanceof UploadError)) throw e;
+      failed += 1;
+      console.warn('An upload failed:', e);
+      if (e.status) report(e, { in: 'upload' });
+      await update((s) => {
+        const tries = (s.waits?.[id]?.tries ?? 0) + 1;
+        s.waits = { ...s.waits, [id]: { tries, until: Date.now() + waitAfter(tries) } };
+      });
     }
   }
+}
+
+/** Nothing of this book waits to be uploaded any more. */
+const doneUploading = (id: string) => update((s) => {
+  s.uploads = s.uploads.filter((x) => x !== id);
+  s.recheck = (s.recheck ?? []).filter((x) => x !== id);
+  delete s.waits?.[id];
+});
+
+/** Sends one book's file and cover, whichever the server doesn't have. Throws UploadError when storage doesn't take one. */
+async function uploadBook(id: string) {
+  const rec = host!.snapshot().records.find((r) => r.id === id);
+  if (!rec || rec.source !== 'file' || rec.origin) {
+    await doneUploading(id);
+    return;
+  }
+  const again = ((await read()).recheck ?? []).includes(id);
+  try {
+    let fileId = rec.fileId;
+    if (!fileId || again) {
+      // Asking again costs nothing when the server has the file: it answers "ready".
+      const data = await store.get<Blob | string>(`file:${id}`);
+      if (data === undefined) {
+        if (!fileId) host!.notice(`“${rec.title}” couldn’t be kept in this browser, so it didn’t sync. Remove it and add the file again.`);
+        await doneUploading(id);
+        return;
+      }
+      const mime = MIME[rec.format];
+      fileId = await uploadBlob(typeof data === 'string' ? new Blob([data], { type: mime }) : data, mime, 'book');
+    }
+    let coverId = rec.coverId;
+    if ((!coverId || again) && rec.hasCover) {
+      const cover = await store.get<Blob>(`cover:${id}`);
+      if (cover && COVER_TYPES.has(cover.type)) coverId = await uploadBlob(cover, cover.type, 'cover');
+    }
+    await host!.linked(id, { fileId, coverId });
+    await doneUploading(id);
+  } catch (e) {
+    // Told to wait (429), it stays queued and goes with a later sync. So does one whose session is
+    // on another library.
+    const refused = e instanceof ApiError && e.status < 500 && e.status !== 429 && e.code !== 'signed_out' && e.code !== 'other_library';
+    if (!refused) throw e;
+    host!.notice(`“${rec.title}” stays in this browser only. ${e.message}`);
+    await doneUploading(id);
+  }
+}
+
+/** What to say while uploads that failed wait to be tried again; undefined with none. */
+async function uploadsWaiting(): Promise<string | undefined> {
+  const ids = Object.keys((await read()).waits ?? {});
+  if (!ids.length) return undefined;
+  if (ids.length > 1) return `${ids.length} books haven’t uploaded yet.`;
+  const title = host!.snapshot().records.find((r) => r.id === ids[0])?.title;
+  return `“${title ?? 'A book'}” hasn’t uploaded yet.`;
 }
 
 async function fetchCovers(books: Array<Pick<SyncedBook, 'id' | 'coverId' | 'removedAt'>>) {
@@ -689,7 +802,8 @@ export function flush(): Promise<void> {
           if (!(e instanceof Resend) || attempt >= 2) throw e;
         }
       }
-      setStatus({ state: 'synced', lastSynced: Date.now(), message: undefined });
+      const waiting = await uploadsWaiting();
+      setStatus({ state: waiting ? 'error' : 'synced', lastSynced: Date.now(), message: waiting });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'library_moved') movedAway = true;
       if (e instanceof OfflineError) setStatus({ state: 'offline', message: e.message });
@@ -747,17 +861,41 @@ export async function openWithKey(input: string): Promise<string | null> {
   const all = await withSync(async () => {
     if (!(await saved())) throw new Error('Breader couldn’t save this browser’s books to their own library first. Try again when you’re online.');
     const r = await api.post<LibraryResponse>('/v1/session/key', { key });
-    const pull = await swapLocked(r.library.id, key);
-    return { pull, libraryId: r.library.id };
+    return { pull: await swapSafely(r.library.id, key), libraryId: r.library.id };
   });
   opened(all.pull);
   return all.libraryId;
 }
 
-/** This browser's library is all on the server, or has nowhere left to go. Call holding the sync lock. */
+/**
+ * Everything the reader did to this browser's library is on the server, or has nowhere left to go.
+ * Books whose file isn't there come along instead (carry). Call holding the sync lock.
+ */
 async function saved() {
   const s = await read();
-  return !s.libraryId || movedAway || (s.registered && !s.needsSnapshot && !s.outbox.length && !s.uploads.length);
+  return !s.libraryId || movedAway || (s.registered && !s.needsSnapshot && !s.outbox.length);
+}
+
+/** Whether the server has no copy of one of the reader's books, or may have lost it. */
+function onlyHere(r: BookRecord, s: SyncState): boolean {
+  if (r.source !== 'file' || r.origin) return false;
+  return !r.fileId || (s.recheck ?? []).includes(r.id) || (s.refused ?? []).includes(r.id);
+}
+
+/** What clearing this browser would lose: books only it has, by title, and how many other changes. */
+export interface Unsaved {
+  books: string[];
+  changes: number;
+}
+
+export async function unsaved(): Promise<Unsaved> {
+  if (!host) return { books: [], changes: 0 };
+  const s = await read();
+  const { records, edits } = host.snapshot();
+  const here = records.filter((r) => onlyHere(r, s));
+  const ids = new Set(here.map((r) => r.id));
+  const changes = s.outbox.length + s.uploads.filter((id) => !ids.has(id)).length;
+  return { books: here.map((r) => edits[r.id]?.title?.trim() || r.title), changes };
 }
 
 /** Why this browser's books couldn't go to the server first: the last sync's own error, or being offline. */
@@ -767,15 +905,69 @@ function notSavedWhy() {
   return `${first} Try again when you’re online.`;
 }
 
+/** Moves to the library the session was just opened on, or opens this browser's own again. Call holding the sync lock. */
+async function swapSafely(libraryId: string, key: string | null) {
+  try {
+    return await swapLocked(libraryId, key);
+  } catch (e) {
+    // When this fails too, the next sync does it (signedIn).
+    await openOwn().catch(() => {});
+    throw e;
+  }
+}
+
 /** Replaces this browser's library with the one the session is now open on. Call holding the sync lock. */
 async function swapLocked(libraryId: string, key: string | null) {
-  const pull = await api.get<PullResponse>('/v1/sync/pull?since=0');
+  const pull = await api.get<PullResponse>(`/v1/sync/pull?since=0&library=${libraryId}`);
   await withData(async () => {
-    await host!.replaceLocked(pull, key);
-    await save({ ...fresh(libraryId), registered: true, rev: pull.rev, fields: FIELDS, timeline: pull.timeline });
+    const next: SyncState = { ...fresh(libraryId), registered: true, rev: pull.rev, fields: FIELDS, timeline: pull.timeline };
+    const carried = await carryLocked(pull, next);
+    await host!.replaceLocked(pull, key, carried, { [KEY]: next });
+    seen = next;
   });
+  setStatus({});
+  tell('sync');
   movedAway = false;
+  if (seen.uploads.length) schedule();
   return pull;
+}
+
+/**
+ * The books only this browser has, which move with it into the library being opened, and are queued
+ * in its sync state. One that library has whole stays as it is there.
+ */
+async function carryLocked(pull: PullResponse, next: SyncState): Promise<Carried> {
+  const { records, reads, edits } = await host!.settleLocked();
+  const s = await load();
+  const there = new Map(pull.books.map((b) => [b.id, b]));
+  const out: Carried = { records: [], reads: {}, edits: {} };
+  for (const r of records) {
+    if (!onlyHere(r, s)) continue;
+    const its = there.get(r.id);
+    if (its && its.removedAt === null && its.fileId) continue;
+    if ((await store.get(`file:${r.id}`)) === undefined) continue;
+    next.uploads.push(r.id);
+    if (its && its.removedAt === null) {
+      // Its card moved there already (a login that took the books over): only the file goes along.
+      out.records.push(fromWire(its, { ...r, fileId: undefined, coverId: undefined }));
+      continue;
+    }
+    // Sharing it was with those who hold the other library's key.
+    const moved: BookRecord = { ...r, shared: false, sharedOnly: undefined, fileId: undefined, coverId: undefined };
+    out.records.push(moved);
+    if (its) enqueue(next, { type: 'book.restore', bookId: r.id });
+    enqueue(next, { type: 'book.put', book: toWire(moved) });
+    if (reads[r.id]) {
+      out.reads[r.id] = reads[r.id];
+      enqueue(next, { type: 'read.put', bookId: r.id, read: readToWire(reads[r.id]) });
+    }
+    if (edits[r.id]) {
+      out.edits[r.id] = edits[r.id];
+      enqueue(next, wholeEdit(r.id, edits[r.id]));
+    }
+  }
+  for (const m of await allCountsLocked(new Set(Object.keys(out.reads)))) enqueue(next, m);
+  return out;
 }
 
 function opened(pull: PullResponse) {
@@ -803,7 +995,7 @@ export async function enterAccount(claim?: boolean): Promise<AccountResponse> {
     // login Safari had, and none of its storage.
     const held = (await read()).libraryId === res.library?.id;
     if (res.outcome === 'choose' || res.outcome === 'adopted' || held) return { res };
-    return { res, pull: await swapLocked(res.library!.id, res.key ?? null) };
+    return { res, pull: await swapSafely(res.library!.id, res.key ?? null) };
   });
   if (out.pull) opened(out.pull);
   else if (out.res.outcome !== 'choose') void flush();

@@ -7,7 +7,7 @@ import { blobs, libraries } from '../db/schema.ts';
 import type { Db } from '../db/client.ts';
 import { lookUp, type Source } from '../db/reads.ts';
 import { ApiError, parse, readJson } from '../lib/errors.ts';
-import { requireLibrary } from '../lib/library.ts';
+import { checkHeld, requireLibrary } from '../lib/library.ts';
 import { keeps, sharedSomewhere, usedBy } from '../lib/shelf.ts';
 import { voiceFile } from '../lib/voices.ts';
 
@@ -64,6 +64,7 @@ export function fileRoutes(deps: Deps) {
   r.post('/uploads', async (c) => {
     const body = parse(UploadRequest, await readJson(c));
     const lib = c.var.library;
+    checkHeld(body.libraryId, lib.id);
     if (!TYPES[body.kind].has(body.mime)) throw new ApiError(400, 'bad_type', BAD_TYPE[body.kind]);
 
     let [blob] = await db.select().from(blobs).where(and(eq(blobs.ownerLibraryId, lib.id), eq(blobs.sha256, body.sha256)));

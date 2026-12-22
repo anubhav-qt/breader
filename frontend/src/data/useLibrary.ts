@@ -157,8 +157,9 @@ async function loadStored(): Promise<LibraryData> {
   return { records: records ?? [], reads: reads ?? {}, edits: edits ?? {}, key: key ?? null };
 }
 
-async function writeStored(next: LibraryData, prev: LibraryData) {
-  const changed: Record<string, unknown> = {};
+/** Saves what changed of the library, and `also` with it: all of it or nothing. */
+async function writeStored(next: LibraryData, prev: LibraryData, also: Record<string, unknown> = {}) {
+  const changed = { ...also };
   if (next.records !== prev.records) changed.records = next.records;
   if (next.reads !== prev.reads) changed.reads = next.reads;
   if (next.edits !== prev.edits) changed.edits = next.edits;
@@ -346,26 +347,29 @@ const host: SyncHost = {
     // After the pull is saved, as a change of its own.
     window.setTimeout(foldCopies, 0);
   },
-  async replaceLocked(pull, key) {
+  async replaceLocked(pull, key, carried, also) {
     const before = await loadStored();
-    for (const r of before.records) {
-      forget(r.id);
-      await store.del(`file:${r.id}`);
-      await store.del(`cover:${r.id}`);
-    }
+    const along = new Set(carried.records.map((r) => r.id));
     const live = pull.books.filter((b) => b.removedAt === null);
     const edits: Record<string, BookEdit> = {};
     for (const b of live) {
       const e = editFromWire(b.edit);
       if (e) edits[b.id] = e;
     }
+    const records = [...carried.records, ...live.filter((b) => !along.has(b.id)).map((b) => fromWire(b))];
     const next: LibraryData = {
-      records: live.map((b) => fromWire(b)).sort((a, b) => b.addedAt - a.addedAt),
-      edits,
-      reads: Object.fromEntries(pull.reads.map((r) => [r.bookId, r.read])),
+      records: records.sort((a, b) => b.addedAt - a.addedAt),
+      edits: { ...edits, ...carried.edits },
+      reads: { ...Object.fromEntries(pull.reads.map((r) => [r.bookId, r.read])), ...carried.reads },
       key,
     };
-    await writeStored(next, before);
+    await writeStored(next, before, also);
+    for (const r of before.records) {
+      if (along.has(r.id)) continue;
+      forget(r.id);
+      await store.del(`file:${r.id}`);
+      await store.del(`cover:${r.id}`);
+    }
     // Changes this tab hadn't saved belonged to the library being replaced.
     unsaved.forEach((c) => c.done());
     unsaved = [];

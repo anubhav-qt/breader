@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { IconChat, IconEye, IconKey, IconKeyboard, IconLink, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, readLabels, renameLabel, type LibraryLabels } from '../../data/labels';
-import { useSyncStatus } from '../../data/sync';
+import { unsaved, type Unsaved } from '../../data/sync';
 import { loginError, sendVerification, type AccountState } from '../../lib/account';
 import { springs } from '../../lib/springs';
 import { namesOf, useBindings } from '../keys/bindings';
 import { setVoting, useRater, useVoting } from '../reader/panelVotes';
+import { logOutQuestion } from './logOutQuestion';
 import './account.css';
 
 interface Props {
@@ -40,13 +41,13 @@ interface Props {
 export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback, onShortcuts, onTrackers }: Props) {
   const guideKey = namesOf(useBindings(), 'guide')[0];
   const [open, setOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  /** Log out was pressed: what it would lose. */
+  const [losing, setLosing] = useState<Unsaved | null>(null);
   const [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const sync = useSyncStatus();
   // The owner's accounts only: the thumbs on panels, and on pages whole, in the Panels layout.
   const rater = useRater();
   const voting = useVoting();
@@ -70,7 +71,7 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
 
   useEffect(() => {
     if (open) return;
-    setConfirming(false);
+    setLosing(null);
     setNaming(false);
     setMessage(null);
   }, [open]);
@@ -104,15 +105,12 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
       <small>Keep your books on every device</small>
     </button>
   );
-  if (user && confirming) {
-    let ask = 'Log out of this browser?';
-    if (sync.pending === 1) ask = '1 change hasn’t synced and would be lost. Log out anyway?';
-    else if (sync.pending > 1) ask = `${sync.pending} changes haven’t synced and would be lost. Log out anyway?`;
+  if (user && losing) {
     ending = (
       <div className="acct-confirm">
-        <p>{ask}</p>
+        <p>{logOutQuestion(losing)}</p>
         <div className="add-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => setConfirming(false)} disabled={busy}>Cancel</button>
+          <button type="button" className="btn btn-ghost" onClick={() => setLosing(null)} disabled={busy}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(onLogOut)}>
             {busy ? 'Logging out…' : 'Log out'}
           </button>
@@ -120,7 +118,7 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
       </div>
     );
   } else if (user) {
-    ending = <button type="button" className="acct-item" onClick={() => setConfirming(true)}>Log out</button>;
+    ending = <button type="button" className="acct-item" onClick={() => void unsaved().then(setLosing)}>Log out</button>;
   }
 
   return (

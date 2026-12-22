@@ -343,6 +343,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 Rules a change must keep; the whole of each in `docs/holding-up.md`.
 
 - The library on this device: a failed read is never an empty library (`lib/store.ts`); the last places are kept as the page closes (`data/lastPlaces.ts`).
+- Each sync call names the library the browser holds, and another one's session is refused (`checkHeld`, `openOwn`); an upload that's stuck waits while the rest go on (`waits`).
 
 ## In progress
 
