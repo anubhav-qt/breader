@@ -106,3 +106,8 @@ sealed, 3 days). A device's manga panels count only from a library 3 days old, a
 `infra/ship.sh` run. `npm test` covers the marker (`ai/` has its own `npm ci`), the voice eval's graders and infra too. The server tests' Redis is the
 stack's, on port 56379; under `CI` a missing one fails instead of being left out. Dependabot asks once a week. `SHIP_RELEASES=on` makes a GitHub
 release of each ship (`step_release`).
+
+## Pages turned
+
+A touch that lands while a page's turn still moves hits the document, not the page, so the reader takes those too (`swipes`, `Reader.tsx`). With less
+motion on, nothing has any transition time at all (`global.css`): a page is measured as it changes, and even 1 ms gave the old width.

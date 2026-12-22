@@ -64,5 +64,6 @@ button:disabled { cursor: not-allowed; }
 .chip { display: inline-block; font: var(--ui-w) 11px/1 var(--ui); padding: 4px 6px; border-radius: 6px; background: var(--fill); color: var(--ink-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 1ms !important; }
+  /* None at all: a time given here, however short, is given to every property, and a page measured as it changes would be read as it was. */
+  *, *::before, *::after { transition: none !important; }
 }

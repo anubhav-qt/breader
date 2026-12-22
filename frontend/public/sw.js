@@ -211,7 +211,8 @@ function page(e) {
 /** A build's file, whose name changes when it does: kept, it's never asked for again. */
 async function file(req, cache) {
   const c = await caches.open(cache);
-  const kept = await c.match(req);
+  // By its name alone: a server may say its answers vary by who asks (Vary: Origin), and a file fetched ahead was asked for by the worker.
+  const kept = await c.match(req, { ignoreVary: true });
   if (kept) {
     // Stamped again now and then, so it isn't swept while it's still used.
     const asked = Number(kept.headers.get(ASKED) ?? 0);

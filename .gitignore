@@ -42,3 +42,5 @@ evals/voice/out/
 
 # Sound files made while trying voices
 voice-clips/
+# What the browser tests leave behind (e2e/).
+e2e/.out/

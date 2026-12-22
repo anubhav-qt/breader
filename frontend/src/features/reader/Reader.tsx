@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type TouchEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
 import { markTracker, opensAtMark, screenWords, seriesLayout, withChaptersRead, type MarkPlace } from '../../books/mark';
@@ -76,6 +76,9 @@ interface Props {
   /** The series the library has it in (gallery/series.ts seriesKey), whose books share their character voices. */
   series?: string;
 }
+
+/** A touch, from React or from the page itself. */
+type TouchLike = Pick<globalThis.TouchEvent, 'timeStamp'> & Record<'touches' | 'changedTouches', ArrayLike<{ clientX: number; clientY: number }>>;
 
 const noTime = () => {};
 
@@ -699,11 +702,11 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const rtl = book.kind === 'manga' && paged && mangaLook.dir === 'rtl';
   const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
   const swipedAt = useRef(-Infinity);
-  const onTouchStart = (e: TouchEvent) => {
+  const onTouchStart = (e: TouchLike) => {
     const t = e.touches[0];
     swipe.current = paged && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
   };
-  const onTouchEnd = (e: TouchEvent) => {
+  const onTouchEnd = (e: TouchLike) => {
     const s = swipe.current;
     swipe.current = null;
     // A zoomed-in PDF is being moved around, not turned.
@@ -716,6 +719,24 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     swipedAt.current = e.timeStamp;
     view.current?.turn((dx < 0) !== rtl ? 1 : -1);
   };
+  // While a turn's transition plays, the page under a finger is the document itself, not the stage:
+  // a swipe begun then would be lost, and pages flicked through quickly wouldn't all turn.
+  const swipes = useRef({ start: onTouchStart, end: onTouchEnd });
+  swipes.current = { start: onTouchStart, end: onTouchEnd };
+  useEffect(() => {
+    const start = (e: globalThis.TouchEvent) => {
+      if (e.target === document.documentElement) swipes.current.start(e);
+    };
+    const end = (e: globalThis.TouchEvent) => {
+      if (e.target === document.documentElement) swipes.current.end(e);
+    };
+    document.addEventListener('touchstart', start, { passive: true });
+    document.addEventListener('touchend', end, { passive: true });
+    return () => {
+      document.removeEventListener('touchstart', start);
+      document.removeEventListener('touchend', end);
+    };
+  }, []);
   // Scrolled, a hand moving the page stops the light as a tap does, so it neither starts over from the
   // top of the screen nor pulls the page back to where it was: the page is the reader's, until
   // Continue or a tap on a sentence.

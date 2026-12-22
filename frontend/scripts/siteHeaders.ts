@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { serverList, standbyList, type ServerEnv } from '../src/lib/servers';
 
@@ -106,7 +106,7 @@ export function sendsSiteHeaders(): Plugin {
     name: 'breader-site-headers',
     configResolved(config) {
       env = config.env;
-      out = join(config.root, config.build.outDir);
+      out = resolve(config.root, config.build.outDir);
     },
     // Once every page is written, so the scripts named are the ones sent.
     writeBundle() {
