@@ -37,11 +37,11 @@
     "panels-test":"docker compose -f panels/model/compose.yml run --rm --build test"
   },
   "dependencies": {
-    "@google/genai": "2.21.0",
+    "@google/genai": "2.32.0",
     "@mozilla/readability": "0.6.0",
     "jsdom": "^30.1.1",
     "partial-json": "0.1.7",
-    "typebox": "1.3.27"
+    "typebox": "1.4.10"
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",

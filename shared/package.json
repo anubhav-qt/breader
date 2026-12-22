@@ -35,7 +35,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "phonon-tts": "0.7.1",
+    "phonon-tts": "0.10.0",
     "zod": "^4.6.5"
   }
 }
