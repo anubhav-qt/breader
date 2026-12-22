@@ -17,6 +17,7 @@ import { SeriesField, type SeriesValue } from '../gallery/SeriesField';
 import { GenreField } from '../gallery/GenreField';
 import { BulkAdd } from './BulkAdd';
 import type { Where } from './AddWhere';
+import { forgetPasted, keepPasted, readPasted, type Pasted } from './pasted';
 import { WhoReads } from './WhoReads';
 import './add.css';
 import { Ring } from '../../components/Ring';
@@ -66,8 +67,11 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
   /** Genre ids joined by commas, '' for none: the genres every reader of a shared copy starts with. */
   const [genre, setGenre] = useState('');
   const [dragging, setDragging] = useState(false);
-  const [pasteTitle, setPasteTitle] = useState('');
-  const [pasteText, setPasteText] = useState('');
+  const [pasted, setPasted] = useState<Pasted>(readPasted);
+  const paste = (next: Pasted) => {
+    setPasted(next);
+    keepPasted(next);
+  };
   const fileInput = useRef<HTMLInputElement>(null);
 
   /** On to choosing who can read it, with the series and genres found for the book already filled in. */
@@ -108,9 +112,9 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
   }, []);
 
   const readPaste = async () => {
-    const text = pasteText.trim();
+    const text = pasted.text.trim();
     if (!text) return;
-    const title = pasteTitle.trim() || cutText(text.split('\n')[0].replace(/^#+\s*/, ''), 80);
+    const title = pasted.title.trim() || cutText(text.split('\n')[0].replace(/^#+\s*/, ''), 80);
     let book: LoadedBook;
     try {
       book = await parseSource(text, 'Text', title);
@@ -118,7 +122,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
       setStep({ kind: 'error', message: `This text ${refusedWhy(e) ?? 'couldn’t be read'}.` });
       return;
     }
-    if (pasteTitle.trim()) book.title = pasteTitle.trim();
+    if (pasted.title.trim()) book.title = pasted.title.trim();
     decide(book, text, 'Text', 'Pasted text', new Blob([text]).size);
   };
 
@@ -156,6 +160,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     const cover = await coverOf(book);
     book.cleanup?.();
     await onAdded(rec, data, cover, { ai: readAlong && format !== 'CBZ', tokens: where.tokens });
+    if (format === 'Text') forgetPasted();
     await afterAdding(true);
   };
 
@@ -221,12 +226,12 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
           {step.kind === 'paste' && (
             <>
               <label className="add-label" htmlFor="paste-title">Title</label>
-              <input id="paste-title" className="add-input" placeholder="Taken from the first line if empty" value={pasteTitle} onChange={(e) => setPasteTitle(e.target.value)} />
+              <input id="paste-title" className="add-input" placeholder="Taken from the first line if empty" value={pasted.title} onChange={(e) => paste({ ...pasted, title: e.target.value })} />
               <label className="add-label" htmlFor="paste-text">Text</label>
-              <textarea id="paste-text" className="add-text" autoFocus value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+              <textarea id="paste-text" className="add-text" autoFocus value={pasted.text} onChange={(e) => paste({ ...pasted, text: e.target.value })} />
               <div className="add-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setStep({ kind: 'choose' })}>Back</button>
-                <button type="button" className="btn btn-primary" disabled={!pasteText.trim()} onClick={() => void readPaste()}>Continue</button>
+                <button type="button" className="btn btn-primary" disabled={!pasted.text.trim()} onClick={() => void readPaste()}>Continue</button>
               </div>
             </>
           )}
