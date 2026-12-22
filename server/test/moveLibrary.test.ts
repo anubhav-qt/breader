@@ -282,11 +282,13 @@ describe('moving a key library into an account', () => {
       await q(`INSERT INTO tracker_asks (library_id, key, name) VALUES ($1, 'kitsu', 'Kitsu')`, [lib]);
     }
     await q(`INSERT INTO language_asks (library_id, key, name) VALUES ($1, 'latin', 'Latin')`, [from]);
+    await q(`INSERT INTO page_panel_offers (library_id, chapter, n, round, data, network) VALUES ($1, 'md:moved', 1, 7, '{}', 'home-1')`, [from]);
     await q(`INSERT INTO news_seen (who, note) VALUES ('lib:' || $1, 'note-1')`, [from]);
     await q(`INSERT INTO feedback (kind, body, library_id) VALUES ('idea', 'More', $1)`, [from]);
     await move();
     const count = async (table: string) => (await q(`SELECT count(*)::int AS n FROM ${table} WHERE library_id = $1`, [to]))[0].n;
     expect([await count('tracker_asks'), await count('language_asks'), await count('feedback')]).toEqual([1, 1, 1]);
+    expect(await q('SELECT network FROM page_panel_offers WHERE library_id = $1', [to])).toEqual([{ network: 'home-1' }]);
     expect(await q(`SELECT note FROM news_seen WHERE who = 'lib:' || $1`, [to])).toEqual([{ note: 'note-1' }]);
   });
 

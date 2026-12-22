@@ -58,7 +58,7 @@ const OWNED = ['ai_books', 'feedback', 'page_votes', 'panel_votes', 'voices'];
 const ONCE_EACH: Record<string, string[]> = {
   extension_asks: ['pkg', 'note', 'at'],
   language_asks: ['key', 'name', 'at'],
-  page_panel_offers: ['chapter', 'n', 'round', 'data', 'at'],
+  page_panel_offers: ['chapter', 'n', 'round', 'data', 'network', 'at'],
   tracker_asks: ['key', 'name', 'at'],
 };
 
