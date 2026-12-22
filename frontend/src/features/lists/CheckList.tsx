@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { MangaFound } from '@breader/shared/manga';
 import { Modal } from '../../components/Modal';
-import type { ShelfItem } from '../../data/useLibrary';
+import { wantCover, type ShelfItem } from '../../data/useLibrary';
 import { importing, useImport } from './importState';
 import { PickSeries } from './PickSeries';
 import { copiesOf } from './series';
@@ -41,6 +41,11 @@ export function CheckList({ books, onClose, onKeep, onDiscard, onReplace, lang, 
     if (!book) return [];
     return [{ book, listed: u.title }];
   });
+
+  const listedIds = rows.map((r) => r.book.id).join(' ');
+  useEffect(() => {
+    if (listedIds) listedIds.split(' ').forEach(wantCover);
+  }, [listedIds]);
 
   // The server syncs a series only once it's kept (Settings, Connect Trackers): each check goes with
   // the library's other changes, so one made offline is sent when it's back.

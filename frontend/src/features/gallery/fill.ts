@@ -38,24 +38,49 @@ function shared(lists: GenreId[][]): GenreId[] {
 /** One book once: a copy of a shared book and the book it came from count as one. */
 const same = (b: ShelfItem) => b.origin ?? b.id;
 
+/** The genres someone picked, by the series and by each person of the books they're on. Guesses don't count. */
+interface Picked {
+  bySeries: Map<string, GenreId[][]>;
+  byPerson: Map<string, GenreId[][]>;
+}
+
+function pickedGenres(pool: Array<[ShelfItem, string | undefined]>): Picked {
+  const picked: Picked = { bySeries: new Map(), byPerson: new Map() };
+  /** Each book already counted under a name. */
+  const counted = new Map<GenreId[][], Set<string>>();
+  const add = (under: Map<string, GenreId[][]>, name: string, b: ShelfItem, ids: GenreId[]) => {
+    let lists = under.get(name);
+    if (!lists) {
+      lists = [];
+      under.set(name, lists);
+      counted.set(lists, new Set());
+    }
+    const seen = counted.get(lists)!;
+    if (seen.has(same(b))) return;
+    seen.add(same(b));
+    lists.push(ids);
+  };
+  for (const [b, series] of pool) {
+    if (b.guessed?.genre) continue;
+    const ids = genreIds(b.genre);
+    if (!ids.length) continue;
+    if (series) add(picked.bySeries, seriesKey(series), b, ids);
+    for (const p of peopleOf(b)) add(picked.byPerson, p, b, ids);
+  }
+  return picked;
+}
+
 /**
  * The genres books like this one are filed under: the rest of its series, or else its first
- * author's other books, wherever else they're credited. Only genres someone picked count.
+ * author's other books, wherever else they're credited.
  */
-function genresLike(pool: Array<[ShelfItem, string | undefined]>, series: string | undefined, people: string[]): GenreId[] {
-  const lists = (pick: (b: ShelfItem, series?: string) => boolean) => {
-    const seen = new Set<string>();
-    return pool.flatMap(([b, s]) => {
-      const ids = b.guessed?.genre ? [] : genreIds(b.genre);
-      if (!ids.length || seen.has(same(b)) || !pick(b, s)) return [];
-      seen.add(same(b));
-      return [ids];
-    });
-  };
-  const key = series && seriesKey(series);
-  const inSeries = key ? lists((_, s) => !!s && seriesKey(s) === key) : [];
-  if (inSeries.length) return shared(inSeries);
-  return people[0] ? shared(lists((b) => peopleOf(b).includes(people[0]))) : [];
+function genresLike(picked: Picked, series: string | undefined, author: string | undefined): GenreId[] {
+  if (series) {
+    const inSeries = picked.bySeries.get(seriesKey(series));
+    if (inSeries) return shared(inSeries);
+  }
+  if (!author) return [];
+  return shared(picked.byPerson.get(author) ?? []);
 }
 
 /** What a file's subjects say about its genres: "Fiction / Fantasy / Epic" is Fantasy. */
@@ -84,7 +109,7 @@ const SUBJECTS: Array<[RegExp, GenreId]> = [
 
 /** The genres for a book being added: its series', its author's, or else what its file says. */
 export function genreFor(books: ShelfItem[], book: { author: string; series?: string; subjects?: string[] }): string {
-  const like = genresLike(books.map((b) => [b, b.series]), book.series, cardAuthors(book.author).map(person));
+  const like = genresLike(pickedGenres(books.map((b) => [b, b.series])), book.series, cardAuthors(book.author).map(person)[0]);
   if (like.length) return joinGenres(like);
   const found = new Set<GenreId>();
   for (const s of book.subjects ?? []) for (const [re, g] of SUBJECTS) if (re.test(s)) found.add(g);
@@ -99,8 +124,11 @@ interface Draft {
   guessed: NonNullable<ShelfItem['guessed']>;
 }
 
-/** Every book with its blanks filled in, in the same order. */
-export function fillGaps(books: ShelfItem[]): ShelfItem[] {
+/** What a book's blanks are filled with. */
+type Filled = Pick<ShelfItem, 'series' | 'seriesIndex' | 'genre' | 'guessed'>;
+
+/** What's filled in for each book that has something to fill, by its id. */
+function gapsOf(books: ShelfItem[]): Map<string, Filled> {
   const known = seriesNames(books);
   const drafts = new Map<string, Draft>();
   for (const b of books) {
@@ -136,14 +164,17 @@ export function fillGaps(books: ShelfItem[]): ShelfItem[] {
     storyWords(d.b.title, d.name).forEach((w) => g.words.add(w));
     groups.set(key, g);
   }
-  const meets = (a: Group, b: Group, of: (g: Group) => Set<unknown>, by: (g: Group) => Set<unknown>) => [...of(a)].some((x) => by(b).has(x));
+  const meets = <T,>(a: Set<T>, b: Set<T>) => {
+    for (const x of a) if (b.has(x)) return true;
+    return false;
+  };
   const one = [...new Set(groups.values())];
   for (let i = 0; i < one.length; i++) {
     for (let j = i + 1; j < one.length; j++) {
       const [a, b] = [one[i], one[j]];
       if (a === b) continue;
-      const author = meets(a, b, (g) => g.firsts, (g) => g.people) || meets(b, a, (g) => g.firsts, (g) => g.people);
-      if (!author || meets(a, b, (g) => g.numbers, (g) => g.numbers) || !meets(a, b, (g) => g.words, (g) => g.words)) continue;
+      const author = meets(a.firsts, b.people) || meets(b.firsts, a.people);
+      if (!author || meets(a.numbers, b.numbers) || !meets(a.words, b.words)) continue;
       for (const k of b.keys) a.keys.add(k);
       b.people.forEach((p) => a.people.add(p));
       b.firsts.forEach((p) => a.firsts.add(p));
@@ -156,12 +187,21 @@ export function fillGaps(books: ShelfItem[]): ShelfItem[] {
 
   // Each goes by the name the reader gave it, or else the one most of its books give, or else its
   // first book's; a name typed all in lower case gives way to one with capitals.
+  const groupOf = (d: Draft) => d.name && groups.get(seriesKey(d.name));
+  const members = new Map<Group, Draft[]>();
+  for (const d of drafts.values()) {
+    const g = groupOf(d);
+    if (!g) continue;
+    const list = members.get(g);
+    if (list) list.push(d);
+    else members.set(g, [d]);
+  }
   const names = new Map<Group, string>();
-  for (const g of new Set(groups.values())) {
+  for (const [g, list] of members) {
     const votes = new Map<string, { hand: number; count: number; first: number }>();
     const seen = new Set<string>();
-    for (const d of drafts.values()) {
-      if (!d.name || groups.get(seriesKey(d.name)) !== g || seen.has(same(d.b))) continue;
+    for (const d of list) {
+      if (!d.name || seen.has(same(d.b))) continue;
       seen.add(same(d.b));
       const v = votes.get(d.name) ?? { hand: 0, count: 0, first: Infinity };
       if (d.b.own?.series) v.hand++;
@@ -174,19 +214,48 @@ export function fillGaps(books: ShelfItem[]): ShelfItem[] {
     names.set(g, best);
   }
 
-  const final = [...drafts.values()].map((d): [ShelfItem, string | undefined] => [d.b, d.name && names.get(groups.get(seriesKey(d.name))!)]);
-  const patches = new Map<string, Partial<ShelfItem>>();
+  const final = [...drafts.values()].map((d): [ShelfItem, string | undefined] => {
+    const g = groupOf(d);
+    return [d.b, g ? names.get(g) : undefined];
+  });
+  const picked = pickedGenres(final);
+  const gaps = new Map<string, Filled>();
   for (const [b, series] of final) {
     const d = drafts.get(b.id)!;
     let { guessed } = d;
     let genre = b.genre;
     if (!genreIds(b.genre).length && !b.own?.genre) {
-      const like = genresLike(final, series, peopleOf(b));
+      const like = genresLike(picked, series, peopleOf(b)[0]);
       if (like.length) { genre = joinGenres(like); guessed = { ...guessed, genre: true }; }
     }
     if (series !== b.series || d.index !== b.seriesIndex || genre !== b.genre) {
-      patches.set(b.id, { series, seriesIndex: series ? d.index : undefined, genre, guessed });
+      gaps.set(b.id, { series, seriesIndex: series ? d.index : undefined, genre, guessed });
     }
   }
-  return books.map((b) => { const p = patches.get(b.id); return p ? { ...b, ...p } : b; });
+  return gaps;
+}
+
+/** Whether two books read the same to `gapsOf`: how far they're read is nothing to it. */
+function sameToFill(a: ShelfItem, b: ShelfItem): boolean {
+  return a.id === b.id && a.origin === b.origin && a.title === b.title && a.author === b.author
+    && a.series === b.series && a.seriesIndex === b.seriesIndex && a.genre === b.genre
+    && a.own?.series === b.own?.series && a.own?.genre === b.own?.genre
+    && a.guessed === b.guessed;
+}
+
+/** The last books filled in, kept: each place saved asks again, with nothing changed but how far one's read. */
+let last: { books: ShelfItem[]; gaps: Map<string, Filled> } | null = null;
+
+/** Every book with its blanks filled in, in the same order. */
+export function fillGaps(books: ShelfItem[]): ShelfItem[] {
+  const kept = last;
+  if (!kept || kept.books.length !== books.length || !books.every((b, i) => sameToFill(b, kept.books[i]))) {
+    last = { books, gaps: gapsOf(books) };
+  }
+  const { gaps } = last!;
+  return books.map((b) => {
+    const filled = gaps.get(b.id);
+    if (!filled) return b;
+    return { ...b, ...filled };
+  });
 }

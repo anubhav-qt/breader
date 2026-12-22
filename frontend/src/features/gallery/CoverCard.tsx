@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
-import { useShelfCover } from '../../data/shelf';
+import { useCover } from '../../data/cover';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
 import { coverErrorOr } from '../../lib/coverMove';
@@ -68,7 +68,7 @@ export function CoverCard({ item, enter, words, manga = false, number, stack, op
   const b = item.book;
   const moreRef = useRef<HTMLButtonElement>(null);
   const artRef = useRef<HTMLDivElement>(null);
-  useShelfCover(artRef, b);
+  useCover(artRef, b);
   const [broken, setBroken] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const mark = useImportMark(b.id);

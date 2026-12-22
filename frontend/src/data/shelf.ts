@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { LIBRARY_NAME, LIBRARY_NAME_CHARS } from '@breader/shared/limits';
 import type { FeedLibrary, FeedResponse, LibraryAsk, SharedAnswerResponse, SharedAskResponse, SharedAsksResponse, SharedBooksResponse, SharedCopyResponse, SharedCreateResponse, SharedKeyResponse, SharedNameResponse, SharedOpenResponse, SharedPublicResponse, SharedRemoveResponse, ShelfBook } from '@breader/shared/protocol';
 import { categoryOf } from '../books/category';
@@ -8,7 +8,6 @@ import type { BookRecord } from '../books/types';
 import { readSetting, writeSetting } from '../features/reader/settings';
 import { api, ApiError } from '../lib/api';
 import { cutText } from '../lib/cutText';
-import { whenInView } from '../lib/inView';
 import { store } from '../lib/store';
 import { signedIn } from './sync';
 
@@ -250,7 +249,7 @@ function nextCover() {
   }
 }
 
-/** A shared book's cover, once its card comes near the screen (useShelfCover). */
+/** A shared book's cover, once its card comes near the screen (data/cover.ts). */
 export function wantShelfCover(id: string) {
   seenCards.add(id);
   if (shared.covers[id]) return;
@@ -266,17 +265,6 @@ export function wantShelfCover(id: string) {
     if (blob) set({ covers: { ...shared.covers, [id]: URL.createObjectURL(blob) } });
   });
   nextCover();
-}
-
-/** A card of someone's shared book asks for its cover as it first comes near the screen. */
-export function useShelfCover(ref: RefObject<HTMLElement | null>, book: { id: string; source: BookRecord['source']; coverUrl?: string }) {
-  const wants = book.source === 'shelf' && !book.coverUrl;
-  const id = book.id;
-  useEffect(() => {
-    const el = ref.current;
-    if (!wants || !el) return;
-    return whenInView(el, () => wantShelfCover(id));
-  }, [ref, wants, id]);
 }
 
 /** A feed library's books, for its row, once the row comes into view (PublicFeed.tsx). */

@@ -58,7 +58,7 @@ export interface RemovedBook {
 
 interface State extends LibraryData {
   ready: boolean;
-  /** Object URLs of the covers this browser holds, by book id. */
+  /** Object URLs of the covers read so far, by book id: those whose cards came near the screen (data/cover.ts). */
   covers: Record<string, string>;
   /** Copies of shared books this library can't keep any more; they hide until shared again. */
   lapsed: ReadonlySet<string>;
@@ -90,6 +90,11 @@ let stored: LibraryData = EMPTY;
 let unsaved: Change[] = [];
 let covers: Record<string, string> = {};
 const coverLoads = new Set<string>();
+/** Books whose cards came near the screen this visit. */
+const seenCards = new Set<string>();
+/** Covers just read, shown together a moment later: each showing goes through the whole library. */
+let justRead: Record<string, string> = {};
+const TOGETHER_MS = 30;
 /** Books marked as having a cover whose image this browser doesn't hold. */
 const noCover = new Set<string>();
 let lapsed: ReadonlySet<string> = new Set();
@@ -114,7 +119,7 @@ function show() {
   subscribers.forEach((s) => s());
 }
 
-/** Keeps an object URL for every cover this browser holds, and lets go of the rest. */
+/** Keeps an object URL for the covers of books whose cards were seen, and lets go of those of books gone. */
 function showCovers(records: BookRecord[]) {
   const want = new Set(records.filter((r) => r.hasCover).map((r) => r.id));
   const gone = Object.keys(covers).filter((id) => !want.has(id));
@@ -125,19 +130,35 @@ function showCovers(records: BookRecord[]) {
       delete covers[id];
     }
   }
-  for (const id of want) {
-    if (covers[id] || coverLoads.has(id) || noCover.has(id)) continue;
-    coverLoads.add(id);
-    void store.get<Blob>(`cover:${id}`).catch(() => null).then((blob) => {
-      coverLoads.delete(id);
-      // It couldn't be read: asked for again as the library next changes.
-      if (blob === null) return;
-      if (!blob) { noCover.add(id); return; }
-      if (covers[id] || !view.records.some((r) => r.id === id)) return;
-      covers = { ...covers, [id]: URL.createObjectURL(blob) };
-      show();
-    });
-  }
+  for (const id of want) if (seenCards.has(id)) readCover(id);
+}
+
+/** Reads one book's cover from this browser, to show with the others read at that moment. */
+function readCover(id: string) {
+  if (covers[id] || justRead[id] || coverLoads.has(id) || noCover.has(id)) return;
+  coverLoads.add(id);
+  void store.get<Blob>(`cover:${id}`).catch(() => null).then((blob) => {
+    coverLoads.delete(id);
+    // It couldn't be read: asked for again as the library next changes.
+    if (blob === null) return;
+    if (!blob) { noCover.add(id); return; }
+    if (!view.records.some((r) => r.id === id)) return;
+    if (Object.keys(justRead).length === 0) window.setTimeout(showJustRead, TOGETHER_MS);
+    justRead[id] = URL.createObjectURL(blob);
+  });
+}
+
+function showJustRead() {
+  covers = { ...covers, ...justRead };
+  justRead = {};
+  show();
+}
+
+/** A book's cover, once its card comes near the screen (data/cover.ts). */
+export function wantCover(id: string) {
+  if (seenCards.has(id)) return;
+  seenCards.add(id);
+  if (view.records.some((r) => r.id === id && r.hasCover)) readCover(id);
 }
 
 /** Books in `before` that aren't in `after`: drop what this tab keeps of them. */
@@ -462,10 +483,9 @@ const holds = (id: string) => view.records.some((r) => r.id === id);
 async function storeCover(id: string, cover: Blob, upload: boolean) {
   await store.set(`cover:${id}`, cover);
   noCover.delete(id);
-  if (covers[id]) {
-    URL.revokeObjectURL(covers[id]);
-    covers = without(covers, id);
-  }
+  for (const old of [covers[id], justRead[id]]) if (old) URL.revokeObjectURL(old);
+  covers = without(covers, id);
+  justRead = without(justRead, id);
   await change((d) => ({ records: d.records.map((r) => (r.id === id ? withCoverKept(r, upload) : r)) }), [], { uploads: upload ? [id] : [] });
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react';
 import { animate, motion, useMotionValue } from 'motion/react';
-import { useShelfCover } from '../../data/shelf';
+import { useCover } from '../../data/cover';
 import type { ShelfItem } from '../../data/useLibrary';
 import { springs } from '../../lib/springs';
 import { coverErrorOr } from '../../lib/coverMove';
@@ -219,7 +219,7 @@ export function Hero({ item, now, enter, manga, open, picked, layoutKey, onOpen,
   const b = item.book;
   const [ref, size] = useSize<HTMLDivElement>();
   const moreRef = useRef<HTMLButtonElement>(null);
-  useShelfCover(ref, b);
+  useCover(ref, b);
   const [broken, setBroken] = useState(false);
   const cover = useCoverColour(b);
   const mark = useImportMark(b.id);

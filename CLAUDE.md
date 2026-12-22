@@ -213,6 +213,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   cover counts only once it's checked (`shownCover`). Below, one heading is a dropdown (`Groups.tsx`, `shelving.ts`):
   books by Series, Status, Genre or Date, manga by Status, Genre or Date, kept per library on this device, each group a row that scrolls sideways (`Row`, `Shelves.tsx`); a manga's
   status is its list status (`edit.status`), else how far it's read. The magnifier beside it filters by title, Recent's too.
+  Blank series and genres are guessed (`gallery/fill.ts`), kept until a name, a genre or the order changes, not on each saved place.
   A hero's title wraps only between words, in as many lines as fit (4 at most): a word too wide shrinks the title to fit,
   down to 16px, then breaks (`titleFit.ts`, measured in `Hero.tsx`). Under 360px the card is 200px tall, the title 22px.
   It shows its first 5 words and an ellipsis (`firstWords`); the pointer's hint and screen readers get the whole name.
@@ -221,8 +222,9 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
   a drawn one when it has no cover, buttons on top, how far and its name at the foot. Only covers
   (Settings, on by default, this device) hides how far and the name, but for a drawn card's name.
   A series' stack shows the cover of the book it stands on (`nextIn`, `gallery/series.ts`): the one the
-  reader is at, or the first in a shared library. Someone's shared covers load as their cards come near
-  the screen (`useShelfCover`, `data/shelf.ts`), 4 at a time; a manga series' from its site, as in Browse.
+  reader is at, or the first in a shared library. Covers load as their cards come near
+  the screen (`useCover`, `data/cover.ts`): the reader's own from this browser, shown together (each showing goes
+  through the whole library), someone's shared ones 4 at a time; a manga series' from its site, as in Browse.
   A sharer's cover comes small (600x900 WebP, `GET /v1/shared/cover/<id>.webp`, `routes/shelf.ts`), public and kept
   a week, so Cloudflare holds one copy for every device (cached by its `.webp` ending, no Cache Rule).
   A reader's uploaded book shows a new cover only once the model said it's really that book's
