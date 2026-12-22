@@ -3,7 +3,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import type pg from 'pg';
 import type { Env } from '../env.ts';
 import { log } from '../log.ts';
-import { FED } from '../mirror/feed.ts';
+import { FED, LOOK } from '../mirror/feed.ts';
 import type { Db } from './client.ts';
 
 /*
@@ -13,6 +13,7 @@ import type { Db } from './client.ts';
  *
  * - the copy is behind: it hasn't caught up with Mumbai for STALE (the feed is down, or stuck
  *   behind a long transaction), or
+ * - the copy is being loaded afresh, its tables locked (mirror_state.fed), or
  * - this reader wrote something the copy may not have yet: each write leaves a cookie with its time
  *   (WROTE), and until the copy has caught up past it, that reader reads from Mumbai, so they always
  *   see their own writes, on whichever server they're on.
@@ -34,8 +35,6 @@ const WROTE_FOR = 300;
 export const STALE = 90_000;
 /** Clocks differ a little between servers and the primary. */
 export const MARGIN = 2000;
-/** How often the copy is asked how current it is. */
-const LOOK = 2000;
 
 /** Whether a read may come from the copy: it's current, and has whatever this reader last wrote. */
 export function copyWill(now: number, caughtUpAt: number | null, wroteAt: number | null): boolean {
@@ -87,7 +86,7 @@ export function makeReads(primary: Source, copy: Source | null): Reads {
       );
       const row = rows[0];
       if (!row || row.at === null) return null;
-      // Wait for a reload to finish before trusting a newly fed table (e.g. sync_meta.timeline).
+      // Being loaded afresh, or still to be, for a newly fed table (e.g. sync_meta.timeline).
       if (row.fed !== FED) return null;
       return row.at.getTime();
     } catch (err) {

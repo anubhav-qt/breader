@@ -18,6 +18,8 @@ const PER_CALL = 25;
 /** Books asked about in one run at most: the rest wait for the next. */
 const PER_RUN = 200;
 const CALL_TIMEOUT = 90_000;
+/** Books no model could fill in wait this long before they're asked about again, so those behind them get their turn. */
+const RETRY_AFTER = 6 * 3_600_000;
 const MOST_GENRES = 3;
 
 /** The key a library's book shares with every copy of it: its file's, or a manga's first copy's address. */
@@ -84,8 +86,20 @@ export function checkedFills(answer: unknown, asked: Wanted[]): Filled[] {
   });
 }
 
-/** Books with something blank that nobody has asked the model about yet. */
-async function wanted(pool: pg.Pool, limit: number): Promise<Wanted[]> {
+/** When each book no model could fill in was last tried, by its key, on this server. */
+const failedAt = new Map<string, number>();
+
+function waitingKeys(now: number): string[] {
+  const keys: string[] = [];
+  for (const [key, at] of failedAt) {
+    if (now - at < RETRY_AFTER) keys.push(key);
+    else failedAt.delete(key);
+  }
+  return keys;
+}
+
+/** Books with something blank that nobody has asked the model about yet, but for `skip`. */
+async function wanted(pool: pg.Pool, limit: number, skip: string[]): Promise<Wanted[]> {
   const { rows } = await pool.query<{ key: string; title: string; author: string; format: string; words: number; series: string | null; manga: boolean }>(
     `SELECT DISTINCT ON (key) key, title, author, format, words, series, manga FROM (
        SELECT ${KEY} AS key, coalesce(li.edit_title, li.title) AS title, li.author, li.format, li.words,
@@ -95,10 +109,10 @@ async function wanted(pool: pg.Pool, limit: number): Promise<Wanted[]> {
          LEFT JOIN blobs b ON b.id = li.file_id
         WHERE li.removed_at IS NULL AND ${BLANK}
      ) x
-     WHERE key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ai_fills f WHERE f.key = x.key)
+     WHERE key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ai_fills f WHERE f.key = x.key) AND NOT (key = ANY($2::text[]))
      ORDER BY key
      LIMIT $1`,
-    [limit],
+    [limit, skip],
   );
   return rows.map((r) => ({ ...r, words: Number(r.words) }));
 }
@@ -163,7 +177,7 @@ export interface FillRun {
 
 /** Asks the model about what's blank and not asked about yet, keeps its answers, and copies them where they're still blank. */
 export async function fillBlanks(pool: pg.Pool, tidier: Tidier, signal?: AbortSignal): Promise<FillRun> {
-  const all = await wanted(pool, PER_RUN);
+  const all = await wanted(pool, PER_RUN, waitingKeys(Date.now()));
   let filled = 0;
   for (let i = 0; i < all.length && !signal?.aborted; i += PER_CALL) {
     const batch = all.slice(i, i + PER_CALL);
@@ -175,7 +189,8 @@ export async function fillBlanks(pool: pg.Pool, tidier: Tidier, signal?: AbortSi
       fills = checkedFills(told.value, batch);
       by = told.model;
     } catch (err) {
-      // Not kept, so they're asked about again next run.
+      // Not kept, so they're asked about again later.
+      for (const w of batch) failedAt.set(w.key, Date.now());
       log.warn({ err, books: batch.length }, 'No model could fill in a lot of books');
       continue;
     }

@@ -7,6 +7,7 @@ import { isEmptyFile } from '../../books/empty';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
 import { recordFromBook } from '../../books/record';
+import { cutText } from '../../lib/cutText';
 import { springs } from '../../lib/springs';
 import { AI_LABEL, AI_WHY } from '../../books/ai';
 import { AiSwitch } from '../ai/AiStatus';
@@ -105,7 +106,7 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
   const readPaste = async () => {
     const text = pasteText.trim();
     if (!text) return;
-    const title = pasteTitle.trim() || text.split('\n')[0].replace(/^#+\s*/, '').slice(0, 80);
+    const title = pasteTitle.trim() || cutText(text.split('\n')[0].replace(/^#+\s*/, ''), 80);
     const book = await parseSource(text, 'Text', title);
     if (pasteTitle.trim()) book.title = pasteTitle.trim();
     decide(book, text, 'Text', 'Pasted text', new Blob([text]).size);

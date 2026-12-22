@@ -15,7 +15,7 @@ import { answerByModel, answerWith } from './nvidia.ts';
  */
 
 process.env.AI_WORK = mkdtempSync(join(tmpdir(), 'breader-ai-test-'));
-const { cleanText, jsonFor } = await import('../../../server/src/jobs/runs.ts');
+const { cleanText, jsonFor } = await import('../../../server/src/lib/cleanText.ts');
 const { callOut, cut, flights, inFlight, newJob, note, passOver, runIn, stopCall, streamed, took, whatOf } = await import('../jobs.ts');
 const { beatNow, callsNow, clearTroubles, failed, resendStop, saveStop, stopNow, troublesNow, within, worked } = await import('../health.ts');
 const { chat } = await import('../nim.ts');

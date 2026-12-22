@@ -22,3 +22,9 @@ A key library claimed by an account is merged by the sync's own rules (`server/s
 the time read, edits filled in, the same file or series as one book. Every column that names a library is decided in `LIBRARY_COLUMNS`, and a
 test fails on a new one. A series its owner shares with no one is refused (`owner_keeps_it`). A key library in Public, or opened by its
 readers, never expires.
+
+## Text cut whole
+
+Text is cut only between whole characters (`frontend/src/lib/cutText.ts`), as half an emoji can't be kept by Postgres, and the server cleans
+every JSON body (`server/src/lib/cleanText.ts`, `readJson`). A copy that loads afresh sends its readers to the primary first
+(`sendReadersAway`, `server/src/mirror/feed.ts`).

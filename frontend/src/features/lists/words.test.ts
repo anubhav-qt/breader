@@ -92,6 +92,7 @@ describe('what Not it looks for', () => {
   it('is never longer than a search takes', () => {
     const long = 'x'.repeat(5000);
     expect(askedOf(long)).toHaveLength(MOST_ASKED);
+    expect(askedOf(`${'x'.repeat(MOST_ASKED - 1)}😀`)).toBe('x'.repeat(MOST_ASKED - 1));
     expect(MOST_ASKED).toBe(200);
   });
 });

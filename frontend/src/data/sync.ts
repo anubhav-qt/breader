@@ -4,6 +4,7 @@ import { SYNC } from '@breader/shared/limits';
 import type { AccountResponse, Book, LibraryResponse, Mutation, NewMutation, PullResponse, PushResponse, SyncedBook, UploadRequest, UploadResponse } from '@breader/shared/protocol';
 import type { BookEdit, BookRecord, Format, ReadState } from '../books/types';
 import { api, ApiError, OfflineError, type ApiBase } from '../lib/api';
+import { cutText } from '../lib/cutText';
 import { putFile, UploadError } from '../lib/putFile';
 import { report } from '../lib/report';
 import { tokenForFile } from './shelf';
@@ -194,13 +195,11 @@ const update = <T>(fn: (s: SyncState) => T) =>
 
 /* ---- Wire format ---- */
 
-const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
-
 export function toWire(r: BookRecord): Book {
   return {
     id: r.id,
-    title: clip(r.title, 500),
-    author: clip(r.author, 300),
+    title: cutText(r.title, 500),
+    author: cutText(r.author, 300),
     format: r.format,
     source: r.source === 'sample' || r.source === 'remote' ? r.source : 'file',
     ...((r.source === 'sample' || r.source === 'remote') && r.url ? { url: r.url } : {}),
@@ -211,12 +210,12 @@ export function toWire(r: BookRecord): Book {
     color: r.color,
     hasCover: !!r.hasCover,
     progress: Math.min(1, Math.max(0, r.progress)),
-    line: clip(r.line, 1000),
+    line: cutText(r.line, 1000),
     lastOpened: Math.round(r.lastOpened),
     fileId: r.fileId ?? null,
     coverId: r.coverId ?? null,
     ...(r.origin ? { origin: r.origin } : {}),
-    ...(r.series ? { series: clip(r.series, 300) } : {}),
+    ...(r.series ? { series: cutText(r.series, 300) } : {}),
     ...(r.seriesIndex !== undefined ? { seriesIndex: r.seriesIndex } : {}),
     ...(r.genre ? { genre: r.genre } : {}),
     ...(r.adult !== undefined ? { adult: r.adult } : {}),
@@ -288,12 +287,12 @@ export function editFromWire(e: SyncedBook['edit']): BookEdit | null {
 }
 
 const unit = (n: number) => Math.min(1, Math.max(0, n));
-const readToWire = (r: ReadState): ReadState => ({
+export const readToWire = (r: ReadState): ReadState => ({
   ...r,
-  line: clip(r.line ?? '', 1000),
+  line: cutText(r.line ?? '', 1000),
   progress: unit(r.progress),
   lastOpened: Math.round(r.lastOpened),
-  ...(r.mark ? { mark: { ...r.mark, line: clip(r.mark.line ?? '', 1000), progress: unit(r.mark.progress) } } : {}),
+  ...(r.mark ? { mark: { ...r.mark, line: cutText(r.mark.line ?? '', 1000), progress: unit(r.mark.progress) } } : {}),
 });
 
 /* ---- Recording changes ---- */

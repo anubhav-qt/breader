@@ -1,3 +1,5 @@
+import { wholeCut } from '../../lib/cutText';
+
 /* Sentences: a paragraph cut into the pieces a voice says one at a time. */
 
 /** Long sentences wait longer for their sound, so a long one is cut at a comma or so. */
@@ -19,7 +21,7 @@ export function sentencesIn(text: string, from: number): Array<[number, number]>
     while (b - a > LONGEST) {
       const part = text.slice(a, a + LONGEST);
       const cut = Math.max(part.search(/[,;:—–][^,;:—–]*$/), part.lastIndexOf(' '));
-      const at = cut > LONGEST / 3 ? a + cut + 1 : a + LONGEST;
+      const at = cut > LONGEST / 3 ? a + cut + 1 : wholeCut(text, a + LONGEST);
       out.push([a, at]);
       a = at;
     }

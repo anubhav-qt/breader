@@ -7,6 +7,7 @@ import { feedName } from '../features/shared/facts';
 import type { BookRecord } from '../books/types';
 import { readSetting, writeSetting } from '../features/reader/settings';
 import { api, ApiError } from '../lib/api';
+import { cutText } from '../lib/cutText';
 import { whenInView } from '../lib/inView';
 import { store } from '../lib/store';
 import { signedIn } from './sync';
@@ -371,7 +372,7 @@ export function forgetOwn(libraryId: string) {
  * everyone it's open to, in the feed too; someone else's is named only in the reader's own list.
  */
 export async function renameLibrary(which: Showing, name: string): Promise<void> {
-  const clean = name.trim().slice(0, LIBRARY_NAME_CHARS);
+  const clean = cutText(name.trim(), LIBRARY_NAME_CHARS);
   if (which === 'own') {
     set({ ownName: clean || null });
     writeSetting(LIBRARY_NAME, clean);

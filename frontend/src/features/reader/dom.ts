@@ -1,3 +1,5 @@
+import { cutText } from '../../lib/cutText';
+
 /*
  * Position helpers. A position is (block, character offset): stable across any reflow, unlike a
  * page number. These map between positions and what's on screen.
@@ -141,5 +143,5 @@ export function sentenceAt(text: string, offset: number): string {
   const e = re.exec(text);
   const end = e ? e.index + e[0].length : text.length;
   const s = text.slice(start, end).replace(/\s+/g, ' ').trim();
-  return s.length > 280 ? `${s.slice(0, 277)}…` : s;
+  return s.length > 280 ? `${cutText(s, 277)}…` : s;
 }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { SAY_AS } from '@breader/shared/limits';
+import { cutText } from '../../../lib/cutText';
 import { readSetting, writeSetting } from '../settings';
 
 /*
@@ -43,7 +44,7 @@ export const useSayAs = () => useSyncExternalStore((f) => { subs.add(f); return 
 /** Keeps how to say some text; nothing, or the text itself, forgets it. The oldest go past the limit. */
 export function setSayAs(text: string, say: string) {
   const key = normal(text);
-  const value = say.replace(/\s+/g, ' ').trim().slice(0, SAY_AS.sayChars);
+  const value = cutText(say.replace(/\s+/g, ' ').trim(), SAY_AS.sayChars);
   if (!key) return;
   const next = { ...table };
   delete next[key];

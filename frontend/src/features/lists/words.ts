@@ -1,6 +1,7 @@
 import { TRACKER_USER } from '@breader/shared/manga';
 import type { SyncTracker, TrackerLinkView, TrackersAnswer } from '@breader/shared/trackers';
 import { OfflineError } from '../../lib/api';
+import { cutText } from '../../lib/cutText';
 
 /* What the lists' sheets say: Import list about a user name typed and at the end, each site's button, and what Not it asks. */
 
@@ -79,7 +80,7 @@ export function workingLinks(answer: TrackersAnswer | null): TrackerLinkView[] {
 export const MOST_ASKED = 200;
 
 /** What a list's title is looked for by: its first MOST_ASKED characters. */
-export const askedOf = (title: string) => title.trim().slice(0, MOST_ASKED);
+export const askedOf = (title: string) => cutText(title.trim(), MOST_ASKED);
 
 /** What went wrong, for the reader. Offline's own words promise a sync later, which isn't so here. */
 export function failedWords(e: unknown): string {

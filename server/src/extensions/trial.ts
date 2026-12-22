@@ -1,4 +1,5 @@
 import { TRIAL_STEP_MS, type TrialResult, type TrialStep, type TrialStepResult } from '@breader/shared';
+import { cleanText } from '../lib/cleanText.ts';
 import type { ExtensionsClient, ExtensionSource } from './client.ts';
 
 /*
@@ -55,7 +56,7 @@ async function timed<T>(ms: number, work: () => Promise<T>): Promise<{ value: T 
     return { value, took: Date.now() - began };
   } catch (err) {
     let said = 'It failed.';
-    if (err instanceof Error) said = err.message.slice(0, 300);
+    if (err instanceof Error) said = cleanText(err.message.slice(0, 300));
     return { value: null, took: Date.now() - began, said };
   } finally {
     clearTimeout(timer);

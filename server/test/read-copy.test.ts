@@ -5,7 +5,8 @@ import { migrationsBeside } from '../src/db/migrations.ts';
 import { makeReads, WROTE } from '../src/db/reads.ts';
 import { loadEnv } from '../src/env.ts';
 import { connectCopy, copyName, holdFeed, runCopy, type Copy } from '../src/mirror/copy.ts';
-import { FED } from '../src/mirror/feed.ts';
+import { FED, makeFeed } from '../src/mirror/feed.ts';
+import { drain } from './drain.ts';
 import { book, browser, deps, primary, push, registered } from './helpers.ts';
 import { testEnv } from './env.ts';
 
@@ -293,6 +294,61 @@ describe('reading from a copy', () => {
       client.release();
     }
   });
+});
+
+describe('a copy loading afresh', () => {
+  it('keeps no reader waiting: those sent to it are answered, then the rest read from the primary', async () => {
+    const { b, libraryId } = await registered();
+    const pushed = await b.post('/v1/sync/push', push('fresh', { type: 'book.put', book: book({ title: 'During' }) }));
+    const feed = makeFeed(primary.pool, copy.pool, { name: NAME });
+    await drain(feed, primary.pool);
+    const onCopy = async () => (await copy.pool.query('SELECT 1 FROM libraries WHERE id = $1', [libraryId])).rowCount;
+    expect(await onCopy()).toBe(1);
+
+    const reader = browser(undefined, makeApp({ ...deps, reads: makeReads(primary, copy) }));
+    const askedCopy = vi.spyOn(copy.db, 'transaction');
+    const pull = async () => {
+      const began = Date.now();
+      const r = await reader.get('/v1/sync/pull?since=0', { cookie: b.cookie });
+      expect(r.status).toBe(200);
+      expect(r.body.rev).toBe(pushed.body.rev);
+      expect(r.body.books.map((x: { title: string }) => x.title)).toEqual(['During']);
+      return Date.now() - began;
+    };
+    await pull();
+    expect(askedCopy).toHaveBeenCalledTimes(1);
+
+    // Its last table can't be read yet, so the reload stops there, with every table emptied and locked.
+    const last = FED.split(',').at(-1);
+    const holder = await primary.pool.connect();
+    let loading: Promise<void> | null = null;
+    try {
+      await holder.query('BEGIN');
+      await holder.query(`LOCK TABLE ${last} IN ACCESS EXCLUSIVE MODE`);
+      let loaded = false;
+      loading = feed.reload().then(() => { loaded = true; });
+      let slowest = 0;
+      for (const until = Date.now() + 5000; Date.now() < until;) {
+        slowest = Math.max(slowest, await Promise.race([pull(), new Promise<number>((ok) => setTimeout(() => ok(Infinity), 2000))]));
+        expect(slowest).toBeLessThan(2000);
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      expect(loaded).toBe(false);
+      askedCopy.mockClear();
+      await pull();
+      expect(askedCopy).not.toHaveBeenCalled();
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+      await loading;
+    }
+
+    // Loaded, it's read from again.
+    await new Promise((ok) => setTimeout(ok, 2100));
+    await pull();
+    expect(askedCopy).toHaveBeenCalledTimes(1);
+    askedCopy.mockRestore();
+  }, 30_000);
 });
 
 describe('a copy that can’t be migrated at first', () => {

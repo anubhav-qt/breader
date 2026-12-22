@@ -104,6 +104,35 @@ describe('18+ manga', () => {
     expect(after.body.books.map((x: { id: string; adult: boolean }) => [x.id, x.adult])).toEqual([[wrong.id, true]]);
   });
 
+  it('asks again at once for a library it couldn’t mark, and only that one', async () => {
+    const md = randomUUID();
+    const [{ b: one, libraryId }, { b: two }] = [await registered(), await registered()];
+    const [inOne, inTwo] = [series(`mangadex:${md}:en`), series(`mangadex:${md}:en`)];
+    await one.post('/v1/sync/push', push('a', { type: 'book.put', book: inOne }));
+    await two.post('/v1/sync/push', push('a', { type: 'book.put', book: inTwo }));
+    // The database lets go while that one library is marked.
+    const pool = new Proxy(primary.pool, {
+      get(target, name) {
+        if (name !== 'connect') return Reflect.get(target, name).bind(target);
+        return async () => {
+          const c = await target.connect();
+          const query = (text: string, values?: unknown[]) => {
+            if (text.includes('SET adult') && values?.[0] === libraryId) throw new Error('lost');
+            return c.query(text, values as never);
+          };
+          return { query, release: () => c.release() };
+        };
+      },
+    });
+    for (let i = 0; i < 50 && (await markAdult(pool as never, fakeManga(new Set([md])))).more; i++);
+    expect('adult' in (await pulled(one, inOne.id))).toBe(false);
+    expect((await pulled(two, inTwo.id)).adult).toBe(true);
+    const next = fakeManga(new Set([md]));
+    await markAll(next);
+    expect(next.asked).toContain(md);
+    expect((await pulled(one, inOne.id)).adult).toBe(true);
+  });
+
   it('asks again a month on, and marks what a site rated anew', async () => {
     const md = randomUUID();
     const { b } = await registered();

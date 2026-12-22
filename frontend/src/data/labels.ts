@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { readSetting, writeSetting } from '../features/reader/settings';
+import { cutText } from '../lib/cutText';
 
 /*
  * The names on the two halves of the library switch: Personal and Shared until the reader renames
@@ -34,7 +35,7 @@ export function readLabels(): LibraryLabels {
 
 /** Renames one half. A blank name brings the default back. */
 export function renameLabel(which: keyof LibraryLabels, name: string) {
-  const clean = name.trim().slice(0, LABEL_CHARS);
+  const clean = cutText(name.trim(), LABEL_CHARS);
   writeSetting(LABELS, { ...savedLabels(), [which]: clean });
 }
 

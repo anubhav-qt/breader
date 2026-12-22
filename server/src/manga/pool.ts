@@ -230,6 +230,8 @@ export function makePool(opts: PoolOptions) {
     if (chosen === 'had') return 'had';
     if (chosen === null) return 'full';
     const m = chosen;
+    /** Its pages are all in the bucket. */
+    let uploaded = false;
     try {
       // Every page, and the index in the home.
       if (!(await takeWrites(m, pages))) {
@@ -241,10 +243,12 @@ export function makePool(opts: PoolOptions) {
         return 'capped';
       }
       const put = await upload(m, key, pictures, pages);
+      uploaded = true;
       await home.store.put(`c/${key}/index.json`, json({ pages: put, base: m.base }), 'application/json');
       await db.query('UPDATE pool_chapters SET done = true, pages = $2, at = now(), wanted_at = now() WHERE key = $1', [key, put]);
     } catch (e) {
-      await db.query('DELETE FROM pool_chapters WHERE key = $1', [key]).catch(() => {});
+      // With pages there, the row stays undone and keeps their room, until clearStale takes both.
+      if (!uploaded) await db.query('DELETE FROM pool_chapters WHERE key = $1', [key]).catch(() => {});
       throw e;
     }
     remembered.delete(chapterId);

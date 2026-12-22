@@ -48,6 +48,14 @@ describe('sentencesIn', () => {
     expect(split(text, 'Skip this. '.length)).toEqual(['Read this, by O. Henry. ', 'And this.']);
   });
 
+  it('cuts a long run with no spaces between characters, never through one', () => {
+    const text = `a${'𠀀'.repeat(300)}`;
+    const parts = split(text);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.join('')).toBe(text);
+    for (const part of parts) expect(part).not.toMatch(/\p{Surrogate}/u);
+  });
+
   it('finds nothing in empty or unsayable text', () => {
     expect(split('')).toEqual([]);
     expect(split('... !!! ?')).toEqual([]);

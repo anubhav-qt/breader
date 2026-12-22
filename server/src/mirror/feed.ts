@@ -27,6 +27,10 @@ const PIECE_BYTES = 1024 * 1024;
 /** While records arrive, the feed looks again this soon; once quiet, it waits longer each time, up to QUIET. */
 const QUICK = 2000;
 const QUIET = 30_000;
+/** How often a server asks its copy how current it is (db/reads.ts). */
+export const LOOK = 2000;
+/** A copy no longer read from is loaded afresh this much later: every server has asked it again, and the reads it had are done. */
+const READERS_LEAVE = LOOK + 1000;
 const TABLES = Object.keys(FED_TABLES) as FedTable[];
 /** The fed tables a copy was loaded with (mirror_state.fed): when it differs, the copy loads afresh. */
 export const FED = TABLES.join(',');
@@ -148,9 +152,20 @@ export function makeFeed(primary: pg.Pool, mirror: pg.Pool, hooks: FeedHooks = {
     if (t === 'blobs') hooks.blob?.(c.row!);
   }
 
+  /**
+   * Sends the copy's readers to Supabase until it's loaded (db/reads.ts), as a reload locks every
+   * table to empty it, and a read of one would wait for all of it. If the reload fails, the copy
+   * stays so, and the next step loads it again.
+   */
+  async function sendReadersAway() {
+    const { rowCount } = await mirror.query('UPDATE mirror_state SET fed = NULL WHERE id = 1 AND fed = $1', [FED]);
+    if (rowCount) await new Promise((ok) => setTimeout(ok, READERS_LEAVE));
+  }
+
   /** Copies every fed table from one Supabase snapshot, then reads the feed from that point. */
   async function reload() {
     log.info('reloading the copy from Supabase');
+    await sendReadersAway();
     const src = await primary.connect();
     const dst = await mirror.connect();
     try {

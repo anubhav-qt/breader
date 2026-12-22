@@ -530,7 +530,7 @@ describe('sync', () => {
     expect(rows[0].last_active_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
   });
 
-  it('falls back cleanly when a mutation contains a NUL byte', async () => {
+  it('saves a line holding a NUL byte without it', async () => {
     const { b } = await registered();
     const a = book();
     await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }));
@@ -543,7 +543,45 @@ describe('sync', () => {
       ),
     );
     expect(r.status).toBe(200);
-    expect(r.body.rejected.map((x: { code: string }) => x.code)).toEqual(['rejected']);
+    expect(r.body.rejected).toEqual([]);
     expect((await b.get('/v1/sync/pull?since=0')).body.reads[0].read.progress).toBe(0.7);
+  });
+
+  it('takes half an emoji in a line, so the rest of the push is saved too', async () => {
+    const { b } = await registered();
+    const [a, other] = [book(), book()];
+    await b.post('/v1/sync/push', push('seed', { type: 'book.put', book: a }, { type: 'book.put', book: other }));
+    const line = 'The cat smiled 😀'.slice(0, -1);
+    const read = (text: string) => ({ progress: 0.4, line: text, lastOpened: Date.now() - 100, mark: { pos: { section: 0, block: 1, offset: 2 }, progress: 0.4, line: text } });
+    const r = await b.post(
+      '/v1/sync/push',
+      push('half', { type: 'read.put', bookId: a.id, read: read(line) }, { type: 'read.put', bookId: other.id, read: read('Whole 😀.') }),
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.rejected).toEqual([]);
+    const { reads } = (await b.get('/v1/sync/pull?since=0')).body;
+    const lineOf = (id: string) => reads.find((x: { bookId: string }) => x.bookId === id).read;
+    expect(lineOf(a.id)).toMatchObject({ line: 'The cat smiled \ufffd', mark: { line: 'The cat smiled \ufffd' } });
+    expect(lineOf(other.id)).toMatchObject({ line: 'Whole 😀.', mark: { line: 'Whole 😀.' } });
+  });
+
+  it('takes half an emoji in a push that isn’t all quick changes', async () => {
+    const { b } = await registered();
+    const a = book({ title: 'Cut \ud83d' });
+    const r = await b.post(
+      '/v1/sync/push',
+      push(
+        'slow',
+        { type: 'book.put', book: a },
+        { type: 'settings.put', prefs: { libraryName: 'Mine \ud83d', ['say \ud83d']: 'x\u0000y' } },
+        { type: 'read.put', bookId: a.id, read: { progress: 0.2, line: '', lastOpened: Date.now(), mark: { pos: { section: 0, block: 0, offset: 0 }, progress: 0.2, line: '\ude00 begins' } } },
+      ),
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.rejected).toEqual([]);
+    const pulled = (await b.get('/v1/sync/pull?since=0')).body;
+    expect(pulled.books[0].title).toBe('Cut \ufffd');
+    expect(pulled.settings).toMatchObject({ libraryName: 'Mine \ufffd', ['say \ufffd']: 'xy' });
+    expect(pulled.reads[0].read.mark.line).toBe('\ufffd begins');
   });
 });

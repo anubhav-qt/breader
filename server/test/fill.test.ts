@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Tidier } from '../src/lib/tidier.ts';
 import { fillBlanks } from '../src/jobs/fill.ts';
 import { pgChecks } from '../src/manga/curate.ts';
@@ -68,6 +68,29 @@ describe('what the model fills in', () => {
     await fillAll(again);
     expect(again.asked).not.toContain(blank.title);
     expect(await pulled(other.b, copy.id)).toMatchObject({ genre: 'fantasy,adventure', author: 'Kanehito Yamada' });
+  });
+
+  it('lets the books behind those no model could fill in have their turn, and asks again hours later', async () => {
+    const { b } = await registered();
+    const m = book({ title: `Odd ${Math.random()}`, source: 'remote', url: `sw:12:m${Math.random().toString(16).slice(2)}`, format: 'CBZ' });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: m }));
+    const asked: string[] = [];
+    const failing = { json: async (_s: string, prompt: string) => {
+      asked.push(prompt);
+      throw new Error('refused');
+    } } as unknown as Tidier;
+    await fillAll(failing);
+    expect(asked.filter((p) => p.includes(m.title))).toHaveLength(1);
+    const soon = knowsAll();
+    await fillAll(soon);
+    expect(soon.asked).not.toContain(m.title);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 7 * 3_600_000 });
+    try {
+      await fillAll(knowsAll());
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await pulled(b, m.id)).genre).toBe('fantasy,adventure');
   });
 
   it('gives a manga its genres, not a series', async () => {

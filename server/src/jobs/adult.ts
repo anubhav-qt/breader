@@ -61,7 +61,7 @@ export async function adultOf(manga: Pick<Manga, 'series' | 'sourceSeries'>, url
 
 /**
  * Marks each library's books read from these urls where the answer is new, one library at a time,
- * each in a new revision; then notes every one of them as asked about now.
+ * each in a new revision; then notes them as asked about now, but in a library that couldn't be marked.
  */
 async function mark(pool: pg.Pool, known: Map<string, boolean>): Promise<number> {
   if (known.size === 0) return 0;
@@ -74,6 +74,7 @@ async function mark(pool: pg.Pool, known: Map<string, boolean>): Promise<number>
     [urls, adult],
   );
   let books = 0;
+  const failed: string[] = [];
   for (const { id } of rows) {
     const client = await pool.connect();
     try {
@@ -95,15 +96,15 @@ async function mark(pool: pg.Pool, known: Map<string, boolean>): Promise<number>
       books += done.rowCount ?? 0;
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
-      // Its next run tries that library again.
+      // The next run asks about its series again.
+      failed.push(id);
       log.warn({ err, libraryId: id }, 'which manga are 18+ wasn’t marked in a library');
     } finally {
       client.release();
     }
   }
-  // Asked about now, changed or not: not on the wire, so no new revision. A library whose marking
-  // failed above keeps its old answer; its books are asked about again a month on.
-  await pool.query(`UPDATE library_items SET adult_at = now() WHERE url = ANY($1::text[])`, [urls]);
+  // Asked about now, changed or not: not on the wire, so no new revision.
+  await pool.query(`UPDATE library_items SET adult_at = now() WHERE url = ANY($1::text[]) AND NOT (library_id = ANY($2::text[]))`, [urls, failed]);
   return books;
 }
 

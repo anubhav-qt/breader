@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import { log } from '../log.ts';
+import { parseClean } from './cleanText.ts';
 import { report } from './report.ts';
 
 /** An error the reader can act on. The message is shown in the app as written. */
@@ -31,9 +32,10 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T
   throw new ApiError(400, 'bad_request', `${first?.message ?? 'Invalid request'}${where}`);
 }
 
+/** A request's JSON body, its text safe for Postgres (lib/cleanText.ts). */
 export async function readJson(c: Context): Promise<unknown> {
   try {
-    return await c.req.json();
+    return parseClean(await c.req.text());
   } catch {
     throw new ApiError(400, 'bad_json', 'The request body isn’t valid JSON.');
   }

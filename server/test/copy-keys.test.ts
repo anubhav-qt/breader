@@ -6,6 +6,7 @@ import { FED_TABLES } from '../src/db/schema.ts';
 import { loadEnv } from '../src/env.ts';
 import { connectCopy, readyCopy, type Copy } from '../src/mirror/copy.ts';
 import { makeFeed } from '../src/mirror/feed.ts';
+import { drain } from './drain.ts';
 import { primary } from './helpers.ts';
 import { testEnv } from './env.ts';
 
@@ -47,13 +48,6 @@ async function plainDatabase(admin: string, role: string, db: string) {
 
 async function dropPlain(admin: string, role: string, db: string) {
   await asAdmin(admin, `DROP DATABASE IF EXISTS ${db} WITH (FORCE)`, `DROP ROLE IF EXISTS ${role}`);
-}
-
-async function drain(feed: ReturnType<typeof makeFeed>) {
-  for (let i = 0; i < 50; i++) {
-    if ((await feed.step()) === 0) return;
-  }
-  throw new Error('feed did not settle');
 }
 
 async function loadedAt(pool: pg.Pool): Promise<number> {
@@ -111,7 +105,7 @@ describe('a copy on a plain role with its foreign keys on', () => {
 
   it('loads every fed table from the primary, parents before children', async () => {
     const f = feed();
-    await drain(f);
+    await drain(f, primary.pool);
     for (const t of Object.keys(FED_TABLES)) {
       const { rows: [p] } = await primary.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`);
       const { rows: [c] } = await copy.pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${t}`);
@@ -121,7 +115,7 @@ describe('a copy on a plain role with its foreign keys on', () => {
 
   it('takes a child whose transaction began before its parent’s, without loading afresh', async () => {
     const f = feed();
-    await drain(f);
+    await drain(f, primary.pool);
     const before = await loadedAt(copy.pool);
     const library = newLibrary();
     // The child's transaction gets its id first, then the parent is made and committed, then the
@@ -141,7 +135,7 @@ describe('a copy on a plain role with its foreign keys on', () => {
       [library],
     );
     expect(rows.map((r) => r.tbl)).toEqual(['library_settings', 'libraries']);
-    await drain(f);
+    await drain(f, primary.pool);
     expect(await settingsOn(copy.pool, library)).toBe(1);
     expect(await loadedAt(copy.pool)).toBe(before);
   });
@@ -150,7 +144,7 @@ describe('a copy on a plain role with its foreign keys on', () => {
     const f = feed();
     const library = newLibrary();
     await primary.pool.query('INSERT INTO libraries (id, quota_bytes, file_bytes) VALUES ($1, 0, 0)', [library]);
-    await drain(f);
+    await drain(f, primary.pool);
     // A transaction still open holds the feed's starting point back, so the reload below starts
     // before the child and the removal that follow, though its snapshot has neither.
     const open = await primary.pool.connect();
@@ -166,14 +160,14 @@ describe('a copy on a plain role with its foreign keys on', () => {
     } finally {
       open.release();
     }
-    await drain(f);
+    await drain(f, primary.pool);
     expect(await settingsOn(copy.pool, library)).toBe(0);
     expect(await loadedAt(copy.pool)).toBe(loaded);
   });
 
   it('loads afresh, rather than sticking, when a child’s parent is a batch away', async () => {
     const f = feed();
-    await drain(f);
+    await drain(f, primary.pool);
     const before = await loadedAt(copy.pool);
     const { rows: [at] } = await copy.pool.query<{ txid: number }>('SELECT cursor_txid AS txid FROM mirror_state WHERE id = 1');
     // A child record whose parent's record is not in this batch.
@@ -186,7 +180,7 @@ describe('a copy on a plain role with its foreign keys on', () => {
       await f.step();
       expect(await loadedAt(copy.pool)).toBeGreaterThan(before);
       expect(await settingsOn(copy.pool, orphan)).toBe(0);
-      await drain(f);
+      await drain(f, primary.pool);
     } finally {
       await primary.pool.query('DELETE FROM change_log WHERE id = $1', [record.id]);
     }
@@ -209,7 +203,7 @@ describe('a primary on a plain role', () => {
       const { rows: logged } = await writer.query<{ tbl: string; version: number }>('SELECT tbl, version FROM change_log ORDER BY id');
       expect(logged.map((r) => r.tbl)).toEqual(['libraries', 'library_settings']);
       for (const r of logged) expect(r.version).toBeGreaterThan(0);
-      await drain(makeFeed(writer, reader.pool, { name: 'plain' }));
+      await drain(makeFeed(writer, reader.pool, { name: 'plain' }), writer);
       expect(await settingsOn(reader.pool, library)).toBe(1);
       const { rows: [kept] } = await writer.query<{ n: number }>("SELECT count(*)::int AS n FROM feed_copies WHERE name = 'plain'");
       expect(kept.n).toBe(1);

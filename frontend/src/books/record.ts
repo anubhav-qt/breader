@@ -1,3 +1,4 @@
+import { cutText } from '../lib/cutText';
 import { newId } from '../lib/key';
 import type { BookRecord, Format, LoadedBook, Section } from './types';
 
@@ -7,7 +8,8 @@ const FRONT = /^(table of contents|contents|copyrights?( and credits| page)?|cre
 const SMALL_PRINT = /©|\bcopyright\b|all rights reserved|\bisbn\b|translated by|published by|https?:\/\/|www\./i;
 
 const flat = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-const sentence = (text: string) => (text.match(/^.{1,240}?[.!?…](?=["”’)]*(\s|$))["”’)]*/)?.[0] ?? text.slice(0, 200)).trim();
+/** A paragraph's first sentence, or its start when that's very long. */
+export const sentence = (text: string) => (text.match(/^.{1,240}?[.!?…](?=["”’)]*(\s|$))["”’)]*/)?.[0] ?? cutText(text, 200)).trim();
 const BLOCKS = 'p, div, li, blockquote';
 /**
  * A block's prose. A heading set above a line break (or in a block of its own) isn't glued to the

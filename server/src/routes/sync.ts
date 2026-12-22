@@ -148,10 +148,7 @@ function prepareHotBatch(rawMutations: RawMutation[], nowMs: number): HotBatch |
     return null;
   }
 
-  const json = JSON.stringify(items);
-  // Postgres jsonb rejects NUL bytes for the whole parameter; let TS reject only that change.
-  if (json.includes('\\u0000')) return null;
-  return { json, badNotes };
+  return { json: JSON.stringify(items), badNotes };
 }
 
 export function syncRoutes(deps: Deps) {

@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { FED_TABLES } from '../src/db/schema.ts';
 import { pruneReadFeed, pruneStaleFeed } from '../src/jobs/chores.ts';
 import { makeFeed, piecesOf, waitAfter } from '../src/mirror/feed.ts';
+import { drain as drainFeed } from './drain.ts';
 import { book, browser, mirror, primary, push, registered } from './helpers.ts';
 
 const feed = makeFeed(primary.pool, mirror.pool);
 
-async function drain() {
-  for (let i = 0; i < 50; i++) if ((await feed.step()) === 0) return;
-  throw new Error('feed did not settle');
-}
+const drain = () => drainFeed(feed, primary.pool);
 
 /** Every fed table, row for row, as JSON. */
 async function snapshot(pool: typeof primary.pool) {
@@ -113,6 +111,20 @@ describe('change feed', () => {
     expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
     const { rows } = await primary.pool.query<{ id: string }>('SELECT id FROM blobs ORDER BY id');
     expect([...blobs].sort()).toEqual(rows.map((r) => r.id));
+  });
+
+  it('loads afresh again after a reload that failed', async () => {
+    const { b } = await registered();
+    const sha256 = Math.random().toString(16).slice(2).padEnd(64, '0');
+    expect((await b.post('/v1/uploads', { sha256, size: 10, mime: 'application/epub+zip', kind: 'book' })).status).toBeLessThan(300);
+    await drain();
+    const failing = makeFeed(primary.pool, mirror.pool, { blob: () => { throw new Error('stopped half way'); } });
+    await expect(failing.reload()).rejects.toThrow('stopped half way');
+    const loadedAt = async () => (await mirror.pool.query('SELECT loaded_at FROM mirror_state WHERE id = 1')).rows[0].loaded_at.getTime();
+    const before = await loadedAt();
+    await drain();
+    expect(await loadedAt()).toBeGreaterThan(before);
+    expect(await snapshot(mirror.pool)).toEqual(await snapshot(primary.pool));
   });
 
   it('prunes records the laptop has read once they are an hour old', async () => {

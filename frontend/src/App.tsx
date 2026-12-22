@@ -65,6 +65,7 @@ import { endRoom, endWords } from './features/lists/words';
 import type { About, Picked } from './features/manga/MangaPage';
 import { loginError, logOut, refreshAccount, useAccount, verifyEmail } from './lib/account';
 import { api, ApiError } from './lib/api';
+import { cutText } from './lib/cutText';
 import { newId } from './lib/key';
 import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
 import { springs } from './lib/springs';
@@ -147,8 +148,8 @@ function seriesRecord(about: About, url: string, color: string, at?: number): Bo
   }
   const rec: BookRecord = {
     id: newId(),
-    title: about.series.title.slice(0, 500),
-    author: author.slice(0, 300),
+    title: cutText(about.series.title, 500),
+    author: cutText(author, 300),
     format: 'CBZ',
     source: 'remote',
     url,

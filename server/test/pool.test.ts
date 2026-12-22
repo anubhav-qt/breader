@@ -151,6 +151,24 @@ describe('the storage pool', () => {
     expect(await pool.put(id, 2, 40, pictures(2))).toBe('put');
   });
 
+  it('keeps count of pages whose index couldn’t be written, until they’re cleared', async () => {
+    const [home] = members([1000]);
+    const pool = poolOf([home]);
+    const id = chapterId();
+    const put = home.store.put.bind(home.store);
+    home.store.put = async (key, ...rest) => {
+      if (key.endsWith('index.json')) throw new Error('the bucket went away');
+      return put(key, ...rest);
+    };
+    await expect(pool.put(id, 2, 40, pictures(2))).rejects.toThrow('the bucket went away');
+    home.store.put = put;
+    expect((await pool.rooms())[0].left).toBe(960);
+    await primary.pool.query(`UPDATE pool_chapters SET at = now() - interval '2 hours' WHERE key = $1`, [poolKey(id)]);
+    expect(await pool.clearStale()).toBe(1);
+    expect(home.store.keys()).toEqual([]);
+    expect(await pool.put(id, 2, 40, pictures(2))).toBe('put');
+  });
+
   it('clears a chapter a server began and never finished', async () => {
     const [home] = members([1000]);
     const pool = poolOf([home]);
