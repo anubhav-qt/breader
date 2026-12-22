@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { gzipSync } from 'node:zlib';
-import { decoded, MANGA_PAGE, namesOf, type MangaChapter, type MangaChapters, type SourceCard, type SourceSeries } from '@breader/shared';
+import { decoded, langsIn, MANGA_PAGE, mangaLang, namesOf, type MangaChapter, type MangaChapters, type SourceCard, type SourceSeries } from '@breader/shared';
 import { freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import type { SourceGate } from '../extensions/sources.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -334,6 +334,21 @@ export function backupOf(source: string, url: string): Buffer {
 /** Its name, its HTML codes as letters ("Boner&#8217;s Ark"). */
 function titleOf(m: Pick<RawSeries, 'title'>): string {
   return decoded(m.title).trim() || 'Untitled';
+}
+
+/** The one language a source is in; null for one in many (all, other), or in none MangaDex could name. */
+function oneLang(source: Pick<RawSource, 'lang'>): string | null {
+  const lang = mangaLang(source.lang);
+  if (lang === 'all') return null;
+  if (/^[a-z]{2,3}(-[a-z]{2,3})?$/.test(lang)) return lang;
+  return null;
+}
+
+/** A source's card with the language it's read in, when its source is in one. */
+function inItsLang(card: SourceCard, source: Pick<RawSource, 'lang'>): SourceCard {
+  const readIn = oneLang(source);
+  if (readIn === null) return card;
+  return { ...card, readIn };
 }
 
 function cardOf(m: RawSeries, source: string): SourceCard {
@@ -696,9 +711,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     const all = await sources();
     const s = all.find((x) => x.id === source);
     if (!s) return 'en';
-    const lang = s.lang.toLowerCase();
-    if (/^[a-z]{2,3}(-[a-z]{2,3})?$/.test(lang)) return lang;
-    return 'en';
+    return oneLang(s) ?? 'en';
   }
 
   /** The number Suwayomi has a series by, when it has it already. */
@@ -922,7 +935,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
     if (!wants(card, [card.title], w)) return null;
     const ok = await readable(ref, m);
     if (!ok) return null;
-    return { item: { kind: 'source', source: source.name, card }, names: [card.title], people: people(m) };
+    return { item: { kind: 'source', source: source.name, card: inItsLang(card, source) }, names: [card.title], people: people(m) };
   }
 
   /** A series a source lists, when it can be shown at all, whoever asks. */
@@ -1020,7 +1033,7 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       const s = shelf.items[i];
       i += 1;
       if (!wants(s.card, s.names, w)) continue;
-      found.push({ item: { kind: 'source', source: source.name, card: s.card }, names: s.names, people: s.people ?? [] });
+      found.push({ item: { kind: 'source', source: source.name, card: inItsLang(s.card, source) }, names: s.names, people: s.people ?? [] });
     }
     let next: string | null = null;
     if (i < shelf.items.length) next = `s${i}`;
@@ -1175,8 +1188,9 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
   return {
     async places(w, gate) {
       let asked: RawSource[] = [];
+      const langs = langsIn(w.lang);
       for (const s of await sourcesFor(gate)) {
-        if (w.lang && s.lang.toLowerCase() !== w.lang) continue;
+        if (langs.length > 0 && !langs.includes(mangaLang(s.lang))) continue;
         if (!mayAsk(s, gate)) continue;
         asked.push(s);
       }
@@ -1231,7 +1245,9 @@ export function makeSuwayomi(opts: SuwayomiOptions): Suwayomi {
       if (card.adult && !adult) throw adultOnly();
       let source = 'Suwayomi';
       if (m.source) source = m.source.name;
-      return { ...card, source, authors: people(m), description: plain(m.description ?? ''), genres: m.genre, link: web(m.realUrl) };
+      const from = (await sources()).find((s) => s.id === ref.source);
+      const inLang = from ? inItsLang(card, from) : card;
+      return { ...inLang, source, authors: people(m), description: plain(m.description ?? ''), genres: m.genre, link: web(m.realUrl) };
     },
 
     async said(id) {

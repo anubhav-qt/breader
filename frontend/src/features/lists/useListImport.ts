@@ -11,7 +11,7 @@ import { endRoom, endWords } from './words';
 
 interface Options {
   records: BookRecord[];
-  /** The language series are read in on this device. */
+  /** The languages picked on this device, the one liked best first (MangaPrefs.lang). */
   lang: string;
   /** A library on the server first: the ids found go with each series, and need one to go to. */
   ready: () => Promise<void>;

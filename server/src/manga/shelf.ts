@@ -1,6 +1,6 @@
 import { appendFile, mkdir, open, readFile, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { decoded, FIND_STEP, kindIn, knownKind, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
+import { decoded, FIND_STEP, isGone, kindIn, knownKind, langsIn, MOST_KEPT, type AniCard, type MangaFound, type MangaKind, type SavedName, type SavedPage, type SavedSeries } from '@breader/shared';
 import { log } from '../log.ts';
 import { MOST_NAMES_SHOWN, NameIndex, type Hit, type Named, type NamesAsk } from './names.ts';
 
@@ -120,12 +120,23 @@ function oneEach(found: Array<Hit<SavedSeries>>): Array<Hit<SavedSeries>> {
   return out;
 }
 
+/** A saved series, each site's copy with the language it was read in: one saved before cards said it has none. */
+function inShelfLang(series: SavedSeries): SavedSeries {
+  if (!series.found) return series;
+  const found = series.found.map((f): MangaFound => {
+    if (f.kind !== 'source' || f.card.readIn) return f;
+    return { ...f, card: { ...f.card, readIn: SHELF_LANG } };
+  });
+  return { ...series, found };
+}
+
 /**
- * Whether a hit may be read in lang. A site's series was saved read in SHELF_LANG; an AniList one
+ * Whether a hit may be read in lang (one, or several). A site's series was saved read in SHELF_LANG; an AniList one
  * may be read in others too, which the app looks up as it shows it.
  */
 function readable(h: Hit<SavedSeries>, lang: string | undefined): boolean {
-  if (!lang || lang === SHELF_LANG) return true;
+  const langs = langsIn(lang);
+  if (langs.length === 0 || langs.includes(SHELF_LANG)) return true;
   if (h.item.al) return true;
   return false;
 }
@@ -172,6 +183,9 @@ export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
         bad += 1;
         continue;
       }
+      // Saved before a source was taken away: one read nowhere else isn't on the shelf any more.
+      if (series.found) series.found = series.found.filter((f) => !isGone(f.card.id));
+      if (!series.al && series.found.length === 0) continue;
       // Saved before sites' HTML codes were read as letters.
       for (const f of series.found ?? []) {
         if (typeof f?.card?.title === 'string') f.card.title = decoded(f.card.title);
@@ -295,7 +309,7 @@ export function makeShelf(file: string, opts: ShelfOptions = {}): SavedShelf {
       const exact = hits.length > 0 && hits[0].exact;
       let take = FIND_STEP;
       if (skip === 0 && exact) take = 1;
-      const items = hits.slice(skip, skip + take).map((h) => h.item);
+      const items = hits.slice(skip, skip + take).map((h) => inShelfLang(h.item));
       return { items, exact: skip === 0 && exact, more: hits.length > skip + take };
     },
 

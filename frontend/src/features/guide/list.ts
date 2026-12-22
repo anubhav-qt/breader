@@ -40,7 +40,7 @@ export const FEATURES: Feature[] = [
   { id: 'add', group: 'Start', name: 'Add a book', what: 'EPUB, PDF, TXT, Markdown or CBZ. Pick several files to add them together.', where: '+ Add, then Add Books/Manga', go: 'add' },
   { id: 'paste', group: 'Start', name: 'Paste text', what: 'Paste any text and read it as a book.', where: '+ Add, then Add Books/Manga, then Paste text', go: 'paste' },
   { id: 'drop', group: 'Start', name: 'Drop files in', what: 'Drop book files anywhere on the library to add them.', where: 'The library', mouse: true },
-  { id: 'browse', group: 'Start', name: 'Find manga', what: 'Search MangaDex and other sites at once, or look through what’s popular, new or top rated.', where: '+ Add, then Manga', go: 'browse' },
+  { id: 'browse', group: 'Start', name: 'Find manga', what: 'Search MangaDex and other sites at once, in the languages you tick, or look through what’s popular, new or top rated.', where: '+ Add, then Browse Manga', go: 'browse' },
   { id: 'login', group: 'Start', name: 'Log in', what: 'Keeps your books and places on every device. Email or Google.', where: 'Settings, then Log in', go: 'login', also: 'account password backup' },
   { id: 'whats-new', group: 'Start', name: 'What’s new', what: 'After each update, a note says in a line or two what changed. It shows once.', where: 'Shows by itself, over the library', since: day(2026, 11, 9) },
   { id: 'see-how', group: 'Start', name: 'See how', what: 'On an empty shelf, tap a card to watch how it’s done, then start it.', where: 'The cards under Start with a book, or a manga', since: day(2026, 11, 9) },

@@ -1,22 +1,16 @@
-import { useSyncExternalStore } from 'react';
+import { langsIn, mangaLang } from '@breader/shared/manga';
 import { languageAskKey, type ExtensionCard, type ExtensionsAnswer } from '@breader/shared/extensions';
-import { langName } from '../../lib/mangadex';
-import { readLocal, writeLocal } from '../../lib/store';
+import { byLang, LANGS, langName } from '../../lib/mangadex';
 
 /*
- * The languages picked in the Sources window (docs/extensions-plan.md, decision 8), kept on this
- * device only. They decide which of Breader's Default Sources a search asks and which sources the
- * window lists. A source for every language (MangaDex, MangaFire) is always listed and asked; one
- * for another language the library ticked as its own, or an English default, is listed greyed and
- * never asked (lookOf, sources.ts). Before a pick: English alone.
+ * What the languages picked (lib/mangaLangs.ts) do to sources (docs/extensions-plan.md, decision 8):
+ * which of Breader's Default Sources a search asks and which the Sources window lists. A source for
+ * every language (MangaDex, MangaFire) is always listed and asked; one for another language the
+ * library ticked as its own, or an English default, is listed greyed and never asked (lookOf, sources.ts).
  */
 
-const KEY = 'breader.sourceLangs.v1';
-
-/** Store codes come in any case (pt-BR): compared in lower case. */
-function keyOf(code: string): string {
-  return code.toLowerCase();
-}
+/** Store codes come in any case and some in another name (pt-BR, zh-Hans): compared as MangaDex names them. */
+const keyOf = mangaLang;
 
 /** Not one language: never in the dropdown, always listed and asked. */
 function forEvery(code: string): boolean {
@@ -24,18 +18,9 @@ function forEvery(code: string): boolean {
   return key === 'all' || key === 'other';
 }
 
-/** Names the MangaDex list has none for. */
-const OWN_NAMES: Record<string, string> = {
-  'zh-hans': 'Chinese (Simplified)',
-  'zh-hant': 'Chinese (Traditional)',
-};
-
 /** A language's name, from its store code. */
 export function sourceLangName(code: string): string {
-  const key = keyOf(code);
-  const own = OWN_NAMES[key];
-  if (own) return own;
-  return langName(key);
+  return langName(keyOf(code));
 }
 
 /** The languages the sources are for, English first, then A to Z by name. */
@@ -45,52 +30,13 @@ export function langsOf(list: ExtensionsAnswer): string[] {
     if (forEvery(card.lang)) continue;
     found.add(keyOf(card.lang));
   }
-  const rest = [...found].filter((l) => l !== 'en');
-  rest.sort((a, b) => sourceLangName(a).localeCompare(sourceLangName(b)));
-  return ['en', ...rest];
+  return byLang([...found]);
 }
 
-/** The languages picked before the reader picks any. */
-const START_LANGS = ['en'];
-
-/** What's kept, if it's a list of codes; null before a pick. */
-function readKept(): string[] | null {
-  const kept = readLocal<unknown>(KEY, null);
-  if (!Array.isArray(kept)) return null;
-  if (!kept.every((l) => typeof l === 'string')) return null;
-  return kept.map(keyOf);
-}
-
-let kept: string[] | null = readKept();
-const subscribers = new Set<() => void>();
-
-const subscribe = (fn: () => void) => {
-  subscribers.add(fn);
-  return () => { subscribers.delete(fn); };
-};
-const get = () => kept;
-
-/** The pick kept on this device, null before one. */
-export function useKeptLangs(): string[] | null {
-  return useSyncExternalStore(subscribe, get);
-}
-
-/** The pick kept on this device now, null before one. */
-export function keptLangsNow(): string[] | null {
-  return kept;
-}
-
-/** The languages picked: those kept, or before a pick English alone. */
-export function pickedLangs(held: string[] | null): string[] {
-  if (held) return held;
-  return [...START_LANGS];
-}
-
-/** Keeps the pick on this device. */
-export function keepLangs(langs: string[]) {
-  kept = [...new Set(langs.map(keyOf))];
-  writeLocal(KEY, kept);
-  for (const fn of subscribers) fn();
+/** The languages Browse offers: MangaDex's, and those the sources are for once they're known. */
+export function browseLangs(list: ExtensionsAnswer | null): string[] {
+  if (!list) return byLang(LANGS);
+  return byLang([...LANGS, ...langsOf(list)]);
 }
 
 /** The pick with one language ticked or unticked. */
@@ -118,6 +64,14 @@ export function pickedName(langs: string[]): string {
   return `${langs.length} Languages`;
 }
 
+/** The languages of a search in words, for one that found nothing: English, English or Korean, 3 languages. Null for any. */
+export function langsSaid(lang: string): string | null {
+  const names = langsIn(lang).map(langName);
+  if (names.length === 0) return null;
+  if (names.length > 2) return `${names.length} languages`;
+  return names.join(' or ');
+}
+
 /** A language's name typed can be asked for: not empty, not asked already, not one listed (by name or code). */
 export function canAskLang(typed: string, langs: string[], asked: string[]): boolean {
   const key = languageAskKey(typed);
@@ -130,9 +84,4 @@ export function canAskLang(typed: string, langs: string[], asked: string[]): boo
     if (sourceLangName(lang).toLowerCase() === key) return false;
   }
   return true;
-}
-
-/** Tests start from nothing kept. */
-export function forgetLangs() {
-  kept = readKept();
 }

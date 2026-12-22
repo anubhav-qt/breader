@@ -64,10 +64,19 @@ asks. Main folders: `server/src/extensions/`, `frontend/src/features/manga/`, `f
   sources asked for the languages ticked; the server says `extension_last`, counting every one, a remove holding the
   library's row).
 - Adding a source as its own clears an old off for it.
-- The picker's language dropdown (`LanguagePick`, `sourceLangs.ts`, kept on this device in `breader.sourceLangs.v1`;
-  before a pick English alone) lists the sources for the languages ticked and every-language ones (`all`); greyed and
-  never asked, the reader's own for another language and the English defaults (`lookOf`); other languages' defaults
-  are hidden.
+- The languages manga is read in are one pick (`lib/mangaLangs.ts`, kept on this device in `breader.sourceLangs.v1`;
+  before a pick English alone; Browse's own from before 2026-12-23 becomes it, `moveBrowsePick`), ticked in the same
+  dropdown (`LanguagePick`) in Browse and in the picker. The first ticked is the one liked best.
+  A language ticked as the menu opens keeps its row till it closes, though nothing offers it; Tab past the menu closes it.
+- They go to the server as `lang=en,ko` (`MangaLangs`, `langsIn`, shared): a search asks the sources of any of them
+  (`places`, `suwayomi.ts`), MangaDex and an AniList card give the first it's read in (`readableCard`, `aniFound`), and
+  every card says which (`readIn`). Codes are MangaDex's (`mangaLang`: zh-Hans is zh). None ticked: any language, from the
+  every-language sources alone (owner, 2026-12-10).
+- A series' page keeps to one language, the one its copy is read in (`pageLang.ts`): copies in another never mix in.
+- Browse's lists follow a tick after a short pause (`LANG_PAUSE_MS`), and once the picker's window closes. Browse lists
+  MangaDex's languages and the sources' (`browseLangs`), the picker those with sources; both, any other ticked.
+- The picker lists the sources for the languages ticked and every-language ones (`all`); greyed and never asked, the
+  reader's own for another language and the English defaults (`lookOf`); other languages' defaults are hidden.
 - Request a Language at the language dropdown's foot (`language_asks`, `POST /v1/extensions/ask-language`) shows on
   the admin page's Sources part, Languages.
 

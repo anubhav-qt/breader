@@ -68,6 +68,21 @@ export interface MangaState {
   on: boolean;
 }
 
+/** Languages the sites name in another way than MangaDex does. */
+const MANGADEX_NAMES: Record<string, string> = { 'zh-hans': 'zh', 'zh-hant': 'zh-hk', 'es-419': 'es-la' };
+
+/** A language's code as MangaDex names it, from any site's: pt-BR is pt-br, es-419 is es-la. */
+export function mangaLang(code: string): string {
+  const key = code.toLowerCase();
+  return MANGADEX_NAMES[key] ?? key;
+}
+
+/** The languages an ask names (MangaLangs), the first the one liked best; none for any language. */
+export function langsIn(lang: string | undefined): string[] {
+  if (!lang) return [];
+  return [...new Set(lang.split(',').map(mangaLang))];
+}
+
 /** A series as a search lists it. */
 export interface MangaCard {
   id: string;
@@ -140,6 +155,8 @@ export interface SourceCard {
   /** Its cover through the laptop (/v1/manga/source/:id/cover), or null when it has none. */
   cover: string | null;
   status: MangaCard['status'];
+  /** The language its chapters are in, when its source says one. Left out by answers kept before this was sent. */
+  readIn?: string;
   /** For adults, by its genres. */
   adult: boolean;
   /** A doujinshi or an anthology, by its genres. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readsAs, shownKind, type MangaFound, type MangaGuess, type MangaKind } from '@breader/shared/manga';
-import { viewOf } from './found';
+import { entriesOf, viewOf } from './found';
 
 // The app's API addresses are read from where it's served, as it loads.
 vi.hoisted(() => vi.stubGlobal('location', { protocol: 'http:', hostname: 'localhost' }));
@@ -40,5 +40,49 @@ describe('the kind a series is read and shown as', () => {
     expect(shownKind('manhwa', 'manga')).toBe('manhwa');
     expect(shownKind(undefined, undefined)).toBeNull();
     expect(shownKind('comics', 'manga')).toBeNull();
+  });
+});
+
+describe('a card’s cover', () => {
+  const withCover = (id: string, path: string | null): MangaFound => {
+    const f = site(id, 'manga');
+    f.card.cover = path;
+    return f;
+  };
+
+  it('has the other places’ covers to go on to, each once', () => {
+    const found = [withCover('a', null), withCover('b', '/b/cover'), withCover('c', '/c/cover'), withCover('d', '/c/cover')];
+    const view = viewOf({ key: 'a', found });
+    expect(view.cover?.src).toMatch(/\/b\/cover\?size=256$/);
+    expect(view.otherCovers).toHaveLength(1);
+    expect(view.otherCovers[0]).toMatch(/\/c\/cover$/);
+  });
+});
+
+describe('a card found in several languages', () => {
+  const read = (id: string, readIn?: string): MangaFound => {
+    const f = site(id, 'manga');
+    if (readIn) f.card.readIn = readIn;
+    return f;
+  };
+  const ids = (picked: string | undefined, ...found: MangaFound[]) => entriesOf(found, picked).map((e) => e.found.map((f) => f.card.id));
+
+  it('opens in the picked language liked best, and is named by that copy', () => {
+    const [entry] = entriesOf([read('ko', 'ko'), read('en', 'en')], 'en,ko');
+    expect(entry.key).toBe('en');
+    expect(ids('ko,en', read('en', 'en'), read('ko', 'ko'))).toEqual([['ko', 'en']]);
+  });
+
+  it('keeps the order they came in within a language, those that don’t say one last', () => {
+    expect(ids('en,ko', read('x'), read('ko1', 'ko'), read('en1', 'en'), read('fr', 'fr'), read('en2', 'en'))).toEqual([['en1', 'en2', 'ko1', 'x', 'fr']]);
+  });
+
+  it('knows a site’s own name for a language', () => {
+    expect(ids('zh,en', read('en', 'en'), read('zh', 'zh-Hans'))).toEqual([['zh', 'en']]);
+  });
+
+  it('leaves them as they came when no language is picked or given', () => {
+    expect(ids('', read('ko', 'ko'), read('en', 'en'))).toEqual([['ko', 'en']]);
+    expect(ids(undefined, read('ko', 'ko'), read('en', 'en'))).toEqual([['ko', 'en']]);
   });
 });

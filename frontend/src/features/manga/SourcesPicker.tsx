@@ -1,13 +1,15 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MOST_LANGUAGE_NAME, type ExtensionCard, type ExtensionsAnswer } from '@breader/shared/extensions';
-import { IconCaret, IconCheck, IconSliders } from '../../components/icons';
+import { IconCheck, IconSliders } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { RequestedTag, RequestField } from '../../components/Request';
 import { Ring } from '../../components/Ring';
 import { keepAsking, type Failed } from '../../lib/keepTrying';
 import { langName } from '../../lib/mangadex';
+import { pickedLangs, useKeptLangs } from '../../lib/mangaLangs';
+import { LanguagePick } from './LanguagePick';
 import { askableFor, askLanguage, askSource, byName, firstThenByName, isLastOn, isOn, lookOf, messageOf, orderOnce, pickSource, readSources, readStore, shownOf, sourcesNow, useSources } from './sources';
-import { canAskLang, inLangs, keepLangs, langsOf, pickedLangs, pickedName, sourceLangName, useKeptLangs, withLang } from './sourceLangs';
+import { canAskLang, inLangs, langsOf } from './sourceLangs';
 import '../add/addTo.css';
 import '../gallery/groups.css';
 import './manga.css';
@@ -89,68 +91,17 @@ function SourceRow({ card, on, grey, busy, last, onFlip }: { card: ExtensionCard
 }
 
 /**
- * The languages the window lists and a search asks, in the library's dropdown look: one or more
- * ticked, kept on this device. It stays open while languages are ticked, until a tap outside it or
- * Escape. At its foot, a language's name asks the owner for it, and it shows as Requested.
+ * The languages over the list: the same pick as Browse's (LanguagePick), those that have sources and
+ * any other ticked. At its foot, a language's name asks the owner for it, and it shows as
+ * Requested.
  */
-function LanguagePick({ list, langs, onError }: { list: ExtensionsAnswer; langs: string[]; onError: (message: string | null) => void }) {
-  const [open, setOpen] = useState(false);
+function SourceLanguages({ list, langs, onError }: { list: ExtensionsAnswer; langs: string[]; onError: (message: string | null) => void }) {
   const [typed, setTyped] = useState('');
   const [asking, setAsking] = useState(false);
   const askingNow = useRef(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const menuId = useId();
-  const all = langsOf(list);
+  const withSources = langsOf(list);
   const asked = list.askedLangs;
-  const canAsk = canAskLang(typed, all, asked);
-
-  // A tap anywhere else closes it.
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('pointerdown', away);
-    return () => window.removeEventListener('pointerdown', away);
-  }, [open]);
-
-  // Opened, its first language takes the focus, so the arrows start there.
-  useLayoutEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
-  }, [open]);
-
-  // A double click opens it once: its second click would only close it again.
-  const toggle = (e: MouseEvent<HTMLButtonElement>) => {
-    if (e.detail > 1) return;
-    setOpen(!open);
-  };
-
-  // Escape closes the menu alone, not the window, and goes back to its button.
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Escape') return;
-    if (!open) return;
-    e.stopPropagation();
-    setOpen(false);
-    button.current?.focus();
-  };
-
-  // The arrows go from language to language; the field keeps its own keys.
-  const onArrow = (e: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="checkbox"]') ?? [])];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    if (at < 0) return;
-    let to = -1;
-    if (e.key === 'ArrowDown') to = (at + 1) % items.length;
-    if (e.key === 'ArrowUp') to = (at - 1 + items.length) % items.length;
-    if (e.key === 'Home') to = 0;
-    if (e.key === 'End') to = items.length - 1;
-    if (to < 0) return;
-    e.preventDefault();
-    items[to].focus();
-  };
+  const canAsk = canAskLang(typed, withSources, asked);
 
   const ask = async () => {
     if (!canAsk || askingNow.current) return;
@@ -168,45 +119,18 @@ function LanguagePick({ list, langs, onError }: { list: ExtensionsAnswer; langs:
     }
   };
 
-  let controls: string | undefined;
-  if (open) controls = menuId;
   return (
-    <div className="groups-pick srcs-langs" ref={wrap} onKeyDown={onKey}>
-      <button ref={button} type="button" className="groups-drop" aria-haspopup="true" aria-expanded={open} aria-controls={controls} onClick={toggle}>
-        <span className="groups-name">{pickedName(langs)}</span>
-        <IconCaret aria-hidden="true" />
-      </button>
-      {open && (
-        <div ref={menu} id={menuId} className="groups-menu srcs-langs-menu" role="group" aria-label="Languages">
-          <div className="srcs-langs-list" onKeyDown={onArrow}>
-            {all.map((lang) => {
-              const on = langs.includes(lang);
-              return (
-                <button key={lang} type="button" role="checkbox" aria-checked={on} tabIndex={-1} className="groups-item" onClick={() => keepLangs(withLang(langs, lang))}>
-                  <span>{sourceLangName(lang)}</span>
-                  {on && <IconCheck aria-hidden="true" />}
-                </button>
-              );
-            })}
-            {asked.map((name) => (
-              <div key={name} className="groups-item srcs-lang-asked">
-                <span>{name}</span>
-                <RequestedTag />
-              </div>
-            ))}
-          </div>
-          <RequestField
-            label="Request a Language"
-            value={typed}
-            maxLength={MOST_LANGUAGE_NAME}
-            canAsk={canAsk}
-            asking={asking}
-            onChange={(value) => { setTyped(value); onError(null); }}
-            onAsk={() => void ask()}
-          />
-        </div>
-      )}
-    </div>
+    <LanguagePick all={withSources} langs={langs} asked={asked} className="srcs-langs">
+      <RequestField
+        label="Request a Language"
+        value={typed}
+        maxLength={MOST_LANGUAGE_NAME}
+        canAsk={canAsk}
+        asking={asking}
+        onChange={(value) => { setTyped(value); onError(null); }}
+        onAsk={() => void ask()}
+      />
+    </LanguagePick>
   );
 }
 
@@ -214,7 +138,7 @@ function LanguagePick({ list, langs, onError }: { list: ExtensionsAnswer; langs:
  * The library's sources: Breader's Default Sources on top, ticked until turned off, then every
  * approved one, ticked when the library added it: those ticked as the fresh list says first, so a
  * tick or an untick moves a row only the next time it opens. Rows wait for that list. A tick adds it at once, an untick drops it, but
- * never the last one ticked. Over the list, the languages picked (LanguagePick): only sources for
+ * never the last one ticked. Over the list, the languages picked (SourceLanguages): only sources for
  * them show, but for every language's and those the library ticked as its own. At the foot, a store
  * extension's whole name asks the owner for it, and it shows in the list as Requested. A source
  * marked 18+ shows with 18+ off too: only its series marked 18+ hide.
@@ -354,7 +278,7 @@ export function SourcesWindow({ onLibrary, onClose }: Props) {
     body = (
       <>
       <div className="srcs-top">
-        <LanguagePick list={list} langs={langs} onError={setError} />
+        <SourceLanguages list={list} langs={langs} onError={setError} />
       </div>
       <div className="at-list">
         {defaults.length > 0 && (

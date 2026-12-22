@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { AniListKept, AniListPage } from '@breader/shared';
+import { GONE_SOURCES, namesOf, type AniListKept, type AniListPage, type MangaFound } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
 import { r2Answers } from '../src/lib/answers.ts';
 import { MemoryStore, type Store } from '../src/lib/cache.ts';
@@ -207,6 +207,47 @@ describe('saying where a page of series is read', () => {
     } finally {
       later.mockRestore();
     }
+  });
+
+  it('leaves out a copy on a source taken away, just found or kept', async () => {
+    const titles = ['Fullmetal Alchemist', 'Hagane no Renkinjutsushi'];
+    const copy = (id: string) => ({
+      kind: 'source', source: 'Any', ...namesOf(titles),
+      card: { id, title: titles[0], cover: null, status: null, adult: false, side: false, kind: 'manga' },
+    }) as unknown as MangaFound;
+    const gone = copy(`sw:${GONE_SOURCES[0].id}:1`);
+    const same: Same = { settle: async () => [gone, copy('sw:2:1')], known: (items) => items, widen: async (names) => names };
+    const { get } = await anilistApp(undefined, null, false, same);
+    await get('?sort=popular&page=1');
+    const found = await get<{ items: MangaFound[] }>(`/${FMA.id}/found?lang=en`);
+    expect(JSON.stringify(found.body)).toContain('sw:2:1');
+    expect(JSON.stringify(found.body)).not.toContain(gone.card.id);
+    const kept = await get<AniListKept>(`/found?ids=${FMA.id}&lang=en`);
+    expect(kept.body.found[FMA.id].map((f) => f.card.id)).toEqual(['sw:2:1']);
+  });
+
+  it('gives several languages the first it’s read in, and leaves out one not known in a language before that', async () => {
+    const titles = ['Fullmetal Alchemist', 'Hagane no Renkinjutsushi'];
+    const copy = {
+      kind: 'source', source: 'Any', ...namesOf(titles),  edition: null,
+      card: { id: 'sw:2:1', title: titles[0], cover: null, status: null, adult: false, side: false, kind: 'manga' },
+    } as unknown as MangaFound;
+    let settled: MangaFound[] = [];
+    const same: Same = { settle: async () => settled, known: (items) => items, widen: async (names) => names };
+    const { get } = await anilistApp(undefined, null, false, same);
+    await get('?sort=popular&page=1');
+    const kept = async (lang: string) => (await get<AniListKept>(`/found?ids=${FMA.id}&lang=${lang}`)).body.found[FMA.id];
+    const found = async (lang: string) => (await get<{ found: MangaFound[] }>(`/${FMA.id}/found?lang=${lang}`)).body.found;
+    const readIn = (list: MangaFound[] | undefined) => list?.map((f) => f.card.readIn);
+    expect(await found('en')).toEqual([]);
+    settled = [copy];
+    // Korean isn't known yet: asked alone. English is, and has none.
+    expect(await kept('en,ko')).toBeUndefined();
+    expect(readIn(await found('en,ko'))).toEqual(['ko']);
+    expect(readIn(await kept('en,ko'))).toEqual(['ko']);
+    expect(await kept('en')).toEqual([]);
+    // Japanese, liked better, isn't known: not passed over for Korean.
+    expect(await kept('ja,ko')).toBeUndefined();
   });
 
   it('looks again, with the model, for one kept without it, behind the reader, once', async () => {

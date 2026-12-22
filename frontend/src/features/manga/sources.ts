@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import type { ExtensionCard, ExtensionsAnswer, ExtensionStore } from '@breader/shared/extensions';
 import { languageAskKey } from '@breader/shared/extensions';
 import { api, ApiError, OfflineError } from '../../lib/api';
-import { inLangs, keptLangsNow, langsOff, pickedLangs } from './sourceLangs';
+import { keptLangsNow, pickedLangs } from '../../lib/mangaLangs';
+import { inLangs, langsOff } from './sourceLangs';
 
 /*
  * The reader's manga sources (docs/extensions-plan.md): Breader's Default Sources and those this
@@ -117,20 +118,24 @@ export function picksOf(list: ExtensionsAnswer, langs: string[]): Picks {
   return picks;
 }
 
-/** What a search sends now, with the languages picked on this device: none until the list is read. */
-export function picksNow(): Picks {
+/**
+ * What a search sends now: none until the list is read. lang: the one language a series' page is in
+ * (pageLang.ts), whatever's picked; without it, the languages picked on this device.
+ */
+export function picksNow(lang?: string): Picks {
   if (current.state !== 'ready') return {};
-  const list = current.list;
-  return picksOf(list, pickedLangs(keptLangsNow()));
+  let langs = pickedLangs(keptLangsNow());
+  if (lang) langs = [lang];
+  return picksOf(current.list, langs);
 }
 
 /**
  * What a search sends, the list read first if it hasn't been yet: a series' page may open before
  * Browse ever did. A read that fails sends none.
  */
-export async function picksFor(): Promise<Picks> {
+export async function picksFor(lang?: string): Promise<Picks> {
   if (current.state === 'loading') await readSources();
-  return picksNow();
+  return picksNow(lang);
 }
 
 /** One of Breader's Default Sources. */

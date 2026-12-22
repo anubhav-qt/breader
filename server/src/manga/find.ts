@@ -29,6 +29,7 @@ const MOST_PLACES = 50;
 /** What a reader searches for, everywhere. */
 export interface Wanted {
   q?: string;
+  /** One language, or several with a comma between (langsIn); any, left out. */
   lang?: string;
   sort?: MangaSort;
   adult: boolean;

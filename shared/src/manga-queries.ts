@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ExtensionList, SourceOffList } from './extensions.ts';
-import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKER_USER, TRACKERS, type MangaKind } from './manga.ts';
+import { ANILIST_SORTS, langsIn, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKER_USER, TRACKERS, type MangaKind } from './manga.ts';
 
 /*
  * What the manga routes (server routes/manga.ts) take, checked. Apart from manga.ts so the app,
@@ -11,6 +11,12 @@ import { ANILIST_SORTS, MANGA_SORTS, MOST_KEPT, MOST_MAL_IDS, TRACKER_USER, TRAC
 export const MangaId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'Not a MangaDex id');
 /** A language as MangaDex names them: en, ja, pt-br, es-la. */
 export const MangaLang = z.string().regex(/^[a-z]{2,3}(-[a-z]{2,3})?$/, 'Not a language');
+/** One language, or several with a comma between, the one liked best first: a series read in any of them. */
+export const MangaLangs = z
+  .string()
+  .max(400)
+  .regex(/^[a-z]{2,3}(-[a-z0-9]{2,4})?(,[a-z]{2,3}(-[a-z0-9]{2,4})?)*$/, 'Not languages')
+  .transform((v) => langsIn(v).join(','));
 const Flag = z.enum(['0', '1']).transform((v) => v === '1');
 
 /** Some kinds, as a search asks for them: manga,manhwa. */
@@ -41,8 +47,8 @@ const Names = z
 
 export const MangaSearchQuery = z.object({
   q: z.string().trim().max(200).optional(),
-  /** Only series with chapters in this language; any language when left out. */
-  lang: MangaLang.optional(),
+  /** Only series with chapters in one of these languages; any language when left out. */
+  lang: MangaLangs.optional(),
   /** relevance when there's a search, popular when there isn't. */
   sort: z.enum(MANGA_SORTS).optional(),
   /** 18+ series too (erotica and pornographic). The loli and shota tags stay out whatever this says. */
@@ -96,8 +102,8 @@ export const AniListSearchQuery = z.object({
 });
 export type AniListSearchQuery = z.input<typeof AniListSearchQuery>;
 
-/** The names of the series the manga walk saved closest to what's typed, read in this language (any, left out). */
-export const SavedNamesQuery = AniListSearchQuery.extend({ lang: MangaLang.optional() });
+/** The names of the series the manga walk saved closest to what's typed, read in one of these languages (any, left out). */
+export const SavedNamesQuery = AniListSearchQuery.extend({ lang: MangaLangs.optional() });
 export type SavedNamesQuery = z.input<typeof SavedNamesQuery>;
 
 /** A search of the series the manga walk saved, from the skip-th closest on. */
@@ -109,8 +115,8 @@ export type SavedQuery = z.input<typeof SavedQuery>;
 export const AniListAboutQuery = z.object({ adult: Flag.optional() });
 /** A series looked up on AniList by its title, when nothing gave its AniList id. */
 export const AniListFindQuery = z.object({ title: z.string().trim().min(1).max(200), adult: Flag.optional() });
-/** Where a series AniList knows can be read: in this language (any, left out), 18+ copies too or not. */
-export const AniListFoundQuery = z.object({ lang: MangaLang.optional(), adult: Flag.optional() });
+/** Where a series AniList knows can be read: in the first of these languages it's found in (any, left out), 18+ copies too or not. */
+export const AniListFoundQuery = z.object({ lang: MangaLangs.optional(), adult: Flag.optional() });
 
 /** Where some series are read, as far as the server already knows, by their AniList ids: 1,2,3. */
 export const AniListKeptQuery = AniListFoundQuery.extend({

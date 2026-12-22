@@ -2,6 +2,7 @@ import type { MangaFound } from '@breader/shared/manga';
 import { remoteOf } from '../../books/remote';
 import { mangadex, sources } from '../../lib/mangadex';
 import { urlOf } from '../manga/copies';
+import { firstLang, langOf } from '../manga/pageLang';
 import type { About } from '../manga/MangaPage';
 
 /*
@@ -15,10 +16,9 @@ export async function aboutOf(found: MangaFound, adult: boolean): Promise<About>
   return { kind: 'source', series: await sources.series(found.card.id, adult) };
 }
 
-/** The url a copy is read from: in the language a search found it whole in, else the reader's. */
-export function readUrlOf(found: MangaFound, lang: string): string {
-  let readIn = lang;
-  if (found.kind === 'mangadex' && found.card.readIn) readIn = found.card.readIn;
+/** The url a copy is read from: in the language a search found it whole in, else the first of those picked (MangaPrefs.lang). */
+export function readUrlOf(found: MangaFound, picked: string): string {
+  const readIn = langOf(found) ?? firstLang(picked);
   return urlOf(found, null, readIn);
 }
 

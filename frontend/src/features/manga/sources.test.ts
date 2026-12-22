@@ -411,3 +411,24 @@ describe('how the window shows one for the languages picked', () => {
     expect(picksOf(both, ['en', 'ko']).ext).toEqual([comick.pkg, ownKorean.pkg].sort());
   });
 });
+
+describe('what a series’ page sends', () => {
+  const raw: ExtensionCard = { ...card('Raw', 'ko') };
+  const hans: ExtensionCard = { ...card('Hans', 'zh-Hans') };
+  const both = (): ExtensionsAnswer => {
+    const l = list([comick]);
+    return { ...l, core: [...l.core, raw, hans] };
+  };
+
+  it('is its own language’s sources, whatever’s picked on this device', async () => {
+    api.get.mockResolvedValueOnce(both());
+    expect(await picksFor('ko')).toEqual({ off: [hans.pkg, weeb.pkg].sort() });
+    expect(picksNow('en')).toEqual({ ext: [comick.pkg], off: [hans.pkg, raw.pkg].sort() });
+    expect(picksNow()).toEqual(picksNow('en'));
+  });
+
+  it('knows a store’s own name for a language', async () => {
+    api.get.mockResolvedValueOnce(both());
+    expect((await picksFor('zh')).off).not.toContain(hans.pkg);
+  });
+});

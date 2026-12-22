@@ -1,4 +1,4 @@
-import { ANILIST_SORTS, KNOWN_KINDS, MANGADEX_SOURCE, knownKind, namesOf, withCopiesKind, withGuess, withKind, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type Placed, type SavedPlaces, type SourceSeries } from '@breader/shared';
+import { ANILIST_SORTS, isGone, KNOWN_KINDS, langsIn, MANGADEX_SOURCE, knownKind, namesOf, withCopiesKind, withGuess, withKind, type AniCard, type AniListSort, type MangaChapter, type MangaChapters, type MangaCopies, type MangaCopy, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSeries, type MangaSort, type Placed, type SavedPlaces, type SourceSeries } from '@breader/shared';
 import { both, freshly, Memo, MemoryStore, near, type Store } from '../lib/cache.ts';
 import { modelsOff, withoutModels } from '../lib/unasked.ts';
 import { ApiError } from '../lib/errors.ts';
@@ -163,6 +163,27 @@ const REGROUP_AGAIN = 15 * 60_000;
 /** On a light server: what Browse opens on and the page after, and each kind's first. */
 const ANI_WARM_LIGHT_PAGES = 2;
 const ANI_WARM_LIGHT_KIND_PAGES = 1;
+
+/** Each language asked on its own, the one liked best first; any language is one ask with none. */
+function eachOf(lang: string | undefined): Array<string | undefined> {
+  const langs = langsIn(lang);
+  if (langs.length === 0) return [undefined];
+  return langs;
+}
+
+/**
+ * Copies as kept, put right for today: none on a source taken away since, and each site's with the
+ * language it was looked for in, which ones kept before it was sent don't say.
+ */
+function keptRight(found: MangaFound[], lang: string | undefined): MangaFound[] {
+  const out: MangaFound[] = [];
+  for (const f of found) {
+    if (isGone(f.card.id)) continue;
+    if (f.kind === 'source' && !f.card.readIn && lang) out.push({ ...f, card: { ...f.card, readIn: lang } });
+    else out.push(f);
+  }
+  return out;
+}
 
 /** Kept as found nowhere long enough ago to look again; one kept with no time, too. */
 function oldNone(kept: { value: MangaFound[]; at: number | null } | undefined): boolean {
@@ -457,6 +478,40 @@ export function makeManga(opts: MangaOptions): Manga {
     return out.filter((f) => wantedKind(f.card.kind, w));
   }
 
+  /** Where an AniList series is read in one language (any, left out), looked for once a day at most. */
+  async function aniFoundIn(card: AniCard, lang: string | undefined, wide: boolean): Promise<MangaFound[]> {
+    const key = aniFoundKey(card.id, lang, wide);
+    const look = () => copiesOfCard(card, (q) => self.search(q), lang, wide);
+    // An old "nowhere" is looked for again, and waited for.
+    const again = oldNone(await aniFoundMemo.kept(key));
+    const found = await aniFoundMemo.get(key, look, again);
+    const right = found.filter((f) => isCardsSeries(card, f));
+    // Kept before matching was this strict, with another series in it: looked for again now,
+    // the rest of what's kept staying as it is.
+    if (right.length < found.length) return keptRight(await aniFoundMemo.get(key, look, true), lang);
+    return keptRight(right, lang);
+  }
+
+  /** The same, only as kept; null when it has to be asked alone. */
+  async function aniFoundKeptIn(card: AniCard, lang: string | undefined, wide: boolean): Promise<MangaFound[] | null> {
+    // As kept, even past its time: looking again is left to the warming and to one asked alone,
+    // as a page's worth at once would hold up readers' own searches on the sites. One kept
+    // without the model's word is made again behind the reader, at the warming's pace.
+    const key = aniFoundKey(card.id, lang, wide);
+    const kept = await aniFoundMemo.kept(key);
+    if (kept === undefined) return null;
+    // An old "nowhere": asked alone, which looks again.
+    if (oldNone(kept)) return null;
+    const found = kept.value;
+    if (kept.unasked && !modelsOff()) {
+      regroupBehind(key, () => copiesOfCard(card, (q) => self.search(q), lang, wide));
+    }
+    const right = found.filter((f) => isCardsSeries(card, f));
+    // Kept with another series in it: asked alone, which looks for it again.
+    if (right.length < found.length) return null;
+    return keptRight(right, lang);
+  }
+
   const self: Manga = {
     anilist,
     mal,
@@ -465,16 +520,12 @@ export function makeManga(opts: MangaOptions): Manga {
       const card = await anilist.card(alId);
       if (card.adult && !adult) throw new ApiError(404, 'anilist_not_found', 'AniList doesn’t have that.');
       const wide = adult || card.adult;
-      const key = aniFoundKey(alId, lang, wide);
-      const look = () => copiesOfCard(card, (q) => self.search(q), lang, wide);
-      // An old "nowhere" is looked for again, and waited for.
-      const again = oldNone(await aniFoundMemo.kept(key));
-      const found = await aniFoundMemo.get(key, look, again);
-      const right = found.filter((f) => isCardsSeries(card, f));
-      // Kept before matching was this strict, with another series in it: looked for again now,
-      // the rest of what's kept staying as it is.
-      if (right.length < found.length) return aniFoundMemo.get(key, look, true);
-      return right;
+      // In the first of the languages asked it's read in: its page keeps to one.
+      for (const one of eachOf(lang)) {
+        const found = await aniFoundIn(card, one, wide);
+        if (found.length > 0) return found;
+      }
+      return [];
     },
 
     async aniFoundKept(alIds, lang, adult) {
@@ -484,22 +535,15 @@ export function makeManga(opts: MangaOptions): Manga {
         if (!card) return;
         if (card.adult && !adult) return;
         const wide = adult || card.adult;
-        // As kept, even past its time: looking again is left to the warming and to one asked alone,
-        // as a page's worth at once would hold up readers' own searches on the sites. One kept
-        // without the model's word is made again behind the reader, at the warming's pace.
-        const key = aniFoundKey(alId, lang, wide);
-        const kept = await aniFoundMemo.kept(key);
-        if (kept === undefined) return;
-        // An old "nowhere": asked alone, which looks again.
-        if (oldNone(kept)) return;
-        const found = kept.value;
-        if (kept.unasked && !modelsOff()) {
-          regroupBehind(key, () => copiesOfCard(card, (q) => self.search(q), lang, wide));
+        let found: MangaFound[] = [];
+        for (const l of eachOf(lang)) {
+          const inOne = await aniFoundKeptIn(card, l, wide);
+          // Not known in a language liked better than the rest: asked alone, which looks.
+          if (inOne === null) return;
+          found = inOne;
+          if (found.length > 0) break;
         }
-        const right = found.filter((f) => isCardsSeries(card, f));
-        // Kept with another series in it: asked alone, which looks for it again.
-        if (right.length < found.length) return;
-        out[alId] = right;
+        out[alId] = found;
       };
       await Promise.all(alIds.map(one));
       return out;
@@ -615,10 +659,11 @@ export function makeManga(opts: MangaOptions): Manga {
     async placesOf(id, picks) {
       const saved = await placesMemo.peek(id);
       if (!saved) return null;
-      if (!picks) return saved;
+      if (!picks) return { ...saved, places: saved.places.filter((p) => !isGone(p.found.card.id)) };
       const gate = await gateFor(picks.ext, picks.off);
       const places: Placed[] = [];
       for (const p of saved.places) {
+        if (isGone(p.found.card.id)) continue;
         if (await mayAskPlace(p.found, gate, picks.off)) places.push(p);
       }
       return { ...saved, places };

@@ -421,6 +421,28 @@ describe('MangaDex through the laptop', () => {
     expect(langs.sort()).toEqual(['en', 'pt-br']);
   });
 
+  it('reads a series in the first of several languages asked it can be read in', async () => {
+    const { b, dex } = await setup();
+    dex.state.catalogue = [
+      shelf(1, 'ongoing', 20, upTo(20), [], { availableTranslatedLanguages: ['es', 'en'] }),
+      shelf(2, 'ongoing', 20, upTo(20), [], { availableTranslatedLanguages: ['pt-br', 'es-la'] }),
+    ];
+    const r = await b.get('/v1/manga/search?lang=en,es-419');
+    expect(r.body.items.map((x: { card: { title: string; readIn: string } }) => [x.card.title, x.card.readIn])).toEqual([['Series 1', 'en'], ['Series 2', 'es-la']]);
+    const search = dex.asked('api.mangadex.org', /\/manga$/).find((c) => c.url.searchParams.has('availableTranslatedLanguage[]'));
+    expect(search?.url.searchParams.getAll('availableTranslatedLanguage[]')).toEqual(['en', 'es-la']);
+  });
+
+  it('never asks MangaDex for a language it has no code for', async () => {
+    const { b, dex } = await setup();
+    dex.state.catalogue = [shelf(1, 'ongoing', 20, upTo(20))];
+    const lists = () => dex.asked('api.mangadex.org', /\/manga$/).filter((c) => c.url.searchParams.has('availableTranslatedLanguage[]'));
+    expect(titles((await b.get('/v1/manga/search?lang=ceb')).body)).toEqual([]);
+    expect(lists()).toEqual([]);
+    expect(titles((await b.get('/v1/manga/search?lang=ceb,en')).body)).toEqual(['Series 1']);
+    expect(lists()[0].url.searchParams.getAll('availableTranslatedLanguage[]')).toEqual(['en']);
+  });
+
   it('goes on through MangaDex’s results while none can be read, and says where to carry on', async () => {
     const { b, dex } = await setup();
     const unreadable = Array.from({ length: 160 }, (_, i) => shelf(100 + i, 'ongoing', 20, [], upTo(20)));

@@ -21,6 +21,7 @@ import type { AniShown } from './aniShown';
 import { coversAt } from './found';
 import { alsoOf, alsoUrls, copyKey, sharpest, urlOf, useCopies, type Copy, type Place } from './copies';
 import { colourCopyOf, noteColourCopy, placeIds, setColoured, useColoured } from './coloured';
+import { fillersIn, firstLang, libraryPlace, openingOf, placesIn, type ReadPlace, type Told } from './pageLang';
 import './manga.css';
 import { Ring } from '../../components/Ring';
 import { ChapterSkeleton } from './ChapterSkeleton';
@@ -36,8 +37,8 @@ import { KeepButton } from './KeepButton';
  * read from what it was until every copy's measured, and from the best of them once it's read
  * again, its place kept, as places go by chapter number. Read starts it (or carries on) in the
  * reader, adding it to My manga; a chapter tapped starts there. A MangaDex chapter its
- * publisher puts up itself opens on their site. The chapters go oldest or newest first, as the
- * reader last had them on this device.
+ * publisher puts up itself opens on their site. All of it is in one language (pageLang.ts). The
+ * chapters go oldest or newest first, as the reader last had them on this device.
  */
 
 /** Whether a series' chapters go newest first, on this device. */
@@ -133,25 +134,6 @@ function copyAt(key: string, places: Place[]): Copy | null {
   return null;
 }
 
-/** The language a sheet's MangaDex chapters start in: the one kept, a search's, this device's, or English. */
-function startLang(found: MangaFound[], recordOf: Props['recordOf'], prefs: MangaPrefs): string {
-  for (const f of found) {
-    const rec = recordOf(f.card.id);
-    const w = remoteOf(rec?.url);
-    if (w && w.kind === 'mangadex') return w.lang;
-  }
-  const main = found[0];
-  if (main.kind !== 'mangadex') {
-    if (prefs.lang) return prefs.lang;
-    return 'en';
-  }
-  const langs = main.card.langs;
-  if (main.card.readIn && langs.includes(main.card.readIn)) return main.card.readIn;
-  if (prefs.lang && langs.includes(prefs.lang)) return prefs.lang;
-  if (langs.length === 0 || langs.includes('en')) return 'en';
-  return langs[0];
-}
-
 function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, onBetter, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
   const labels = useLabels();
   const main = start[0];
@@ -167,7 +149,6 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   const [scrolled, setScrolled] = useState(false);
   const [newest, setNewest] = useState(() => readLocal<unknown>(NEWEST_FIRST, false) === true);
   const [about, setAbout] = useState<Load<About>>({ state: 'loading' });
-  const [lang, setLang] = useState(() => startLang(start, recordOf, prefs));
   const [list, setList] = useState<Load<MangaChapter[]>>({ state: 'loading' });
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -201,7 +182,21 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     // Focus was on the bar, now gone: back to Download chapters.
     if (document.activeElement === document.body) selectRef.current?.focus();
   }, [picking]);
-  const { places, settled, kept: keptPlaces } = useCopies(main.card.title, start, prefs, lang);
+
+  // The page's one language: where it's read in My manga as it opened, else its first place's, or the
+  // one picked of MangaDex's since, on this page.
+  const a = about.state === 'ready' ? about.value : null;
+  const [library] = useState(() => libraryPlace(start, recordOf));
+  const [chosen, setChosen] = useState<ReadPlace | null>(null);
+  const told: Told = { coming: about.state === 'loading' };
+  if (a?.kind === 'source') told.readIn = a.series.readIn;
+  if (a?.kind === 'mangadex') told.langs = a.series.langs;
+  const opening = openingOf(start, library, prefs.lang, told);
+  const { at, lang } = chosen ?? opening;
+  const sure = chosen !== null || opening.sure;
+  const wait = chosen === null && opening.wait;
+  const inOne = placesIn(start, { at, lang });
+  const { places, settled, kept: keptPlaces } = useCopies(inOne, namesIn(start), prefs.adult, lang, wait);
   usePageTitle(main.card.title);
 
   // The page has the keys while it's up, and gives them back to the card it was opened from.
@@ -253,7 +248,6 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     );
     return () => { live = false; };
   }, [main.kind, main.card.id, prefs.adult]);
-  const a = about.state === 'ready' ? about.value : null;
 
   // What AniList says came before and after it, and is like it: by its AniList id when that's known
   // (picked from AniList, or in MangaDex's links), or else by its title, if AniList's series goes by
@@ -297,10 +291,10 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     void Promise.resolve(go()).finally(() => setBusy(false));
   };
 
-  // In My manga by any of its places.
+  // In My manga by any of its places, one in another language than the one picked here too.
   let had: BookRecord | undefined;
-  for (const p of places) {
-    if (!had) had = recordOf(p.found.card.id);
+  for (const f of [...places.map((p) => p.found), ...start]) {
+    if (!had) had = recordOf(f.card.id);
   }
   const hadAt = had ? remoteOf(had.url) : null;
   // Only in the reader's shared library, it isn't in My manga.
@@ -315,12 +309,12 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   // The copy read: the sharpest once all are measured; until then the one in My manga, else the
   // sharpest the walk kept, else where it was found.
   const best = sharpest(places);
-  let shownKey = main.card.id;
+  let shownKey = inOne[0].card.id;
   if (settled && best) shownKey = best.key;
   else if (hadKey) shownKey = hadKey;
   else if (keptPlaces && best) shownKey = best.key;
   const shownCopy = copyAt(shownKey, places);
-  let shown = main;
+  let shown = inOne[0];
   let group: string | null = null;
   if (shownCopy) {
     shown = shownCopy.found;
@@ -330,25 +324,36 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
     if (p) shown = p.found;
   }
 
+  // A site's chapters are in its own language: only MangaDex's are asked for in one, once it's known.
+  let askLang: string | null = null;
+  if (shown.kind === 'mangadex') askLang = lang;
+  const waitList = shown.kind === 'mangadex' && wait;
   useEffect(() => {
     let live = true;
     setList({ state: 'loading' });
+    if (waitList) return;
     let going: Promise<{ chapters: MangaChapter[] }>;
-    if (shown.kind === 'mangadex') going = mangadex.chapters(shown.card.id, lang);
+    if (askLang !== null) going = mangadex.chapters(shown.card.id, askLang);
     else going = sources.chapters(shown.card.id);
     going.then(
       (r) => { if (live) setList({ state: 'ready', value: r.chapters }); },
       (e) => { if (live) setList({ state: 'error', message: errorText(e) }); },
     );
     return () => { live = false; };
-  }, [shown.kind, shown.card.id, lang]);
+  }, [shown.card.id, askLang, waitList]);
 
   // The chapters it hasn't got, from the next best copies elsewhere, once every copy's measured. Until
   // then, one in My manga fills in from those it did last time, and another from those the walk kept.
   let fillers: Copy[] = [];
   if (settled || (keptPlaces && !had)) fillers = alsoOf(places, shown.card.id);
   let also = alsoUrls(fillers, lang);
-  if (!settled && had) also = had.url?.split('|').slice(1) ?? [];
+  /** The one in My manga is read in the page's language, not in one it was in before another was picked here. */
+  let hadInLang = lang === opening.lang;
+  if (hadAt && hadAt.kind === 'mangadex') hadInLang = hadAt.lang === lang;
+  if (!settled && had) {
+    also = [];
+    if (hadInLang) also = fillersIn(had.url, lang);
+  }
   const fillKey = also.join('|');
   const [fills, setFills] = useState<Fill[]>([]);
   useEffect(() => {
@@ -397,12 +402,13 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   const showColour = colourCopy !== null && colourCopy.id !== shown.card.id;
   const colourKey = colourCopy ? `${colourCopy.id} ${colourCopy.url}` : '';
   useEffect(() => {
-    if (!colourCopy) return;
-    const ids = [main.card.id, ...placeIds(pickedUrl), ...placeIds(had?.url)];
+    if (!colourCopy || !sure) return;
+    const ids = [...placeIds(urlOf(inOne[0], null, lang)), ...placeIds(pickedUrl)];
+    if (hadInLang) ids.push(...placeIds(had?.url));
     noteColourCopy([...new Set(ids)], colourCopy);
     // The copy, by its id and url.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colourKey, pickedUrl, had?.url, main.card.id]);
+  }, [colourKey, sure, pickedUrl, had?.url, hadInLang, at.card.id, lang]);
 
   // What's known of it: from where it was picked once that answers, from its card until then.
   let cover: string | null = null;
@@ -456,12 +462,16 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   if (rel) covers.push(anilist.coverUrl(rel.id, 512));
 
   // MangaDex's chapters come in languages; a source's in its own.
+  // Once one is picked here, a site's sharper copy in it doesn't take the pick away.
+  let dex: MangaFound | null = null;
+  if (shown.kind === 'mangadex') dex = shown;
+  else if (chosen) dex = chosen.at;
   let langs: string[] = [];
-  if (shown.kind === 'mangadex') {
-    langs = shown.card.langs;
-    if (a && a.kind === 'mangadex' && a.series.id === shown.card.id) langs = a.series.langs;
+  if (dex && dex.kind === 'mangadex') {
+    langs = dex.card.langs;
+    if (a && a.kind === 'mangadex' && a.series.id === dex.card.id) langs = a.series.langs;
     if (langs.length === 0) langs = ['en'];
-    langs = byLang(langs, prefs.lang);
+    langs = byLang(langs, firstLang(prefs.lang));
   }
 
   let canRead = false;
@@ -473,7 +483,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
   let readLabel = 'Read';
   if (had) {
     readLabel = 'Carry on';
-    if (hadAt && hadAt.kind === 'mangadex' && shown.kind === 'mangadex' && hadAt.lang !== lang) readLabel = 'Read';
+    if (hadAt && hadAt.kind === 'mangadex' && hadAt.lang !== lang) readLabel = 'Read';
   }
 
   // In My manga: the chapter it's at, lit, those before it read, and a way down to it in a long list.
@@ -680,10 +690,10 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
                 <span>{newest ? 'Newest first' : 'Oldest first'}</span>
               </button>
             )}
-            {shown.kind === 'mangadex' && (
+            {dex && (
               <label className="mdx-lang">
                 <span className="sr-only">Chapters in</span>
-                <select value={lang} onChange={(e) => setLang(e.target.value)}>
+                <select value={lang} onChange={(e) => setChosen({ at: dex, lang: e.target.value })}>
                   {langs.map((l) => <option key={l} value={l}>{langName(l)}</option>)}
                 </select>
               </label>

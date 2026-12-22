@@ -1,6 +1,7 @@
 import { knownKind, MANGA_KINDS, type AniListAbout, type AniListKept, type AniListPage, type AniListSort, type MangaChapters, type MangaCopies, type MangaFound, type MangaKind, type MangaSearchEvent, type MangaSearchResult, type MangaSeries, type MangaSort, type MangaState, type SavedPlaces, type MalCards, type SavedName, type SavedPage, type SourceSeries, type Tracker, type TrackerList } from '@breader/shared/manga';
 import { api, ApiError, mangaUrl, OfflineError } from './api';
 import { cloudChapters, cloudPage, cloudPages } from './cloud';
+import { keptLangsNow, langAsk, pickedLangs } from './mangaLangs';
 import { readLocal, writeLocal } from './store';
 
 /*
@@ -243,6 +244,7 @@ export const sources = {
 export type BrowseSort = MangaSort | 'trending';
 
 export interface MangaPrefs {
+  /** The languages picked (lib/mangaLangs.ts), a comma between, the one liked best first; empty for any. */
   lang: string;
   adult: boolean;
   /** With 18+ on, those series alone, not mixed in with the rest. */
@@ -255,10 +257,11 @@ export interface MangaPrefs {
 }
 
 const PREFS = 'breader.mangadex.v1';
-const DEFAULTS: MangaPrefs = { lang: 'en', adult: false, adultOnly: false, kinds: [...MANGA_KINDS], sort: 'popular', saver: false };
+const DEFAULTS: Omit<MangaPrefs, 'lang'> = { adult: false, adultOnly: false, kinds: [...MANGA_KINDS], sort: 'popular', saver: false };
 
 export function readMangaPrefs(): MangaPrefs {
   const prefs = { ...DEFAULTS, ...readLocal<Partial<MangaPrefs>>(PREFS, {}) };
+  const lang = langAsk(pickedLangs(keptLangsNow()));
   // Kept before there were kinds, or by hand: only real ones, and every one when none is left.
   let kinds: MangaKind[] = [];
   if (Array.isArray(prefs.kinds)) kinds = MANGA_KINDS.filter((k) => prefs.kinds.includes(k));
@@ -266,9 +269,14 @@ export function readMangaPrefs(): MangaPrefs {
   // New is gone from Browse: kept on it, Browse opens on Updated, which lists the same series.
   let sort = prefs.sort;
   if (sort === 'new') sort = 'latest';
-  return { ...prefs, kinds, sort, adultOnly: prefs.adult && !!prefs.adultOnly };
+  return { ...prefs, lang, kinds, sort, adultOnly: prefs.adult && !!prefs.adultOnly };
 }
-export const writeMangaPrefs = (p: MangaPrefs) => writeLocal(PREFS, p);
+/** Keeps them on this device, but for the languages, which are kept on their own. */
+export function writeMangaPrefs(prefs: MangaPrefs) {
+  const kept: Partial<MangaPrefs> = { ...prefs };
+  delete kept.lang;
+  writeLocal(PREFS, kept);
+}
 
 /** Languages by name, as MangaDex has them. */
 const NAMES: Record<string, string> = {
@@ -277,8 +285,8 @@ const NAMES: Record<string, string> = {
   'ja-ro': 'Japanese (romaji)',
   ko: 'Korean',
   'ko-ro': 'Korean (romaji)',
-  zh: 'Chinese',
-  'zh-hk': 'Chinese (Hong Kong)',
+  zh: 'Chinese (Simplified)',
+  'zh-hk': 'Chinese (Traditional)',
   'zh-ro': 'Chinese (romaji)',
   es: 'Spanish',
   'es-la': 'Spanish (Latin America)',

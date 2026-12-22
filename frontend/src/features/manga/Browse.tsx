@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
-import { ANILIST_SORTS, FIND_STEP, MANGA_KINDS, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSort, type SavedSeries } from '@breader/shared/manga';
+import { ANILIST_SORTS, FIND_STEP, langsIn, MANGA_KINDS, seriesName, type AniCard, type AniListPage, type AniListSort, type MangaFound, type MangaKind, type MangaSearchResult, type MangaSort, type SavedSeries } from '@breader/shared/manga';
+import type { ExtensionsAnswer } from '@breader/shared/extensions';
 import { IconCheck, IconPlus } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { useLabels } from '../../data/labels';
 import { keepAsking, type Failed } from '../../lib/keepTrying';
-import { anilist, LANGS, langName, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
+import { langAsk, pickedLangs, useKeptLangs } from '../../lib/mangaLangs';
+import { anilist, mangadex, saved, writeMangaPrefs, type BrowseSort, type MangaPrefs } from '../../lib/mangadex';
 import { AniTile } from './AniTile';
 import { MangaCover } from './MangaCover';
 import { primeFound, useAniFound } from './aniPick';
@@ -14,17 +16,18 @@ import { endOf, liveWanted, nothingBy, notSaved } from './findMore';
 import { entriesOf, viewOf, type Entry, type EntryView } from './found';
 import { SearchBox } from './SearchBox';
 import { ownExt, picksOf, readSources, useSources, type Picks } from './sources';
-import { pickedLangs, useKeptLangs } from './sourceLangs';
+import { LanguagePick } from './LanguagePick';
+import { browseLangs, langsSaid } from './sourceLangs';
 import { SourcesButton, SourcesWindow } from './SourcesPicker';
 import './manga.css';
 import { Ring } from '../../components/Ring';
 
 /*
  * The Manga shelf's Browse, opened by its button in the header: one search across every place Breader's computer looks (MangaDex
- * and its Suwayomi sources), by name or by what's popular, just updated or top rated, in a language. The
- * same series found in several places is one card (found.ts), saying where under the title. Under
- * the search, one line holds the order, the kinds to show, 18+ and the language, each a
- * dot that lights when it's on, sliding sideways where it doesn't all fit. Series for adults show only once 18+ is on, which asks
+ * and its Suwayomi sources), by name or by what's popular, just updated or top rated, in the languages
+ * picked (lib/mangaLangs.ts). The same series found in several places is one card (found.ts), saying where under the title. Under
+ * the search, one line holds the order, the kinds to show and 18+, each a dot that lights when it's
+ * on, sliding sideways where it doesn't all fit, with the languages at its end. Series for adults show only once 18+ is on, which asks
  * whether they show alone or mixed in with the rest. Picking one opens its
  * page (MangaPage.tsx), to pick a copy, read it or add it to My manga.
  * Popular, Trending and Top rated are AniList's lists, which hold series rather than copies: a card
@@ -161,11 +164,19 @@ function cardOf(e: Entry, have: ReadonlySet<string>, onPick: (found: MangaFound[
   };
 }
 
+/** How long after a language is ticked or unticked the lists follow. */
+const LANG_PAUSE_MS = 600;
+
 /** How wide a card shows, for its cover's sizes. */
 const TILE_SIZES = '(max-width: 720px) 32vw, 190px';
 
-export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onPick, onLibrary }: Props) {
+export function Browse({ hidden, have, prefs: picked, onPrefs, asking18, onAsking18, onPick, onLibrary }: Props) {
   const labels = useLabels();
+  const langs = pickedLangs(useKeptLangs());
+  const langsNow = langAsk(langs);
+  /** The languages the lists are in: those picked, a moment after the last tick. */
+  const [lang, setLang] = useState(langsNow);
+  const prefs = useMemo(() => ({ ...picked, lang }), [picked, lang]);
   const [text, setText] = useState(() => kept?.text ?? '');
   const [q, setQ] = useState(() => kept?.text.trim() ?? '');
   const [found, setFound] = useState<Found>(() => kept?.found ?? { state: 'loading' });
@@ -197,14 +208,15 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   // not asked. A search waits for the list the first time; while the Sources window is open it keeps
   // the picks it had, and searches again as it closes.
   const sources = useSources();
-  const keptLangs = useKeptLangs();
   const [picking, setPicking] = useState(false);
   const [heldPicks, setHeldPicks] = useState<Picks | null>(null);
   let ownNow: string[] = [];
   let picksLive: Picks = {};
+  let sourceList: ExtensionsAnswer | null = null;
   if (sources.state === 'ready') {
+    sourceList = sources.list;
     ownNow = ownExt(sources.list);
-    picksLive = picksOf(sources.list, pickedLangs(keptLangs));
+    picksLive = picksOf(sources.list, langsIn(prefs.lang));
   }
   const picks = heldPicks ?? picksLive;
   const picksKey = JSON.stringify(picks);
@@ -216,10 +228,19 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   const closeSources = () => {
     setPicking(false);
     setHeldPicks(null);
+    setLang(langsNow);
   };
   useEffect(() => {
     if (!hidden) void readSources();
   }, [hidden]);
+
+  // Several ticked one after another are one change: the lists follow once the reader pauses. Those
+  // ticked in the Sources window wait until it closes, as its sources do.
+  useEffect(() => {
+    if (picking) return;
+    const t = window.setTimeout(() => setLang(langsNow), LANG_PAUSE_MS);
+    return () => window.clearTimeout(t);
+  }, [langsNow, picking]);
 
   // Searching, the best match comes first; otherwise the order picked. AniList's lists aren't searches.
   const aniSort: AniListSort | null = !q && isAni(prefs.sort) ? prefs.sort : null;
@@ -555,11 +576,11 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
   // same series as. What's in My manga shows as it changes, without asking again.
   const items = useMemo(() => {
     if (!ready) return [];
-    return entriesOf(ready.items).map((e) => cardOf(e, have, onPick));
-  }, [ready, have, onPick]);
+    return entriesOf(ready.items, prefs.lang).map((e) => cardOf(e, have, onPick));
+  }, [ready, prefs.lang, have, onPick]);
 
   const set = (p: Partial<MangaPrefs>) => {
-    const next = { ...prefs, ...p };
+    const next = { ...picked, ...p };
     writeMangaPrefs(next);
     onPrefs(next);
   };
@@ -627,9 +648,7 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, hidden, askKey, liveAll.length, wanted]);
 
-  let lang: string | null = null;
-  if (prefs.lang) lang = langName(prefs.lang);
-  const nothing = nothingBy(q, lang, !!ready?.short);
+  const nothing = nothingBy(q, langsSaid(prefs.lang), !!ready?.short);
   const closest = ready?.closest ?? [];
   const searchFor = (name: string) => {
     setText(name);
@@ -771,13 +790,13 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
     }}>
       <div className="mdx-bar">
         <SearchBox text={text} most={SEARCH_MOST} lang={prefs.lang} adult={prefs.adult} adultOnly={prefs.adultOnly} kinds={kinds} onText={setText} onSearch={(next) => setQ(next.trim())} end={<SourcesButton count={ownNow.length} onOpen={openSources} />} />
-        <div className={`mdx-row${more.l ? ' is-more-l' : ''}${more.r ? ' is-more-r' : ''}`} ref={row}>
-          <div className="mdx-sorts" role="radiogroup" aria-label="Order">
-            {SORTS.map((s) => (
-              <button key={s.v} type="button" role="radio" aria-checked={!q && prefs.sort === s.v} className="mdx-sort" disabled={!!q} onClick={() => set({ sort: s.v })}>{s.label}</button>
-            ))}
-          </div>
-          <div className="mdx-right">
+        <div className="mdx-line">
+          <div className={`mdx-row${more.l ? ' is-more-l' : ''}${more.r ? ' is-more-r' : ''}`} ref={row}>
+            <div className="mdx-sorts" role="radiogroup" aria-label="Order">
+              {SORTS.map((s) => (
+                <button key={s.v} type="button" role="radio" aria-checked={!q && prefs.sort === s.v} className="mdx-sort" disabled={!!q} onClick={() => set({ sort: s.v })}>{s.label}</button>
+              ))}
+            </div>
             <div className="mdx-dots" role="group" aria-label="Show">
               {KINDS.map((k) => (
                 <button key={k.v} type="button" className="mdx-dot" aria-pressed={kinds.includes(k.v)} onClick={() => flipKind(k.v)}>
@@ -791,14 +810,8 @@ export function Browse({ hidden, have, prefs, onPrefs, asking18, onAsking18, onP
                 <span>{prefs.adultOnly ? '18+ only' : '18+'}</span>
               </button>
             </div>
-            <label className="mdx-lang">
-              <span className="sr-only">Language</span>
-              <select value={prefs.lang} onChange={(e) => set({ lang: e.target.value })}>
-                <option value="">Any language</option>
-                {LANGS.map((l) => <option key={l} value={l}>{langName(l)}</option>)}
-              </select>
-            </label>
           </div>
+          <LanguagePick all={browseLangs(sourceList)} langs={langs} className="mdx-langs" />
         </div>
       </div>
 

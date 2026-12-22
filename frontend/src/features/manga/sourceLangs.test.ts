@@ -13,7 +13,9 @@ const { api, stored } = vi.hoisted(() => {
 });
 vi.mock('../../lib/api', () => ({ api, ApiError: Error, OfflineError: Error }));
 
-import { canAskLang, forgetLangs, inLangs, keepLangs, keptLangsNow, langsOf, langsOff, pickedLangs, pickedName, sourceLangName, withLang } from './sourceLangs';
+import { forgetLangs, keepLangs, keptLangsNow, langAsk, pickedLangs } from '../../lib/mangaLangs';
+import { readMangaPrefs, writeMangaPrefs } from '../../lib/mangadex';
+import { browseLangs, canAskLang, inLangs, langsOf, langsOff, langsSaid, pickedName, sourceLangName, withLang } from './sourceLangs';
 import { askLanguage, forgetSources, picksNow, picksOf, readSources, sourcesNow } from './sources';
 
 const card = (name: string, lang: string): ExtensionCard => ({ pkg: `eu.kanade.tachiyomi.extension.${lang.toLowerCase()}.${name.toLowerCase().replace(/\W/g, '')}`, name, lang, adult: false });
@@ -47,8 +49,19 @@ beforeEach(() => {
 
 describe('the languages listed', () => {
   it('are those the sources are for, English first, then A to Z by name, never every-language', () => {
-    expect(langsOf(list())).toEqual(['en', 'zh', 'zh-hans', 'pt-br', 'es']);
-    expect(langsOf(list()).map(sourceLangName)).toEqual(['English', 'Chinese', 'Chinese (Simplified)', 'Portuguese (Brazil)', 'Spanish']);
+    // zh and zh-Hans are one language, as MangaDex has it.
+    expect(langsOf(list())).toEqual(['en', 'zh', 'pt-br', 'es']);
+    expect(langsOf(list()).map(sourceLangName)).toEqual(['English', 'Chinese (Simplified)', 'Portuguese (Brazil)', 'Spanish']);
+  });
+
+  it('are MangaDex’s too in Browse, each once, before the sources are known and after', () => {
+    const before = browseLangs(null);
+    expect(before[0]).toBe('en');
+    expect(before).toContain('fr');
+    const after = browseLangs({ ...list(), approved: [zona, bili, card('Quechua Scans', 'qu')] });
+    expect(after).toHaveLength(before.length + 1);
+    expect(after).toContain('qu');
+    expect(new Set(after).size).toBe(after.length);
   });
 
   it('always have English, even with no English source', () => {
@@ -109,6 +122,57 @@ describe('a pick', () => {
     expect(pickedName(['en'])).toBe('English');
     expect(pickedName(['zh-hans'])).toBe('Chinese (Simplified)');
     expect(pickedName(['en', 'es'])).toBe('2 Languages');
+  });
+});
+
+describe('Browse’s own language, from when it had one', () => {
+  const keptByBrowse = (prefs: object) => {
+    stored.set('breader.mangadex.v1', JSON.stringify(prefs));
+    forgetLangs();
+  };
+
+  it('becomes the pick, once, and the rest of what Browse kept stays', () => {
+    stored.set('breader.sourceLangs.v1', '["en","es"]');
+    keptByBrowse({ lang: 'ko', adult: true, sort: 'rated' });
+    expect(keptLangsNow()).toEqual(['ko']);
+    expect(readMangaPrefs()).toMatchObject({ lang: 'ko', adult: true, sort: 'rated' });
+    keepLangs(['ko', 'en']);
+    forgetLangs();
+    expect(keptLangsNow()).toEqual(['ko', 'en']);
+  });
+
+  it('leaves the Sources window’s pick as it was when it was English or any', () => {
+    stored.set('breader.sourceLangs.v1', '["en","es"]');
+    keptByBrowse({ lang: 'en' });
+    expect(keptLangsNow()).toEqual(['en', 'es']);
+    keptByBrowse({ lang: '' });
+    expect(keptLangsNow()).toEqual(['en', 'es']);
+    stored.clear();
+    keptByBrowse({ lang: '' });
+    expect(pickedLangs(keptLangsNow())).toEqual(['en']);
+  });
+
+  it('is never kept with Browse’s other picks again', () => {
+    keepLangs(['fr']);
+    writeMangaPrefs({ ...readMangaPrefs(), adult: true });
+    expect(JSON.parse(stored.get('breader.mangadex.v1') ?? '{}')).not.toHaveProperty('lang');
+    expect(readMangaPrefs()).toMatchObject({ lang: 'fr', adult: true });
+  });
+});
+
+describe('the pick in an ask', () => {
+  it('has a comma between, the first ticked first, and leaves out what no server takes', () => {
+    expect(langAsk(['en', 'pt-br'])).toBe('en,pt-br');
+    expect(langAsk(['ko', 'en'])).toBe('ko,en');
+    expect(langAsk([])).toBe('');
+    expect(langAsk(['en', 'x', 'odd one'])).toBe('en');
+  });
+
+  it('is said in words when a search finds nothing', () => {
+    expect(langsSaid('')).toBeNull();
+    expect(langsSaid('ko')).toBe('Korean');
+    expect(langsSaid('en,ko')).toBe('English or Korean');
+    expect(langsSaid('en,ko,fr')).toBe('3 languages');
   });
 });
 

@@ -19,7 +19,7 @@ const APART_MS = 90;
 
 /** What an import asks of the server and the library: apart, so it can be tried without them. */
 export interface ImportHands {
-  /** The language series are read in here. */
+  /** The languages picked, a comma between, the one liked best first (MangaPrefs.lang). */
   lang: string;
   malCards(ids: number[]): Promise<Record<string, AniCard>>;
   /** Where each is read, as far as the server knows already; one it doesn't is left out. */
@@ -38,7 +38,7 @@ export interface ImportHands {
   bringBack(id: string): void;
   setStatus(id: string, status: ListEntry['status']): void;
   setRead(id: string, read: ReadState): void;
-  /** The url a copy is read from (manga/copies.ts urlOf). */
+  /** The url a copy is read from, in the one language of those picked it was found in (series.ts readUrlOf). */
   urlOf(found: MangaFound, lang: string): string;
   wait(ms: number): Promise<void>;
   now(): number;

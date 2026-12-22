@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { namesIn, sameSeries, type MangaCopies, type MangaFound, type MangaGroup, type SavedPlaces } from '@breader/shared/manga';
+import { sameSeries, type MangaCopies, type MangaFound, type MangaGroup, type SavedPlaces } from '@breader/shared/manga';
 import { remoteUrl, sourceUrl } from '../../books/remote';
-import { mangadex, sources, type MangaPrefs } from '../../lib/mangadex';
+import { mangadex, sources } from '../../lib/mangadex';
+import { onlyIn } from './pageLang';
 import { picksFor } from './sources';
 
 /*
  * A series' copies, for its page (MangaPage.tsx): everywhere it's found, by the same name looked
  * for again, and in each place each group that made most of it, its pages measured by the laptop.
- * Each chapter is read from the sharpest copy that has it (alsoOf), as one copy, Breader's. A
- * place's copies are asked once a visit.
+ * Each chapter is read from the sharpest copy that has it (alsoOf), as one copy, Breader's. All in
+ * the page's one language (pageLang.ts). A place's copies are asked once a visit.
  */
 
 /** One way to read the series: a group's uploads in one place, or the place's as they come. */
@@ -32,7 +33,7 @@ export function copyKey(id: string, group: string | null): string {
   return `${id}#${group}`;
 }
 
-/** The url a series is read from in this copy (books/remote.ts). */
+/** The url a series is read from in this copy (books/remote.ts). lang: one language, never the list picked. */
 export function urlOf(found: MangaFound, group: string | null, lang: string): string {
   if (found.kind === 'mangadex') return remoteUrl(found.card.id, lang, group);
   return sourceUrl(found.card.id, group);
@@ -57,20 +58,21 @@ function copiesIn(found: MangaFound, lang: string): Promise<MangaCopies> {
 /**
  * The first three lots of a search for the title, which is where the same series turns up. Every
  * place is asked, each checking only series of the same name, so a slow site checks one or two.
+ * Only those read in lang.
  */
-async function lookFor(title: string, names: string[], prefs: MangaPrefs): Promise<MangaFound[]> {
+async function lookFor(title: string, names: string[], adult: boolean, lang: string): Promise<MangaFound[]> {
   let only: string[] | undefined = undefined;
   if (names.length > 0) only = names;
   const out: MangaFound[] = [];
   let next: string | undefined = undefined;
-  const picks = await picksFor();
+  const picks = await picksFor(lang);
   for (let lot = 0; lot < 3; lot++) {
-    const r = await mangadex.search({ q: title, lang: prefs.lang || undefined, adult: prefs.adult, doujinshi: true, names: only, next, ext: picks.ext, off: picks.off });
+    const r = await mangadex.search({ q: title, lang, adult, doujinshi: true, names: only, next, ext: picks.ext, off: picks.off });
     out.push(...r.items);
     if (!r.next) break;
     next = r.next;
   }
-  return out;
+  return onlyIn(out, lang);
 }
 
 /** Whether two places share a name whole, not just one's title starting the other's. */
@@ -177,10 +179,10 @@ export function alsoOf(places: Place[], read: string): Copy[] {
 /** Their urls, for a series' url (books/remote.ts withAlso). */
 export const alsoUrls = (also: Copy[], lang: string) => also.map((c) => urlOf(c.found, c.group?.id ?? null, lang));
 
-/** Where the walk found the series, kept on the server: only places the reader's sources would ask. */
-export async function keptPlaces(main: { kind: MangaFound['kind']; card: { id: string } }, prefs: MangaPrefs): Promise<SavedPlaces | null> {
-  const picks = await picksFor();
-  const asked = { ...picks, adult: prefs.adult };
+/** Where the walk found the series, kept on the server: only places the reader's sources for lang would ask. */
+export async function keptPlaces(main: { kind: MangaFound['kind']; card: { id: string } }, adult: boolean, lang: string): Promise<SavedPlaces | null> {
+  const picks = await picksFor(lang);
+  const asked = { ...picks, adult };
   if (main.kind === 'mangadex') return mangadex.places(main.card.id, asked);
   return sources.places(main.card.id, asked);
 }
@@ -190,33 +192,60 @@ function fromKept(saved: SavedPlaces): { items: MangaFound[]; copies: Map<string
   const items: MangaFound[] = [];
   const copies = new Map<string, MangaCopies>();
   for (const p of saved.places) {
-    items.push(p.found);
+    items.push(...onlyIn([p.found], saved.lang));
     if (p.copies) copies.set(answerKey(p.found, saved.lang), p.copies);
   }
   return { items, copies };
+}
+
+/** What's found of a series in one language: another language starts over. */
+interface Looked {
+  lang: string;
+  found: MangaFound[];
+  looking: boolean;
+  /** The walk's places and copies are in. */
+  kept: boolean;
+}
+
+function begin(start: MangaFound[], lang: string): Looked {
+  return { lang, found: ofOneSeries(start), looking: true, kept: false };
 }
 
 /**
  * The series' places and their copies, as they're found and measured. settled: the search is done
  * and every place measured, or failed to be. kept: the walk's places and copies came first, so the
  * best copy is known before the search is done; the search and measuring after it put it right.
- * lang: the language MangaDex's copies are in.
+ * start: the places known already, all in lang (pageLang.ts placesIn). names: every name it goes by.
+ * lang: the one language they're all read in; another one starts over. wait: lang isn't known yet,
+ * so nothing is asked.
  */
-export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs, lang: string): { places: Place[]; settled: boolean; kept: boolean } {
-  const [found, setFound] = useState<MangaFound[]>(() => ofOneSeries(start));
-  const [looking, setLooking] = useState(true);
+export function useCopies(start: MangaFound[], names: string[], adult: boolean, lang: string, wait: boolean): { places: Place[]; settled: boolean; kept: boolean } {
+  const [last, setLooked] = useState<Looked>(() => begin(start, lang));
+  let looked = last;
+  if (last.lang !== lang) {
+    looked = begin(start, lang);
+    setLooked(looked);
+  }
+  const { found, looking, kept } = looked;
+  /** Changes what's found, unless the page has gone on to another language since. */
+  const change = (fn: (now: Looked) => Looked) => {
+    setLooked((now) => {
+      if (now.lang !== lang) return now;
+      return fn(now);
+    });
+  };
   const [answers, setAnswers] = useState<Map<string, MangaCopies | 'failed'>>(new Map());
-  const [kept, setKept] = useState(false);
+  const title = start[0].card.title;
 
   useEffect(() => {
+    if (wait) return;
     let live = true;
-    keptPlaces(start[0], prefs).then(
+    keptPlaces(start[0], adult, lang).then(
       (saved) => {
         if (!live || !saved) return;
-        // Kept from a search in the walk's language: no use to a reader looking in another.
-        if (prefs.lang && prefs.lang !== saved.lang) return;
+        // Kept from a search in the walk's language: no use to a series read in another.
+        if (lang !== saved.lang) return;
         const { items, copies } = fromKept(saved);
-        setFound((known) => withFound(known, items.filter((f) => !known.some((k) => k.card.id === f.card.id))));
         // What's measured now comes before what was kept.
         setAnswers((a) => {
           const next = new Map(a);
@@ -225,32 +254,35 @@ export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs,
           }
           return next;
         });
-        setKept(true);
+        change((now) => {
+          const fresh = items.filter((f) => !now.found.some((k) => k.card.id === f.card.id));
+          return { ...now, found: withFound(now.found, fresh), kept: true };
+        });
       },
       () => {},
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, prefs.lang, prefs.adult]);
+  }, [title, lang, adult, wait]);
 
   useEffect(() => {
+    if (wait) return;
     let live = true;
-    lookFor(title, namesIn(start), prefs).then(
+    lookFor(title, names, adult, lang).then(
       (items) => {
-        if (!live) return;
-        setFound((known) => withFound(known, items));
-        setLooking(false);
+        if (live) change((now) => ({ ...now, found: withFound(now.found, items), looking: false }));
       },
       () => {
-        if (live) setLooking(false);
+        if (live) change((now) => ({ ...now, looking: false }));
       },
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, prefs.lang, prefs.adult]);
+  }, [title, lang, adult, wait]);
 
   // Each place is asked once a visit (copiesIn), so asking again as more are found costs nothing.
   useEffect(() => {
+    if (wait) return;
     let live = true;
     for (const f of found) {
       const key = answerKey(f, lang);
@@ -264,7 +296,7 @@ export function useCopies(title: string, start: MangaFound[], prefs: MangaPrefs,
       );
     }
     return () => { live = false; };
-  }, [found, lang]);
+  }, [found, lang, wait]);
 
   const places: Place[] = found.map((f) => {
     const answer = answers.get(answerKey(f, lang));
@@ -289,12 +321,12 @@ function readyPlace(f: MangaFound, answer: MangaCopies): Place {
   return { found: f, state: 'ready', copies };
 }
 
-/** The places the walk kept with copies measured, as useCopies has them: MangaDex's only in its language. */
+/** The places the walk kept with copies measured, as useCopies has them: none for a series read in another language than the walk's. */
 export function keptAsPlaces(saved: SavedPlaces, lang: string): Place[] {
   const out: Place[] = [];
+  if (saved.lang !== lang) return out;
   for (const p of saved.places) {
     if (!p.copies) continue;
-    if (p.found.kind === 'mangadex' && saved.lang !== lang) continue;
     out.push(readyPlace(p.found, p.copies));
   }
   return out;

@@ -2,7 +2,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MANGA_KINDS, type AniCard, type MangaFound, type SavedSeries } from '@breader/shared';
+import { GONE_SOURCES, MANGA_KINDS, type AniCard, type MangaFound, type SavedSeries } from '@breader/shared';
 import { makeApp } from '../src/app.ts';
 import type { Manga } from '../src/manga/index.ts';
 import { makeShelf, type Kept } from '../src/manga/shelf.ts';
@@ -84,6 +84,12 @@ describe('the walk’s shelf', () => {
     expect(next.more).toBe(false);
   });
 
+  it('says a site’s series is read in English, one saved before cards said it too', async () => {
+    const shelf = await stocked();
+    const { items } = await shelf.page({ q: 'Yuuna of the Mountain', ...EVERY }, 0);
+    expect(items[0].found?.map((f) => f.card.readIn)).toEqual(['en']);
+  });
+
   it('shows a whole name alone at first, and the rest after it', async () => {
     const shelf = await stocked();
     const first = await shelf.page({ q: 'Yona of the Dawn', ...EVERY }, 0);
@@ -124,6 +130,19 @@ describe('the walk’s shelf', () => {
     expect(lines).toHaveLength(7);
   });
 
+  it('forgets a series read only on a source taken away, and that copy of one read elsewhere', async () => {
+    const gone = (n: number) => `sw:${GONE_SOURCES[0].id}:${n}`;
+    const shelf = makeShelf(file);
+    await shelf.add({ found: [site(gone(1), 'Berserk')] });
+    await shelf.add({ found: [site(gone(2), 'Vinland Saga'), site('sw:b:2', 'Vinland Saga')] });
+    await shelf.add({ al: ani(7, 'Slime') });
+    const again = makeShelf(file);
+    expect(await again.size()).toBe(2);
+    const vinland = (await again.page({ q: 'vinland saga', ...EVERY }, 0)).items[0];
+    expect(vinland.found?.map((f) => f.card.id)).toEqual(['sw:b:2']);
+    expect((await again.page({ q: 'slime', ...EVERY }, 0)).items.map(titleOf)).toEqual(['Slime']);
+  });
+
   it('shows a series saved from AniList and from a site once, as AniList’s', async () => {
     const shelf = await stocked();
     await shelf.add({ found: [site('sw:b:2', 'Yuuki Yuuna wa Yuusha-bu Shozoku')] });
@@ -142,6 +161,9 @@ describe('the walk’s shelf', () => {
     expect(await titles('en')).toContain('Yuuna of the Mountain');
     // AniList's series stay: the app looks up their copies in the reader's language.
     expect(await titles('fr')).toEqual(['Yuuna and the Haunted Hot Springs', 'Yuuki Yuuna wa Yuusha-bu Shozoku', 'Yuuki Yuuna wa Yuusha de Aru Punitto!']);
+    // English among several: its site series are readable.
+    expect(await titles('fr,en')).toContain('Yuuna of the Mountain');
+    expect(await titles('fr,ko')).not.toContain('Yuuna of the Mountain');
     const names = await shelf.names({ q: 'yuuna', ...EVERY }, 'fr');
     expect(names.map((n) => n.id)).toEqual(['al:1', 'al:2', 'al:3']);
   });

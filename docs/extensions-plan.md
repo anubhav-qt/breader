@@ -84,7 +84,9 @@ A reader asked for more sources than MangaFire. This was the plan; it's built an
    Copy Manga. Russian: InkStory, MangaPoisk. Vietnamese: NetTruyen, CuuTruyen. Thai: Tanuki-Manga, Sodsaime.
    French, Turkish and Arabic get none for now (MangaFire covers French). In `defaults.ts` since 2026-12-10:
    home's next store copy approves them (`copyStore`), and its worker installs them as the core.
-8. Decided 2026-12-10: the Sources window filters by language with a dropdown in the library's style
+8. Since 2026-12-23 (owner) Browse has the same dropdown in place of its own language list, and both are one pick:
+   see `docs/areas/manga-sources.md`, The picker.
+   Decided 2026-12-10: the Sources window filters by language with a dropdown in the library's style
    ("English" and a caret), one or more languages ticked (mock A).
    The languages picked decide which sources a search asks, and what the window lists; MangaDex and MangaFire
    are always asked. Every language's defaults stay ticked as Breader's default. Owner, 2026-12-11: a source for

@@ -20,7 +20,7 @@ interface Props {
    * adult: 18+ series may be put in.
    */
   onReplace: (id: string, found: MangaFound[], adult: boolean) => Promise<string>;
-  /** The language and 18+ Browse searches with. */
+  /** The languages (MangaPrefs.lang) and 18+ Browse searches with. */
   lang: string;
   adult: boolean;
 }

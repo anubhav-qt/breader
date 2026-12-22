@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GONE_SOURCES } from '@breader/shared/extensions';
 import type { MangaFound, SavedPlaces } from '@breader/shared/manga';
 
 /*
@@ -100,6 +101,14 @@ describe('a series’ colour copy', () => {
     expect((await fresh()).colourCopyFor(['md-series'])).toEqual(colour);
   });
 
+  it('is none when the one kept is on a source taken away', async () => {
+    const id = `sw:${GONE_SOURCES[0].id}:Z29uZQ`;
+    kept.set(COPIES, JSON.stringify({ 'sw:1:grey': { id, url: id }, 'sw:2:grey': colour }));
+    const c = await fresh();
+    expect(c.colourCopyFor(['sw:1:grey'])).toBeNull();
+    expect(c.colourCopyFor(['sw:2:grey'])).toEqual(colour);
+  });
+
   it('is none for a series read from its colour copy already, whatever fills it in', async () => {
     const c = await fresh();
     c.noteColourCopy(['sw:1:grey', 'sw:9:colour'], colour);
@@ -124,10 +133,38 @@ describe('a series’ colour copy', () => {
 
   it('gives a series’ places ids from the url it’s read from: its own first, then those filling in', async () => {
     const c = await fresh();
-    expect(c.placeIds('sw:1:grey#official|mangadex:0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0:fr|sw:2:x')).toEqual(['sw:1:grey', '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0', 'sw:2:x']);
+    expect(c.placeIds('sw:1:grey#official|mangadex:0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0:fr|sw:2:x')).toEqual(['sw:1:grey', '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0:fr', 'sw:2:x']);
     expect(c.placeIds('mangadex:0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0')).toEqual(['0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0']);
     expect(c.placeIds(undefined)).toEqual([]);
     expect(c.placeIds('blob:not-a-series')).toEqual([]);
+  });
+});
+
+describe('one language', () => {
+  const DEX = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0';
+
+  it('never gives a MangaDex series read in French the colour copy noted as it was read in English', async () => {
+    const c = await fresh();
+    const english = { id: 'sw:3:colour', url: 'sw:3:colour' };
+    c.noteColourCopy(c.placeIds(`mangadex:${DEX}`), english);
+    expect(c.colourCopyFor(c.placeIds(`mangadex:${DEX}`))).toEqual(english);
+    expect(c.colourCopyFor(c.placeIds(`mangadex:${DEX}:fr`))).toBeNull();
+  });
+
+  it('notes none for a MangaDex series read from its colour copy already, in any language', async () => {
+    const c = await fresh();
+    const own = { id: DEX, url: `mangadex:${DEX}:fr#g1` };
+    c.noteColourCopy(['sw:1:grey', ...c.placeIds(own.url)], own);
+    expect(c.colourCopyFor(c.placeIds('sw:1:grey'))).toEqual(own);
+    expect(c.colourCopyFor([...c.placeIds(own.url), 'sw:1:grey'])).toBeNull();
+  });
+
+  it('takes no copy the walk found in English for a series read in French, a site’s too', async () => {
+    const c = await fresh();
+    const { keptAsPlaces } = await import('./copies');
+    const saved: SavedPlaces = { lang: 'en', places: [{ found: site('sw:2:colour', 'Color'), copies: measured(10, 800) }] };
+    expect(c.colourCopyOf(keptAsPlaces(saved, 'en'), 'en')).not.toBeNull();
+    expect(c.colourCopyOf(keptAsPlaces(saved, 'fr'), 'fr')).toBeNull();
   });
 });
 

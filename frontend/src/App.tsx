@@ -71,6 +71,7 @@ import { api, ApiError } from './lib/api';
 import { cutText } from './lib/cutText';
 import { keepTrying } from './lib/keepTrying';
 import { newId } from './lib/key';
+import { useLangAsk } from './lib/mangaLangs';
 import { genreOf, mangadex, readMangaPrefs, sources, writeMangaPrefs, type MangaPrefs } from './lib/mangadex';
 import { hashOf, keepHere, keptNow, PERSONAL, PUBLIC, routeNow, seriesId, seriesNow } from './lib/route';
 import { springs } from './lib/springs';
@@ -128,7 +129,7 @@ function foundOf(b: BookRecord): MangaFound[] | null {
   const w = remoteOf(b.url);
   const names = namesOf([b.title], b.author ? b.author.split(',') : []);
   if (w?.kind === 'mangadex') {
-    const card = { id: w.series, title: b.title, cover: null, rating: 'safe' as const, status: null, year: null, langs: [], original: '', kind: 'manga' as const, authors: b.author ? [b.author] : [], side: false };
+    const card = { id: w.series, title: b.title, cover: null, rating: 'safe' as const, status: null, year: null, langs: [], original: '', kind: 'manga' as const, authors: b.author ? [b.author] : [], side: false, readIn: w.lang };
     return [{ kind: 'mangadex', source: 'MangaDex', card, ...names }];
   }
   if (w?.kind === 'source') {
@@ -325,7 +326,9 @@ export default function App() {
   const [mdOn, setMdOn] = useState<boolean | null>(null);
   /** The + button's question: books or manga. */
   const [choosing, setChoosing] = useState(false);
-  const [mdPrefs, setMdPrefs] = useState<MangaPrefs>(readMangaPrefs);
+  const [mdKept, setMdPrefs] = useState<MangaPrefs>(readMangaPrefs);
+  const mdLang = useLangAsk();
+  const mdPrefs = useMemo(() => ({ ...mdKept, lang: mdLang }), [mdKept, mdLang]);
   /** Browse's 18+ being turned on, by its own 18+ or the header's: Mixed or Only 18+ is asked (Browse.tsx). */
   const [asking18, setAsking18] = useState(false);
   /** A chapter picked on a series' page: where its series opens, this once. */

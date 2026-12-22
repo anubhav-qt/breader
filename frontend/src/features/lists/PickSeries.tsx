@@ -16,6 +16,7 @@ interface Props {
   listed: string;
   /** The copies the series in My manga is read from now: not shown as a match. */
   current: readonly string[];
+  /** The languages picked (MangaPrefs.lang): a series found in several is put in as read in the one liked best. */
   lang: string;
   adult: boolean;
   /** Put in its place; resolves once it's there. */
@@ -74,7 +75,7 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
     setMoreFailed(null);
     const search = async () => {
       const r = await mangadex.search({ q: asked, lang, sort: 'relevance', adult });
-      if (live) setFound({ state: 'ready', entries: entriesOf(r.items), next: r.next });
+      if (live) setFound({ state: 'ready', entries: entriesOf(r.items, lang), next: r.next });
     };
     const stop = keepAsking(search, (failed) => setFound({ state: 'failed', failed }));
     return () => {
@@ -106,7 +107,7 @@ export function PickSeries({ listed, current, lang, adult, onPick, onDiscard }: 
       if (stale()) return;
       setFound((f) => {
         if (f.state !== 'ready') return f;
-        return { state: 'ready', entries: entriesOf([...f.entries.flatMap((e) => e.found), ...r.items]), next: r.next };
+        return { state: 'ready', entries: entriesOf([...f.entries.flatMap((e) => e.found), ...r.items], lang), next: r.next };
       });
       setShown(shown + STEP);
       setMore(false);

@@ -116,8 +116,10 @@
   color: var(--ink);
 }
 .srcs-offer:hover, .srcs-offer:focus-visible { background: var(--canvas); }
+/* The dots, then the languages at the end, outside the part that slides so their menu isn't cut off. */
+.mdx-line { display: flex; align-items: center; gap: 12px; min-width: 0; }
 /* One line at every width, sliding sideways where it doesn't fit; room above and below for focus rings. */
-.mdx-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-block: -4px; padding-block: 4px; }
+.mdx-row { flex: 1; display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-block: -4px; padding-block: 4px; }
 .mdx-row::-webkit-scrollbar { display: none; }
 .mdx-sorts { flex: none; display: flex; padding: 3px; border-radius: 12px; background: var(--fill); }
 .mdx-sort { height: 32px; padding: 0 11px; border-radius: 9px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; transition: color 140ms ease; }
@@ -125,6 +127,16 @@
 .mdx-sort[aria-checked="true"] { background: var(--canvas); color: var(--ink); box-shadow: 0 0 0 1px var(--tile-border), 0 1px 2px rgba(0, 0, 0, 0.06); }
 /* Searching, the best match leads instead. */
 .mdx-sort:disabled { opacity: 0.45; }
+/* Kinds, then 18+: a dot each that lights when it's on, as the genre tiles do. */
+.mdx-dots { flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: var(--fill); }
+.mdx-dot { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; transition: color 140ms ease; }
+.mdx-dot:hover { color: var(--ink); }
+.mdx-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mdx-dot[aria-pressed="true"] { color: var(--ink); }
+.mdx-led { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--tile-border-hover); transition: background-color 140ms ease, box-shadow 140ms ease; }
+.mdx-dot[aria-pressed="true"] .mdx-led { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.mdx-rule { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--tile-border); }
+/* A series page's language. */
 .mdx-lang { flex: none; }
 .mdx-lang select {
   height: 38px;
@@ -136,20 +148,17 @@
   appearance: none;
   font: var(--ui-w) 13px/1 var(--ui);
   color: var(--ink);
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .mdx-lang select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* The dots and the language keep together, on the right while there's room. */
-.mdx-right { flex: none; display: flex; align-items: center; gap: 12px; margin-left: auto; }
-/* Kinds, then 18+: a dot each that lights when it's on, as the genre tiles do. */
-.mdx-dots { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: var(--fill); }
-.mdx-dot { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; font: var(--ui-w) 13px/1 var(--ui); color: var(--ink-2); white-space: nowrap; transition: color 140ms ease; }
-.mdx-dot:hover { color: var(--ink); }
-.mdx-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.mdx-dot[aria-pressed="true"] { color: var(--ink); }
-.mdx-led { flex: none; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--tile-border-hover); transition: background-color 140ms ease, box-shadow 140ms ease; }
-.mdx-dot[aria-pressed="true"] .mdx-led { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.mdx-rule { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--tile-border); }
+/* The languages, boxed as high as the dots, their menu hung from the right edge. */
+.mdx-langs { flex: none; }
+.mdx-langs .groups-drop { max-width: 240px; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); font: var(--ui-w) 13px/1 var(--ui); }
+.mdx-langs .groups-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mdx-langs .groups-drop:focus-visible .groups-name { text-decoration: none; }
+.mdx-langs .groups-menu { left: auto; right: 0; }
+.mdx-langs .langs-list { max-height: min(340px, 50vh); }
 /* Where the line goes on past an edge, it fades out there. */
 .mdx-row.is-more-r { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .mdx-row.is-more-l { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
@@ -321,10 +330,11 @@
 .mds-rel-row .mdx-title { font-size: 20px; }
 
 @media (max-width: 720px) {
-  /* The line slides from one edge of the screen to the other. */
-  .mdx-row { margin-inline: -16px; padding-inline: 16px; }
+  /* The line slides from the edge of the screen to the languages. */
+  .mdx-row { margin-left: -16px; padding-left: 16px; }
   .mdx-sort { padding: 0 10px; }
   .mdx-lang select { max-width: 170px; }
+  .mdx-langs .groups-drop { max-width: 146px; }
   /* Three across on a phone, as manga apps have them. */
   .mdx-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 10px; }
   .mdx-title { font-size: 20px; }
@@ -374,17 +384,20 @@
 @media (prefers-reduced-motion: reduce) {
   .sk { animation: none; }
 }
-/* The languages over the list (LanguagePick), in the library's dropdown look (gallery/groups.css). */
+/* The languages picked (LanguagePick), in the library's dropdown look (gallery/groups.css). */
+.langs .groups-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.langs-menu { width: 260px; max-width: calc(100vw - 32px); }
+.langs-list { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; }
+.langs-asked { color: var(--ink-2); }
+/* Over the Sources window's list. */
 .srcs-top { margin: 0 0 8px; }
 .srcs-langs .groups-drop { font: var(--ui-w-strong) 14px/1 var(--ui); }
 /* One column as wide as the menu: the Request field would otherwise widen it past the edge. */
-.srcs-langs-menu { width: 300px; max-width: calc(100vw - 64px); grid-template-columns: minmax(0, 1fr); }
-.srcs-langs-list { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
-.srcs-lang-asked { color: var(--ink-2); }
-.srcs-langs-menu .rq-ask { margin-top: 4px; }
+.srcs-langs .langs-menu { width: 300px; max-width: calc(100vw - 64px); grid-template-columns: minmax(0, 1fr); }
+.srcs-langs .rq-ask { margin-top: 4px; }
 /* The smallest phones: the menu out to the window's edges, the field and its button a little smaller. */
 @media (max-width: 359px) {
-  .srcs-langs-menu { max-width: calc(100vw - 44px); }
-  .srcs-langs-menu .at-new input { padding: 0 10px; font-size: 13px; }
-  .srcs-langs-menu .at-new .btn { padding: 0 12px; font-size: 13px; }
+  .srcs-langs .langs-menu { max-width: calc(100vw - 44px); }
+  .srcs-langs .at-new input { padding: 0 10px; font-size: 13px; }
+  .srcs-langs .at-new .btn { padding: 0 12px; font-size: 13px; }
 }

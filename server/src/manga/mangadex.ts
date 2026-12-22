@@ -1,6 +1,7 @@
 import {
   ADULT_RATINGS,
   KNOWN_KINDS,
+  langsIn,
   MANGA_KINDS,
   MANGA_LAST_OFFSET,
   MANGA_PAGE,
@@ -181,6 +182,9 @@ export function askable(q: string): string {
   const plainer = q.replace(/[<>]/g, ' ');
   return plainer.replace(/\s+/g, ' ').trim();
 }
+
+/** The only codes MangaDex takes for a language. Sites have some in others: fil, ceb. */
+const DEX_LANG = /^[a-z]{2}(-[a-z]{2})?$/;
 
 /** What a search asks MangaDex, but for where in its results. */
 interface Ask {
@@ -470,7 +474,11 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
     );
 
   /** One lot of MangaDex's results, kept a while. */
-  function list(a: Ask, offset: number) {
+  async function list(a: Ask, offset: number) {
+    const langs = langsIn(a.lang);
+    const listed = langs.filter((l) => DEX_LANG.test(l));
+    // It has nothing in the languages asked, and would refuse the ask.
+    if (langs.length > 0 && listed.length === 0) return { data: [], total: 0 };
     let rating = a.adult ? 'adult' : 'safe';
     let ratings = a.adult ? ALL : SAFE;
     if (a.adultOnly) {
@@ -507,7 +515,7 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
           includedTagsMode: includedMode,
           excludedTags: excluded,
           excludedTagsMode: 'OR',
-          availableTranslatedLanguage: a.lang ? [a.lang] : undefined,
+          availableTranslatedLanguage: listed.length > 0 ? listed : undefined,
           originalLanguage: from.only,
           excludedOriginalLanguage: from.not,
           hasAvailableChapters: 'true',
@@ -593,20 +601,31 @@ export function makeMangaDex(opts: MangaDexOptions): MangaDex {
     return v.ok;
   }
 
-  /** The series' card, when every chapter of it can be read here. */
-  async function readableCard(m: RawManga, lang: string | undefined): Promise<MangaCard | null> {
-    let readIn = lang ?? null;
-    if (!readIn) readIn = readingLanguage(m);
-    if (!readIn) return null;
-    try {
-      const ok = await readable(m, readIn);
-      if (!ok) return null;
-    } catch (e) {
-      // Taken down since the list was made.
-      if (e instanceof ApiError && e.code === 'manga_not_found') return null;
-      throw e;
+  /** The languages to try a series in, for a search in lang: the one asked, or those of several it's listed in. */
+  function languagesFor(m: RawManga, lang: string | undefined): string[] {
+    const asked = langsIn(lang);
+    if (asked.length === 1) return asked;
+    if (asked.length > 1) {
+      const has = card(m).langs;
+      return asked.filter((l) => has.includes(l));
     }
-    return { ...card(m), readIn };
+    const any = readingLanguage(m);
+    if (any === null) return [];
+    return [any];
+  }
+
+  /** The series' card, when every chapter of it can be read here, in the first of the languages asked it can. */
+  async function readableCard(m: RawManga, lang: string | undefined): Promise<MangaCard | null> {
+    for (const readIn of languagesFor(m, lang)) {
+      try {
+        if (await readable(m, readIn)) return { ...card(m), readIn };
+      } catch (e) {
+        // Taken down since the list was made.
+        if (e instanceof ApiError && e.code === 'manga_not_found') return null;
+        throw e;
+      }
+    }
+    return null;
   }
 
   /** MangaDex@Home asks for every page fetched from it, so it can tell which of its servers work. */

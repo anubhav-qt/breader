@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { remoteOf } from '../../books/remote';
-import { readMangaPrefs } from '../../lib/mangadex';
+import { isGone } from '@breader/shared/extensions';
+import { remoteOf, type Remote } from '../../books/remote';
 import { readLocal, writeLocal } from '../../lib/store';
 import { keptAsPlaces, keptPlaces, sharpestColour, urlOf, type Place } from './copies';
 
@@ -36,7 +36,7 @@ function readCopies(): Record<string, ColourCopy> {
   const out: Record<string, ColourCopy> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [id, c] of Object.entries(raw)) {
-    if (isCopy(c)) out[id] = c;
+    if (isCopy(c) && !isGone(c.id)) out[id] = c;
   }
   return out;
 }
@@ -94,11 +94,17 @@ export function useColoured(copy: ColourCopy | null): boolean {
   return isColoured(copy);
 }
 
+/** What a place goes by here: its id, and for a MangaDex series not in English its language, as a colour copy is in one language too. */
+function placeId(w: Remote): string {
+  if (w.kind === 'mangadex' && w.lang !== 'en') return `${w.key}:${w.lang}`;
+  return w.key;
+}
+
 /** A series' places' ids, by the url it's read from: its own place's first, then those filling in. */
 export function placeIds(url: string | undefined): string[] {
   const w = remoteOf(url);
   if (!w) return [];
-  return [w.key, ...w.also.map((a) => a.key)];
+  return [placeId(w), ...w.also.map(placeId)];
 }
 
 /** The colour copy noted for a series, by its places' ids; none when it's read from that copy already. */
@@ -107,7 +113,7 @@ export function colourCopyFor(ids: string[]): ColourCopy | null {
   for (const id of ids) {
     const c = copies[id];
     if (!c) continue;
-    if (c.id === ids[0]) return null;
+    if (placeIds(c.url)[0] === ids[0]) return null;
     return c;
   }
   return null;
@@ -120,8 +126,9 @@ export function colourCopyFor(ids: string[]): ColourCopy | null {
 export function noteColourCopy(ids: string[], copy: ColourCopy) {
   const next = { ...copies };
   let changed = false;
+  const own = placeIds(copy.url)[0];
   for (const id of ids) {
-    if (id === copy.id) continue;
+    if (id === own) continue;
     const had = next[id];
     if (had && had.id === copy.id && had.url === copy.url) continue;
     next[id] = copy;
@@ -155,15 +162,15 @@ export function useColourCopy(url: string | undefined, ask = true): ColourCopy |
     const w = remoteOf(url);
     if (!w) return;
     let live = true;
-    // Read already, it's in a library: an 18+ one's places are its own to ask.
-    const prefs = { ...readMangaPrefs(), adult: true };
-    let lang = prefs.lang || 'en';
+    // The walk looks in English, so a site's series it has places for is read in English.
+    let lang = 'en';
     let place: Parameters<typeof keptPlaces>[0] = { kind: 'source', card: { id: w.key } };
     if (w.kind === 'mangadex') {
       lang = w.lang;
       place = { kind: 'mangadex', card: { id: w.series } };
     }
-    keptPlaces(place, prefs).then(
+    // Read already, it's in a library: an 18+ one's places are its own to ask.
+    keptPlaces(place, true, lang).then(
       (saved) => {
         if (!live || !saved) return;
         const copy = colourCopyOf(keptAsPlaces(saved, lang), lang);

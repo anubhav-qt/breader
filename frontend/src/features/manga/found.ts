@@ -1,5 +1,6 @@
 import { seriesOf, shownKind, type MangaFound, type MangaKind } from '@breader/shared/manga';
 import { kindName, mangadex, RATING_NAME, sources, STATUS_NAME } from '../../lib/mangadex';
+import { byPicked } from './pageLang';
 
 /*
  * The same series found in several places, or twice in one, is one entry: one card in Browse, its
@@ -27,9 +28,15 @@ export interface EntryView {
   adult: boolean;
 }
 
-/** What a search found, as cards: each series joins the first card it's the same series as, in order. */
-export function entriesOf(items: MangaFound[]): Entry[] {
-  return seriesOf(items).map((found) => ({ key: found[0].card.id, found }));
+/**
+ * What a search found, as cards: each series joins the first card it's the same series as, in order.
+ * picked: the languages picked (MangaPrefs.lang); a card found in several opens in the one liked best.
+ */
+export function entriesOf(items: MangaFound[], picked = ''): Entry[] {
+  return seriesOf(items).map((same) => {
+    const found = byPicked(same, picked);
+    return { key: found[0].card.id, found };
+  });
 }
 
 function coverOf(f: MangaFound): EntryView['cover'] {

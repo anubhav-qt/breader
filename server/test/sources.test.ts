@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import sharp from 'sharp';
-import { MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
+import { GONE_SOURCES, MOST_OFF_LENGTH, namesIn, namesOf, newLibraryKey, sameSeries, seriesName, type AniCard, type MangaFound, type MangaKind } from '@breader/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import type { ReaderSources } from '../src/extensions/sources.ts';
@@ -373,7 +373,7 @@ describe('one search everywhere', () => {
     const kinds = r.body.items.map((x: MangaFound) => x.kind);
     expect(kinds).toEqual(['source', 'source', 'mangadex', 'source', 'mangadex']);
     // Its site never says its kind: MangaDex's copy of it does.
-    expect(r.body.items[1].card).toEqual({ id: sid(1), title: 'Omniscient Reader’s Viewpoint', cover: `/v1/manga/source/${sid(1)}/cover`, status: 'ongoing', adult: false, side: false, kind: 'manga' });
+    expect(r.body.items[1].card).toEqual({ id: sid(1), title: 'Omniscient Reader’s Viewpoint', cover: `/v1/manga/source/${sid(1)}/cover`, status: 'ongoing', readIn: 'en', adult: false, side: false, kind: 'manga' });
     expect(r.body.items[2].card.kind).toBe('manga');
     // Every place had nothing more.
     expect(r.body.next).toBeNull();
@@ -632,6 +632,12 @@ describe('one search everywhere', () => {
     expect(shown((await b.get('/v1/manga/search?lang=en')).body)).toEqual(['Asura Scans: In English']);
     expect(shown((await b.get('/v1/manga/search?lang=pt-br')).body)).toEqual(['Leitura: Em português']);
     expect(shown((await b.get('/v1/manga/search')).body).sort()).toEqual(['Asura Scans: In English', 'Leitura: Em português']);
+    // Several at once: each one's sources, every series saying which it's in; a site's own code for one counts.
+    const both = (await b.get('/v1/manga/search?lang=en,pt-BR'.toLowerCase())).body;
+    expect(shown(both).sort()).toEqual(['Asura Scans: In English', 'Leitura: Em português']);
+    expect(both.items.map((x: { card: { readIn?: string } }) => x.card.readIn).sort()).toEqual(['en', 'pt-br']);
+    expect(shown((await b.get('/v1/manga/search?lang=ko,ja')).body)).toEqual([]);
+    expect((await b.get('/v1/manga/search?lang=en,,ko')).status).toBe(400);
     // Suwayomi's own folder is never looked in.
     expect(sw.calls.filter((c) => c.op === 'search').map((c) => c.source)).not.toContain('0');
   });
@@ -782,6 +788,17 @@ describe('a search nothing goes by', () => {
 });
 
 describe('a series from a source', () => {
+  it('says which language a series is in, and nothing of one on a source for many', async () => {
+    const { b, sw } = await setup();
+    sw.state.sources.push({ id: '66', name: 'Everywhere', lang: 'all', isNsfw: false, supportsLatest: true });
+    sw.state.series = [
+      { id: 1, source: '55', title: 'Em português' },
+      { id: 2, source: '66', title: 'Anywhere' },
+    ];
+    expect((await b.get(`/v1/manga/source/${sid(1, '55')}`)).body.readIn).toBe('pt-br');
+    expect((await b.get(`/v1/manga/source/${sid(2, '66')}`)).body).not.toHaveProperty('readIn');
+  });
+
   it('opens a Suwayomi series, its chapters and pages, pages for signed-in readers only and kept', async () => {
     const { b, app, sw } = await setup();
     sw.state.series = [
@@ -797,6 +814,7 @@ describe('a series from a source', () => {
       title: 'Read me',
       cover: `/v1/manga/source/${sid(7)}/cover`,
       status: 'ongoing',
+      readIn: 'en',
       adult: false,
       side: false,
       kind: null,
@@ -1606,6 +1624,21 @@ describe('a reader’s own sources', () => {
     const never = await b.get(`/v1/manga/source/${seriesId('11', '/never')}/places`);
     expect(never.status).toBe(200);
     expect(never.body.saved).toBeNull();
+  });
+
+  it('gives no place on a source taken away from everyone', async () => {
+    const { b, manga } = await withOwn();
+    const place = (id: string) => {
+      const card = { id, title: 'Omniscient', cover: null, status: null, adult: false, side: false, kind: 'manhwa' };
+      return { found: { kind: 'source', source: 'Any', card, keys: [], stems: [], people: [], edition: null } as unknown as MangaFound, copies: null };
+    };
+    const asura = seriesId('11', '/omniscient');
+    const gone = seriesId(GONE_SOURCES[0].id, '/omniscient');
+    manga.keepPlaces({ lang: 'en', places: [place(gone), place(asura)] });
+    const r = await b.get(`/v1/manga/source/${asura}/places`);
+    expect(r.body.saved.places.map((p: { found: MangaFound }) => p.found.card.id)).toEqual([asura]);
+    const kept = await manga.placesOf(asura);
+    expect(kept?.places.map((p) => p.found.card.id)).toEqual([asura]);
   });
 
   it('never leaves a reader’s own source out by its being off', async () => {
