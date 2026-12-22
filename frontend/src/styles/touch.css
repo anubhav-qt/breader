@@ -1,0 +1,47 @@
+/*
+ * Small buttons under a finger. They look as they did: each one's place to tap is grown past its
+ * edge, to 44px where there's room, by an unseen box of its own. --grow is how far (as inset has
+ * it: top, right, bottom, left). Beside another button it stops halfway, so neither takes the other's taps.
+ */
+@media (pointer: coarse) {
+  :where(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b) {
+    position: relative;
+  }
+  :is(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b)::before {
+    content: "";
+    position: absolute;
+    inset: var(--grow);
+  }
+
+  /* The library's header, its Books and Manga, and its headings. */
+  .hdr-icon, .lpk-btn { --grow: -4px -1px; }
+  .ls-tab, .ls-plus { --grow: -3px -2px; }
+  .groups-drop { --grow: -9px -6px; }
+  .groups-icon { --grow: -6px; }
+  .shelf-arrow { --grow: -7px -3px; }
+
+  /* On a cover, where a miss opens the book. */
+  .tile-tools > * { --up: calc((var(--tool, 30px) - 44px) / 2); --grow: var(--up) -2px; }
+  .tile-tools > :first-child { --grow: var(--up) -2px var(--up) -9px; }
+  .tile-tools > :last-child { --grow: var(--up) -9px var(--up) -2px; }
+  .tile-tools > :only-child { --grow: var(--up) -9px; }
+
+  .mdx-sort { --grow: -6px 0; }
+  .mds-more { --grow: -14px -7px -17px; }
+  .hint-go { --grow: -6px -3px; }
+  .hint-x { --grow: -6px; }
+
+  /* The reader's top line. */
+  .i3-mid { --grow: -7px 0; }
+  .i3-side { --grow: -7px -13px -7px -8px; }
+  .i3-ends > .i3-side { --grow: -8px -1px; }
+  .i3-ends > .i3-side:first-child { --grow: -8px -1px -8px -12px; }
+  .i3-ends > .i3-side:last-child { --grow: -8px -12px -8px -1px; }
+
+  /* And its play row. */
+  .pl-icon { --grow: -2px -1px; }
+  .pl-dropup-b { --grow: -5px 0; }
+  .pl-skip { --grow: -2px -1px -2px -10px; }
+  .pl-skip:last-child { --grow: -2px -10px -2px -1px; }
+  .pl-speed .pl-skip { --grow: -2px -9px; }
+}

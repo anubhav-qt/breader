@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/global.css';
+import './styles/touch.css';
 import App from './App.tsx';
 import { AppStopped } from './components/AppStopped';
 import { Boundary } from './components/Boundary';
