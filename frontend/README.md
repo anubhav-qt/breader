@@ -1,48 +1,49 @@
-# Breader frontend
+# Breader's app
 
-React 19 + Vite 6 + TypeScript. Motion (`motion/react`) handles every animation, using the three springs from the design spec (`src/lib/springs.ts`).
+React 19, Vite 6 and TypeScript, built into plain files that Cloudflare Pages serves. How the whole of Breader fits together: `../CLAUDE.md`.
+How to help: `../.github/CONTRIBUTING.md`.
 
-```bash
-npm install
-npm run dev        # http://localhost:5173
-npm run build
+```sh
+npm install                   # at the repository's root: the app, the server and what they share
+npm run web                   # http://localhost:5173, reloading as you edit
+npm run stack                 # the local server, for syncing, accounts, manga search and sharing (Docker)
+npm test -w frontend          # unit tests
+npm run lint -w frontend
+npm run build -w frontend     # the type check, then the build into dist/
+npm run test:browser          # a reader's journeys in a real browser (e2e/)
 ```
 
-## What works
+With no server the app still works: books, places and settings live in the browser (IndexedDB, `src/lib/store.ts`), and the server keeps a
+copy of them for the reader's other devices (`src/data/sync.ts`).
 
-- **Library.** The 9 most recent books form a bento block, arranged differently for each count from 1 to 9 so there are never gaps. Everything else sits below as a wall of justified rows, grouped by week and month.
-- **Progress is colour.** A card starts in the page's own colour with a contrasting hairline. As you read, the book's colour spreads over it in blots placed per book. They are scaled so the coloured share of the card matches the share read (`features/gallery/blots.ts`). The card is drawn twice, once in page colours and once in book colours masked to the blots, so text stays legible.
-- **Cards.** Titles take at most two lines, then an ellipsis; resting the pointer on a shortened title for half a second shows the full name (`features/gallery/TitleHint.tsx`). A title shrinks until its longest word fits, so words never break. Every card wide enough ends on the line where you stopped, in one style. Only the two most recent books show their cover, uncropped.
-- **Theme.** The interface is pure white or pure black with no accent colour; the only colour on screen is the books'.
-- **Card edits.** The corner button on every card opens a popover to rename the book, pick one of 14 solid colours, or add it to favourites. Colours are theme-aware tokens in `styles/tokens.css`.
-- **Adding.** Use Add book in the header (or the centred button when the library is empty), or drop files anywhere on the library. Drops go straight into the tab you're on.
-- **Reader.** Left rail with Contents and Appearance. Book and Modern styles, pages or scroll, two-page spreads on wide windows, five themes, five typefaces, size, spacing, margins and justification. Your position is saved as (section, block, character), so it survives any reflow.
-- **Formats.** EPUB (JSZip), plain text (with Project Gutenberg cleanup), Markdown, pasted text, and PDF (pdf.js).
-
-## Preview bar (bottom left, development only)
-
-- `Live`: your real data. Six public-domain samples are seeded on first run.
-- `Empty`, `1 book`, `6 books`, `45 books`: placeholder libraries for checking layouts.
-- `auto`, `light`, `dark`: force the app theme.
-- `reset`: clear this browser's Breader data and reload.
-
-Both settings are kept in the URL (`?preview=many&theme=dark`), so a link reproduces a state.
-
-## Not real yet
-
-There is no backend. Books, positions and the key live in this browser's IndexedDB (`src/lib/store.ts`). The key and the Shared Library only behave for real once the server exists. See `../TODO.md`.
-
-## Layout
+## Where things are
 
 ```
+index.html             the app's page; admin.html the owner's; anilist, mal and mangabaka.html a tracker login's way back
+public/                the service worker (sw.js), icons, the privacy page, sample books, the voices' samples
+scripts/               build steps (voice files, the panel model, the list of files kept offline) and the scripts behind THIRD_PARTY.md and docs/api.md
 src/
-  App.tsx              routing, open transition, drag-and-drop, dialogs
-  books/               parsers (epub, text, markdown, pdf), sanitising, loading
-  data/                sample and placeholder libraries, useLibrary (persistence)
-  features/gallery/    Gallery (Recent bento + wall), Tile, blots (progress fill), EditPopover, layouts/
-  features/reader/     Reader, FlowView (pagination and positions), PdfView, Rail, Panels, settings
-  features/add/        AddBook flow, KeyDialog
-  components/          Header, Logo, Modal, Toast, PreviewBar, icons
-  lib/                 springs, store, formatting, key generation
-public/samples/        bundled public-domain books from Project Gutenberg
+  App.tsx              the pages, opening a book, drops, dialogs
+  books/               reading each kind of file (EPUB, PDF, text, Markdown, CBZ), cleaning it, places in it
+  data/                the library on this device, sync, shared libraries
+  features/gallery/    the library: Recent, shelves, cover cards, a book's menu
+  features/reader/     the reader: words, PDF and manga; reading aloud (voice/), panels, its bar and boxes (chrome/)
+  features/manga/      Browse, a series' page, sources, chapters kept offline
+  features/shared/     shared libraries and Public
+  features/lists/      importing from and syncing with AniList, MyAnimeList and MangaBaka
+  features/audiobook/  audiobooks, made on the device
+  features/            the rest by name: account, add, ai, design, feedback, guide, keys, news
+  admin/               the owner's page
+  components/          what more than one place uses: look here before making a new one
+  lib/                 the API and which server to ask, storage, routes, small helpers
+  styles/              colours and sizes (tokens.css), fonts
 ```
+
+Tests sit beside what they test (`*.test.ts`).
+
+## Working on it
+
+- In development a small bar at the bottom left swaps the library for a made-up one (empty, 1 book, 50 books and so on), forces light or
+  dark, and clears this browser's Breader. It's in the address too: `?preview=many&theme=dark`.
+- `/admin.html?demo` is the owner's page on a pretend server.
+- Which servers a build asks is set as it's built: the `VITE_` names, in `../infra/README.md`.

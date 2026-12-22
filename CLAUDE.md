@@ -10,7 +10,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - `ai/` the AI marker, panel model, voices tooling.
 - `infra/` compose files, `ship.sh`, `update.sh`, and `README.md`: how production runs.
 - `docs/adr/` big decisions. `TODO.md` small ones and later work.
-- `backend-design.html`, `design-spec.html` the original designs.
+- `docs/history/` the original designs (`backend-design.html`, `design-spec.html`) and finished research.
 
 ## How it runs today
 

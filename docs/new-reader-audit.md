@@ -3,7 +3,7 @@
 Friends trying Breader for the first time, not logged in, kept hitting bugs. This file lists what a
 fresh visit finds, and how to test one.
 
-## Done (not committed)
+## Done (108b80e)
 
 - Tips are off for a device with no guide settings yet (`features/guide/seen.ts`, `first()`), test in
   `seen.test.ts`.

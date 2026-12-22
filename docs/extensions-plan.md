@@ -1,6 +1,7 @@
 # Readers' own manga sources (extensions): plan
 
-A reader asked for more sources than MangaFire. This is the plan; nothing is built yet.
+A reader asked for more sources than MangaFire. This was the plan; it's built and live (deea026,
+9dcffe0, 1773ce0).
 
 ## What we know (checked 2026-12-05)
 
@@ -106,7 +107,7 @@ A reader asked for more sources than MangaFire. This is the plan; nothing is bui
 2. Done 2026-12-05: the B picker in Browse (`features/manga/SourcesPicker.tsx`, `sources.ts`).
    2026-12-10: Breader's Default Sources on top in one group, each one able to be turned off (`off=`).
 3. The admin page redesigned whole, the sources view in it: the owner says what they want first.
-4. Done 2026-12-06, not shipped: Suwayomi's memory cap, the test Suwayomi on (`suwayomi-trial`), the walk's
+4. Done 2026-12-06 (9dcffe0): Suwayomi's memory cap, the test Suwayomi on (`suwayomi-trial`), the walk's
    archive from 50 GB to 100 GB (`mangaArchiveMb`), and the ThinkPad's updater bringing in `compose.yml`
    changes by itself (`follow`, `infra/update.sh`), so the visit after this ship is the last.
 5. A full test, then ship.

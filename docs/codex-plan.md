@@ -1,6 +1,6 @@
 # Plan: research, web search and music on Codex
 
-Status: steps 1 to 4 built on branch `feat/codex`, not shipped. Written 2026-11-25.
+Status: built and live. Written 2026-11-25; the decisions changed on 2026-11-26, below. How it works now: `CLAUDE.md`.
 
 ## Why it stopped
 
