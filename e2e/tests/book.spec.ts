@@ -104,6 +104,50 @@ test('a book opens at the same words after a reload, and after the letters grow'
   await expect.poll(() => onScreen(page, place)).toBe(true);
 });
 
+/** When this browser's one book was last read, as kept here: the later of two devices' places wins by it. */
+const lastRead = (page: Page) => page.evaluate(() => new Promise<number>((resolve) => {
+  const opening = indexedDB.open('breader');
+  opening.onsuccess = () => {
+    const db = opening.result;
+    const asked = db.transaction('kv').objectStore('kv').get('reads');
+    asked.onsuccess = () => {
+      const [read] = Object.values(asked.result as Record<string, { lastOpened: number }>);
+      db.close();
+      resolve(read.lastOpened);
+    };
+  };
+}));
+
+test('a book opens at the same words when its font comes after it, and isn’t read anew by that', async ({ page }) => {
+  await addBook(page);
+  await openBook(page);
+  await settled(page);
+  let place = '';
+  for (let i = 0; i < 2; i += 1) place = await turned(page, () => next(page));
+
+  // Places are saved a moment after the turn.
+  await page.waitForTimeout(1000);
+  const readAt = await lastRead(page);
+
+  let letFontCome = () => {};
+  const fontMayCome = new Promise<void>((resolve) => { letFontCome = resolve; });
+  await page.route(/Dongle.*\.woff2$/, async (route) => {
+    await fontMayCome;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: 'commit' });
+  // In the stand-in font, the page that has those words starts earlier.
+  await expect.poll(() => firstWord(page)).not.toBeNull();
+  expect(await settled(page)).not.toBe(place);
+  letFontCome();
+  await expect.poll(() => firstWord(page)).toBe(place);
+  await page.waitForTimeout(1000);
+  expect(await lastRead(page)).toBe(readAt);
+
+  await turned(page, () => next(page));
+  await expect.poll(() => lastRead(page)).toBeGreaterThan(readAt);
+});
+
 for (const width of [1100, 375]) {
   test(`the toast after a jump covers none of the page’s words, ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 760 });

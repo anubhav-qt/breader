@@ -217,6 +217,18 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
     return () => fonts.removeEventListener('loadingdone', bump);
   }, []);
 
+  // Safari never fires `loadingdone`, and says `loading` again after every turn. So fonts still on their
+  // way as the book opens are waited for by themselves.
+  useEffect(() => {
+    const fonts = document.fonts;
+    if (!fonts || fonts.status !== 'loading') return;
+    let live = true;
+    void fonts.ready.then(() => {
+      if (live) setFontTick((t) => t + 1);
+    });
+    return () => { live = false; };
+  }, []);
+
   /** Paged, only its paragraphs take the chapter's direction: the pages themselves go on to the right. */
   const dir = book.sections[section]?.dir;
   const html = useMemo(() => ({ __html: book.sections[section]?.html ?? '' }), [book, section]);

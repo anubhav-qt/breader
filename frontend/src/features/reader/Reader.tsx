@@ -601,6 +601,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     lastAt.current = l.progress;
     if (moved > 0 && moved <= 1500) wordsRead.current += Math.round(moved);
     const pos = { section: l.section, block: l.block, offset: l.offset };
+    const stayed = !first && samePos(pos, herePos.current ?? undefined);
     herePos.current = pos;
     const place = { ...withChaptersRead({ pos, progress: l.progress, line: l.line }, book), screen: l.screen };
     let before = marker.get();
@@ -614,6 +615,8 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     atMark.current = false;
     let lastOpened = Date.now();
     if (first && savedAt.current && !picked.current) lastOpened = savedAt.current;
+    // The page set again around the same words, as its font comes, isn't reading on either.
+    if (stayed) lastOpened = savedAt.current;
     picked.current = false;
     savedAt.current = lastOpened;
     onSave({ pos, progress: l.progress, line: l.line, lastOpened, words: book.words, wordsRead: wordsRead.current, mark });
