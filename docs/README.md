@@ -1,6 +1,25 @@
 # Docs
 
-One line for each. The map of the whole codebase is `CLAUDE.md`; small and later work is `TODO.md`.
+One line for each. The map of the whole codebase is `CLAUDE.md`, and each area's facts are in `areas/`; small and later work is `TODO.md`.
+
+## Areas
+
+How each part works today. Read the one you're about to change, and update it with the change.
+
+- [areas/servers.md](areas/servers.md): the servers, how the app picks one, images, addresses from outside.
+- [areas/sync-and-data.md](areas/sync-and-data.md): the database and its copies, push and pull, new tables and fields.
+- [areas/manga-search.md](areas/manga-search.md): Browse's search, a series' kind, which copies are one series.
+- [areas/manga-reading.md](areas/manga-reading.md): the walk, the best copy, a copy that's down, Coloured, downloads.
+- [areas/manga-sources.md](areas/manga-sources.md): readers' own sources, their trials and checks, the picker.
+- [areas/reader.md](areas/reader.md): opening a book, the notes over the page, keyboard shortcuts.
+- [areas/voices-and-panels.md](areas/voices-and-panels.md): reading aloud, languages, the engine, audiobooks, panels.
+- [areas/library.md](areas/library.md): Recent's heroes, the shelves, covers, 18+.
+- [areas/shared-and-public.md](areas/shared-and-public.md): shared libraries, the public feed, copies, Add to.
+- [areas/ai-marker.md](areas/ai-marker.md): marks, cast, music and notes, and which model is asked.
+- [areas/admin.md](areas/admin.md): the owner's page and readers' feedback.
+- [areas/trackers.md](areas/trackers.md): AniList, MyAnimeList and MangaBaka.
+- [areas/app.md](areas/app.md): offline, errors, addresses, crawlers, translation, the guide, What's new.
+- [areas/testing.md](areas/testing.md): the tests, golden sets and load tests.
 
 ## Running it
 
@@ -20,6 +39,7 @@ One line for each. The map of the whole codebase is `CLAUDE.md`; small and later
 - [sources-checked-2026-12-05.tsv](sources-checked-2026-12-05.tsv): the trial of the store's sources.
 - [large-books-plan.md](large-books-plan.md): how the marker finishes books too long for a model.
 - [new-reader-audit.md](new-reader-audit.md): what a first visit finds, and how to test one.
+- [evals.md](evals.md): the golden sets, and how to run one.
 - [voice-eval.md](voice-eval.md): the golden set for reading aloud.
 - [voice-natural-research.md](voice-natural-research.md): making Phonon read more naturally.
 

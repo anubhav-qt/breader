@@ -1,6 +1,6 @@
 # Plan: research, web search and music on Codex
 
-Status: built and live. Written 2026-11-25; the decisions changed on 2026-11-26, below. How it works now: `CLAUDE.md`.
+Status: built and live. Written 2026-11-25; the decisions changed on 2026-11-26, below. How it works now: `docs/areas/ai-marker.md`.
 
 ## Why it stopped
 

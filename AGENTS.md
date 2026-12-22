@@ -4,7 +4,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 
 ## Where things live
 
-- `CLAUDE.md`: architecture notes and project rules (imports this file).
+- `CLAUDE.md`: the map and the rules everywhere (imports this file).
+- `docs/areas/`: how each part works today. Read the one you're about to change.
 - `docs/plan.md`: the plan everyone agreed on.
 - `TODO.md`: small tasks and later work.
 - `docs/adr/`: one file per major decision, nothing smaller.
@@ -65,8 +66,8 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 
 ### Docs
 
-- Keep this file and `CLAUDE.md` alive: update with each change to code, docs,
-  `infra/README.md`, or ADRs, so a new session understands the project. Keep it short.
+- Update an area's file in `docs/areas/` with each change to it, and `infra/README.md` or
+  the ADR it touches, so a new session understands the project. Keep `CLAUDE.md` short.
 - Everything else goes in `docs/`.
 - ADRs only for major changes. Small ones and later work go in `TODO.md`.
 
