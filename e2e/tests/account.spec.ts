@@ -50,3 +50,11 @@ test('a reader makes an account, confirms it, logs out and gets the library back
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(card(page)).toBeVisible();
 });
+
+test('a Google login says why it was refused, and leaves nothing in the address', async ({ page }) => {
+  await page.goto('/?login=failed&error=account_not_linked');
+  await expect(page.getByText('This email’s account isn’t confirmed yet. Log in with its password and confirm it first.')).toBeVisible();
+  await expect(page).toHaveURL('/');
+  await page.goto('/?login=failed&error=access_denied');
+  await expect(page.getByText('Google login didn’t work.')).toBeVisible();
+});

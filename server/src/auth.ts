@@ -64,7 +64,8 @@ export function makeAuth(env: Env, db: Db) {
     },
     socialProviders: google ? { google: { clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET!, prompt: 'select_account' } } : {},
     account: {
-      // Logging in with Google on an email that already has a password joins the two.
+      // Logging in with Google on an email that already has a password joins the two, once that email is confirmed.
+      // Until then Better Auth refuses it (account_not_linked), as someone else may have signed up with the address.
       accountLinking: { enabled: true, trustedProviders: ['google'] },
     },
     session: { expiresIn: 90 * DAY, updateAge: DAY },

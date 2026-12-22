@@ -484,6 +484,7 @@ export default function App() {
     window.history.replaceState(window.history.state, '', url);
     if (q.reset) setLogin({ mode: 'reset', token: q.reset });
     else if (q.login === 'google') setLogin({ mode: 'entering' });
+    else if (q.login === 'failed' && q.error === 'account_not_linked') say('This email’s account isn’t confirmed yet. Log in with its password and confirm it first.');
     else if (q.login === 'failed') say('Google login didn’t work.');
     else if (q.verify) {
       const token = q.verify;

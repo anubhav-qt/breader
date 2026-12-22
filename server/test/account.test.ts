@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@breader/shared';
 import { libraries, libraryItems } from '../src/db/schema.ts';
 import type { Mail } from '../src/lib/mail.ts';
-import { book, browser, primary, push, registered } from './helpers.ts';
+import { makeApp } from '../src/app.ts';
+import { makeAuth } from '../src/auth.ts';
+import { book, browser, deps, env, primary, push, registered } from './helpers.ts';
 
 // Account emails go nowhere in tests; their links are kept here instead.
 const sent: Mail[] = [];
@@ -212,5 +214,49 @@ describe('accounts', () => {
     expect((await b.post('/v1/auth/sign-out')).status).toBe(200);
     expect((await link(b)).status).toBe(401);
     expect((await b.get('/v1/me')).status).toBe(200);
+  });
+});
+
+describe('logging in with Google', () => {
+  const withGoogle = { ...env, GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret' };
+  const app = makeApp({ ...deps, env: withGoogle, auth: makeAuth(withGoogle, primary.db) });
+  const inBrowser = () => browser(undefined, app);
+
+  /** Goes to Google and back as the owner of this address; gives where the app is opened again. */
+  async function google(b: B, address: string) {
+    const claims = { iss: 'https://accounts.google.com', aud: 'test-client', sub: `google-${address}`, email: address, email_verified: true, name: 'Reader', exp: Math.floor(Date.now() / 1000) + 600 };
+    const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url instanceof Request ? url.url : url).startsWith('https://oauth2.googleapis.com/token')) return real(url, init);
+      return Response.json({ access_token: 'access', token_type: 'Bearer', expires_in: 3600, id_token: `${part({ alg: 'none' })}.${part(claims)}.x` });
+    });
+    try {
+      const go = await b.post('/v1/auth/sign-in/social', { provider: 'google', callbackURL: 'http://localhost:5173/?login=google', errorCallbackURL: 'http://localhost:5173/?login=failed' });
+      const state = new URL(go.body.url).searchParams.get('state')!;
+      const back = await b.get(`/v1/auth/callback/google?code=code&state=${encodeURIComponent(state)}`);
+      expect(back.status).toBe(302);
+      return new URL(back.headers.get('location')!).searchParams;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it('is refused on an address signed up but never confirmed, as anyone may have signed up with it', async () => {
+    const address = await signUp(inBrowser());
+    const reader = inBrowser();
+    const refused = await google(reader, address);
+    expect(refused.get('login')).toBe('failed');
+    expect(refused.get('error')).toBe('account_not_linked');
+    expect((await link(reader)).status).toBe(401);
+  });
+
+  it('joins an address already confirmed', async () => {
+    const b = inBrowser();
+    const address = await signUp(b);
+    await b.get(`/v1/auth/verify-email?token=${encodeURIComponent(lastLink(address).searchParams.get('verify')!)}`);
+    const again = inBrowser();
+    expect((await google(again, address)).get('login')).toBe('google');
+    expect((await link(again)).body.account.email).toBe(address);
   });
 });
