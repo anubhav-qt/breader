@@ -14,7 +14,7 @@ import { chapterAt, chapterName, chaptersOf } from './chapters';
 import { ChapterBack } from './chrome/ChapterBack';
 import { AskLanguage } from './chrome/AskLanguage';
 import { OtherLanguage } from './chrome/OtherLanguage';
-import { readsInBrowser, setPickedLang, setReadsInBrowser } from './voice/lang';
+import { readsInBrowser, setPickedLang, setReadsInBrowser, textLang } from './voice/lang';
 import { InstrumentChrome } from './chrome/Instrument';
 import type { ChromeProps, PanelName } from './chrome/types';
 import { FlowView, type Loc, type Start, type ViewHandle } from './FlowView';
@@ -37,7 +37,7 @@ import { checkDevice } from './able';
 import { refreshSpeech } from './voice/server';
 import { mayReadOnServer, setCanLight, setVoicePrefs, spokenWpm, stepPace, stepRate, useVoicePrefs, voicePrefs } from './voice/prefs';
 import { useLoadState } from './voice/speaker';
-import { SIZE_MAX, SIZE_MIN, TWO_COLORS, mangaLookOf, panelled, scrollOnly, useNarrow, useReaderSettings, withMangaLook, type ThemeName } from './settings';
+import { SIZE_MAX, SIZE_MIN, TWO_COLORS, mangaLookOf, onlyScrolling, panelled, scrollOnly, useNarrow, useReaderSettings, withMangaLook, type ThemeName } from './settings';
 import { flash, readBook, type Found } from './search';
 import { useSleepWatch } from './sleep';
 import { keepStop, stopIn, type Stop } from './stops';
@@ -84,7 +84,13 @@ const samePos = (a: Position, b: Position | undefined) => !!b && a.section === b
 const MEDIA_KEYS: Record<string, 'play' | 'pause' | 'toggle'> = { MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause' };
 
 export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, aiElsewhere = false, onAi, onBook, series }: Props) {
-  const [settings, update] = useReaderSettings();
+  const [chosen, change] = useReaderSettings();
+  /** Its words run right to left, so it only scrolls. */
+  const leftward = book.kind === 'flow' && book.dir === 'rtl';
+  const [settings, update] = useMemo(() => {
+    if (leftward) return onlyScrolling(chosen, change);
+    return [chosen, change] as const;
+  }, [leftward, chosen, change]);
   // Each manga scrolls until a layout is picked for it, and keeps the one picked, for narrow screens
   // apart from wide ones. Only manga from Japan is read a panel at a time, and a manhwa or manhua is
   // only scrolled.
@@ -930,7 +936,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
         <main className="rd-stage" onTouchStart={onTouchStart} onTouchMove={onHandScroll} onTouchEnd={onTouchEnd} onWheel={onHandScroll} onClickCapture={onClickCapture} onPointerDown={onPointerDown} onClick={onClick} onContextMenu={(e) => { if (looking()) e.preventDefault(); }}>
           <h1 className="sr-only">{title || book.title}</h1>
           {book.kind === 'flow' ? (
-            <FlowView ref={view} book={book} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
+            <FlowView ref={view} book={book} lang={textLang(record, book.lang)} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
           ) : book.kind === 'manga' ? (
             <MangaView ref={view} book={book} layout={mangaLook.layout} dir={mangaLook.dir} width={mangaLook.width} pages={mangaLook.pages} start={start} onLocation={onLocation} onWidth={setPageW} onTap={tapPage} onGrow={onBook} tint={coloured ? tint : null} />
           ) : (

@@ -7,6 +7,7 @@ import { AiSwitch } from '../ai/AiStatus';
 import { countOf } from '../../books/category';
 import { coverOf, detectFormat, parseSource, titleFromName } from '../../books/load';
 import { isEmptyFile } from '../../books/empty';
+import { refusedWhy } from '../../books/refused';
 import { recordFromBook } from '../../books/record';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
@@ -104,7 +105,10 @@ export function BulkAdd({ files, defaultShared, knownSeries, nextColor, genreFor
           });
         } catch (e) {
           console.error(e);
-          if (live) update(id, { state: 'error', message: 'Breader couldn’t read this. It may be damaged or copy-protected.' });
+          const why = refusedWhy(e);
+          let message = 'Breader couldn’t read this. It may be damaged or copy-protected.';
+          if (why) message = `This book ${why}.`;
+          if (live) update(id, { state: 'error', message });
         }
       }
     })();

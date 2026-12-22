@@ -169,6 +169,8 @@ function setStatus(next: Partial<SyncStatus>) {
   watchers.forEach((w) => w(status));
 }
 api.onVia(() => setStatus({}));
+/** The last sync got no good answer: the server can't be reached, or failed. */
+export const serverAway = () => status.state === 'offline' || status.state === 'error';
 
 async function load(): Promise<SyncState> {
   return { ...fresh(), ...(await store.get<SyncState>(KEY)) };

@@ -1,7 +1,7 @@
 import { isLang, LANGS, type Lang } from '@breader/shared/voices';
 import type { BookRecord } from '../../../books/types';
 import { refreshLibrary, sharedLangOf, tokenForFile } from '../../../data/shelf';
-import { flush } from '../../../data/sync';
+import { flush, serverAway } from '../../../data/sync';
 import { recordNow } from '../../../data/useLibrary';
 import { readLocal, writeLocal } from '../../../lib/store';
 
@@ -12,9 +12,10 @@ import { readLocal, writeLocal } from '../../../lib/store';
  * reader is told, and may have it read by the browser's own voice for that language, where it has
  * one (browser.ts). The bundled samples are English.
  *
- * A book whose language can't be told (`und`: no model could be reached, or it has no words), or
- * whose file isn't on the server to tell it by, asks the reader: one of Phonon's languages, or
- * Other. Their answer is kept on this device, until the server tells one.
+ * A book whose language can't be told (`und`: no model answered, or it has no words), whose file
+ * isn't on the server to tell it by, or that has waited long enough, asks the reader: one of
+ * Phonon's languages, or Other. Their answer is kept on this device, and one the server tells later
+ * never undoes it: they may change it themselves.
  */
 
 export type Speaks =
@@ -34,17 +35,25 @@ export const OTHER = 'mis';
 
 export const ENGLISH: Speaks = { kind: 'voices', lang: 'en' };
 
-/** What a book speaks, from its record, and the reader's answer where its language can't be told. */
+/**
+ * The language to go by: the reader's own answer before the server's. Only Other gives way, to a
+ * language that has no voices here either: the server says which one it is.
+ */
+function codeOf(told: string | undefined, picked: string | undefined): string | undefined {
+  if (!picked) return told;
+  const named = !!told && told !== UNDETERMINED && !isLang(told);
+  if (picked === OTHER && named) return told;
+  return picked;
+}
+
+/** What a book speaks, from its record and the reader's answer, if they gave one. */
 export function speaksOf(b: Pick<BookRecord, 'source' | 'lang'>, picked?: string): Speaks {
   if (b.source === 'sample') return ENGLISH;
   // Read from a catalogue (remote), never a file of the server's to tell by.
   if (b.source === 'remote') return ENGLISH;
-  if (!b.lang) return { kind: 'waiting' };
-  let code = b.lang;
-  if (code === UNDETERMINED) {
-    if (!picked) return { kind: 'ask' };
-    code = picked;
-  }
+  const code = codeOf(b.lang, picked);
+  if (!code) return { kind: 'waiting' };
+  if (code === UNDETERMINED) return { kind: 'ask' };
   if (isLang(code)) return { kind: 'voices', lang: code };
   return { kind: 'other', code };
 }
@@ -65,8 +74,24 @@ export function langNow(b: Told): string | undefined {
   return undefined;
 }
 
+/**
+ * The language a book's words are marked as, for the browser: what's known of it here, else what its
+ * file says (`said`), which also tells its country ("pt-BR"). Undefined when neither does.
+ */
+export function textLang(b: Told, said?: string): string | undefined {
+  let code = codeOf(langNow(b), pickedLang(b.id));
+  if (b.source === 'sample') code = 'en';
+  if (!code || code === UNDETERMINED || code === OTHER) return said;
+  if (said?.split('-')[0].toLowerCase() === code) return said;
+  return code;
+}
+
 /** How often a book waiting for its language asks the server again. */
 export const WAIT_EVERY_MS = 3_000;
+/** The longest it waits before the reader is asked, while the server answers: telling one takes it a few seconds. */
+export const WAIT_AT_MOST_MS = 20_000;
+/** The same once the server isn't answering: it can't tell one. */
+export const WAIT_AWAY_MS = 5_000;
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -84,29 +109,33 @@ async function askAgain(b: Told) {
   if (token) await refreshLibrary(token, true).catch(() => {});
 }
 
+/** How long a book may wait for its language, as the server is now. */
+function waitAtMost(): number {
+  if (serverAway()) return WAIT_AWAY_MS;
+  return WAIT_AT_MOST_MS;
+}
+
 /**
  * What a book speaks, waiting while the server hasn't told its language yet and asking it again
- * every few seconds. A book whose file still isn't on the server once asked (a library with no
- * key, or a file that couldn't be sent) can't be told, so its reader is asked. Null once `live`
- * says to stop waiting.
+ * every few seconds. Its reader is asked once it has waited long enough, or at once when its file
+ * still isn't on the server (a library with no key, or a file that couldn't be sent). Null once
+ * `live` says to stop waiting.
  */
 export async function waitToBeTold(b: Told, live: () => boolean): Promise<Speaks | null> {
-  let speaks = speaksNow(b);
-  while (speaks.kind === 'waiting') {
+  const since = Date.now();
+  const waited = () => Date.now() - since;
+  while (live()) {
+    const now = speaksNow(b);
+    if (now.kind !== 'waiting') return now;
+    // The server may take long to answer, or never: the wait ends all the same.
+    await Promise.race([askAgain(b), pause(WAIT_AT_MOST_MS - waited())]);
+    const told = speaksNow(b);
     if (!live()) return null;
-    await askAgain(b);
-    speaks = speaksNow(b);
-    if (speaks.kind !== 'waiting') break;
-    if (!fileOnServer(b)) {
-      speaks = speaksOf({ ...b, lang: UNDETERMINED }, pickedLang(b.id));
-      break;
-    }
-    if (!live()) return null;
-    await pause(WAIT_EVERY_MS);
-    speaks = speaksNow(b);
+    if (told.kind !== 'waiting') return told;
+    if (!fileOnServer(b) || waited() >= waitAtMost()) return { kind: 'ask' };
+    await pause(Math.min(WAIT_EVERY_MS, waitAtMost() - waited()));
   }
-  if (!live()) return null;
-  return speaks;
+  return null;
 }
 
 /** A language's name in English, as the browser knows it ("Japanese"), or null for `und`, Other or one it doesn't know. */
@@ -139,7 +168,7 @@ export function setReadsInBrowser(book: string, on: boolean) {
 }
 
 /*
- * The reader's answer for a book whose language can't be told: kept on this device, by the book.
+ * The reader's answer for a book whose language couldn't be told: kept on this device, by the book.
  */
 const PICKED = 'breader.bookLang.v1';
 let picks = readLocal<Record<string, string>>(PICKED, {});
@@ -152,19 +181,10 @@ export function setPickedLang(book: string, code: string) {
   writeLocal(PICKED, picks);
 }
 
-/**
- * The language the reader gave for a book, while it's the one the book reads in: the server can't
- * tell one, or hasn't the file to tell it by. Null while the server is still to tell it, once it
- * tells a language, or when they gave none.
- */
+/** The language the reader gave for a book, where that's the one it reads in. Null when they gave none. */
 export function langByHand(b: Told): string | null {
   const picked = pickedLang(b.id);
-  if (!picked) return null;
-  const told = langNow(b);
-  if (told === UNDETERMINED) return picked;
-  if (told) return null;
-  // Not told yet: the pick counts only where the server can't tell it (waitToBeTold).
-  if (fileOnServer(b)) return null;
+  if (!picked || codeOf(langNow(b), picked) !== picked) return null;
   return picked;
 }
 

@@ -1,5 +1,6 @@
 import { countWords } from '../lib/format';
 import { openArchive } from './archive';
+import { BookRefused } from './refused';
 import { sanitize, WEB_PICTURE } from './sanitize';
 import type { FlowBook, Section, TocItem } from './types';
 
@@ -50,12 +51,43 @@ function seriesOf(opf: Document): FlowBook['series'] {
   return name ? { name, index: seriesNumber(named('calibre:series_index')) } : undefined;
 }
 
+/** How a shop's fonts are scrambled, by Adobe's way or the EPUB standard's: the book still reads, in Breader's fonts. */
+const SCRAMBLED_FONT = new Set(['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC']);
+const FONT_FILE = /\.(otf|ttf|ttc|woff2?|dfont)$/i;
+
+/** Whether anything but the book's fonts is encrypted, by its META-INF/encryption.xml: only the shop's own app opens it. */
+function isLocked(encryption: string): boolean {
+  const doc = new DOMParser().parseFromString(encryption, 'application/xml');
+  return byTag(doc, 'EncryptedData').some((data) => {
+    const method = byTag(data, 'EncryptionMethod').find((m) => m.parentElement === data)?.getAttribute('Algorithm') ?? '';
+    const file = byTag(data, 'CipherReference')[0]?.getAttribute('URI') ?? '';
+    return !SCRAMBLED_FONT.has(method) && !FONT_FILE.test(file);
+  });
+}
+
+/** The language the file says it's in, when that's a language's code ("pt-BR"). */
+function langOf(opf: Document): string | undefined {
+  const said = byTag(opf, 'language')[0]?.textContent?.trim().replace(/_/g, '-') ?? '';
+  if (!/^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(said) || /^und\b/i.test(said)) return undefined;
+  return said;
+}
+
+/** Which way a chapter's words run, where its file says so on its body or its html. */
+function saidDir(body: Element): 'rtl' | undefined {
+  const said = body.getAttribute('dir') ?? body.parentElement?.getAttribute('dir');
+  if (said?.toLowerCase() === 'rtl') return 'rtl';
+  return undefined;
+}
+
 /** The smallest image that counts as a picture for a cover, in bytes. */
 const MIN_PICTURE = 8 * 1024;
 
 export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string): Promise<FlowBook> {
   const zip = await openArchive(data);
   const read = zip.text;
+
+  const encryption = await read('META-INF/encryption.xml');
+  if (encryption && isLocked(encryption)) throw new BookRefused('is locked by its shop');
 
   const container = await read('META-INF/container.xml');
   if (!container) throw new Error('This EPUB has no META-INF/container.xml.');
@@ -150,7 +182,7 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
       a.setAttribute('href', '#');
       if (section !== undefined) a.setAttribute('data-href', `${section}${frag ? '#' + (anchors.get(`${target}#${frag}`) || '') : ''}`);
     }
-    return { title: '', html: sanitize(body.innerHTML), words: countWords(body.textContent || '') };
+    return { title: '', html: sanitize(body.innerHTML), words: countWords(body.textContent || ''), dir: saidDir(body) };
   });
 
   // Contents: the EPUB 3 nav document, or the EPUB 2 NCX.
@@ -222,6 +254,8 @@ export async function parseEpub(data: Blob | ArrayBuffer, fallbackTitle: string)
     toc,
     words: sections.reduce((n, s) => n + s.words, 0),
     cover,
+    lang: langOf(opf),
+    turnsLeftward: byTag(opf, 'spine')[0]?.getAttribute('page-progression-direction') === 'rtl',
     series: seriesOf(opf),
     subjects: byTag(opf, 'subject').flatMap((m) => m.textContent?.trim() || []),
     cleanup: () => urls.forEach((u) => URL.revokeObjectURL(u)),

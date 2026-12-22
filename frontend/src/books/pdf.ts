@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { BookRefused } from './refused';
 import type { PdfBook, TocItem } from './types';
 
 /** Rough words per PDF page, only used for time-left estimates. */
@@ -9,7 +10,10 @@ export async function openPdf(data: ArrayBuffer, fallbackTitle: string): Promise
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   // It would write code from the file's own sums and run it; the page's policy (scripts/siteHeaders.ts) forbids that.
-  const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise.catch((e: Error) => {
+    if (e.name === 'PasswordException') throw new BookRefused('is locked with a password');
+    throw e;
+  });
 
   const meta = await doc.getMetadata().catch(() => null);
   const info = (meta?.info ?? {}) as { Title?: string; Author?: string };

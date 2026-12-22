@@ -232,6 +232,7 @@ label.clbl { display: block; }
 @media (max-width: 639.98px) {
   .fv.is-scroll .fv-flow { max-width: calc(100% - 24px); }
 }
+.fv-flow.is-leftward > * { direction: rtl; }
 .fv.is-justified .fv-flow { text-align: justify; -webkit-hyphens: auto; hyphens: auto; }
 .fv-flow p { margin: 0; text-wrap: pretty; }
 .fv-flow img, .fv-flow svg { max-width: 100%; height: auto; display: block; margin: 0.8em auto; break-inside: avoid; }
@@ -243,13 +244,13 @@ label.clbl { display: block; }
 .fv-flow h4 { font-size: 1.1em; }
 .fv-flow > :first-child { margin-top: 0; }
 .fv-flow a { color: var(--r-acc); text-decoration: none; border-bottom: 1px solid var(--r-acc-soft); }
-.fv-flow blockquote { margin: 1em 0 1em 1.4em; color: var(--r-mu); }
+.fv-flow blockquote { margin: 1em 0; margin-inline-start: 1.4em; color: var(--r-mu); }
 .fv-flow pre, .fv-flow code { font-family: ui-monospace, Menlo, monospace; font-size: 0.8em; }
 .fv-flow pre { white-space: pre-wrap; background: var(--r-fill); padding: 0.8em 1em; border-radius: 8px; }
 .fv-flow hr { border: 0; border-top: 1px solid var(--r-line); margin: 1.5em 25%; }
 .fv-flow table { border-collapse: collapse; font-size: 0.9em; }
 .fv-flow td, .fv-flow th { border: 1px solid var(--r-line); padding: 0.2em 0.5em; }
-.fv-flow ul, .fv-flow ol { padding-left: 1.4em; }
+.fv-flow ul, .fv-flow ol { padding: 0; padding-inline-start: 1.4em; }
 .fv-flow .ph-author { font: var(--ui-w) 13px/1.4 var(--ui); color: var(--r-mu); margin: -0.2em 0 1.4em; }
 .fv-flow .ph-note { font: var(--ui-w) 12.5px/1.6 var(--ui); color: var(--r-mu); margin-top: 2em; text-indent: 0 !important; }
 

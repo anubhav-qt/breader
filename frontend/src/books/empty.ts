@@ -1,3 +1,4 @@
+import { decodeText } from './decode';
 import type { Format } from './types';
 
 /** Text files up to this size are read to see whether they hold only spaces; a bigger one never does. */
@@ -9,6 +10,6 @@ export async function isEmptyFile(file: Blob, format: Format): Promise<boolean> 
   const isText = format === 'TXT' || format === 'MD';
   if (!isText) return false;
   if (file.size > BLANK_CHECK_BYTES) return false;
-  const text = await file.text();
+  const text = decodeText(new Uint8Array(await file.arrayBuffer()));
   return text.trim() === '';
 }

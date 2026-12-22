@@ -1,6 +1,7 @@
 import './dom.ts';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { decodeText } from '../../frontend/src/books/decode.ts';
 import type { FlowBook } from '../../frontend/src/books/types.ts';
 import { countWords } from '../../frontend/src/lib/format.ts';
 import {
@@ -43,7 +44,7 @@ const MARKDOWN = /^(#{1,3} |\* |- |> |```)/m;
 /** The same choice of parser as parseSource in frontend/src/books/load.ts, which can't load here. */
 export async function parse(bytes: Uint8Array, format: Format, fallbackTitle: string): Promise<Parsed> {
   if (format === 'PDF') return pdf(bytes, fallbackTitle);
-  const text = () => new TextDecoder().decode(bytes);
+  const text = () => decodeText(bytes);
   let book: FlowBook;
   if (format === 'EPUB') {
     const data = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

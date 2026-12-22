@@ -84,3 +84,11 @@ until the library changes.
 The worker (`frontend/public/sw.js`) keeps the app a whole build at a time. The build lists its files (`scripts/appFiles.ts`,
 `/assets/files-*.json`), the page says when it's idle (`keepApp`, `lib/keepLoaded.ts`), and a new page takes over only once its files are here. A slow
 page gives way to the kept one after 3 s. With Save-Data on or little room, only what's used is kept.
+
+## Books in any language and script
+
+A text file is read in whatever it was saved in (`frontend/src/books/decode.ts`); a locked or blank file is refused with its reason
+(`books/refused.ts`). Each chapter has its direction (`books/direction.ts`), and the book's text its `lang` (`textLang`, `voice/lang.ts`). A book that reads right
+to left only scrolls (`onlyScrolling`, no Layout in Aa). Play waits 20 s for a language at most (5 s with the server away), then asks, and the
+reader's answer beats the server's. The `ai-langs` job always writes one: `und` when it can't tell, asked again after 30 minutes when the models
+were away, and after a day when the file couldn't be read.

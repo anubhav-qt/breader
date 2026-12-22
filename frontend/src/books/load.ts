@@ -1,7 +1,10 @@
 import { downloadFile } from '../data/sync';
 import { store } from '../lib/store';
 import { countWords } from '../lib/format';
+import { decodeText } from './decode';
+import { giveDirections } from './direction';
 import { escapeHtml } from './escape';
+import { refuseBlank } from './refused';
 import type { BookRecord, FlowBook, Format, LoadedBook, Position } from './types';
 
 export const ACCEPT =
@@ -26,8 +29,21 @@ export function looksLikeMarkdown(text: string): boolean {
 export const titleFromName = (name: string) =>
   name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase());
 
+/** A file or pasted text, opened. A file that can't be a book here is refused with its reason (refused.ts). */
 export async function parseSource(input: Blob | string, format: Format, fallbackTitle: string): Promise<LoadedBook> {
-  const text = async () => (typeof input === 'string' ? input : await input.text());
+  const book = await parsed(input, format, fallbackTitle);
+  if (book.kind === 'flow') {
+    refuseBlank(book);
+    giveDirections(book);
+  }
+  return book;
+}
+
+async function parsed(input: Blob | string, format: Format, fallbackTitle: string): Promise<LoadedBook> {
+  const text = async () => {
+    if (typeof input === 'string') return input;
+    return decodeText(new Uint8Array(await input.arrayBuffer()));
+  };
   // Parsers load on demand, so the library opens without them.
   switch (format) {
     case 'EPUB':

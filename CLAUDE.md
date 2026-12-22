@@ -354,6 +354,7 @@ Rules a change must keep; the whole of each in `docs/holding-up.md`.
 - A request waits 15 s for a database at most (`REQUEST_MS`), a job uses `patient()` (`db/client.ts`); `database_away` moves the app to the next server.
 - A batch entry ("Ch.1-7") counts as all its chapters (`manga/ranges.ts`); a search says `short` (a source didn't answer) and `closest` (near names).
 - A dialog or page of its own goes in a `Piece` (`components/Boundary.tsx`), loaded late with `lazyPiece`: broken, it closes alone.
+- Play waits 20 s for a book's language at most, then asks (`voice/lang.ts`). Right-to-left books only scroll (`onlyScrolling`).
 
 ## In progress
 

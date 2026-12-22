@@ -9,6 +9,8 @@ export interface Section {
   title: string;
   html: string;
   words: number;
+  /** Its words run right to left, as in Arabic and Hebrew (books/direction.ts); left out otherwise. */
+  dir?: 'rtl';
 }
 
 export interface TocItem {
@@ -34,6 +36,12 @@ export interface FlowBook {
   series?: { name: string; index?: number };
   /** What the file says it's about, as a shop shelves it: "Fiction / Fantasy / Epic". */
   subjects?: string[];
+  /** The language the file says it's in ("pt-BR"). */
+  lang?: string;
+  /** Its pages turn right to left, as the file says: Arabic and Hebrew books, and Japanese ones. */
+  turnsLeftward?: boolean;
+  /** Most of its words run right to left; left out otherwise. */
+  dir?: 'rtl';
   cleanup?: () => void;
 }
 

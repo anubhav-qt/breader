@@ -425,8 +425,9 @@ export const coverChecks = pgTable('cover_checks', {
 /**
  * The language each book file is in, asked of the model once per file, by its SHA-256, whichever
  * libraries hold it (jobs/langs.ts): an ISO 639-1 code (en, fr…), any language at all, or `und`
- * with no words to tell by (`by` none) or while no model can be reached (`by` offline, asked again
- * later). Copied into those libraries' books as `lang`.
+ * with no words to tell by (`by` none), while no model answers (`by` offline) or when its file
+ * couldn't be read (`by` unread): the last two are asked again later. Copied into those libraries'
+ * books as `lang`.
  */
 export const bookLangs = pgTable('book_langs', {
   key: text('key').primaryKey(),

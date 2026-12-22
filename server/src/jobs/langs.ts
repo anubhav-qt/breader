@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type pg from 'pg';
-import { ModelsOffline, type Tidier } from '../lib/tidier.ts';
+import type { Tidier } from '../lib/tidier.ts';
 import { log } from '../log.ts';
 
 /*
@@ -14,9 +14,9 @@ import { log } from '../log.ts';
  * (book_langs). Then it's copied into each library's books as `lang`, in a new revision of that
  * library, so every browser of theirs has it on its next pull. Books only, never manga.
  *
- * When no model can be reached at all (Codex and NVIDIA both offline, lib/tidier.ts), the book is
- * kept as undetermined, so the app asks its reader (frontend voice/lang.ts), and the model is
- * asked again later: its answer then takes the place of that.
+ * A book that can't be told now is kept as undetermined all the same, so the app asks its reader
+ * (frontend voice/lang.ts) and none waits for good: no model answered, or its file couldn't be
+ * read. It's asked about again later, and the model's answer then takes the place of that.
  */
 
 /** Books asked about in one run at most: the rest wait for the next. */
@@ -26,31 +26,19 @@ const CALL_TIMEOUT = 60_000;
 const SAMPLE_TIMEOUT = 60_000;
 /** The memory it may take: a novel of 2 million words takes about 1 GB, and a file made to fill the memory gets no more. */
 const SAMPLER_HEAP_MB = 3072;
-/** A book the sampler couldn't read this many times, on this server, never will be. */
-const MOST_READS = 3;
-/** A book no model could answer about, or reach, waits this long before it's asked again. */
-const RETRY_AFTER = 30 * 60_000;
+/** How long a book's file may take to come: a connection that hangs mustn't hold up every other book. */
+const FILE_TIMEOUT = 5 * 60_000;
 /**
- * Kept for a book with no words to tell it by (a scanned PDF), one that can't be read, or while no model can be reached:
+ * Kept for a book with no words to tell it by (a scanned PDF), or one that can't be told now:
  * undetermined, in ISO 639. The app asks the reader.
  */
 export const UNDETERMINED = 'und';
-/** Who said a book is undetermined because no model could be reached: it's asked again later. */
+/** Who said a book is undetermined because no model answered, and because its file couldn't be read. */
 const OFFLINE = 'offline';
-
-/** When each book no model could answer about was last tried, by its SHA-256, on this server. */
-const failedAt = new Map<string, number>();
-/** How many times the sampler couldn't read a book, by its SHA-256, on this server. */
-const unread = new Map<string, number>();
-
-function waitingKeys(now: number): string[] {
-  const keys: string[] = [];
-  for (const [key, at] of failedAt) {
-    if (now - at < RETRY_AFTER) keys.push(key);
-    else failedAt.delete(key);
-  }
-  return keys;
-}
+const UNREAD = 'unread';
+/** How long each waits before it's asked about again. A file is fetched whole each time, and one that can't be read seldom changes. */
+const OFFLINE_AGAIN_S = 30 * 60;
+const UNREAD_AGAIN_S = 24 * 60 * 60;
 
 export interface LangWanted {
   key: string;
@@ -82,27 +70,26 @@ export function toldLang(answer: unknown): string | null {
 }
 
 /**
- * Book files the model hasn't told yet, one per file, newest first, so a new upload comes first:
- * never asked, or kept undetermined a while ago because no model could be reached.
+ * Book files the model hasn't told yet, one per file: those never asked about, newest first, so a
+ * new upload comes first, then those that couldn't be told a while ago.
  */
-async function wanted(pool: pg.Pool, limit: number, skip: string[]): Promise<LangWanted[]> {
-  const { rows } = await pool.query<LangWanted & { at: Date }>(
+async function wanted(pool: pg.Pool, limit: number): Promise<LangWanted[]> {
+  const { rows } = await pool.query<LangWanted & { at: Date; again: boolean }>(
     `SELECT * FROM (
-       SELECT DISTINCT ON (b.sha256) b.sha256 AS key, b.r2_key AS "r2Key", li.format, li.added_at AS at
+       SELECT DISTINCT ON (b.sha256) b.sha256 AS key, b.r2_key AS "r2Key", li.format, li.added_at AS at, bl.key IS NOT NULL AS again
          FROM library_items li
          JOIN libraries l ON l.id = li.library_id AND l.retired_at IS NULL
          JOIN blobs b ON b.id = li.file_id AND b.status = 'ready'
+         LEFT JOIN book_langs bl ON bl.key = b.sha256
         WHERE li.removed_at IS NULL AND li.source = 'file' AND li.format <> 'CBZ'
-          AND NOT EXISTS (
-            SELECT 1 FROM book_langs bl
-             WHERE bl.key = b.sha256 AND NOT (bl.by = $3 AND bl.at < now() - make_interval(secs => $4))
-          )
-          AND NOT (b.sha256 = ANY($2::text[]))
+          AND (bl.key IS NULL
+            OR (bl.by = $2 AND bl.at < now() - make_interval(secs => $3))
+            OR (bl.by = $4 AND bl.at < now() - make_interval(secs => $5)))
         ORDER BY b.sha256, li.added_at DESC
      ) x
-     ORDER BY at DESC
+     ORDER BY again, at DESC
      LIMIT $1`,
-    [limit, skip, OFFLINE, RETRY_AFTER / 1000],
+    [limit, OFFLINE, OFFLINE_AGAIN_S, UNREAD, UNREAD_AGAIN_S],
   );
   return rows.map(({ key, r2Key, format }) => ({ key, r2Key, format }));
 }
@@ -146,75 +133,79 @@ async function spread(pool: pg.Pool): Promise<number> {
   return books;
 }
 
-/**
- * The language of one book and who said it, undetermined while no model can be reached, or null
- * when it can't be had now: it's asked about again later.
- */
-async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: LangWanted, signal?: AbortSignal): Promise<{ lang: string; by: string } | null> {
+interface Told {
+  lang: string;
+  by: string;
+}
+
+/** A book's passages, or null when its file can't be had or read. */
+async function passagesOf(storage: Storage, sample: Sampler, w: LangWanted, fileTimeout: number, signal?: AbortSignal): Promise<string[] | null> {
+  const inTime = AbortSignal.timeout(fileTimeout);
+  const stop = signal ? AbortSignal.any([signal, inTime]) : inTime;
   try {
-    const bytes = await storage.read(w.r2Key, signal);
-    if (!bytes) return null;
-    const passages = await sample(bytes, w.format, signal);
-    if (passages.length === 0) return { lang: UNDETERMINED, by: 'none' };
-    const prompt = passages.map((p, i) => `Passage ${i + 1}:\n${p}`).join('\n\n');
-    const told = await tidier.json<unknown>(SYSTEM, prompt, { timeout: CALL_TIMEOUT, thinking: 'low' });
-    const lang = toldLang(told.value);
-    if (!lang) return null;
-    return { lang, by: told.model };
+    const bytes = await storage.read(w.r2Key, stop);
+    if (!bytes) {
+      log.warn({ key: w.key }, 'A book’s file isn’t in storage, so its language can’t be told: its readers are asked');
+      return null;
+    }
+    return await sample(bytes, w.format, signal);
   } catch (err) {
-    if (err instanceof ModelsOffline) {
-      log.warn({ err, key: w.key }, 'No model could be reached about a book’s language: its readers are asked');
-      return { lang: UNDETERMINED, by: OFFLINE };
-    }
-    if (err instanceof Unreadable) {
-      const times = (unread.get(w.key) ?? 0) + 1;
-      unread.set(w.key, times);
-      if (times >= MOST_READS) {
-        unread.delete(w.key);
-        log.warn({ err, key: w.key }, 'A book can’t be read to tell its language: its readers are asked');
-        return { lang: UNDETERMINED, by: 'unreadable' };
-      }
-    }
-    log.warn({ err, key: w.key }, 'No model could tell a book’s language');
+    log.warn({ err, key: w.key }, 'A book’s file couldn’t be read to tell its language: its readers are asked');
     return null;
   }
+}
+
+/** The language of one book and who said it: undetermined when it can't be told now. */
+async function ask(tidier: Tidier, storage: Storage, sample: Sampler, w: LangWanted, fileTimeout: number, signal?: AbortSignal): Promise<Told> {
+  const passages = await passagesOf(storage, sample, w, fileTimeout, signal);
+  if (!passages) return { lang: UNDETERMINED, by: UNREAD };
+  if (passages.length === 0) return { lang: UNDETERMINED, by: 'none' };
+  const prompt = passages.map((p, i) => `Passage ${i + 1}:\n${p}`).join('\n\n');
+  try {
+    const told = await tidier.json<unknown>(SYSTEM, prompt, { timeout: CALL_TIMEOUT, thinking: 'low' });
+    const lang = toldLang(told.value);
+    if (lang) return { lang, by: told.model };
+    log.warn({ key: w.key, model: told.model }, 'The model named no language for a book: its readers are asked');
+  } catch (err) {
+    log.warn({ err, key: w.key }, 'No model could tell a book’s language: its readers are asked');
+  }
+  return { lang: UNDETERMINED, by: OFFLINE };
 }
 
 export interface LangRun {
   asked: number;
   told: number;
-  /** Kept undetermined for now, as no model could be reached: their readers are asked. */
-  offline: number;
+  /** Kept undetermined for now, to ask about again later: their readers are asked. */
+  later: number;
   books: number;
   /** A full run the model answered in: more books may be waiting, so the next run comes soon. */
   more: boolean;
 }
 
 /** Asks the model about books not asked about yet, keeps its answers, and marks the books they're for. */
-export async function checkLangs(pool: pg.Pool, tidier: Tidier, storage: Storage, sample: Sampler, signal?: AbortSignal): Promise<LangRun> {
-  const all = await wanted(pool, PER_RUN, waitingKeys(Date.now()));
+export async function checkLangs(pool: pg.Pool, tidier: Tidier, storage: Storage, sample: Sampler, signal?: AbortSignal, fileTimeout = FILE_TIMEOUT): Promise<LangRun> {
+  const all = await wanted(pool, PER_RUN);
   let told = 0;
-  let offline = 0;
+  let later = 0;
   for (const w of all) {
     if (signal?.aborted) break;
-    const answer = await ask(tidier, storage, sample, w, signal);
-    if (!answer) {
-      failedAt.set(w.key, Date.now());
-      continue;
-    }
-    // Only an answer kept while no model could be reached gives way, to a later one.
+    const answer = await ask(tidier, storage, sample, w, fileTimeout, signal);
+    // Cut off as the server stops: that says nothing about the book, and the next start asks again.
+    if (signal?.aborted) break;
+    const again = [OFFLINE, UNREAD];
+    // Only an answer that's to be asked again gives way, to a later one.
     await pool.query(
       `INSERT INTO book_langs (key, lang, by) VALUES ($1, $2, $3)
        ON CONFLICT (key) DO UPDATE SET lang = excluded.lang, by = excluded.by, at = now()
-        WHERE book_langs.by = $4`,
-      [w.key, answer.lang, answer.by, OFFLINE],
+        WHERE book_langs.by = ANY($4)`,
+      [w.key, answer.lang, answer.by, again],
     );
-    if (answer.by === OFFLINE) offline += 1;
+    if (again.includes(answer.by)) later += 1;
     else told += 1;
   }
   const books = await spread(pool);
   const more = all.length === PER_RUN && told > 0;
-  return { asked: all.length, told, offline, books, more };
+  return { asked: all.length, told, later, books, more };
 }
 
 /**

@@ -80,6 +80,8 @@ const plain = (html: string) =>
 
 interface Props {
   book: FlowBook;
+  /** The language its words are in, for screen readers and hyphens. */
+  lang?: string;
   style: Style;
   s: StyleSettings;
   start: Start;
@@ -145,7 +147,7 @@ function resolveStart(book: FlowBook, starts: number[], start: Start): { section
   return { section: s, target: { kind: 'words', value: w - starts[s] } };
 }
 
-export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, style, s, start, turnStyle, onLocation, onWidth, onTurn, numbered = false, head = true }, ref) {
+export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, lang, style, s, start, turnStyle, onLocation, onWidth, onTurn, numbered = false, head = true }, ref) {
   const n = book.sections.length;
   const starts = useMemo(() => {
     let acc = 0;
@@ -213,6 +215,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
     return () => fonts.removeEventListener('loadingdone', bump);
   }, []);
 
+  /** Paged, only its paragraphs take the chapter's direction: the pages themselves go on to the right. */
+  const dir = book.sections[section]?.dir;
   const html = useMemo(() => ({ __html: book.sections[section]?.html ?? '' }), [book, section]);
 
   /* Geometry */
@@ -794,7 +798,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
           </div>
         )}
         {/* A translator leaves the book's words as written: places, marks and voices count their letters. */}
-        <div ref={flowRef} className="fv-flow" translate="no" onClick={onFlowClick} dangerouslySetInnerHTML={html} />
+        <div ref={flowRef} className={`fv-flow${pagesMode && dir ? ' is-leftward' : ''}`} lang={lang} dir={pagesMode ? undefined : dir} translate="no" onClick={onFlowClick} dangerouslySetInnerHTML={html} />
         {!pagesMode && (
           <div className="fv-next">
             {section >= n - 1 ? (

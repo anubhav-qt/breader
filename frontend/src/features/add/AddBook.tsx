@@ -4,6 +4,7 @@ import { Modal } from '../../components/Modal';
 import { IconPaste, IconUpload } from '../../components/icons';
 import { ACCEPT, coverOf, detectFormat, parseSource, titleFromName } from '../../books/load';
 import { isEmptyFile } from '../../books/empty';
+import { refusedWhy } from '../../books/refused';
 import type { BookRecord, Format, LoadedBook } from '../../books/types';
 import { colorVars } from '../../data/colors';
 import { recordFromBook } from '../../books/record';
@@ -94,7 +95,10 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
       decide(book, file, format, file.name, file.size, file.name);
     } catch (e) {
       console.error(e);
-      setStep({ kind: 'error', message: `Breader couldn’t read “${file.name}”. It may be damaged or copy-protected.` });
+      const why = refusedWhy(e);
+      let message = `Breader couldn’t read “${file.name}”. It may be damaged or copy-protected.`;
+      if (why) message = `“${file.name}” ${why}.`;
+      setStep({ kind: 'error', message });
     }
   };
 
@@ -107,7 +111,13 @@ export function AddBook({ initialFile, initialMode, manga = false, hasKey, nextC
     const text = pasteText.trim();
     if (!text) return;
     const title = pasteTitle.trim() || cutText(text.split('\n')[0].replace(/^#+\s*/, ''), 80);
-    const book = await parseSource(text, 'Text', title);
+    let book: LoadedBook;
+    try {
+      book = await parseSource(text, 'Text', title);
+    } catch (e) {
+      setStep({ kind: 'error', message: `This text ${refusedWhy(e) ?? 'couldn’t be read'}.` });
+      return;
+    }
     if (pasteTitle.trim()) book.title = pasteTitle.trim();
     decide(book, text, 'Text', 'Pasted text', new Blob([text]).size);
   };

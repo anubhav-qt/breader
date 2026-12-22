@@ -39,3 +39,18 @@ describe('manga direction', () => {
     expect(loadSettings().mangaDir).toBe('rtl');
   });
 });
+
+describe('a book that only scrolls', () => {
+  beforeEach(() => saved.clear());
+
+  it('reads in Modern, and a change there leaves the layout picked for other books', async () => {
+    const { loadSettings, onlyScrolling } = await load();
+    let kept = { ...loadSettings(), style: 'book' as const } as ReturnType<typeof loadSettings>;
+    const [shown, update] = onlyScrolling(kept, (fn) => { kept = fn(kept); });
+    expect(shown.style).toBe('modern');
+    update((s) => ({ ...s, [s.style]: { ...s[s.style], size: 31 } }));
+    expect(kept.style).toBe('book');
+    expect(kept.modern.size).toBe(31);
+    expect(kept.book.size).not.toBe(31);
+  });
+});

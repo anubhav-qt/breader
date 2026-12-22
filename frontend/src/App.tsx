@@ -31,6 +31,7 @@ import { isEmptyFile } from './books/empty';
 import { coverOf, detectFormat, forget, loadRecord, parseSource, titleFromName } from './books/load';
 import { SWAP_COPY } from './books/down';
 import { recordFromBook } from './books/record';
+import { refusedWhy } from './books/refused';
 import { placeChapter, remoteCover, remoteOf, withAlso } from './books/remote';
 import type { BookEdit, BookRecord, LoadedBook, Position, ReadState } from './books/types';
 import { normColor } from './data/colors';
@@ -1349,7 +1350,9 @@ export default function App() {
         }
       } catch (e) {
         console.error(e);
-        say(`Breader couldn’t read “${file.name}”`);
+        const why = refusedWhy(e);
+        if (why) say(`“${file.name}” ${why}`);
+        else say(`Breader couldn’t read “${file.name}”`);
       }
     }
     if (landed.size && !landed.has(categoryRef.current)) setCategory([...landed][0]);

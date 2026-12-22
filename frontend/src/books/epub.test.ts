@@ -91,3 +91,39 @@ describe('parseEpub', () => {
     expect(book.toc).toEqual([{ title: 'Part', level: 0, section: 1, anchor: 's1-part' }]);
   });
 });
+
+/** A small EPUB with one chapter, and what its files say beside it. */
+async function saying(said: { encryption?: string; lang?: string; spine?: string; html?: string }): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
+  if (said.encryption) zip.file('META-INF/encryption.xml', said.encryption);
+  let lang = '';
+  if (said.lang) lang = `<dc:language>${said.lang}</dc:language>`;
+  zip.file('book.opf', `<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Test</dc:title>${lang}</metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine ${said.spine ?? ''}><itemref idref="c"/></spine></package>`);
+  zip.file('c.xhtml', said.html ?? '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>');
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+const encrypted = (method: string, file: string) =>
+  `<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="${method}"/><enc:CipherData><enc:CipherReference URI="${file}"/></enc:CipherData></enc:EncryptedData></encryption>`;
+
+describe('what an EPUB says of itself', () => {
+  it('is locked when its shop encrypted more than its fonts', async () => {
+    const aes = 'http://www.w3.org/2001/04/xmlenc#aes128-cbc';
+    await expect(parseEpub(await saying({ encryption: encrypted(aes, 'c.xhtml') }), 'x')).rejects.toThrow('This book is locked by its shop.');
+    await expect(parseEpub(await saying({ encryption: encrypted('http://www.idpf.org/2008/embedding', 'fonts/a') }), 'x')).resolves.toBeTruthy();
+    await expect(parseEpub(await saying({ encryption: encrypted(aes, 'fonts/a.otf') }), 'x')).resolves.toBeTruthy();
+  });
+
+  it('gives its language where that’s a code, and which way its pages and words go', async () => {
+    const arabic = await parseEpub(await saying({ lang: 'ar_EG', spine: 'page-progression-direction="rtl"', html: '<html xmlns="http://www.w3.org/1999/xhtml" dir="RTL"><body><p>Hello</p></body></html>' }), 'x');
+    expect(arabic.lang).toBe('ar-EG');
+    expect(arabic.turnsLeftward).toBe(true);
+    expect(arabic.sections[0].dir).toBe('rtl');
+    for (const lang of ['English', 'und', '']) expect((await parseEpub(await saying({ lang }), 'x')).lang).toBeUndefined();
+    const plain = await parseEpub(await saying({ lang: 'fr' }), 'x');
+    expect(plain.lang).toBe('fr');
+    expect(plain.turnsLeftward).toBe(false);
+    expect(plain.sections[0].dir).toBeUndefined();
+  });
+});

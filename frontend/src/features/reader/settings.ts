@@ -237,6 +237,17 @@ export function loadSettings(): ReaderSettings {
   return s;
 }
 
+type Change = (fn: (s: ReaderSettings) => ReaderSettings) => void;
+
+/**
+ * The settings of a book that only scrolls (its words run right to left, which pages can't lay out
+ * yet), and how they're changed: Modern's, with the layout the reader picked for other books kept.
+ */
+export function onlyScrolling(settings: ReaderSettings, update: Change): [ReaderSettings, Change] {
+  const change: Change = (fn) => update((s) => ({ ...fn({ ...s, style: 'modern' }), style: s.style }));
+  return [{ ...settings, style: 'modern' }, change];
+}
+
 /** Reader settings follow the reader between browsers once the library syncs. */
 export function useReaderSettings() {
   const [settings, setSettings] = useState<ReaderSettings>(loadSettings);

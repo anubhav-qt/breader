@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import { checkLangs, imageSampler, UNDETERMINED, toldLang, Unreadable, type Sampler, type Storage } from '../src/jobs/langs.ts';
 import { ModelsOffline, type Asking, type Tidier } from '../src/lib/tidier.ts';
@@ -54,6 +54,10 @@ async function upload(b: Reader, body: Buffer, mime = 'application/epub+zip', ki
   await b.post(`/v1/uploads/${ask.body.fileId}/complete`);
   return ask.body.fileId as string;
 }
+
+/** As if the book had been asked about that long ago. */
+const aged = (body: Buffer, by: string) =>
+  primary.pool.query(`UPDATE book_langs SET at = now() - $2::interval WHERE key = $1`, [createHash('sha256').update(body).digest('hex'), by]);
 
 const text = (lang: string) => Buffer.from(`lang:${lang} ${Math.random()}`);
 const asking = (m: { asked: string[] }, body: Buffer) => m.asked.some((p) => p.includes(body.toString()));
@@ -144,7 +148,7 @@ describe('the model tells books’ languages', () => {
     expect(asking(soon, body)).toBe(false);
 
     // Half an hour on, the model is there again and says French.
-    await primary.pool.query(`UPDATE book_langs SET at = now() - interval '31 minutes' WHERE key = $1`, [sha]);
+    await aged(body, '31 minutes');
     const back = model();
     back.json = async <T,>(_s: string, prompt: string) => {
       back.asked.push(prompt);
@@ -157,7 +161,7 @@ describe('the model tells books’ languages', () => {
     expect(rows[0]).toEqual({ lang: 'fr', by: 'gpt-6.1-terra:low' });
   });
 
-  it('waits before asking again about a book no model answered, or answered oddly', async () => {
+  it('keeps `und` for a book no model answered, or answered oddly, and waits before asking again', async () => {
     const { b } = await registered();
     const down = text('down');
     const odd = text('French');
@@ -168,15 +172,23 @@ describe('the model tells books’ languages', () => {
     await tellAll(m);
     expect(asking(m, down)).toBe(true);
     expect(asking(m, odd)).toBe(true);
+    expect((await pulled(b, lost.id)).lang).toBe(UNDETERMINED);
+    expect((await pulled(b, strange.id)).lang).toBe(UNDETERMINED);
+
     const again = model();
     await tellAll(again);
     expect(asking(again, down)).toBe(false);
     expect(asking(again, odd)).toBe(false);
-    expect((await pulled(b, lost.id)).lang).toBeUndefined();
-    expect((await pulled(b, strange.id)).lang).toBeUndefined();
+
+    await aged(down, '31 minutes');
+    await aged(odd, '31 minutes');
+    const later = model();
+    await tellAll(later);
+    expect(asking(later, down)).toBe(true);
+    expect(asking(later, odd)).toBe(true);
   });
 
-  it('leaves out a book the sampler couldn’t read, and asks again later', async () => {
+  it('keeps `und` for a book the sampler couldn’t read, and fetches its file again only a day later', async () => {
     const { b } = await registered();
     const broken = text('it');
     const bad = book({ fileId: await upload(b, broken) });
@@ -188,36 +200,71 @@ describe('the model tells books’ languages', () => {
     const m = model();
     await tellAll(m, failing);
     expect(asking(m, broken)).toBe(false);
-    expect((await pulled(b, bad.id)).lang).toBeUndefined();
+    expect((await pulled(b, bad.id)).lang).toBe(UNDETERMINED);
+
+    await aged(broken, '23 hours');
+    const soon = model();
+    await tellAll(soon);
+    expect(asking(soon, broken)).toBe(false);
+
+    // Read the next day, the answer takes the place of `und`.
+    await aged(broken, '25 hours');
+    await tellAll(model());
+    expect((await pulled(b, bad.id)).lang).toBe('it');
   });
 
-  it('asks the reader of a book the sampler can never read, and tries it no more', async () => {
+  it('keeps `und` for a book whose file is gone from storage, or never finishes coming', async () => {
     const { b } = await registered();
-    const broken = text('it');
-    const bad = book({ fileId: await upload(b, broken) });
-    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: bad }));
-    let tries = 0;
-    const failing: Sampler = async (bytes) => {
-      expect(bytes).toBe(broken);
-      tries += 1;
-      throw new Unreadable('It filled the memory.');
+    const gone = text('fr');
+    const hangs = text('fr');
+    const missing = book({ fileId: await upload(b, gone) });
+    const slow = book({ fileId: await upload(b, hangs) });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: missing }, { type: 'book.put', book: slow }));
+    const patchy: Storage = {
+      read: async (key, signal) => {
+        const bytes = await storage.read(key, signal);
+        if (bytes?.equals(gone)) return null;
+        if (!bytes?.equals(hangs)) return bytes;
+        return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason)));
+      },
     };
-    // Its file alone, and not from the store, which goes by the clock moved on below.
-    const { rows: [{ key }] } = await primary.pool.query('SELECT r2_key AS key FROM blobs WHERE id = $1', [bad.fileId]);
-    const alone: Storage = { read: async (asked) => (asked === key ? broken : null) };
-    const now = Date.now();
-    vi.useFakeTimers({ toFake: ['Date'], now });
-    try {
-      for (let i = 0; i < 5; i++) {
-        vi.setSystemTime(now + i * 60 * 60_000);
-        await checkLangs(primary.pool, model(), alone, failing);
-        if (i < 2) expect((await pulled(b, bad.id)).lang).toBeUndefined();
-      }
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(tries).toBe(3);
-    expect((await pulled(b, bad.id)).lang).toBe(UNDETERMINED);
+    await checkLangs(primary.pool, model(), patchy, sampler, undefined, 300);
+    expect((await pulled(b, missing.id)).lang).toBe(UNDETERMINED);
+    expect((await pulled(b, slow.id)).lang).toBe(UNDETERMINED);
+  });
+
+  it('leaves a book the server stopped in the middle of for its next start', async () => {
+    const { b } = await registered();
+    const cut = text('de');
+    const one = book({ fileId: await upload(b, cut) });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: one }));
+    const stop = new AbortController();
+    const stopping: Sampler = async () => {
+      stop.abort();
+      throw new Error('Stopped.');
+    };
+    await checkLangs(primary.pool, model(), storage, stopping, stop.signal);
+    expect((await pulled(b, one.id)).lang).toBeUndefined();
+    await tellAll(model());
+    expect((await pulled(b, one.id)).lang).toBe('de');
+  });
+
+  it('asks about a book never asked about before those that couldn’t be told', async () => {
+    const { b } = await registered();
+    await tellAll(model());
+    const never = text('es');
+    const older = book({ addedAt: Date.now() - 60_000, fileId: await upload(b, never) });
+    const failed = text('down');
+    const newer = book({ fileId: await upload(b, failed) });
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: newer }));
+    await tellAll(model());
+    await aged(failed, '31 minutes');
+    await b.post('/v1/sync/push', push('c', { type: 'book.put', book: older }));
+    const m = model();
+    await checkLangs(primary.pool, m, storage, sampler);
+    expect(m.asked).toHaveLength(2);
+    expect(m.asked[0]).toContain(never.toString());
+    expect(m.asked[1]).toContain(failed.toString());
   });
 
   it('never asks about manga, from Browse or uploaded, nor samples', async () => {

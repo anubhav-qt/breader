@@ -165,6 +165,8 @@ interface LookProps {
   manga?: MangaControls;
   /** A PDF: its id, for the look it has of its own (settings.ts PdfLook). */
   pdfId?: string;
+  /** Its words run right to left: it only scrolls, so there is no layout to pick. */
+  leftward?: boolean;
 }
 
 /** `saver`: read from MangaDex, whose pages can come smaller. `panels`: it can be read a panel at a time (settings.ts panelled). */
@@ -310,7 +312,7 @@ function MangaLookControls({ look, pick, widen, pair, saver, panels, strip }: Ma
   );
 }
 
-export function AppearancePanel({ settings, kind, update, two = false, manga, pdfId }: LookProps) {
+export function AppearancePanel({ settings, kind, update, two = false, manga, pdfId, leftward = false }: LookProps) {
   const cur = settings[settings.style];
   const narrowPortrait = useNarrowPortrait();
   const pdfLook: PdfLook = (pdfId && settings.pdfOwn?.[pdfId]) || {};
@@ -400,7 +402,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
             <Segmented label="Margins" value={measureOf(cur, narrowPortrait)} onChange={(v) => set({ measure: v })} options={MEASURES.map((o, i) => ({ v: o.v, label: o.label, content: margins(4 + i * 2) }))} />
           </div>
           {/* Pages read as Book, scrolling as Modern, each with its own type. */}
-          <Segmented label="Layout" value={cur.layout} onChange={(v) => update((s) => ({ ...s, style: styleFor(v) }))} options={[{ v: 'pages', label: 'Pages' }, { v: 'scroll', label: 'Scroll' }]} />
+          {!leftward && <Segmented label="Layout" value={cur.layout} onChange={(v) => update((s) => ({ ...s, style: styleFor(v) }))} options={[{ v: 'pages', label: 'Pages' }, { v: 'scroll', label: 'Scroll' }]} />}
           <div className="ctl tgrow">
             <span className="clbl">Justify</span>
             <button type="button" className="tg" role="switch" aria-checked={cur.justify} aria-label="Justify text" onClick={() => set({ justify: !cur.justify })} />
