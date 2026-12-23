@@ -10,7 +10,7 @@ import { readMangaPrefs, writeMangaPrefs } from '../../lib/mangadex';
 import { usePanelModel } from './panelModel';
 import { panelsOnServer, refreshPanels, setPanelsOnServer, useServerPanels } from './serverPanels';
 import { checkDevice, useAble } from './able';
-import { FONTS, MANGA_WIDTHS, MEASURES, SIZE_MAX, SIZE_MIN, SPACING, THEMES, TWO_COLORS, WEIGHTS, measureOf, styleFor, useNarrowPortrait, type MangaDir, type PdfLook, type MangaLayout, type MangaLook, type ReaderSettings, type StyleSettings } from './settings';
+import { FONTS, MANGA_WIDTHS, MEASURES, SIZE_MAX, SIZE_MIN, SPACING, THEMES, TWO_COLORS, WEIGHTS, measureOf, styleFor, useNarrowPortrait, type MangaDir, type PdfAs, type PdfLook, type MangaLayout, type MangaLook, type ReaderSettings, type StyleSettings } from './settings';
 import type { Elements } from '../../lib/elements';
 
 /* Contents */
@@ -156,6 +156,10 @@ interface LookProps {
   manga?: MangaControls;
   /** A PDF: its id, for the look it has of its own (settings.ts PdfLook). */
   pdfId?: string;
+  /** A PDF with words: how it's shown now, as text or as its pages. */
+  pdfAs?: PdfAs;
+  /** Its words can light up, as Immersive has them do. */
+  canLight?: boolean;
   /** Its words run right to left: it only scrolls, so there is no layout to pick. */
   leftward?: boolean;
 }
@@ -300,7 +304,7 @@ function MangaLookControls({ look, pick, widen, pair, saver, panels, strip }: Ma
   );
 }
 
-export function AppearancePanel({ settings, kind, update, two = false, manga, pdfId, leftward = false }: LookProps) {
+export function AppearancePanel({ settings, kind, update, two = false, manga, pdfId, pdfAs, canLight = kind === 'flow', leftward = false }: LookProps) {
   const cur = settings[settings.style];
   const narrowPortrait = useNarrowPortrait();
   const pdfLook: PdfLook = (pdfId && settings.pdfOwn?.[pdfId]) || {};
@@ -333,6 +337,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
           ))}
         </div>
       </div>
+      {pdfAs && <Segmented label="Show as" value={pdfAs} onChange={(v) => setPdfLook({ as: v })} options={[{ v: 'text', label: 'Text' }, { v: 'pages', label: 'Original' }]} />}
       {kind === 'manga' && manga ? (
         <MangaLookControls {...manga} />
       ) : kind === 'pdf' ? (
@@ -397,7 +402,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
           </div>
         </>
       )}
-      {kind === 'flow' && (
+      {canLight && (
         <div className="ctl tgrow">
           <span className="clbl">Always hide the voice bar</span>
           <button type="button" className="tg" role="switch" aria-checked={barHidden} aria-label="Always hide the voice bar in focus" onClick={() => setBarHidden(!barHidden)} />

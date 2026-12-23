@@ -1,16 +1,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { animate } from 'motion';
-import { printOf } from '@breader/shared/ai';
-import { readingsIn } from '../../books/furigana';
 import type { FlowBook, Position } from '../../books/types';
 import { countWords } from '../../lib/format';
 import { glide, stopGlide } from '../../lib/glide';
 import { firstSentence } from '../../books/record';
-import { caretAt, charRect, collectBlocks, firstCharWhere, firstRect, offsetIn, picturesIn, rangeOf, sentenceAt, type Pic } from './dom';
+import { caretAt, charRect, collectBlocks, firstCharWhere, firstRect, offsetIn, picturesIn, rangeOf, type Pic } from './dom';
 import { pad2 } from './chapters';
 import { lookLeft, useLook } from './look';
-import { light, sentencesIn, type Listen, type Paragraph, type Sentence } from './narration';
+import { light, type Listen } from './narration';
+import { inOrder, isParagraph, lineAt, paragraphsIn, parseSection, printOfSection, sentenceOf } from './sections';
+import { fillCuts } from './pdfCuts';
 import { fontFamily, measureOf, useNarrowPortrait, weightsOf, type Style, type StyleSettings } from './settings';
 import { curves, runTurn, swaps, turning, type TurnStyle } from './turn';
 
@@ -99,35 +99,6 @@ interface Props {
 const PAGE_SPRING = { type: 'spring', stiffness: 158, damping: 25.1, mass: 1 } as const;
 
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
-
-/**
- * A chapter's sentences in its language, from `block` and `offset` on (all of them, from -1), with a stop at each
- * picture where it falls among them: those after that point, and any `seen` before it.
- */
-export function inOrder(lang: string | undefined, section: number, blocks: HTMLElement[], pics: Pic[], block = -1, offset = 0, seen: (n: number) => boolean = () => false): Sentence[] {
-  const out: Sentence[] = [];
-  const at = new Map<number, number[]>();
-  pics.forEach((p, n) => {
-    if (p.block > block || (p.block === block && (!p.inside || offset === 0)) || seen(n)) at.set(p.block, [...(at.get(p.block) ?? []), n]);
-  });
-  const stops = (b: number, inside: boolean) => {
-    for (const n of at.get(b) ?? []) if (pics[n].inside === inside) out.push({ section, block: Math.max(0, b), start: 0, end: 0, text: '', pic: n });
-  };
-  stops(-1, false);
-  blocks.forEach((el, b) => {
-    stops(b, true);
-    if (b >= block) {
-      const text = el.textContent ?? '';
-      const readings = readingsIn(el);
-      for (const [start, end] of sentencesIn(text, b === block ? offset : 0, lang)) out.push({ section, block: b, start, end, text: text.slice(start, end), readings });
-    }
-    stops(b, false);
-  });
-  return out;
-}
-
-/** Paragraphs get numbers: blocks with words, not headings (the chapter's title isn't paragraph 1). */
-const isParagraph = (el: HTMLElement) => !/^H[1-6]$/.test(el.tagName) && /[\p{L}\p{N}]/u.test(el.textContent ?? '');
 
 function resolveStart(book: FlowBook, starts: number[], start: Start): { section: number; target: Target } {
   if (start.kind === 'pos' && start.pos.section < book.sections.length) {
@@ -317,19 +288,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
     return { block, offset };
   };
 
-  /** The sentence to show on the library card; headings and images defer to the next real text. */
-  const lineAt = (block: number, offset: number) => {
-    const bl = blocks.current;
-    const el = bl[block];
-    const text = el?.textContent?.trim() ?? '';
-    if (text && !/^H[1-6]$/.test(el.tagName)) return sentenceAt(el.textContent ?? '', offset);
-    for (let i = block + 1; i < Math.min(bl.length, block + 40); i++) {
-      if (/^H[1-6]$/.test(bl[i].tagName)) continue;
-      const t = bl[i].textContent?.trim();
-      if (t) return sentenceAt(t, 0);
-    }
-    return firstSentence(book.sections, section + 1) || text || book.title;
-  };
+  const lineHere = (block: number, offset: number) =>
+    lineAt(blocks.current, block, offset) || firstSentence(book.sections, section + 1) || blocks.current[block]?.textContent?.trim() || book.title;
 
   const report = () => {
     const { block, offset } = loc.current;
@@ -347,7 +307,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       progress: atEnd ? 1 : book.words ? Math.min(0.999, done / book.words) : 0,
       sectionWordsLeft: Math.max(0, secWords - into),
       bookWordsLeft: atEnd ? 0 : Math.max(0, book.words - done),
-      line: lineAt(block, offset),
+      line: lineHere(block, offset),
       page: pageRef.current,
       pages: pagesRef.current,
       screen: pagesMode ? secWords / pagesRef.current : (secWords * v.clientHeight) / Math.max(1, v.scrollHeight),
@@ -466,6 +426,13 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, size.w, size.h, pagesMode, viewW, colW, s.font, s.weight, s.size, s.lh, s.justify, style, fontTick, drawn]);
+
+  // A PDF's pictures, tables and formulas: parts of its pages, drawn once their chapter is on screen.
+  const { pdf } = book;
+  useEffect(() => {
+    if (!pdf || !flowRef.current) return;
+    return fillCuts(flowRef.current, pdf);
+  }, [pdf, section]);
 
   useEffect(() => {
     const flow = flowRef.current;
@@ -605,7 +572,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       // Scrolled, from the first line that can be seen, not one under the controls. And a picture
       // on screen above that, at the top of the page.
       const { block, offset } = pagesMode ? loc.current : locate(head ? BAR : 8);
-      return inOrder(lang?.(), section, blocks.current, pics.current, block, offset, (n) => picPlace(pics.current[n].el) === 'here');
+      return inOrder(section, blocks.current, pics.current, { block, offset, seen: (n) => picPlace(pics.current[n].el) === 'here', lang: lang?.() });
     },
     show: (sn, at, centre) => {
       if (sn.section !== section) return false;
@@ -633,13 +600,10 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       return !!el && picPlace(el) === 'here';
     },
     clear: () => light(null),
-    section: async (i) => {
-      const html = book.sections[i]?.html;
-      if (html === undefined) return null;
-      // Parsed apart from the page, so nothing in it loads: the same blocks and pictures the page would have.
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const bl = collectBlocks(doc.body);
-      return inOrder(lang?.(), i, bl, picturesIn(doc.body, bl));
+    section: async (i, notes) => {
+      const parsed = parseSection(book, i);
+      if (!parsed) return null;
+      return inOrder(i, parsed.blocks, parsed.pics, { notes, lang: lang?.() });
     },
     reach: (sn, at) => goSection(sn.section, sn.pic !== undefined ? { kind: 'pic', n: sn.pic } : { kind: 'pos', block: sn.block, offset: sn.start + at }),
     picture: async (sn) => {
@@ -652,22 +616,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       const r = el.getBoundingClientRect();
       return r.width >= 100 && r.height >= 100;
     },
-    print: async (i) => {
-      const html = book.sections[i]?.html;
-      if (html === undefined) return null;
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      return printOf(collectBlocks(doc.body).map((el) => el.textContent ?? ''));
-    },
-    paragraphs: () => {
-      const out: Paragraph[] = [];
-      blocks.current.forEach((el, b) => {
-        if (!isParagraph(el)) return;
-        const text = el.textContent ?? '';
-        const [first] = sentencesIn(text, 0, lang?.());
-        if (first) out.push({ n: out.length + 1, s: { section, block: b, start: first[0], end: first[1], text: text.slice(first[0], first[1]) } });
-      });
-      return out;
-    },
+    print: async (i) => printOfSection(book, i),
+    paragraphs: () => paragraphsIn(section, blocks.current, lang?.()),
     range: (sn) => {
       const el = sn.section === section && sn.pic === undefined ? blocks.current[sn.block] : undefined;
       return el ? rangeOf(el, sn.start, sn.end) : null;
@@ -679,10 +629,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       // On a paragraph, not the space between two.
       if (!hit || !el || !Array.from(el.getClientRects()).some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) return null;
       const at = offsetIn(el, hit.node, hit.offset);
-      const text = el.textContent ?? '';
-      const all = sentencesIn(text, 0, lang?.());
-      const found = all.find(([, end]) => at < end) ?? all[all.length - 1];
-      return found ? { section, block: i, start: found[0], end: found[1], text: text.slice(found[0], found[1]) } : null;
+      return sentenceOf(section, i, el, at, lang?.());
     },
   };
 

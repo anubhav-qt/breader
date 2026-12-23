@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono';
 import { AiFirst, TRACK_ID, trackKey, type AiCastResponse, type AiEntry, type AiFile, type AiMusicResponse, type AiStatus, type AiVoicesResponse, type MusicLink, type RevisitResponse } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { lookUp, type Source } from '../db/reads.ts';
-import { castFor, cutAt, musicFor, revisitFor, voicesFor } from '../lib/ai.ts';
+import { castFor, cutAt, musicFor, revisitFor, voicesFor, type Paged } from '../lib/ai.ts';
 import { Memo, MemoryStore } from '../lib/cache.ts';
 import { ApiError, parse, readJson } from '../lib/errors.ts';
 import { requireLibrary } from '../lib/library.ts';
@@ -83,6 +83,8 @@ export function aiRoutes(deps: Deps) {
   const revisitPart = (h: Held) => part<AiFile['revisit']>(h, 'revisit', sql`n.data->'revisit'`);
   const sectionsPart = (h: Held) => part<string[]>(h, 'sections', sql`n.data->'sections'`);
   const voicesPart = (h: Held) => part<AiFile['voices']>(h, 'voices', sql`n.data->'voices'`);
+  /** A PDF's mark is by its pages: what tells the paragraph it's at (lib/ai.ts). */
+  const cut = async (h: Held) => cutAt(h.mark, await part<Paged>(h, 'paged', sql`jsonb_build_object('pages', n.data->'pdf'->'pages', 'sections', n.data->'sections')`));
   const musicPart = (h: Held) => part<Music | null>(h, 'music', sql`n.data->'music'`);
 
   r.get('/books/:bookId/ai', async (c) => {
@@ -102,9 +104,9 @@ export function aiRoutes(deps: Deps) {
   r.get('/books/:bookId/revisit', async (c) => {
     const h = await held(c);
     if (!h) throw none();
-    const revisit = await revisitPart(h);
+    const [revisit, upTo] = await Promise.all([revisitPart(h), cut(h)]);
     c.header('Cache-Control', 'private, no-store');
-    return c.json(revisitFor({ made: made(h), revisit }, cutAt(h.mark)) satisfies RevisitResponse);
+    return c.json(revisitFor({ made: made(h), revisit }, upTo) satisfies RevisitResponse);
   });
 
   r.get('/books/:bookId/voices', async (c) => {
@@ -118,9 +120,9 @@ export function aiRoutes(deps: Deps) {
   r.get('/books/:bookId/cast', async (c) => {
     const h = await held(c);
     if (!h) throw none();
-    const [voices, people] = await Promise.all([voicesPart(h), part<AiEntry[]>(h, 'people', sql`n.data->'revisit'->'people'`)]);
+    const [voices, people, upTo] = await Promise.all([voicesPart(h), part<AiEntry[]>(h, 'people', sql`n.data->'revisit'->'people'`), cut(h)]);
     c.header('Cache-Control', 'private, no-store');
-    return c.json(castFor({ made: made(h), voices, people }, cutAt(h.mark)) satisfies AiCastResponse);
+    return c.json(castFor({ made: made(h), voices, people }, upTo) satisfies AiCastResponse);
   });
 
   r.get('/books/:bookId/music', async (c) => {

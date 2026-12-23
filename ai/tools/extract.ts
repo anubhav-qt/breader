@@ -2,8 +2,11 @@ import './dom.ts';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeText } from '../../frontend/src/books/decode.ts';
+import { READING, readPdf } from '../../frontend/src/books/pdf/book.ts';
+import { firstOnPages } from '../../frontend/src/books/pdf/places.ts';
 import type { FlowBook } from '../../frontend/src/books/types.ts';
 import { countWords } from '../../frontend/src/lib/format.ts';
+import type { AiPdf } from '../../shared/src/ai.ts';
 import {
   blocksOf,
   bookDir,
@@ -20,10 +23,11 @@ import {
   type Section,
   type Seg,
 } from './lib.ts';
+import { openPdf } from './openPdf.ts';
 import { detectStyle, findQuotes, opensWithQuote, STYLE_NAMES } from './quotes.ts';
 
 /*
- * A book as the reader sees it: its chapters (a PDF: its pages), each cut into the same blocks the
+ * A book as the reader sees it: its chapters, each cut into the same blocks the
  * reader numbers, with each block's exact text. Positions in notes and marks are these numbers, and
  * a mark's characters count into this text, so the voice finds each line where the page has it.
  *
@@ -36,6 +40,7 @@ export interface Parsed {
   title: string;
   author: string;
   sections: Array<{ title: string; blocks: Array<{ tag: string; text: string }> }>;
+  pdf?: AiPdf;
 }
 
 /** Pasted text counts as Markdown when it looks like it (looksLikeMarkdown in books/load.ts). */
@@ -54,33 +59,55 @@ export async function parse(bytes: Uint8Array, format: Format, fallbackTitle: st
   } else {
     book = (await import('../../frontend/src/books/text.ts')).parseText(text(), fallbackTitle);
   }
-  const { collectBlocks } = await import('../../frontend/src/features/reader/dom.ts');
-  // As the reader's Listen.section does (FlowView.tsx): the chapter parsed apart from the page.
-  const sections = book.sections.map((sec) => {
-    const doc = new DOMParser().parseFromString(sec.html, 'text/html');
-    const blocks = collectBlocks(doc.body).map((el) => ({ tag: el.tagName.toLowerCase(), text: el.textContent ?? '' }));
-    return { title: sec.title, blocks };
-  });
+  const sections = await chaptersOf(book.sections);
   book.cleanup?.();
   return { kind: 'flow', title: book.title, author: book.author, sections };
 }
 
-/** A PDF page is one block, its text joined as sentencesOn in reader/PdfView.tsx joins it. */
+/** Each chapter cut into blocks, as the reader does (reader/sections.ts): parsed apart from the page. */
+async function chaptersOf(sections: FlowBook['sections']): Promise<Parsed['sections']> {
+  const { collectBlocks } = await import('../../frontend/src/features/reader/dom.ts');
+  return sections.map((sec) => {
+    const doc = new DOMParser().parseFromString(sec.html, 'text/html');
+    const blocks = collectBlocks(doc.body).map((el) => ({ tag: el.tagName.toLowerCase(), text: el.textContent ?? '' }));
+    return { title: sec.title, blocks };
+  });
+}
+
+type PdfDoc = Awaited<ReturnType<typeof openPdf>>;
+
+/** A PDF as the app opens it (books/pdf.ts): chapters of paragraphs, or only its pages when its words can't be read. */
 async function pdf(bytes: Uint8Array, fallbackTitle: string): Promise<Parsed> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
-  const meta = await doc.getMetadata().catch(() => null);
-  const info = (meta?.info ?? {}) as { Title?: string; Author?: string };
-  const sections: Parsed['sections'] = [];
+  const doc = await openPdf(bytes);
+  try {
+    const meta = await doc.getMetadata().catch(() => null);
+    const info = (meta?.info ?? {}) as { Title?: string; Author?: string };
+    const title = info.Title?.trim() || fallbackTitle;
+    const author = info.Author?.trim() || '';
+    const text = await readPdf(doc, title).catch((e: unknown) => {
+      console.error(`${title}: its words can't be read, so its pages are taken as they are:`, e);
+      return null;
+    });
+    if (!text?.readable) {
+      const pages = await pageTexts(doc);
+      return { kind: 'pdf', title, author, sections: pages.map((page, i) => ({ title: `Page ${i + 1}`, blocks: [{ tag: 'page', text: page }] })) };
+    }
+    return { kind: 'flow', title, author, sections: await chaptersOf(text.sections), pdf: { reading: READING, pages: firstOnPages(text.places) } };
+  } finally {
+    await doc.destroy();
+  }
+}
+
+/** Each page's text as one paragraph, joined as `pageListen` in reader/PdfView.tsx joins it. */
+export async function pageTexts(doc: PdfDoc): Promise<string[]> {
+  const out: string[] = [];
   for (let p = 1; p <= doc.numPages; p++) {
     const content = await (await doc.getPage(p)).getTextContent();
     let text = '';
     for (const it of content.items) if ('str' in it) text += it.str + (it.hasEOL ? '\n' : '');
-    text = text.replace(/-\n(?=\p{Ll})/gu, '').replace(/\s+/g, ' ');
-    sections.push({ title: `Page ${p}`, blocks: [{ tag: 'page', text }] });
+    out.push(text.replace(/-\n(?=\p{Ll})/gu, '').replace(/\s+/g, ' '));
   }
-  await doc.destroy();
-  return { kind: 'pdf', title: info.Title?.trim() || fallbackTitle, author: info.Author?.trim() || '', sections };
+  return out;
 }
 
 /** Parts: whole chapters put together up to about TARGET words; a chapter over SPLIT is cut. */
@@ -199,6 +226,7 @@ export async function extract(key: string, sha256: string, bytes: Uint8Array, fo
     words: sections.reduce((n, s) => n + s.words, 0),
     style,
     sections,
+    ...(parsed.pdf ? { pdf: parsed.pdf } : {}),
     parts: partsOf(sections),
     segs,
     stray,

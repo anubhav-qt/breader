@@ -237,6 +237,8 @@ export function moved(twin: AiFile, book: Book, map: Map<number, number>): AiFil
     revisit,
     voices: { cast, narration: movedNarration(twin.voices.narration, book, map), spans: pinned(twin.voices.spans) },
   };
+  delete file.pdf;
+  if (book.pdf) file.pdf = book.pdf;
   delete file.music;
   if (twin.music) file.music = { tracks: twin.music.tracks, cues: pinned(twin.music.cues) };
   return file;

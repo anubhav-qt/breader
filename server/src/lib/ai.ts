@@ -17,10 +17,36 @@ const at = (p: readonly [number, number, ...unknown[]]): AiAt => [p[0], p[1]];
  * Where the notes stop for a reader with this mark: the paragraph they've read to, or null (all
  * of it) once they've read the book through. No mark yet means nothing's been read.
  */
-export function cutAt(mark: { pos?: { section: number; block: number }; progress?: number; n?: number } | null | undefined): AiAt | null {
+export function cutAt(mark: { pos?: { section: number; block: number }; progress?: number; n?: number } | null | undefined, paged?: Paged | null): AiAt | null {
   if (!mark?.pos) return [0, 0];
   if ((mark.n ?? 0) >= 1 || (mark.progress ?? 0) >= 1) return null;
+  if (paged?.pages) return onPage(paged, mark.pos);
   return [mark.pos.section, mark.pos.block];
+}
+
+/** A PDF's pages, by their first paragraphs, and its chapters' prints, which say how many paragraphs each has. */
+export interface Paged {
+  pages: NonNullable<AiFile['pdf']>['pages'] | null;
+  sections: string[];
+}
+
+/**
+ * The paragraph a PDF's mark is at: it's kept as a page and which of the paragraphs on it
+ * (frontend/src/books/pdf/places.ts). Never one past the page, so nothing further on is let out.
+ */
+function onPage({ pages, sections }: Paged, pos: { section: number; block: number }): AiAt {
+  const counts = sections.map((print) => Number(print.split(':')[0]));
+  const end: AiAt = [counts.length - 1, Math.max(0, counts[counts.length - 1] - 1)];
+  const first = pages![pos.section] ?? end;
+  const next = pages![pos.section + 1] ?? end;
+  let [section, block] = first;
+  block += pos.block;
+  while (section < counts.length - 1 && block >= counts[section]) {
+    block -= counts[section];
+    section++;
+  }
+  if (le([section, block], next)) return [section, block];
+  return next;
 }
 
 type Pinned = [number, number, string];

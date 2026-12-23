@@ -28,7 +28,8 @@ What they walk through: [holding-up.md](../holding-up.md), Journeys in a browser
   one of their prompts or models runs its set first and after (`npm run eval:lang` and the like); none has a baseline
   yet.
 
-The voices have their own, run before any change to how Phonon reads: [voices-and-panels.md](voices-and-panels.md).
+The voices have their own, run before any change to how Phonon reads: [voices-and-panels.md](voices-and-panels.md). So do
+PDFs, run before any change to how they're read (`npm run eval:pdf`): [pdf-reading.md](../pdf-reading.md).
 
 ## Load tests
 

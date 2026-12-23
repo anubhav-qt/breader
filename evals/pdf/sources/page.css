@@ -1,0 +1,42 @@
+/* The golden set's small books: 5 by 7 inches unless a source says otherwise. */
+@page { size: 5in 7in; margin: 0; }
+html, body { margin: 0; padding: 0; }
+body { font: 11pt/1.35 Palatino; color: #000; }
+.page { position: relative; width: 5in; height: 7in; overflow: hidden; break-after: page; }
+.page:last-child { break-after: auto; }
+.body { position: absolute; top: 0.6in; right: 0.6in; bottom: 0.6in; left: 0.6in; }
+.note { position: absolute; right: 0.6in; bottom: 0.45in; left: 0.6in; font-size: 8pt; line-height: 1.3; }
+.note p { margin: 0; }
+p { margin: 0; text-align: justify; }
+h1 { margin: 0 0 18pt; font-size: 18pt; text-align: center; }
+h2 { margin: 14pt 0 8pt; font-size: 13pt; }
+.mid { text-align: center; }
+.indented p + p, .both p, .japanese p { text-indent: 1.5em; }
+.flow.indented p { text-indent: 1.5em; }
+.flow.indented h1 + p, .flow.indented h2 + p { text-indent: 0; }
+.japanese p { text-indent: 0; }
+.indented p.flush, p.flush { text-indent: 0; }
+.spaced > p, .both p { margin-bottom: 10pt; }
+.small { font-size: 9pt; }
+.tight { line-height: 1.3; }
+.hyphens p { hyphens: auto; }
+.columns { column-count: 2; column-gap: 0.3in; column-fill: auto; height: 100%; }
+.columns.three { column-count: 3; column-gap: 0.22in; }
+.columns.balanced { height: auto; column-fill: balance; }
+/* A paragraph whose last line here is full, as it goes on overleaf. */
+.split { text-align-last: justify; }
+/* Lines set by hand. */
+.set span { display: block; text-align-last: justify; white-space: nowrap; }
+.set span.end { text-align-last: left; }
+.set { width: 3.35in; }
+.set span { text-indent: 0; }
+.indented .set span:first-child { padding-left: 1.5em; }
+ul, ol { margin: 0 0 10pt; padding-left: 1.6em; }
+blockquote { margin: 10pt 0.35in; }
+pre { margin: 0 0 10pt; font: 9pt/1.35 "Courier New"; }
+figure { margin: 0 0 12pt; text-align: center; }
+figure img { width: 2.6in; height: 1.6in; }
+figcaption { margin-top: 5pt; font-size: 9pt; }
+table { margin: 6pt auto 16pt; border-collapse: collapse; }
+caption { margin-bottom: 6pt; font-size: 9pt; }
+td, th { padding: 2pt 10pt; text-align: left; }

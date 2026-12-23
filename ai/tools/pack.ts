@@ -54,6 +54,7 @@ export function packBook(book: Book, by: string) {
     made: new Date().toISOString(),
     by,
     sections: book.sections.map((s) => s.print),
+    ...(book.pdf ? { pdf: book.pdf } : {}),
     revisit: revisitOf(notes),
     voices: {
       cast: cast.people.map((p) => ({

@@ -6,6 +6,7 @@ import { chapterAtFraction, chapterName, pad2, type Chapter } from '../chapters'
 import { paceLevel } from '../pacing';
 import { SHORTCUTS, namesOf, useBindings, type Shortcut } from '../../keys/bindings';
 import { AppearancePanel, ContentsPanel } from '../Panels';
+import { pagesShown, pdfShownAs } from '../settings';
 import { PACE, setVoicePrefs, stepPace, useVoicePrefs } from '../voice/prefs';
 import { useCast } from '../voice/cast';
 import { level } from '../voice/speaker';
@@ -69,6 +70,9 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   const progress = loc?.progress ?? 0;
   // A series from MangaDex credits the group that made each chapter, up top, as it's read.
   const credit = book.kind === 'manga' ? book.remote?.chapters.filter((c) => c.pages > 0)[current] : undefined;
+  const pdf = book.kind === 'flow' ? book.pdf : undefined;
+  const pdfLook = settings.pdfOwn?.[bookId];
+  const pages = pagesShown(book, pdfLook);
   let label = title || book.title;
   if (chapters.length > 1) label = chapterName(chapters, current);
   if (credit) label = credit.groups.length ? `${credit.label} · ${madeBy(credit)}` : credit.label;
@@ -287,7 +291,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
               ) : panel === 'paras' && immersion ? (
                 <ParagraphsPanel list={immersion.paragraphs} now={immersion.nowAt} onPick={(p) => { openPanel(null); immersion.pick(p); }} />
               ) : (
-                <AppearancePanel settings={settings} kind={book.kind} update={update} two={two === 'ready'} manga={manga ?? undefined} pdfId={book.kind === 'pdf' ? bookId : undefined} leftward={book.kind === 'flow' && book.dir === 'rtl'} />
+                <AppearancePanel settings={settings} kind={pages ? 'pdf' : book.kind} update={update} two={two === 'ready'} manga={manga ?? undefined} pdfId={bookId} pdfAs={pdf && pdfShownAs(pdf, pdfLook)} canLight={book.kind === 'flow'} leftward={book.kind === 'flow' && book.dir === 'rtl'} />
               )}
             </div>
             <CloseDots onClick={() => openPanel(null)} />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { record } from '../../data/sync';
 import type { BookColor } from '../../data/colors';
-import type { MangaBook } from '../../books/types';
+import type { LoadedBook, MangaBook, PdfBook, PdfPages } from '../../books/types';
 import { readLocal, writeLocal } from '../../lib/store';
 
 export type Style = 'book' | 'modern';
@@ -9,8 +9,12 @@ export type ThemeName = 'auto' | 'day' | 'warm' | 'dusk' | 'night';
 export type FontKey = 'dongle' | 'libron' | 'oxanium' | 'literata' | 'garamond' | 'atkinson';
 export type Layout = 'pages' | 'scroll';
 export type PdfMargins = 'trim' | 'full';
+export type PdfAs = 'text' | 'pages';
+
 /** How one PDF is drawn, for this book alone (Aa, under the book's own heading). */
 export interface PdfLook {
+  /** Shown as text, like any other book, or as the pages it was made with; left out, as whichever it reads best (pagesShown). */
+  as?: PdfAs;
   /** Print darker and paper whiter: a scan's, where the paper is grey. */
   sharp?: boolean;
   /** The white left around the print when trimmed: an index into GAPS (pdfCrop.ts), usual, less or none. */
@@ -170,6 +174,21 @@ export const DEFAULTS: ReaderSettings = {
   mangaDir: 'ltr',
   v: 6,
 };
+
+/** How a PDF with words is shown: as it's picked for it (Aa), or as it reads best. */
+export function pdfShownAs(pdf: PdfPages, look: PdfLook | undefined): PdfAs {
+  if (look?.as) return look.as;
+  if (pdf.plain) return 'text';
+  return 'pages';
+}
+
+/** The pages a book is shown as: a PDF's, always for one without words. Null for one shown as text, and any other book. */
+export function pagesShown(book: LoadedBook, look: PdfLook | undefined): PdfBook | null {
+  if (book.kind === 'pdf') return book;
+  if (book.kind !== 'flow' || !book.pdf) return null;
+  if (pdfShownAs(book.pdf, look) === 'text') return null;
+  return book.pdf;
+}
 
 /** The style a layout reads in: pages are a book's, scrolling is modern. */
 export const styleFor = (layout: Layout): Style => (layout === 'pages' ? 'book' : 'modern');

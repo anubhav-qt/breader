@@ -205,7 +205,9 @@ export function SayAs({ narration, body }: Props) {
     area.addEventListener('pointermove', onMove);
     area.addEventListener('pointerleave', onLeave);
     area.addEventListener('pointerdown', hide);
-    if (matchMedia('(hover: none)').matches) {
+    // A PDF's own pages are pictures: their words can't be tapped for it.
+    const words = area.querySelector('.fv-flow');
+    if (words && matchMedia('(hover: none)').matches) {
       const told = readLocal<number>(TOLD, 0);
       if (told < TELL) {
         writeLocal(TOLD, told + 1);

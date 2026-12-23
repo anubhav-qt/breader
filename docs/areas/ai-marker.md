@@ -71,6 +71,9 @@ Manga's small jobs: [manga-search.md](manga-search.md). Covers and 18+: [library
 ## Books already marked
 
 - A book with marks on the server is never marked again (`needs`, `ai/tools/marker.ts`), wherever they were made.
+- A PDF is marked by the chapters and paragraphs the app reads off its pages (`ai/tools/extract.ts`). When that gets
+  better, its marks, notes and music are moved onto the new text with no model asked (`ai/tools/reread.ts`):
+  [pdf-reading.md](../pdf-reading.md).
 - A new file of a marked book is marked once (`ai/tools/twins.ts`): a model names the marked books with its title
   (Codex first, any language), one whose chapters read word for word for 90% of its words is its twin (a translation
   never is), and the twin's marks, cast, voices, notes and music carry over; only parts with new words are marked

@@ -30,6 +30,7 @@ import { coverOf, detectFormat, forget, loadRecord, parseSource, titleFromName }
 import { SWAP_COPY } from './books/down';
 import { recordFromBook } from './books/record';
 import { refusedWhy } from './books/refused';
+import { asKept, asOpen } from './books/pdf/kept';
 import { placeChapter, remoteCover, remoteOf, withAlso } from './books/remote';
 import type { BookEdit, BookRecord, LoadedBook, Position, ReadState } from './books/types';
 import { normColor } from './data/colors';
@@ -1436,6 +1437,11 @@ export default function App() {
   const Reader = readerCode?.Reader;
   const shownRec = shown ? recordById.get(shown.id) : undefined;
   const shownId = shown?.id;
+  // A PDF's places are kept by its pages, and read by its chapters (books/pdf/kept.ts).
+  const shownBook = shown?.book;
+  const readKept = shownId ? lib.reads[shownId] : undefined;
+  const readOpen = useMemo(() => (shownBook ? asOpen(shownBook, readKept) : undefined), [shownBook, readKept]);
+  const saveShown = useCallback((read: ReadState) => { if (shownBook) onSave(asKept(shownBook, read)); }, [shownBook, onSave]);
   // The open book's series as the library shows it, filled in where its file names none: its books share their character voices.
   const shownSeries = useMemo(() => {
     for (const b of [...everything.mine, ...everything.shelf]) {
@@ -2107,12 +2113,12 @@ export default function App() {
             color={normColor(lib.edits[shown.id]?.color ?? shownRec.color, shownRec.title)}
             book={shown.book}
             // A chapter picked on its series' page: there, whatever place was kept.
-            initial={startAt?.id === shown.id ? { ...(lib.reads[shown.id] ?? { progress: 0, line: '', lastOpened: now }), pos: startAt.pos } : lib.reads[shown.id]}
-            latest={lib.reads[shown.id]}
+            initial={startAt?.id === shown.id ? { ...(readOpen ?? { progress: 0, line: '', lastOpened: now }), pos: startAt.pos } : readOpen}
+            latest={readOpen}
             covered={!!opening || coverFor === shown.id}
             closing={!!leaving}
             onBack={back}
-            onSave={onSave}
+            onSave={saveShown}
             onReadTime={(seconds) => lib.addReadTime(shown.id, seconds)}
             onRemove={canRemove(shownRec) ? removeOpen : undefined}
             ai={!!lib.edits[shown.id]?.ai}

@@ -5,8 +5,9 @@ import type { LoadedBook } from '../../../books/types';
 import type { ChromeProps } from './types';
 
 /*
- * A PDF's pages are drawn, so its words can't light up: its play row, voice sheet, keys and Aa never
- * name Immersive or offer what only it uses, though it's the mode picked. Any other book's do.
+ * A PDF whose words can't be read is only its pages, so nothing on them can light up: its play row,
+ * voice sheet, keys and Aa never name Immersive or offer what only it uses, though it's the mode
+ * picked. Any other book's do, and so do those of a PDF read as text, whichever way it's shown.
  */
 
 // Drawn to text in Node, where React wants a store's value for a server too: the same one.
@@ -73,7 +74,7 @@ const steps = (html: string) => [...html.matchAll(/class="vs-step-n"[^>]*>(\d)</
 describe('with Immersive picked', () => {
   beforeEach(() => setVoicePrefs({ mode: 'immersive' }));
 
-  it('a PDF never names it', () => {
+  it('a PDF with no words never names it', () => {
     setCanLight(false);
     expect(playRow('pdf')).toContain('Listen');
     expect(drawn(playRow('pdf'))).not.toMatch(IMMERSIVE);
@@ -103,6 +104,19 @@ describe('with Immersive picked', () => {
     expect(aa('pdf')).not.toContain('voice bar');
     expect(aa('manga')).not.toContain('voice bar');
     expect(aa('flow')).toContain('Always hide the voice bar');
+  });
+
+  it('a PDF read as text is offered both ways to show it, and the switch on its pages too', () => {
+    const shown = (pdfAs: 'text' | 'pages') => renderToStaticMarkup(createElement(AppearancePanel, { settings: DEFAULTS, kind: pdfAs === 'text' ? 'flow' : 'pdf', update: nothing, pdfAs, canLight: true }));
+    for (const html of [shown('text'), shown('pages')]) {
+      expect(html).toContain('Show as');
+      expect(html).toContain('Original');
+      expect(html).toContain('Always hide the voice bar');
+    }
+    expect(shown('pages')).toContain('As printed');
+    expect(shown('text')).not.toContain('As printed');
+    expect(aa('flow')).not.toContain('Show as');
+    expect(aa('pdf')).not.toContain('Show as');
   });
 
   it('picking 2 voices in a PDF’s sheet reads it with 2, and 1 with 1', () => {

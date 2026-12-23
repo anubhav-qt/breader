@@ -74,7 +74,7 @@ export function readBook(book: LoadedBook, listen: Listen, onRead?: (done: numbe
     const out: Block[] = [];
     let before = 0;
     for (let i = 0; i < count; i++) {
-      const sentences = (await listen.section(i)) ?? [];
+      const sentences = (await listen.section(i, true)) ?? [];
       // A block's text again, from its sentences where they sit in it.
       const texts = new Map<number, string>();
       for (const s of sentences) {
