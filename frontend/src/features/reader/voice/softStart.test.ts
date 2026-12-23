@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHONON_RATE, SOFT_START_S, softStart } from '@breader/shared/speech';
+import { PHONON_RATE, QUICK_START_S, SOFT_START_S, softStart } from '@breader/shared/speech';
 
 /*
  * Every Phonon clip starts with a small click (shared/src/speech.ts): its start is faded in,
@@ -7,22 +7,48 @@ import { PHONON_RATE, SOFT_START_S, softStart } from '@breader/shared/speech';
  */
 
 const FADE = Math.round(SOFT_START_S * PHONON_RATE);
+const QUICK = Math.round(QUICK_START_S * PHONON_RATE);
+
+/** A clip of one loudness all through: a voice's own quiet, or its words. */
+const quiet = () => new Float32Array(FADE * 2).fill(0.005);
+const words = () => new Float32Array(FADE * 2).fill(0.5);
 
 describe('softStart', () => {
   it('starts from nothing and rises to full by the end of the fade', () => {
-    const x = new Float32Array(FADE * 2).fill(0.5);
+    const x = quiet();
     softStart(x);
     expect(x[0]).toBe(0);
-    expect(x[FADE / 2]).toBeCloseTo(0.25, 3);
-    expect(x[FADE - 1]).toBeCloseTo(0.5, 2);
+    expect(x[FADE / 2]).toBeCloseTo(0.005 / 4, 5);
+    expect(x[FADE - 1]).toBeCloseTo(0.005, 4);
   });
 
   it('leaves everything after the fade alone', () => {
-    const x = new Float32Array(FADE * 2).fill(0.5);
+    const x = quiet();
     softStart(x);
-    for (let i = FADE; i < x.length; i++) {
-      expect(x[i]).toBe(0.5);
+    expect(x.subarray(FADE)).toEqual(quiet().subarray(FADE));
+  });
+
+  it('leaves the first letter of a voice that speaks at once', () => {
+    const x = words();
+    softStart(x);
+    expect(x[0]).toBe(0);
+    expect(x[QUICK / 2]).toBeCloseTo(0.5 / 4, 3);
+    expect(x.subarray(QUICK)).toEqual(words().subarray(QUICK));
+  });
+
+  it('quiets the click in front of a voice that speaks at once, and no more', () => {
+    // As the Hindi voices give it: 0.03, 3 ms in, the voice rising from 5 ms on.
+    const x = new Float32Array(PHONON_RATE);
+    const click = 3 * 24;
+    x[click] = 0.03;
+    for (let i = 5 * 24; i < x.length; i++) {
+      x[i] = Math.min(0.3, i / 1200);
     }
+    softStart(x);
+    expect(x[click]).toBeLessThan(0.003);
+    // The voice is whole from 10 ms on.
+    const whole = 10 * 24;
+    expect(x[whole]).toBeCloseTo(whole / 1200, 5);
   });
 
   it('quiets a click like the one Phonon starts with', () => {
@@ -43,7 +69,7 @@ describe('softStart', () => {
     const short = new Float32Array(10).fill(1);
     softStart(short);
     expect(short[0]).toBe(0);
-    expect(short[9]).toBeCloseTo(9 / 10, 5);
+    expect(short[9]).toBeCloseTo((9 / 10) ** 2, 5);
     expect(() => softStart(new Float32Array(0))).not.toThrow();
   });
 });

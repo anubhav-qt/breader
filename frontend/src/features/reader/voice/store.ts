@@ -1,4 +1,5 @@
 import manifest from '@breader/shared/voice-files.json';
+import { hex } from '../../../lib/hex';
 
 /*
  * The files reading aloud needs, kept in Cache Storage so voices work offline once fetched. Big
@@ -107,8 +108,6 @@ async function drain(res: Response, write: (chunk: Uint8Array) => void, onBytes:
     onBytes(value.byteLength);
   }
 }
-
-const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
  * The whole file, from the cache or the network. `onBytes` hears every byte, cached ones at once,

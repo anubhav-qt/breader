@@ -17,6 +17,7 @@
 !frontend/src/books/
 !frontend/src/lib/format.ts
 !frontend/src/lib/cutText.ts
+!frontend/src/lib/words.ts
 !frontend/src/features/reader/dom.ts
 !frontend/src/features/reader/search.ts
 !ai/panels/model/live.onnx

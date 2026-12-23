@@ -1,4 +1,5 @@
 import { initSync, Model } from 'phonon-tts/raw';
+import { spokenIn } from './spoken-newer.ts';
 import type { Lang } from './voices.ts';
 
 /*
@@ -14,16 +15,29 @@ export const PHONON_RATE = 24_000;
 
 /**
  * Every clip Phonon makes starts with a small click, in every voice: about 12 ms, then its own
- * quiet. Faded in over this long, what's left of it is no louder than that quiet. A voice's first
- * sound comes 60 ms in at the earliest, so the words are untouched.
+ * quiet. Faded in over this long, what's left of it is quieter than that quiet. In the first five
+ * languages a voice hardly ever speaks sooner, so the words are untouched.
  */
 export const SOFT_START_S = 0.03;
 
-/** Fades the start of a clip in, from nothing, over SOFT_START_S. */
+/**
+ * The fade for a voice that's already speaking by then, as those of the ten newer languages often
+ * are, their click 3 ms in: any longer and it would soften the first letter.
+ */
+export const QUICK_START_S = 0.01;
+
+/** A clip's first sound is the first sample this loud. */
+const SOUND = 0.01;
+
+/** Fades the start of a clip in, from nothing, slowly at first, so the click goes and the words stay. */
 export function softStart(samples: Float32Array) {
-  const n = Math.min(samples.length, Math.round(SOFT_START_S * PHONON_RATE));
+  const start = samples.subarray(0, Math.round(SOFT_START_S * PHONON_RATE));
+  let n = start.length;
+  if (start.some((x) => Math.abs(x) >= SOUND)) {
+    n = Math.min(n, Math.round(QUICK_START_S * PHONON_RATE));
+  }
   for (let i = 0; i < n; i++) {
-    samples[i] *= i / n;
+    samples[i] *= (i / n) ** 2;
   }
 }
 
@@ -43,16 +57,18 @@ export class Phonon {
   /** Each voice loaded, by its key, as the model numbers it. */
   private voices = new Map<string, number>();
   private model: Model;
+  private lang: Lang;
 
-  private constructor(model: Model) {
+  private constructor(model: Model, lang: Lang) {
     this.model = model;
+    this.lang = lang;
   }
 
   /** Starts the runtime (once in this worker) and loads a language's model, reading text as that language. */
   static async load(files: PhononFiles, lang: Lang): Promise<Phonon> {
     initSync({ module: files.wasm });
     const model = await Model.load(files.model, files.tokenizer, files.config, 'q8', lang, 'default', null, 'cpu');
-    return new Phonon(model);
+    return new Phonon(model, lang);
   }
 
   hasVoice(key: string): boolean {
@@ -69,7 +85,7 @@ export class Phonon {
   async say(key: string, text: string): Promise<Float32Array> {
     const voice = this.voices.get(key);
     if (voice === undefined) throw new Error('That voice isn’t loaded.');
-    this.model.start_generation(voice, text, TEMPERATURE, SEED);
+    this.model.start_generation(voice, spokenIn(this.lang, text), TEMPERATURE, SEED);
     const frames: Float32Array[] = [];
     let length = 0;
     try {

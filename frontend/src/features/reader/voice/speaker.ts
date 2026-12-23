@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Lang } from '@breader/shared/voices';
-import { engineFiles, voiceWant, weight, type VoiceInfo } from './catalog';
+import { engineFiles, RUNTIME, voiceWant, weight, type VoiceInfo } from './catalog';
 import { onServer } from './prefs';
 import { readyOnServer, sayOnServer } from './server';
 import { has, type Want } from './store';
@@ -156,13 +156,18 @@ export async function missing(v: VoiceInfo) {
   return { files: out, bytes: weight(out) };
 }
 
-/** What these voices still have to download together, in bytes: a file they share counted once. */
+/**
+ * What these voices still have to download together, in bytes: a file they share counted once.
+ * Phonon's runtime on its own counts as nothing: a new version of it comes by itself, never asked about.
+ */
 export async function missingAll(vs: VoiceInfo[]) {
   const files = new Map<string, Want>();
   for (const v of vs) {
     for (const w of (await missing(v)).files) files.set(w.name, w);
   }
-  return weight([...files.values()]);
+  const left = [...files.values()];
+  if (left.every((w) => w.name === RUNTIME)) return 0;
+  return weight(left);
 }
 
 /** Starts the engine and loads the voice, showing progress while files arrive. */

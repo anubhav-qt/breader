@@ -21,6 +21,13 @@ export const QUIET_THROUGH = '2026-11-23';
 
 export const NOTES: Note[] = [
   {
+    id: '2026-12-23',
+    title: 'What’s new',
+    lines: [
+      'Breader serves 10 more languages for books! Arabic, Dutch, Finnish, Hindi, Italian, Japanese, Korean, Norwegian, Polish, Swedish.',
+    ],
+  },
+  {
     id: '2026-12-06',
     title: 'What’s new',
     lines: [

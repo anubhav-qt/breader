@@ -1,5 +1,5 @@
 {
-  "$comment": "Files reading aloud needs (ADR 0005, ADR 0006). Every `from` file lives in Breader's R2 bucket breader-models (models.breader.site), put there by infra/models.mjs from its pinned `source`; it is fetched from R2 at build time (frontend/scripts/voices.mjs) into frontend/public/, and by the laptop's server for its own voice (server/src/speech/files.ts), split into parts under Cloudflare Pages' 25 MiB limit; `url` files come straight from their CDN. Sizes are unpacked bytes; `transfer` is what a compressed download weighs. English: Phonon 31M en (gradium/phonon-31m-en, Apache-2.0). French, German, Spanish, Portuguese: Phonon 40m (gradium/phonon-40m-fr, -de, -es, -pt, CC BY-NC 4.0, credit Gradium). Voices: gradium/phonon-voices (Apache-2.0). The runtime is phonon-tts's plain WebAssembly build (MIT OR Apache-2.0). `ort-cpu` and `ort-gpu` are onnxruntime-web's runtimes, for the panel model (reader/panels.worker.ts).",
+  "$comment": "Files reading aloud needs (ADR 0005, ADR 0006). Every `from` file lives in Breader's R2 bucket breader-models (models.breader.site), put there by infra/models.mjs from its pinned `source`; it is fetched from R2 at build time (frontend/scripts/voices.mjs) into frontend/public/, and by the laptop's server for its own voice (server/src/speech/files.ts), split into parts under Cloudflare Pages' 25 MiB limit; `url` files come straight from their CDN. Sizes are unpacked bytes; `transfer` is what a compressed download weighs. English: Phonon 31M en (gradium/phonon-31m-en, Apache-2.0). The other 14 languages: Phonon 40m, a model each (gradium/phonon-40m-<code>, CC BY-NC 4.0, credit Gradium). Voices: gradium/phonon-voices (Apache-2.0). The runtime is phonon-tts's plain WebAssembly build (MIT OR Apache-2.0). `ort-cpu` and `ort-gpu` are onnxruntime-web's runtimes, for the panel model (reader/panels.worker.ts).",
   "partBytes": 25165824,
   "files": {
     "ort-cpu": {
@@ -15,10 +15,10 @@
       "transfer": 5528011
     },
     "phonon-wasm": {
-      "url": "https://cdn.jsdelivr.net/npm/phonon-tts@0.7.1/wasm/phonon_tts_bg.wasm",
-      "size": 3980653,
-      "sha256": "9b84c449dc4bf6d22598079d8fb95e7d5658d2ba0f477d92363b9885782af46f",
-      "transfer": 1304425
+      "url": "https://cdn.jsdelivr.net/npm/phonon-tts@0.8.5/wasm/phonon_tts_bg.wasm",
+      "size": 5198157,
+      "sha256": "a53ba77b7158af07ce857d27b77f009f2a83d819ce50594c957a214a7aa33000",
+      "transfer": 1629913
     },
     "phonon": {
       "from": "https://models.breader.site/tts/phonon-31m-en.q8.a7d9aad2.gguf",
@@ -838,6 +838,622 @@
       "path": "tts/phonon-voices/helene.a8c97074.safetensors",
       "size": 256136,
       "sha256": "a8c97074fdb4044fc8da2873bdccd8b2a64beeedab859d241d5fc11c0c400aad"
+    },
+    "phonon-ar": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ar/resolve/4f52961f3d54c357184dda81d5dd50868b581fb5/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-ar.q8.116cf524.gguf",
+      "path": "tts/phonon-40m-ar.q8.116cf524.gguf",
+      "size": 74553568,
+      "sha256": "116cf5247d91a9183950552a6f82ecfcbbec6ee1d2b10c4afce3bc9cfaa91385"
+    },
+    "phonon-ar-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ar/resolve/4f52961f3d54c357184dda81d5dd50868b581fb5/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ar.tokenizer.971bee54.json",
+      "path": "tts/phonon-40m-ar.tokenizer.971bee54.json",
+      "size": 285221,
+      "sha256": "971bee545fecee3bdd96d542117c1bccab7bb2951684763d40b5beb450732845"
+    },
+    "phonon-ar-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ar/resolve/4f52961f3d54c357184dda81d5dd50868b581fb5/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ar.config.45fde111.json",
+      "path": "tts/phonon-40m-ar.config.45fde111.json",
+      "size": 4241,
+      "sha256": "45fde111d1b399b00ff73436b11b00cf0f7a9ee72d3ed5964ee5968eb16ec22c"
+    },
+    "phonon-nl": {
+      "source": "https://huggingface.co/gradium/phonon-40m-nl/resolve/27a534c826221d7edb2a947d17ee94c994f54f04/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-nl.q8.3174501e.gguf",
+      "path": "tts/phonon-40m-nl.q8.3174501e.gguf",
+      "size": 74553568,
+      "sha256": "3174501e34eaf3445b1faa953c65b93deb5b9d00c9939ac01c59c87efca21d3a"
+    },
+    "phonon-nl-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-nl/resolve/27a534c826221d7edb2a947d17ee94c994f54f04/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-nl.tokenizer.8a2c0be7.json",
+      "path": "tts/phonon-40m-nl.tokenizer.8a2c0be7.json",
+      "size": 277918,
+      "sha256": "8a2c0be76c0f651bdb25f82ecd2c1c6f3fdc5d529fcd724dab1c87967f628ea6"
+    },
+    "phonon-nl-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-nl/resolve/27a534c826221d7edb2a947d17ee94c994f54f04/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-nl.config.0383c82a.json",
+      "path": "tts/phonon-40m-nl.config.0383c82a.json",
+      "size": 4241,
+      "sha256": "0383c82aa3a78fdef52139dae55ea63150da3f09fc52f0fa52cb3b66de740026"
+    },
+    "phonon-fi": {
+      "source": "https://huggingface.co/gradium/phonon-40m-fi/resolve/ff48985411b20717c71632695857095294987f8f/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-fi.q8.e1741457.gguf",
+      "path": "tts/phonon-40m-fi.q8.e1741457.gguf",
+      "size": 74553568,
+      "sha256": "e1741457d1f6173e252e1791c7bab97031d72801e4805cf499faea1c1a7f898a"
+    },
+    "phonon-fi-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-fi/resolve/ff48985411b20717c71632695857095294987f8f/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-fi.tokenizer.b9febedf.json",
+      "path": "tts/phonon-40m-fi.tokenizer.b9febedf.json",
+      "size": 278854,
+      "sha256": "b9febedf1f18a9235022c91c088feceff98aaae37b886f86055ddbe0cfbaeed3"
+    },
+    "phonon-fi-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-fi/resolve/ff48985411b20717c71632695857095294987f8f/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-fi.config.d9d3aa9b.json",
+      "path": "tts/phonon-40m-fi.config.d9d3aa9b.json",
+      "size": 4241,
+      "sha256": "d9d3aa9b565f624a2afcae8d5f93a282675c88cca6f1af7abfdb82b0d5f7f4d1"
+    },
+    "phonon-hi": {
+      "source": "https://huggingface.co/gradium/phonon-40m-hi/resolve/e183586d644ac7bcc624a6403fa37b4d320a5b04/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-hi.q8.8c4f4ebd.gguf",
+      "path": "tts/phonon-40m-hi.q8.8c4f4ebd.gguf",
+      "size": 74553568,
+      "sha256": "8c4f4ebd57b30003033bfb8734de8fbdb293594440148d8e5136a20e8ffb2baa"
+    },
+    "phonon-hi-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-hi/resolve/e183586d644ac7bcc624a6403fa37b4d320a5b04/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-hi.tokenizer.170b9dc2.json",
+      "path": "tts/phonon-40m-hi.tokenizer.170b9dc2.json",
+      "size": 295103,
+      "sha256": "170b9dc2fcf92087bf56ee11d7a0e44bb33e7df6cce9ba3b0c37befe086dff40"
+    },
+    "phonon-hi-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-hi/resolve/e183586d644ac7bcc624a6403fa37b4d320a5b04/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-hi.config.af04904d.json",
+      "path": "tts/phonon-40m-hi.config.af04904d.json",
+      "size": 4241,
+      "sha256": "af04904d98dc68b36d1239f941f4fddad25b6cacd36c67d8eb5cfcc0304940f0"
+    },
+    "phonon-it": {
+      "source": "https://huggingface.co/gradium/phonon-40m-it/resolve/bfa2cc2b9d434d2f9a8ffd2f44bccb39350f27aa/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-it.q8.1d20a3c3.gguf",
+      "path": "tts/phonon-40m-it.q8.1d20a3c3.gguf",
+      "size": 74553568,
+      "sha256": "1d20a3c3d5443f2aa8f0cd60a1f02d9ed8f52f37ee09d0d0e969139718937dcb"
+    },
+    "phonon-it-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-it/resolve/bfa2cc2b9d434d2f9a8ffd2f44bccb39350f27aa/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-it.tokenizer.91d9ff6d.json",
+      "path": "tts/phonon-40m-it.tokenizer.91d9ff6d.json",
+      "size": 278330,
+      "sha256": "91d9ff6dbd9fcf95edac08103b705daed91c63f7b274e9d92efbf8bbf96fd707"
+    },
+    "phonon-it-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-it/resolve/bfa2cc2b9d434d2f9a8ffd2f44bccb39350f27aa/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-it.config.5cb3833b.json",
+      "path": "tts/phonon-40m-it.config.5cb3833b.json",
+      "size": 4241,
+      "sha256": "5cb3833b32139c902815ae3673afdba2f5c5a5d4b2ce79a9240275664bab3c39"
+    },
+    "phonon-ja": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ja/resolve/d2ed5e71c62c70cb15ec4204ed0b321a6165256e/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-ja.q8.c791ed85.gguf",
+      "path": "tts/phonon-40m-ja.q8.c791ed85.gguf",
+      "size": 74553568,
+      "sha256": "c791ed85beb759c55c408d9669c0539a2db44ba8238edbbe1c2d5ecc5dee9a6a"
+    },
+    "phonon-ja-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ja/resolve/d2ed5e71c62c70cb15ec4204ed0b321a6165256e/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ja.tokenizer.18334bd0.json",
+      "path": "tts/phonon-40m-ja.tokenizer.18334bd0.json",
+      "size": 274199,
+      "sha256": "18334bd0b8ab349a903ceb3159e647eb65b4aa25fa5e6d6fb26764d8ffab8d77"
+    },
+    "phonon-ja-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ja/resolve/d2ed5e71c62c70cb15ec4204ed0b321a6165256e/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ja.config.2db046c0.json",
+      "path": "tts/phonon-40m-ja.config.2db046c0.json",
+      "size": 4241,
+      "sha256": "2db046c0a9a3b26d2ae5af9617e320de81c36830b7425a87c41740cf469e1f5b"
+    },
+    "phonon-ko": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ko/resolve/20c9f3a7eafa84c1cf0edbd91133dee6f9b650d2/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-ko.q8.d873673c.gguf",
+      "path": "tts/phonon-40m-ko.q8.d873673c.gguf",
+      "size": 74553568,
+      "sha256": "d873673cb6e17503d4f64e4ce42454075b8ff661954233c397894f0e976d6151"
+    },
+    "phonon-ko-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ko/resolve/20c9f3a7eafa84c1cf0edbd91133dee6f9b650d2/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ko.tokenizer.d3fe0705.json",
+      "path": "tts/phonon-40m-ko.tokenizer.d3fe0705.json",
+      "size": 276637,
+      "sha256": "d3fe07052b5b7c798011e086a3e39a964689782adef4198aad783e30ef383ac8"
+    },
+    "phonon-ko-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-ko/resolve/20c9f3a7eafa84c1cf0edbd91133dee6f9b650d2/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-ko.config.1828163e.json",
+      "path": "tts/phonon-40m-ko.config.1828163e.json",
+      "size": 4241,
+      "sha256": "1828163e7db99f6f3ad287aa3c56296e6abcfe521a1031cd4bf974505c19163e"
+    },
+    "phonon-no": {
+      "source": "https://huggingface.co/gradium/phonon-40m-no/resolve/f104b8e900adb7355f35f15d999db51de194b68d/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-no.q8.ad52a1c6.gguf",
+      "path": "tts/phonon-40m-no.q8.ad52a1c6.gguf",
+      "size": 74553568,
+      "sha256": "ad52a1c6327d5d4e35e26f0c583360877a973b9521ccdea5eb10871fb23e2282"
+    },
+    "phonon-no-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-no/resolve/f104b8e900adb7355f35f15d999db51de194b68d/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-no.tokenizer.ec3fbaba.json",
+      "path": "tts/phonon-40m-no.tokenizer.ec3fbaba.json",
+      "size": 278225,
+      "sha256": "ec3fbaba82f9267043547e8a4cb7cd93492897f01e571f7e2f5ffe1fef577ca7"
+    },
+    "phonon-no-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-no/resolve/f104b8e900adb7355f35f15d999db51de194b68d/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-no.config.73b6f4a5.json",
+      "path": "tts/phonon-40m-no.config.73b6f4a5.json",
+      "size": 4240,
+      "sha256": "73b6f4a51d46255f1a1fe19e6ddc06c958a7e72259b0866d34c95ca74a85ff78"
+    },
+    "phonon-pl": {
+      "source": "https://huggingface.co/gradium/phonon-40m-pl/resolve/99b316961fc43dc50cae1161a291956330f6410a/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-pl.q8.6a074e44.gguf",
+      "path": "tts/phonon-40m-pl.q8.6a074e44.gguf",
+      "size": 74553568,
+      "sha256": "6a074e442fd108a0c2bcb02d3b4aab6c7f7dd18bba2efa7f537a6c3d21de6e1d"
+    },
+    "phonon-pl-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-pl/resolve/99b316961fc43dc50cae1161a291956330f6410a/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-pl.tokenizer.0def7218.json",
+      "path": "tts/phonon-40m-pl.tokenizer.0def7218.json",
+      "size": 278753,
+      "sha256": "0def7218c0ff5cfeacacb756007e321221147fc07a984cb3b83e5607d6f8bff8"
+    },
+    "phonon-pl-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-pl/resolve/99b316961fc43dc50cae1161a291956330f6410a/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-pl.config.d8c94852.json",
+      "path": "tts/phonon-40m-pl.config.d8c94852.json",
+      "size": 4241,
+      "sha256": "d8c948528579632a10f8906bd44d5c9db3394d52a574ef2e32f7cbdc920659e6"
+    },
+    "phonon-sv": {
+      "source": "https://huggingface.co/gradium/phonon-40m-sv/resolve/c99fded77b0d8626d7090353700a30c22c17bb0e/model.q8.gguf",
+      "from": "https://models.breader.site/tts/phonon-40m-sv.q8.f9847040.gguf",
+      "path": "tts/phonon-40m-sv.q8.f9847040.gguf",
+      "size": 74553568,
+      "sha256": "f984704038ee06eed82f028cc831d92ce17b2fa5e87ae5efa48e3414e5839ab3"
+    },
+    "phonon-sv-tokenizer": {
+      "source": "https://huggingface.co/gradium/phonon-40m-sv/resolve/c99fded77b0d8626d7090353700a30c22c17bb0e/tokenizer.json",
+      "from": "https://models.breader.site/tts/phonon-40m-sv.tokenizer.74528963.json",
+      "path": "tts/phonon-40m-sv.tokenizer.74528963.json",
+      "size": 278374,
+      "sha256": "745289630cf815bf934e4fc714223521fc1e3ac24fa5a65eb0f27fc1c6679785"
+    },
+    "phonon-sv-config": {
+      "source": "https://huggingface.co/gradium/phonon-40m-sv/resolve/c99fded77b0d8626d7090353700a30c22c17bb0e/config.json",
+      "from": "https://models.breader.site/tts/phonon-40m-sv.config.d339433a.json",
+      "path": "tts/phonon-40m-sv.config.d339433a.json",
+      "size": 4241,
+      "sha256": "d339433a2bc290fa04b5fe9aab234a212bb4d1f73716e633f501315262d170de"
+    },
+    "phonon-asma": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/RX79B6PN2qWr6sGA.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/asma.79dc9413.safetensors",
+      "path": "tts/phonon-voices/asma.79dc9413.safetensors",
+      "size": 256136,
+      "sha256": "79dc9413db6aa977d0afb20a836f6ac411a200432372a8296f36de9f8d6c60b3"
+    },
+    "phonon-zainab": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/PUoFLcuDs7uLLVcB.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/zainab.d2b82731.safetensors",
+      "path": "tts/phonon-voices/zainab.d2b82731.safetensors",
+      "size": 256136,
+      "sha256": "d2b827316eb59fd58692d02fbd365ea9c6a32ca47eda4a2b065395e67bdb74e1"
+    },
+    "phonon-tala": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/ZNlfF1JSkEzvVvzA.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/tala.1ed830ba.safetensors",
+      "path": "tts/phonon-voices/tala.1ed830ba.safetensors",
+      "size": 256136,
+      "sha256": "1ed830baa227bdfe8746f99f1340884750f806a99d8db4a4e9bc6218e70ea69c"
+    },
+    "phonon-ammar": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/tXOcU3EZ6Iigoooy.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/ammar.17dd0f5f.safetensors",
+      "path": "tts/phonon-voices/ammar.17dd0f5f.safetensors",
+      "size": 256136,
+      "sha256": "17dd0f5fb8e877759bb7cdce83eaa6fead38cd3e212e1af8844384026efe74ca"
+    },
+    "phonon-bilal": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/mEJ34ERFCMzvH7hM.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/bilal.e91dd184.safetensors",
+      "path": "tts/phonon-voices/bilal.e91dd184.safetensors",
+      "size": 256136,
+      "sha256": "e91dd1848ebc6d4d961cddd542bd953d2fd8a23fda7749ace0aedc94982a9881"
+    },
+    "phonon-suhaib": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/wqZDmYnNtlsuBaDn.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/suhaib.55a41a84.safetensors",
+      "path": "tts/phonon-voices/suhaib.55a41a84.safetensors",
+      "size": 256136,
+      "sha256": "55a41a846b5710a8fdc494db066fde70c925e690155bdd9d449e6987559fe91e"
+    },
+    "phonon-ingrid": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/TMGTBijOEMQhDd6x.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/ingrid.e8c1da02.safetensors",
+      "path": "tts/phonon-voices/ingrid.e8c1da02.safetensors",
+      "size": 256136,
+      "sha256": "e8c1da0228eda6156c78af6538d70a5a79d3160e2af59a37eb45c5800aa07172"
+    },
+    "phonon-eva": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/xHb5UQPRvbzBPuhX.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/eva.ff59d8de.safetensors",
+      "path": "tts/phonon-voices/eva.ff59d8de.safetensors",
+      "size": 256136,
+      "sha256": "ff59d8de823ea712e3af050198d42bfdcee3c9065d90ca675d5059124c0a2191"
+    },
+    "phonon-annemiek": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/lrAO0rYsFwoBIdpH.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/annemiek.04081809.safetensors",
+      "path": "tts/phonon-voices/annemiek.04081809.safetensors",
+      "size": 256136,
+      "sha256": "04081809a59fdab459d49fc4f830fdb2584b07e93ce0569b3460063b89b4c3c6"
+    },
+    "phonon-thijs": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/VsPYagmioRP34WvJ.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/thijs.211b5b4f.safetensors",
+      "path": "tts/phonon-voices/thijs.211b5b4f.safetensors",
+      "size": 256136,
+      "sha256": "211b5b4fa9536a3461ddb5e93665e17c3708dfe4a1a12ebbe5bab74c9fd31f07"
+    },
+    "phonon-rutger": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/7PHhi7FbtTtc6KqE.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/rutger.c7846b8a.safetensors",
+      "path": "tts/phonon-voices/rutger.c7846b8a.safetensors",
+      "size": 256136,
+      "sha256": "c7846b8a16a74d52c2c40a8ec5a1293e24d6912650ce77305fbf876cfafa24fa"
+    },
+    "phonon-maarten": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/bdMubAaVnuVJ9YoF.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/maarten.7a6324fb.safetensors",
+      "path": "tts/phonon-voices/maarten.7a6324fb.safetensors",
+      "size": 256136,
+      "sha256": "7a6324fb60d7d40ff6e03dd64205a16a218e06db4dd1a1d4a2cf73f74c4d76c2"
+    },
+    "phonon-emmi": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/gfk9VOQEKFfIIUez.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/emmi.07866ea3.safetensors",
+      "path": "tts/phonon-voices/emmi.07866ea3.safetensors",
+      "size": 256136,
+      "sha256": "07866ea371a5799aa3096a3338bd36a166c75af7ee9363bf40b76385e6edd82b"
+    },
+    "phonon-aino": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/GaFJ6DaiBtM9Q0ur.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/aino.af4570a8.safetensors",
+      "path": "tts/phonon-voices/aino.af4570a8.safetensors",
+      "size": 256136,
+      "sha256": "af4570a89e2c813aade6032a88307bbb59421a9bf4624483fd7cd022985b0bff"
+    },
+    "phonon-sami": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/NdveHDEwQSnuPmlA.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/sami.f44472c9.safetensors",
+      "path": "tts/phonon-voices/sami.f44472c9.safetensors",
+      "size": 256136,
+      "sha256": "f44472c9c9a037c4ccb07c6ec3087db837c4999fc75e25f9670c9d773ed41146"
+    },
+    "phonon-petri": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/FNNORZdLMmuYp91E.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/petri.a829bcc3.safetensors",
+      "path": "tts/phonon-voices/petri.a829bcc3.safetensors",
+      "size": 256136,
+      "sha256": "a829bcc381af9700486d13a55f94d84121cce186658f83f9f728fb98f3226f95"
+    },
+    "phonon-juha": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/CcbGTEi5TjGqfxy8.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/juha.52f8324a.safetensors",
+      "path": "tts/phonon-voices/juha.52f8324a.safetensors",
+      "size": 256136,
+      "sha256": "52f8324afc82fb801dc868ea6381ed154668fabbd0af7c8a46e3cfd19c5652ff"
+    },
+    "phonon-neha": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/SQgpIzX5a9SGAWKG.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/neha.739dbd35.safetensors",
+      "path": "tts/phonon-voices/neha.739dbd35.safetensors",
+      "size": 256136,
+      "sha256": "739dbd35afca366cec87b9da4ab6393426f145d49682e0c0585eff90f9c7cea0"
+    },
+    "phonon-priya": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/jFWJL3QSYTW93PXP.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/priya.c2716c4e.safetensors",
+      "path": "tts/phonon-voices/priya.c2716c4e.safetensors",
+      "size": 256136,
+      "sha256": "c2716c4eaafb40cb4746e655d9ca1b685314741920f78d708688a6a6e3e3ae89"
+    },
+    "phonon-shreya": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/kZLaGesrIKfpKwyV.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/shreya.8f7ffc3b.safetensors",
+      "path": "tts/phonon-voices/shreya.8f7ffc3b.safetensors",
+      "size": 256136,
+      "sha256": "8f7ffc3bc7c4c924cf93b857cec09eebb7a263c92ca03a32aa666d3d739183ab"
+    },
+    "phonon-siddharth": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/Rvx7upiOiOQ1q1mC.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/siddharth.220bfa27.safetensors",
+      "path": "tts/phonon-voices/siddharth.220bfa27.safetensors",
+      "size": 256136,
+      "sha256": "220bfa27601395abafcc9fa789688a1e912100cab1a9058b9fd61f8561bd0840"
+    },
+    "phonon-aditya": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/jVVCNYgum8HHwQ3e.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/aditya.6991094a.safetensors",
+      "path": "tts/phonon-voices/aditya.6991094a.safetensors",
+      "size": 256136,
+      "sha256": "6991094afbad4fbbe82237bbc348546add4808f6c5293163a9beab1754d8d910"
+    },
+    "phonon-rahul": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/PvPzJDkSRwW4LuQK.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/rahul.aeea984b.safetensors",
+      "path": "tts/phonon-voices/rahul.aeea984b.safetensors",
+      "size": 256136,
+      "sha256": "aeea984ba50a98b0cefd22b87b6375c525c6e1b82cb367c65966258975cc01d7"
+    },
+    "phonon-giulia": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/63hMklyfBFgOe0Im.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/giulia.35883a60.safetensors",
+      "path": "tts/phonon-voices/giulia.35883a60.safetensors",
+      "size": 256136,
+      "sha256": "35883a600139dd2af12590bdf11679934583ce5ce9a51056fa7cbd0d1d1c28b8"
+    },
+    "phonon-martina": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/WBWFrHMTL955tQO7.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/martina.28e80e29.safetensors",
+      "path": "tts/phonon-voices/martina.28e80e29.safetensors",
+      "size": 256136,
+      "sha256": "28e80e293c5009b48ca1ebdfa42085a9cd73dbf904683cd5850f6a8349b140df"
+    },
+    "phonon-francesca": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/1QupXFbRKqU8ni74.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/francesca.3a5cc951.safetensors",
+      "path": "tts/phonon-voices/francesca.3a5cc951.safetensors",
+      "size": 256136,
+      "sha256": "3a5cc951d8efad5101223c1f328c6165f5eff0d1d434089ab14eded10931463d"
+    },
+    "phonon-luca": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/BxI28qurKTzagdm8.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/luca.6d4cb42e.safetensors",
+      "path": "tts/phonon-voices/luca.6d4cb42e.safetensors",
+      "size": 256136,
+      "sha256": "6d4cb42e7a8ad5fa057aa3e5e8806b550bfafeedd6a04b4342acf87071c9ef4c"
+    },
+    "phonon-matteo": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/7P5WbpIP4WLo1Py8.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/matteo.a6046ea4.safetensors",
+      "path": "tts/phonon-voices/matteo.a6046ea4.safetensors",
+      "size": 256136,
+      "sha256": "a6046ea4d5953c33e34d8fdd02ee914c128b57078e511ff014e02af24b5b9e21"
+    },
+    "phonon-corrado": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/G6wDuPnpBxf1NQIz.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/corrado.5732cf99.safetensors",
+      "path": "tts/phonon-voices/corrado.5732cf99.safetensors",
+      "size": 256136,
+      "sha256": "5732cf99ba1a954c58dadadba17530ce238927dc7bd5212aab9d8e36d7870b60"
+    },
+    "phonon-yui": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/hbEXKABK1hUi4NQZ.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/yui.a1eb138d.safetensors",
+      "path": "tts/phonon-voices/yui.a1eb138d.safetensors",
+      "size": 256136,
+      "sha256": "a1eb138d593925579ae0d72484f50b376164d9990c912b914f50b04f4f6cf581"
+    },
+    "phonon-rina": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/NzvUwgIwDOX0yHRH.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/rina.7f2cfeac.safetensors",
+      "path": "tts/phonon-voices/rina.7f2cfeac.safetensors",
+      "size": 256136,
+      "sha256": "7f2cfeac5cced888b5a43c225c33a300056d9cdb6cffc012d8687fa123cdf48e"
+    },
+    "phonon-haruka": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/DKEh7gWf5QisCWB8.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/haruka.7d106cef.safetensors",
+      "path": "tts/phonon-voices/haruka.7d106cef.safetensors",
+      "size": 256136,
+      "sha256": "7d106cef03774548a452842ad8a593999bd6ab48e2f0a04cb762900d31723efe"
+    },
+    "phonon-kenji": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/P9Jm4SxNHyfNo00n.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/kenji.a0e97d64.safetensors",
+      "path": "tts/phonon-voices/kenji.a0e97d64.safetensors",
+      "size": 256136,
+      "sha256": "a0e97d64f9557d972f611252434cacb48699b5352a6e3b490d691c933fa0a690"
+    },
+    "phonon-takumi": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/X4bPnlXBXoWuBrEY.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/takumi.e941485d.safetensors",
+      "path": "tts/phonon-voices/takumi.e941485d.safetensors",
+      "size": 256136,
+      "sha256": "e941485dc47e9c275b0fef6f82735d0e5861abc093a57484b1b02598ff075ba8"
+    },
+    "phonon-haruto": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/oTELpIPLXz0V1T0X.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/haruto.de4b23da.safetensors",
+      "path": "tts/phonon-voices/haruto.de4b23da.safetensors",
+      "size": 256136,
+      "sha256": "de4b23da9fa46f71ad2cd07cdf6d10d23b147fb209736f2b7acb38d139ce5600"
+    },
+    "phonon-yerin": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/m53CDWnTOObw46D8.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/yerin.12101834.safetensors",
+      "path": "tts/phonon-voices/yerin.12101834.safetensors",
+      "size": 256136,
+      "sha256": "121018344214b41e4e63d735a552361840563daa22b21df15f0dbea37b2fb2f5"
+    },
+    "phonon-mijin": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/H0WjBRkRqKpzxPh5.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/mijin.fae08711.safetensors",
+      "path": "tts/phonon-voices/mijin.fae08711.safetensors",
+      "size": 256136,
+      "sha256": "fae08711fd93687a31d147d067290bbf70441ddee7965890719e52789b86cca7"
+    },
+    "phonon-hyesun": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/HCTEsoihszkrGi2w.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/hyesun.ef8f1925.safetensors",
+      "path": "tts/phonon-voices/hyesun.ef8f1925.safetensors",
+      "size": 256136,
+      "sha256": "ef8f1925605ed803ba4cd587719bed622d1fbd0788e85ef2331e8d24c2baae52"
+    },
+    "phonon-hyunwoo": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/6IV9sp4Tw1mEQxLL.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/hyunwoo.62f7a751.safetensors",
+      "path": "tts/phonon-voices/hyunwoo.62f7a751.safetensors",
+      "size": 256136,
+      "sha256": "62f7a751031d73296b89bad57a141d75822346a71df32dc43914415357a0da06"
+    },
+    "phonon-jinwoo": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/aQtjZAz2UFAnBlsT.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/jinwoo.68eb5a34.safetensors",
+      "path": "tts/phonon-voices/jinwoo.68eb5a34.safetensors",
+      "size": 256136,
+      "sha256": "68eb5a34cbc4da73ea71438a5887d79294afca87cd90b62f788764b2989640eb"
+    },
+    "phonon-kyungmin": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/QXVwBfAKlTCQJyrp.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/kyungmin.aef6f9c5.safetensors",
+      "path": "tts/phonon-voices/kyungmin.aef6f9c5.safetensors",
+      "size": 256136,
+      "sha256": "aef6f9c52503a4bef77beac0154ef88ca6829643eecb931e9a92482280826a2f"
+    },
+    "phonon-hanne": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/TpKpxbBelOMORwqI.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/hanne.dbf76013.safetensors",
+      "path": "tts/phonon-voices/hanne.dbf76013.safetensors",
+      "size": 256136,
+      "sha256": "dbf76013e6346267cad854e81f127fb7f404827835bb6fb4ed08e9bb7230e3a6"
+    },
+    "phonon-marte": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/SiKWGHafDxoBjXeT.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/marte.0ae6323d.safetensors",
+      "path": "tts/phonon-voices/marte.0ae6323d.safetensors",
+      "size": 256136,
+      "sha256": "0ae6323d2efd611a1e04f5ed8635e4c8262fac809402c5e767dc35b62ecf652c"
+    },
+    "phonon-eirik": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/6xtZodQeUOVgDiC9.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/eirik.58601595.safetensors",
+      "path": "tts/phonon-voices/eirik.58601595.safetensors",
+      "size": 256136,
+      "sha256": "58601595757eab7d9e4b15d4e8f0c77ecd6c5f1db23e71d277dc4ae3a369d705"
+    },
+    "phonon-morten": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/Zmp54cW7BVIYDY3P.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/morten.6251b70a.safetensors",
+      "path": "tts/phonon-voices/morten.6251b70a.safetensors",
+      "size": 256136,
+      "sha256": "6251b70a74add25e6259b39d6976696df5665f29428f01c2363f120e01be6fcd"
+    },
+    "phonon-kjetil": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/43ZbaUGrnA3H4fWf.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/kjetil.d3633ef6.safetensors",
+      "path": "tts/phonon-voices/kjetil.d3633ef6.safetensors",
+      "size": 256136,
+      "sha256": "d3633ef69b757006aed087984f7f67d6b533951a74b8607253457ac5631a0da2"
+    },
+    "phonon-karolina": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/AdkkAibS2NuBXIoo.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/karolina.bd8d51c3.safetensors",
+      "path": "tts/phonon-voices/karolina.bd8d51c3.safetensors",
+      "size": 256136,
+      "sha256": "bd8d51c3be84eea18fadde3f7d83ab6253de81c87504177b355bec85e13f2f3d"
+    },
+    "phonon-marta": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/wzz1LszeW9kOSsYy.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/marta.51c84773.safetensors",
+      "path": "tts/phonon-voices/marta.51c84773.safetensors",
+      "size": 256136,
+      "sha256": "51c84773282b8282f6e8662e1fc43e87d9c4611f205e0a0306eca12e5ce7577b"
+    },
+    "phonon-natalia": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/3cGDqxECSIwbbKst.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/natalia.b6355b62.safetensors",
+      "path": "tts/phonon-voices/natalia.b6355b62.safetensors",
+      "size": 256136,
+      "sha256": "b6355b62993cdf4ef7ae8edfcafd1c177a94631bfebc2403f7ddb78a2734c4f6"
+    },
+    "phonon-pawel": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/HRhovt10DHZWtLT9.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/pawel.c332b697.safetensors",
+      "path": "tts/phonon-voices/pawel.c332b697.safetensors",
+      "size": 256136,
+      "sha256": "c332b6975eb6038ef5e93037f91ef4d8af530a3ac8bda8a1057aafb5b5865da5"
+    },
+    "phonon-lukasz": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/0Pak5sD3E4uyVSpb.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/lukasz.05ee2d3e.safetensors",
+      "path": "tts/phonon-voices/lukasz.05ee2d3e.safetensors",
+      "size": 256136,
+      "sha256": "05ee2d3e67b08ac442519e5486594adb22b47f2d69d7e52903b436139378ae99"
+    },
+    "phonon-michal": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/1JsurIoznDCTSXrT.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/michal.e3867704.safetensors",
+      "path": "tts/phonon-voices/michal.e3867704.safetensors",
+      "size": 256136,
+      "sha256": "e38677041ebdb247506ee894ffe5efe445e0065debe30421954ca1608a8d9937"
+    },
+    "phonon-mattias": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/PiP1wSh70Cudzh8r.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/mattias.2fcabf61.safetensors",
+      "path": "tts/phonon-voices/mattias.2fcabf61.safetensors",
+      "size": 256136,
+      "sha256": "2fcabf61d39b6f2374289d35181253539c09d5ed630b9364a32fb6cd68a4cfc0"
+    },
+    "phonon-gustav": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/Ziz51z9s7PXM52FN.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/gustav.b0ae29bd.safetensors",
+      "path": "tts/phonon-voices/gustav.b0ae29bd.safetensors",
+      "size": 256136,
+      "sha256": "b0ae29bd07bf0f954014c430af44b1962103cb4b65c212458c636a6a856ae1c1"
+    },
+    "phonon-fredrik": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/h3eV32E3eQhK6fq7.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/fredrik.c4d2b80c.safetensors",
+      "path": "tts/phonon-voices/fredrik.c4d2b80c.safetensors",
+      "size": 256136,
+      "sha256": "c4d2b80cf4f6191b22eaf00d127d94ec550c1a2c9b60046cb68c6ecc96c8972d"
+    },
+    "phonon-lovisa": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/P8ikEI8UDKhWxyEN.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/lovisa.3cfef6af.safetensors",
+      "path": "tts/phonon-voices/lovisa.3cfef6af.safetensors",
+      "size": 256136,
+      "sha256": "3cfef6afcbcf7b5b9c28468dbaab700347550e9761736f0e6490a322c4779aad"
+    },
+    "phonon-maja": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/q7ZenNgV6r3XSqGz.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/maja.0f53dd51.safetensors",
+      "path": "tts/phonon-voices/maja.0f53dd51.safetensors",
+      "size": 256136,
+      "sha256": "0f53dd5169015601a96983ea96f9afec78860a3e844c42c7728501beefa7fb29"
+    },
+    "phonon-saga": {
+      "source": "https://huggingface.co/gradium/phonon-voices/resolve/6eb682034a8b7ddf8b0cc14664975b93f1bcb403/voices/FYQOG9zCxVD3xpaD.safetensors",
+      "from": "https://models.breader.site/tts/phonon-voices/saga.20894d77.safetensors",
+      "path": "tts/phonon-voices/saga.20894d77.safetensors",
+      "size": 256136,
+      "sha256": "20894d771219870a1609e7367e75f1e8a3c4db738eadbccee295fa65d54fda7e"
     }
   }
 }

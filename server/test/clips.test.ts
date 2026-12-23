@@ -25,8 +25,8 @@ describe('voice clips', () => {
   });
 
   it('takes the languages asked, every one when none is, and no others', () => {
-    expect(langsFrom([])).toEqual(['en', 'fr', 'de', 'es', 'pt']);
+    expect(langsFrom([])).toEqual(['en', 'fr', 'de', 'es', 'pt', 'ar', 'nl', 'fi', 'hi', 'it', 'ja', 'ko', 'no', 'pl', 'sv']);
     expect(langsFrom(['de', 'pt'])).toEqual(['de', 'pt']);
-    expect(() => langsFrom(['it'])).toThrow('Not a language read aloud: it');
+    expect(() => langsFrom(['zh'])).toThrow('Not a language read aloud: zh');
   });
 });

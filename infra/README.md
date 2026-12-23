@@ -149,8 +149,8 @@ Such a device reads only on a server, never itself mid-book (it couldn't keep up
 voice): busy, the app asks again for up to a minute; the laptop away, it asks Azure; none there, reading
 stops and says so.
 Each language's Phonon model downloads into the `voices` volume the first time it's asked for,
-about 65 to 80 MB, and each voice after it a few hundred KB, from Breader's R2 bucket `breader-models`
-(`models.breader.site`; `node infra/models.mjs` puts them there from Hugging Face). The ThinkPad's
+about 65 to 80 MB, and each voice after it a few hundred KB (1.15 GB for all 15 languages), from Breader's R2 bucket `breader-models`
+(`models.breader.site`; `node infra/models.mjs` puts them there from Hugging Face, before the server or the app that asks for them ships). The ThinkPad's
 engine fetches every language's files ahead while it's quiet (`ENGINE_FETCH_AHEAD=1` in `compose.yml`).
 A book reads in its own language's voices (ADR 0006): the API's `ai-langs` job asks the tidier's
 model which language each book is in, from a few passages, a few seconds after its file comes in

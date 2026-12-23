@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { readingsWithin, saidAs, type Reading } from '../../frontend/src/books/furigana.ts';
 import type { Sentence } from '../../frontend/src/features/reader/narration.ts';
 import { sentencesIn } from '../../frontend/src/features/reader/sentences.ts';
 import { framed } from '../../frontend/src/features/reader/voice/frame.ts';
 import { inTwo, type Marks } from '../../frontend/src/features/reader/voice/two.ts';
 import { makeFiles } from '../../server/src/speech/files.ts';
 import { Phonon, PHONON_RATE } from '../../shared/src/speech.ts';
+import { langOf, readersIn, type Lang } from '../../shared/src/voices.ts';
 
 /*
  * Says a case the way the reader does: the app's own sentence splitter, its cut into voices for
@@ -21,6 +23,8 @@ export interface Line {
 
 export interface Case {
   id: string;
+  /** The language it's in; English when it doesn't say. */
+  lang?: Lang;
   paras: string[];
   voice?: string;
   lines?: Line[];
@@ -29,7 +33,13 @@ export interface Case {
   say?: string[][];
   never?: string[];
   maxWer?: number;
+  /** Letters changed, added or dropped, for a language whose words Whisper spaces or spells its own way. */
+  maxCer?: number;
+  /** The pieces its paragraphs must be cut into, exactly. */
+  pieces?: string[];
   wrong?: string;
+  /** Words with a reading over them in the book, and the reading (furigana). */
+  readings?: Record<string, string>;
 }
 
 /** Where two pieces meet: inside a sentence, between sentences, paragraphs, past a scene break, or two voices' turns. */
@@ -37,6 +47,8 @@ export type Join = 'cut' | 'sentence' | 'paragraph' | 'scene' | 'voice';
 
 export interface Piece {
   text: string;
+  /** The text as the voice is given it, each word with a reading over it as its reading. */
+  said: string;
   voice: string;
   block: number;
   /** Which voice's turn, for a case said by each of `voices` in turn. */
@@ -55,16 +67,20 @@ export interface Spoken {
   synthMs: number;
 }
 
-export const DEFAULT_VOICE = 'phonon:everly';
+/** The language a case is in. */
+export const langOfCase = (c: Case): Lang => c.lang ?? 'en';
+
+/** The voice that says a case: its own, or its language's first. */
+export const voiceOf = (c: Case): string => c.voice ?? readersIn(langOfCase(c))[0].key;
 
 /** Ends a sentence, as the splitter cuts them: a full stop, ! ? or …, then any closing quotes or brackets. */
-const ENDS = /[.!?…]+["”’)\]]*\s*$/;
+const ENDS = /[.!?…؟。！？।]+["”’)\]»」』]*\s*$/;
 
 /** A case's paragraphs as the reader's sentences. */
-function sentencesOf(paras: string[]): Sentence[] {
+function sentencesOf(paras: string[], lang: Lang): Sentence[] {
   const out: Sentence[] = [];
   for (const [block, text] of paras.entries()) {
-    for (const [start, end] of sentencesIn(text, 0)) {
+    for (const [start, end] of sentencesIn(text, 0, lang)) {
       out.push({ section: 0, block, start, end, text: text.slice(start, end) });
     }
   }
@@ -95,10 +111,21 @@ function marksOf(c: Case): Marks {
   };
 }
 
+/** Where a paragraph's words with a reading over them stand. */
+function readingsOver(c: Case, para: string): Reading[] {
+  const out: Reading[] = [];
+  for (const [word, say] of Object.entries(c.readings ?? {})) {
+    for (let at = para.indexOf(word); at >= 0; at = para.indexOf(word, at + word.length)) {
+      out.push({ start: at, end: at + word.length, say });
+    }
+  }
+  return out;
+}
+
 /** What the reader says for a case, piece by piece, each in its voice. */
 export function piecesOf(c: Case): Piece[] {
-  const voice = c.voice ?? DEFAULT_VOICE;
-  let list = sentencesOf(c.paras);
+  const voice = voiceOf(c);
+  let list = sentencesOf(c.paras, langOfCase(c));
   if (c.lines) {
     list = inTwo(list, marksOf(c), 'F', () => true, true);
   }
@@ -107,7 +134,8 @@ export function piecesOf(c: Case): Piece[] {
     if (c.lines && s.who !== undefined && s.who >= 0) {
       pieceVoice = c.lines[s.who].voice;
     }
-    return { text: s.text, voice: pieceVoice, block: s.block, turn: 0 };
+    const own = readingsWithin(readingsOver(c, c.paras[s.block]), s.start, s.end);
+    return { text: s.text, said: saidAs(s.text, own), voice: pieceVoice, block: s.block, turn: 0 };
   });
   if (!c.voices) return once;
   const out: Piece[] = [];
@@ -139,7 +167,7 @@ async function samplesOf(blob: Blob): Promise<Float32Array> {
   return out;
 }
 
-/** One Phonon model, with every voice the cases use loaded. Files come from where the server gets them. */
+/** One language's Phonon model, with each of these voices of it loaded. Files come from where the server gets them. */
 export async function loadVoices(keys: string[], dir: string): Promise<Phonon> {
   const files = makeFiles(dir);
   const first = await files.ensure(keys[0]);
@@ -148,6 +176,7 @@ export async function loadVoices(keys: string[], dir: string): Promise<Phonon> {
   );
   const phonon = await Phonon.load({ wasm, model, tokenizer, config }, first.lang);
   for (const key of keys) {
+    if (langOf(key) !== first.lang) throw new Error(`${key} isn’t one of the voices in ${first.lang}`);
     const f = await files.ensure(key);
     phonon.addVoice(key, await readFile(f.voice));
   }
@@ -156,18 +185,20 @@ export async function loadVoices(keys: string[], dir: string): Promise<Phonon> {
 
 /**
  * The sound of each turn, for a case said by each of its voices in turn: Whisper drops a line it
- * hears again, so each turn is heard on its own.
+ * hears again, so each turn is heard on its own. A turn longer than `most` seconds is parted between
+ * two clips: Whisper writes only so much for each 30 seconds, too little for Hindi's letters.
  */
-export function turnsOf(spoken: Spoken): Float32Array[] {
+export function turnsOf(spoken: Spoken, most = Infinity): Float32Array[] {
   const out: Float32Array[] = [];
-  let turn = -1;
+  let turn = spoken.clips[0]?.turn ?? 0;
   let from = 0;
   for (const clip of spoken.clips) {
-    if (clip.turn !== turn) {
-      if (turn >= 0) out.push(spoken.audio.subarray(from, clip.from));
-      turn = clip.turn;
+    const tooLong = clip.to - from > most * spoken.rate;
+    if (clip.from > from && (clip.turn !== turn || tooLong)) {
+      out.push(spoken.audio.subarray(from, clip.from));
       from = clip.from;
     }
+    turn = clip.turn;
   }
   out.push(spoken.audio.subarray(from));
   return out;
@@ -182,7 +213,7 @@ export async function speak(phonon: Phonon, pieces: Piece[]): Promise<Spoken> {
   let synthMs = 0;
   for (const [i, piece] of pieces.entries()) {
     const started = performance.now();
-    const audio = await phonon.say(piece.voice, piece.text);
+    const audio = await phonon.say(piece.voice, piece.said);
     synthMs += performance.now() - started;
     const { blob } = framed({ audio, rate: PHONON_RATE }, 1);
     const samples = await samplesOf(blob);

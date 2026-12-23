@@ -1,7 +1,7 @@
 /*
  * The voices built into the app, Phonon's (ADR 0005, ADR 0006; voice-files.json has their files).
- * Each speaks one language, the language of its model: English on Phonon 31M, French, German,
- * Spanish and Portuguese each on its own Phonon 40m. A book reads in its own language's voices.
+ * Each speaks one language, the language of its model: English on Phonon 31M, the 14 others each
+ * on its own Phonon 40m. A book reads in its own language's voices.
  * The app lists the readers in this order (frontend voice/catalog.ts). The characters (English
  * only) aren't listed: the AI marker gives them to people they suit (ai/tools/casting.ts). `about`
  * is for the marker: how the voice sounds (from gradium/phonon-voices' own words) and who it suits.
@@ -10,17 +10,36 @@
 export type VoiceModel = 'phonon';
 export const VOICE_MODELS: VoiceModel[] = ['phonon'];
 
-/** The languages read aloud, by their ISO 639-1 code. */
-export type Lang = 'en' | 'fr' | 'de' | 'es' | 'pt';
-export const LANGS: Lang[] = ['en', 'fr', 'de', 'es', 'pt'];
+/** The languages read aloud, by their ISO 639-1 code: the first five, then the rest by name. */
+export type Lang = 'en' | 'fr' | 'de' | 'es' | 'pt' | 'ar' | 'nl' | 'fi' | 'hi' | 'it' | 'ja' | 'ko' | 'no' | 'pl' | 'sv';
+export const LANGS: Lang[] = ['en', 'fr', 'de', 'es', 'pt', 'ar', 'nl', 'fi', 'hi', 'it', 'ja', 'ko', 'no', 'pl', 'sv'];
 
 /** Whether a language code is one read aloud. */
 export function isLang(code: string): code is Lang {
   return (LANGS as string[]).includes(code);
 }
 
-/** Where a voice is from: the catalogue's locale, a character's only when its description says. */
-export type Accent = 'US' | 'UK' | 'FR' | 'DE' | 'ES' | 'MX' | 'BR';
+/**
+ * Codes of their own for a language read aloud: Norwegian's two ways of writing (Bokmål and
+ * Nynorsk), and Arabic's, as written in books and as spoken in a country.
+ */
+const ALSO = new Map<string, Lang>([
+  ['nb', 'no'], ['nn', 'no'],
+  ...['arb', 'arz', 'apc', 'ajp', 'acm', 'afb', 'ars', 'apd', 'aeb', 'arq', 'ary'].map((code): [string, Lang] => [code, 'ar']),
+]);
+
+/**
+ * The language whose voices read a code, or null when none do. The language decides, never the
+ * country: pt-PT and pt-BR both read in Portuguese, nl-BE in Dutch.
+ */
+export function langFor(code: string): Lang | null {
+  const own = code.toLowerCase().split('-')[0];
+  if (isLang(own)) return own;
+  return ALSO.get(own) ?? null;
+}
+
+/** Where a voice is from: the catalogue's locale (none for Arabic's), a character's only when its description says. */
+export type Accent = 'US' | 'UK' | 'FR' | 'DE' | 'ES' | 'MX' | 'BR' | 'NL' | 'FI' | 'IN' | 'IT' | 'JP' | 'KR' | 'NO' | 'PL' | 'SE';
 
 export interface BuiltInVoice {
   /** phonon:everly */
@@ -43,7 +62,11 @@ const character = (id: string, name: string, gender: 'F' | 'M', accent: 'US' | '
   return v;
 };
 /** A voice of another language: an everyday reader, as all of theirs are. */
-const speaker = (lang: Lang, id: string, name: string, gender: 'F' | 'M', accent: Accent, about: string): BuiltInVoice => ({ key: `phonon:${id}`, name, lang, gender, accent, about });
+const speaker = (lang: Lang, id: string, name: string, gender: 'F' | 'M', accent: Accent | null, about: string): BuiltInVoice => {
+  const v: BuiltInVoice = { key: `phonon:${id}`, name, lang, gender, about };
+  if (accent) v.accent = accent;
+  return v;
+};
 
 export const VOICES: BuiltInVoice[] = [
   reader('everly', 'Everly', 'F', 'US', 'A middle-aged American woman, rounded and soft-edged, easy and relaxed. Suits calm grown women and narrators: mothers, teachers, storytellers.'),
@@ -153,6 +176,74 @@ export const VOICES: BuiltInVoice[] = [
   speaker("pt", "vitor", "Vitor", "M", "BR", "A middle-aged man’s voice. Lean and focused, with light pitch movement and a tidy rhythm that stays on point."),
   speaker("pt", "otavio", "Otávio", "M", "BR", "An older man’s voice. Low, chest-resonant and settled, with even dynamics and real pauses that hold a paragraph together."),
   speaker("pt", "marcelo", "Marcelo", "M", "BR", "A middle-aged man’s voice. Low and grounded, consonants firm, phrases short and sure of themselves."),
+
+  speaker("ar", "asma", "Asma", "F", null, "A young woman’s voice. Bright, clear and smooth, high in pitch, warm and friendly."),
+  speaker("ar", "zainab", "Zainab", "F", null, "A young woman’s voice. Dark and weighty, calm, composed and reassuring."),
+  speaker("ar", "tala", "Tala", "F", null, "A young woman’s voice. Slightly husky and lower in pitch, steady and friendly."),
+  speaker("ar", "ammar", "Ammar", "M", null, "A middle-aged man’s voice. Warm and rounded at a middle pitch, patient and attentive."),
+  speaker("ar", "bilal", "Bilal", "M", null, "A middle-aged man’s voice. Warm and rounded, polite, courteous and composed."),
+  speaker("ar", "suhaib", "Suhaib", "M", null, "A middle-aged man’s voice. Textured and slightly rough, warm and friendly, full of character."),
+
+  speaker("nl", "ingrid", "Ingrid", "F", "NL", "A middle-aged woman’s voice. Easygoing and chatty, with a higher, lively tone."),
+  speaker("nl", "eva", "Eva", "F", "NL", "A young woman’s voice. Attentive and upbeat, higher in tone and light."),
+  speaker("nl", "annemiek", "Annemiek", "F", "NL", "A middle-aged woman’s voice. Crisp and composed, fairly high, with polished diction."),
+  speaker("nl", "thijs", "Thijs", "M", "NL", "A middle-aged man’s voice. Calm and patient, higher in pitch, explaining one step at a time."),
+  speaker("nl", "rutger", "Rutger", "M", "NL", "A middle-aged man’s voice. Reassuring and measured, a level head."),
+  speaker("nl", "maarten", "Maarten", "M", "NL", "A middle-aged man’s voice. Low and silky, composed, at an even pace."),
+
+  speaker("fi", "emmi", "Emmi", "F", "FI", "A young woman’s voice. Cheerful and upbeat, bright and crisp, lively."),
+  speaker("fi", "aino", "Aino", "F", "FI", "A young woman’s voice. Bright and welcoming, a little low, dry and direct."),
+  speaker("fi", "sami", "Sami", "M", "FI", "A middle-aged man’s voice. Rich and resonant, on the higher side, calm and warm."),
+  speaker("fi", "petri", "Petri", "M", "FI", "A middle-aged man’s voice. Calm and reassuring, fairly high, silky and steady."),
+  speaker("fi", "juha", "Juha", "M", "FI", "A middle-aged man’s voice. Calm, with a soft, breathy texture, relaxed and approachable."),
+
+  speaker("hi", "neha", "Neha", "F", "IN", "A young woman’s voice. Soft and gentle, patient, calm and easy to follow."),
+  speaker("hi", "priya", "Priya", "F", "IN", "A young woman’s voice. Bright and welcoming, lower than most, dry and direct."),
+  speaker("hi", "shreya", "Shreya", "F", "IN", "A young woman’s voice. Breathy and unhurried, soft and reassuring."),
+  speaker("hi", "siddharth", "Siddharth", "M", "IN", "A middle-aged man’s voice. Warm and friendly, rich and resonant, easy and positive."),
+  speaker("hi", "aditya", "Aditya", "M", "IN", "A middle-aged man’s voice. Deep and low, steady, dry and direct, confident."),
+  speaker("hi", "rahul", "Rahul", "M", "IN", "A middle-aged man’s voice. Soft and gentle, steady and trustworthy, warm without being loud."),
+
+  speaker("it", "giulia", "Giulia", "F", "IT", "A young woman’s voice. Confident, with a slightly rough, textured edge, clear and direct."),
+  speaker("it", "martina", "Martina", "F", "IT", "A young woman’s voice. Soft and gentle, cheerful and upbeat without being loud."),
+  speaker("it", "francesca", "Francesca", "F", "IT", "A young woman’s voice. Light and airy, patient and attentive, with a calm, easy rhythm."),
+  speaker("it", "luca", "Luca", "M", "IT", "A middle-aged man’s voice. Steady and trustworthy, dry and direct without being cold."),
+  speaker("it", "matteo", "Matteo", "M", "IT", "A middle-aged man’s voice. Light and airy, higher than most, bright and confident."),
+  speaker("it", "corrado", "Corrado", "M", "IT", "A middle-aged man’s voice. Calm and reassuring, slightly husky, at a steady, even pace."),
+
+  speaker("ja", "yui", "Yui", "F", "JP", "A young woman’s voice. Calm and reassuring, lower than most, dry, composed and clear."),
+  speaker("ja", "rina", "Rina", "F", "JP", "A young woman’s voice. Bright and welcoming, dry and direct with a friendly edge."),
+  speaker("ja", "haruka", "Haruka", "F", "JP", "A young woman’s voice. Cheerful and upbeat, with a darker, fuller tone than most."),
+  speaker("ja", "kenji", "Kenji", "M", "JP", "A middle-aged man’s voice. Light, soft and gentle, steady, kind and polite."),
+  speaker("ja", "takumi", "Takumi", "M", "JP", "A middle-aged man’s voice. High and textured, with a slightly rough edge, steady."),
+  speaker("ja", "haruto", "Haruto", "M", "JP", "A middle-aged man’s voice. Warm and friendly, low, clear and smooth, calm."),
+
+  speaker("ko", "yerin", "Yerin", "F", "KR", "A young woman’s voice. Friendly and attentive, fairly high, silky and steady."),
+  speaker("ko", "mijin", "Mijin", "F", "KR", "A middle-aged woman’s voice. Light and conversational, higher in tone, good company."),
+  speaker("ko", "hyesun", "Hyesun", "F", "KR", "A middle-aged woman’s voice. Low and composed, with crisp diction."),
+  speaker("ko", "hyunwoo", "Hyunwoo", "M", "KR", "A middle-aged man’s voice. Fairly high and slightly husky, gentle and poised, letting each line breathe."),
+  speaker("ko", "jinwoo", "Jinwoo", "M", "KR", "A middle-aged man’s voice. Measured and attentive, never rushing."),
+  speaker("ko", "kyungmin", "Kyungmin", "M", "KR", "A middle-aged man’s voice. Deep, calm and reassuring, patient."),
+
+  speaker("no", "hanne", "Hanne", "F", "NO", "A young woman’s voice. Warm and friendly, clear and smooth, with an easy manner."),
+  speaker("no", "marte", "Marte", "F", "NO", "A young woman’s voice. Bright and welcoming, with a warm, rounded tone."),
+  speaker("no", "eirik", "Eirik", "M", "NO", "A middle-aged man’s voice. Low and dry, calm and direct, clear and steady."),
+  speaker("no", "morten", "Morten", "M", "NO", "A middle-aged man’s voice. Warm and friendly, clear and smooth, easy."),
+  speaker("no", "kjetil", "Kjetil", "M", "NO", "A middle-aged man’s voice. Calm and reassuring, rough and textured, grounded."),
+
+  speaker("pl", "karolina", "Karolina", "F", "PL", "A young woman’s voice. Friendly and attentive, with a silky lower tone and a steady pace."),
+  speaker("pl", "marta", "Marta", "F", "PL", "A middle-aged woman’s voice. Relaxed and conversational, like a host with a guest."),
+  speaker("pl", "natalia", "Natalia", "F", "PL", "A middle-aged woman’s voice. Unhurried and natural, made for long listening."),
+  speaker("pl", "pawel", "Paweł", "M", "PL", "A middle-aged man’s voice. Patient and reassuring, with a higher tone."),
+  speaker("pl", "lukasz", "Łukasz", "M", "PL", "A middle-aged man’s voice. Poised and evocative, slow and thoughtful, a narrator’s voice."),
+  speaker("pl", "michal", "Michał", "M", "PL", "A middle-aged man’s voice. Low, composed and easy to trust."),
+
+  speaker("sv", "lovisa", "Lovisa", "F", "SE", "A young woman’s voice. Warm and friendly, clear and smooth, with an easy manner."),
+  speaker("sv", "maja", "Maja", "F", "SE", "A young woman’s voice. Bright and crisp, calm and reassuring."),
+  speaker("sv", "saga", "Saga", "F", "SE", "A young woman’s voice. Slightly lower in pitch, attentive and patient, never rushing."),
+  speaker("sv", "mattias", "Mattias", "M", "SE", "A middle-aged man’s voice. Calm and reassuring, fairly high, at an even pace."),
+  speaker("sv", "gustav", "Gustav", "M", "SE", "A middle-aged man’s voice. Warm and friendly, clear and smooth, noticeably higher than most."),
+  speaker("sv", "fredrik", "Fredrik", "M", "SE", "A middle-aged man’s voice. Lower and steady, calm and reassuring."),
 ];
 
 /**
@@ -189,6 +280,67 @@ export const SAMPLES: Record<Lang, Record<SamplePart, string>> = {
     narration: 'Uma noite destas, vindo da cidade para o Engenho Novo, encontrei no trem da Central um rapaz aqui do bairro, que eu conheço de vista e de chapéu.',
     question: 'Vamos virar a página e ver o que acontece depois?',
   },
+  ar: {
+    greeting: 'مرحبًا، سأقرأ لك اليوم.',
+    narration: 'حُكي والله أعلم أنه كان فيما مضى من قديم الزمان وسالف العصر والأوان ملك من ملوك ساسان بجزائر الهند والصين.',
+    question: 'هل نقلب الصفحة لنرى ماذا يحدث بعد ذلك؟',
+  },
+  nl: {
+    greeting: 'Hallo, vandaag lees ik je voor.',
+    narration: 'Ik ben makelaar in koffie, en woon op de Lauriergracht. Het is mijn gewoonte niet, romans te schrijven, of zulke dingen.',
+    question: 'Zullen we de bladzijde omslaan en kijken wat er nu gebeurt?',
+  },
+  fi: {
+    greeting: 'Hei, tänään minä luen sinulle.',
+    narration: 'Jukolan talo, eteläisessä Hämeessä, seisoo erään mäen pohjoisella rinteellä, liki Toukolan kylää.',
+    question: 'Käännetäänkö sivua ja katsotaan, mitä seuraavaksi tapahtuu?',
+  },
+  hi: {
+    greeting: 'नमस्ते, चलिए आज साथ में पढ़ते हैं।',
+    narration: 'बेनीमाधव सिंह गौरीपुर गाँव के जमींदार और नम्बरदार थे। उनके पितामह किसी समय बड़े धन-धान्य संपन्न थे।',
+    question: 'क्या हम पन्ना पलटें और देखें कि आगे क्या होता है?',
+  },
+  it: {
+    greeting: 'Ciao, oggi sarò io a leggere per te.',
+    narration: 'Quel ramo del lago di Como, che volge a mezzogiorno, tra due catene non interrotte di monti, tutto a seni e a golfi, vien, quasi a un tratto, a ristringersi.',
+    question: 'Giriamo pagina e vediamo cosa succede dopo?',
+  },
+  ja: {
+    greeting: 'こんにちは、今日は私がお読みします。',
+    narration: '親譲りの無鉄砲で、子供の時から損ばかりしている。',
+    question: 'ページをめくって、続きを見てみましょうか？',
+  },
+  ko: {
+    greeting: '안녕하세요, 오늘은 제가 읽어 드릴게요.',
+    narration: '새침하게 흐린 품이 눈이 올 듯하더니, 눈은 아니 오고 얼다가 만 비가 추적추적 내리었다.',
+    question: '책장을 넘겨서 다음에 무슨 일이 일어나는지 볼까요?',
+  },
+  no: {
+    greeting: 'Hei, i dag skal jeg lese for deg.',
+    narration: 'Det var i den tid jeg gikk omkring og sultet i Kristiania, denne forunderlige by som ingen forlater før han har fått merker av den.',
+    question: 'Skal vi bla om og se hva som skjer videre?',
+  },
+  pl: {
+    greeting: 'Dzień dobry, dziś ja będę dla ciebie czytać.',
+    narration: 'Petroniusz obudził się zaledwie koło południa i jak zwykle, zmęczony bardzo. Poprzedniego dnia był na uczcie u Nerona, która przeciągnęła się do późna w noc.',
+    question: 'Czy przewrócimy stronę i zobaczymy, co będzie dalej?',
+  },
+  sv: {
+    greeting: 'Hej, i dag läser jag för dig.',
+    narration: 'Det var en afton i början av maj. Den lilla trädgården på Mosebacke hade ännu icke blivit öppnad för allmänheten.',
+    question: 'Ska vi vända blad och se vad som händer sedan?',
+  },
+};
+
+/**
+ * About how many words a minute each language's voices say at 1x: short words go by faster than
+ * long ones (Finnish), and two Japanese letters count as a word (frontend lib/words.ts). The ten
+ * newer ones were measured beside English's 170, all their voices reading the same story and a few
+ * paragraphs of an old book (2026-12-23).
+ */
+export const SPOKEN_WPM: Record<Lang, number> = {
+  en: 170, fr: 170, de: 170, es: 170, pt: 170,
+  ar: 120, nl: 175, fi: 115, hi: 155, it: 155, ja: 150, ko: 110, no: 155, pl: 135, sv: 145,
 };
 
 /** A built-in voice of a model, by its id there (everly). */

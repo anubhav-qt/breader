@@ -18,6 +18,7 @@ here runs: [testing.md](testing.md).
   (`ai/tools/cli/open.ts`).
 - A file the parsers import from outside `books/` also goes in `server/Dockerfile` and `.dockerignore`.
 - Right-to-left books only scroll (`onlyScrolling`).
+- A Japanese word's reading (furigana) leaves the text as an EPUB opens and is drawn over it (`books/furigana.ts`).
 
 The whole of the last three: [holding-up.md](../holding-up.md), Files made to break us, and Books in any language and
 script.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucket, monthOf, shortDate, weekdayOf } from './format';
+import { bucket, countWords, monthOf, shortDate, weekdayOf } from './format';
 
 const DAY = 86_400_000;
 
@@ -39,5 +39,17 @@ describe('bucket', () => {
     expect(bucket(now, now).kind).toBe('today');
     expect(bucket(now - DAY, now).kind).toBe('yesterday');
     expect(bucket(new Date(2024, 2, 1).getTime(), now)).toEqual({ label: '2024', kind: 'year' });
+  });
+});
+
+describe('countWords', () => {
+  it('counts what stands between spaces', () => {
+    expect(countWords('It rained — all day.')).toBe(5);
+    expect(countWords('  \n ')).toBe(0);
+  });
+
+  it('counts Japanese by its letters, not a paragraph as a word', () => {
+    expect(countWords('雨が窓を流れていた。家は静かだった。')).toBe(8);
+    expect(countWords('「雨だ」 1898年 London')).toBe(4);
   });
 });

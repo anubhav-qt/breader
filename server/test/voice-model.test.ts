@@ -9,6 +9,8 @@ describe('a voice’s engine model', () => {
     expect(voiceModel('phonon:nele')).toEqual({ key: 'phonon-de', mb: 425 });
     expect(voiceModel('phonon:noa')).toEqual({ key: 'phonon-es', mb: 425 });
     expect(voiceModel('phonon:davi')).toEqual({ key: 'phonon-pt', mb: 425 });
+    expect(voiceModel('phonon:yui')).toEqual({ key: 'phonon-ja', mb: 425 });
+    expect(voiceModel('phonon:pawel')).toEqual({ key: 'phonon-pl', mb: 425 });
   });
 
   it('is no model for a voice that isn’t one', () => {

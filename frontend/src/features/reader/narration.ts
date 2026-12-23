@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Loc, ViewHandle } from './FlowView';
 import { lookAt, lookFor, stopLook } from './look';
 import { unlockMusic } from './music';
+import { IN_WORD, JOINS, wordStarts } from '../../lib/words';
 import { checkDevice, useAble } from './able';
 import type { Lang } from '@breader/shared/voices';
 import { ENGINE, type VoiceInfo } from './voice/catalog';
@@ -10,6 +11,7 @@ import { langByHand, sameSpeaks, speaksNow, waitToBeTold, type Speaks } from './
 import type { BookRecord } from '../../books/types';
 import { askFirst, onServer, pairFor, rateOf, readsOnServer, useVoicePrefs, voiceFor, voicePrefs } from './voice/prefs';
 import type { SleepWatch } from './sleep';
+import { readingsWithin, type Reading } from '../../books/furigana';
 import { respell, type Swap } from './voice/sayas';
 import { useSpeech } from './voice/server';
 import { castColors, castNow, castSig, castVoices, COLOR_ORDER, useCast } from './voice/cast';
@@ -56,6 +58,8 @@ export interface Sentence {
   start: number;
   end: number;
   text: string;
+  /** Its block's words with a reading over them (books/furigana.ts), where they stand in the block. */
+  readings?: Reading[];
   /** 2 voices: hers or his (voice/two.ts). */
   g?: Two;
   /** Character voices: who it's by, their key, or -1 for nobody with a voice of their own (voice/two.ts). */
@@ -164,31 +168,51 @@ export function light(range: Range | null, said: Range | null = null) {
 
 /* Timing */
 
-const WORDY = /[\p{L}\p{N}]/u;
+/**
+ * How long a letter takes to say beside a Latin one: a Japanese kana is a sound of its own, a
+ * Chinese character about two, a Korean letter a whole syllable.
+ */
+function letterTime(c: string): number {
+  if (/\p{Script=Han}/u.test(c)) return 3.5;
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}ー]/u.test(c)) return 2;
+  if (/\p{Script=Hangul}/u.test(c)) return 2.5;
+  return 1;
+}
+
+/** How long any other mark takes: a space is quicker than a letter, and commas and full stops are pauses. */
+function markTime(c: string): number {
+  if (/\s/.test(c)) return 0.6;
+  if (/[,;:、，；：،؛]/.test(c)) return 4;
+  if (/[.!?…。！？｡।॥؟۔]/.test(c)) return 6;
+  if (/[–—]/.test(c)) return 3;
+  return 0.3;
+}
 
 /**
  * Where each word ends in a sentence, and how far through its sound the voice starts it. The
- * engines don't say, so it's guessed from the letters: a space is quicker than a letter, and
- * commas and full stops are pauses. Words the reader respelled take as long as their new spelling.
+ * engines don't say, so it's guessed from the letters and marks (letterTime, markTime). Words the
+ * reader respelled take as long as their new spelling. Japanese, with no spaces, is cut into words
+ * by the browser (lib/words.ts).
  */
 export function wordMarks(text: string, swaps: Swap[] = []) {
   const marks: Array<{ at: number; f: number }> = [];
+  const starts = wordStarts(text);
   let total = 0;
   let open: { start: number; f: number } | null = null;
   for (let i = 0; i <= text.length; i++) {
     const c = text[i] ?? ' ';
-    const word = WORDY.test(c) || (!!open && /['\u2019-]/.test(c) && WORDY.test(text[i + 1] ?? ''));
+    const word = IN_WORD.test(c) || (!!open && JOINS.test(c) && IN_WORD.test(text[i + 1] ?? ''));
+    if (open && (!word || starts.has(i))) { marks.push({ at: i, f: open.f }); open = null; }
     if (word && !open) open = { start: i, f: total };
-    if (!word && open) { marks.push({ at: i, f: open.f }); open = null; }
     const sw = swaps.find((w) => w.start <= i && i < w.end);
     const k = sw ? sw.len / (sw.end - sw.start) : 1;
-    total += k * (word ? 1 : /\s/.test(c) ? 0.6 : /[,;:]/.test(c) ? 4 : /[.!?\u2026]/.test(c) ? 6 : /[\u2013\u2014]/.test(c) ? 3 : 0.3);
+    total += k * (word ? letterTime(c) : markTime(c));
   }
   for (const m of marks) m.f /= total || 1;
   return marks;
 }
 
-export const wordsIn = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+export { wordsIn } from '../../lib/words';
 
 const pause = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
@@ -203,6 +227,9 @@ const both = (lang: Lang) => {
   const p = pairFor(lang);
   return [p.F, p.M];
 };
+
+/** A sentence as the voices here say it: the reader's own words for some of it, and its book's readings. */
+export const saidFor = (s: Sentence) => respell(s.text, readingsWithin(s.readings ?? [], s.start, s.end)).said;
 
 const keyOf = (s: Sentence) => `${s.section}.${s.block}.${s.start}`;
 const holds = (r: Sentence) => (s: Sentence) => s.section === r.section && (r.pic !== undefined ? s.pic === r.pic : s.block === r.block && s.start <= r.start && r.start < s.end);
@@ -402,7 +429,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       let c = clips.get(k);
       if (!c) {
         const v = voiceOf(s);
-        c = synth(v, respell(s.text).said);
+        c = synth(v, saidFor(s));
         c.catch(() => {});
         clips.set(k, c);
       }
@@ -472,7 +499,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       const want = shape === '1' ? [voiceFor(langNow())] : both(langNow());
       const wantKeys = want.map((v) => v.key).join('|');
       const wantWhere = onServer() ? 'server' : 'here';
-      rate = rateOf(p);
+      rate = rateOf(p, langNow());
       if (!browserVoice && (wantKeys !== keys().join('|') || wantWhere !== where)) {
         clips = new Map();
         where = wantWhere;
@@ -777,7 +804,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
   const able = useAble();
   const server = readsOnServer(speech.allowed, able.voice);
   const picked = voiceFor(langNow()).key;
-  const speed = rateOf(prefs);
+  const speed = rateOf(prefs, langNow());
   // 2 voices: on or off, the pair, and who reads with no point of view, as the loop sees them.
   const twoOn = !!two && prefs.count[prefs.mode] === 2;
   const pair = twoOn ? both(langNow()).map((v) => v.key).join('|') : '';

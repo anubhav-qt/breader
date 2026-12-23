@@ -64,7 +64,7 @@ export function sanitize(html: string): string {
       'filter', 'mask', 'clip-path', 'marker-start', 'marker-mid', 'marker-end', 'overflow',
     ],
     ALLOW_DATA_ATTR: false,
-    ADD_ATTR: ['target', 'data-href'],
+    ADD_ATTR: ['target', 'data-href', 'data-reading'],
     ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|blob):|#|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
   });
 }

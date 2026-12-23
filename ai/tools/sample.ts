@@ -1,4 +1,5 @@
 import { countWords } from '../../frontend/src/lib/format.ts';
+import { firstWords } from '../../frontend/src/lib/words.ts';
 import { hasText, type Format } from './lib.ts';
 
 /*
@@ -18,13 +19,11 @@ const MIDDLE = { from: 0.25, to: 0.85 };
 
 /** A run of paragraphs from `at`, about PASSAGE_WORDS long, cut at the word. */
 function passageFrom(paragraphs: string[], at: number): string {
-  const words: string[] = [];
-  for (let i = at; i < paragraphs.length && words.length < PASSAGE_WORDS; i++) {
-    for (const w of paragraphs[i].split(/\s+/)) {
-      if (w) words.push(w);
-    }
+  let text = '';
+  for (let i = at; i < paragraphs.length && countWords(text) < PASSAGE_WORDS; i++) {
+    text += `${paragraphs[i]} `;
   }
-  return words.slice(0, PASSAGE_WORDS).join(' ');
+  return firstWords(text, PASSAGE_WORDS);
 }
 
 /** The paragraph a count of words falls in. */

@@ -4,6 +4,7 @@ import { SAY_AS } from '@breader/shared/limits';
 import type { Lang } from '@breader/shared/voices';
 import { springs } from '../../../lib/springs';
 import { readLocal, writeLocal } from '../../../lib/store';
+import { IN_WORD, JOINS, wordAround } from '../../../lib/words';
 import { caretAt } from '../dom';
 import { rateOf, voiceFor, voicePrefs } from '../voice/prefs';
 import { sayAsFor, setSayAs } from '../voice/sayas';
@@ -39,9 +40,10 @@ interface Picked {
   word?: Range;
 }
 
-const ENDS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
-const LETTER = /[\p{L}\p{N}]/u;
-const IN_WORD = /[\p{L}\p{N}'\u2019-]/u;
+/** A letter or digit starts a word, and one or a mark on one (Hindi's vowels) ends it. */
+const STARTS = /[\p{L}\p{N}]/u;
+const ENDS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu;
+const inWord = (c: string) => IN_WORD.test(c) || JOINS.test(c);
 
 /** Some of the book's text to ask about, if it's a word or a few within one paragraph. */
 function asking(range: Range, area: HTMLElement, mouse: boolean): Picked | null {
@@ -72,15 +74,17 @@ function wordAt(x: number, y: number): Range | null {
   const text = node.textContent ?? '';
   let a = hit.offset;
   let b = a;
-  while (a > 0 && IN_WORD.test(text[a - 1])) a--;
-  while (b < text.length && IN_WORD.test(text[b])) b++;
+  while (a > 0 && inWord(text[a - 1])) a--;
+  while (b < text.length && inWord(text[b])) b++;
   // Apostrophes and hyphens only count inside a word.
-  while (a < b && !LETTER.test(text[a])) a++;
-  while (b > a && !LETTER.test(text[b - 1])) b--;
+  while (a < b && !STARTS.test(text[a])) a++;
+  while (b > a && !IN_WORD.test(text[b - 1])) b--;
   if (a === b) return null;
+  // Japanese runs its words together: the one the point is in.
+  const [from, to] = wordAround(text.slice(a, b), hit.offset - a);
   const word = document.createRange();
-  word.setStart(node, a);
-  word.setEnd(node, b);
+  word.setStart(node, a + from);
+  word.setEnd(node, a + to);
   // The caret finds the nearest letter even from the blank end of a line: only the word itself counts.
   const on = Array.from(word.getClientRects()).some((q) => x >= q.left - 3 && x <= q.right + 3 && y >= q.top - 3 && y <= q.bottom + 3);
   return on ? word : null;
@@ -295,7 +299,7 @@ function Card({ at, area, lang, onDone }: { at: Picked; area: RefObject<HTMLDivE
       const p = voicePrefs();
       const clip = await synth(voiceFor(lang), words);
       if (g !== s.gen) return;
-      const now = play(clip, 1, rateOf(p));
+      const now = play(clip, 1, rateOf(p, lang));
       s.player = now;
       setHearing('playing');
       await now.done;

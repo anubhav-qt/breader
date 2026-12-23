@@ -10,7 +10,7 @@ import { audiobookVoice } from '../reader/voice/prefs';
 import { LANG_CHOICES, OTHER, pickedLang, setPickedLang, speaksNow } from '../reader/voice/lang';
 import { measure, setMode, useSpeed, type Mode } from './speed';
 import {
-  AskLanguage, chaptersMade, exportMp3, lengthOf, listenable, MAKER, megabytes, minutes, pause, remove, sizeOf, start,
+  AskLanguage, chaptersMade, exportMp3, langIn, lengthOf, listenable, MAKER, megabytes, minutes, pause, remove, sizeOf, start,
   timeToMake, useAudiobook, useStage, type Engine, type Made,
 } from './audiobooks';
 import { ENGINES } from './made';
@@ -144,13 +144,14 @@ function MakeView({ book, fixed, ab, onStarted, onBack }: {
     return () => { open.current = false; };
   }, []);
   // Its size, after the voice's name once the voice is known.
-  let size = megabytes(sizeOf(words));
+  const lang = langIn(voice?.key);
+  let size = megabytes(sizeOf(words, lang));
   if (voice) size = ` · ${size}`;
   // Off while it starts, and while asking until a language Breader reads is picked.
   let ready = !starting;
   if (asking && !picked) ready = false;
   if (asking && picked === OTHER) ready = false;
-  const est = (md: Mode) => `~${minutes(timeToMake(words * left, engine, md))}`;
+  const est = (md: Mode) => `~${minutes(timeToMake(words * left, lang, engine, md))}`;
 
   const go = async () => {
     setStarting(true);
@@ -210,7 +211,7 @@ function Making({ book, engine, m, first, onCarryOn, lead, children }: {
   const chapters = m.chapters.length;
   const made = chaptersMade(m);
   useSpeed();
-  const togo = (parts: number) => `~${minutes(timeToMake((m.words * Math.max(0, parts)) / m.total, engine, m.mode))}`;
+  const togo = (parts: number) => `~${minutes(timeToMake((m.words * Math.max(0, parts)) / m.total, langIn(m.voice), engine, m.mode))}`;
   const firstEnd = m.chapters[1]?.from ?? m.total;
   // Piper's and Kokoro's voices are gone (ADR 0005): one of theirs plays, but is never made further.
   let step: ReactNode = null;
@@ -280,7 +281,7 @@ function PlayerView({ book, engine, ab, hear, onEngine, onOther, onCarryOn }: {
   const waiting = mine && p.waiting;
   const ready = m.state === 'ready';
   const chapter = [...m.chapters].reverse().find((c) => c.from <= at);
-  const left = lengthOf(m.words) * (1 - at / m.total);
+  const left = lengthOf(m.words, langIn(m.voice)) * (1 - at / m.total);
   const end = Math.max(1, m.total - 1);
   const otherButton = <AddMaker engine={engine} ab={ab} onOther={onOther} />;
 

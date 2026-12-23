@@ -4,7 +4,7 @@ vi.mock('../../lib/api', () => ({
   api: { onVia: () => () => {} },
 }));
 
-import { sentencesIn } from './narration';
+import { sentencesIn, wordMarks } from './narration';
 
 /** The sentences `sentencesIn` finds, as text. */
 const split = (text: string, from = 0) => sentencesIn(text, from).map(([a, b]) => text.slice(a, b));
@@ -59,5 +59,48 @@ describe('sentencesIn', () => {
   it('finds nothing in empty or unsayable text', () => {
     expect(split('')).toEqual([]);
     expect(split('... !!! ?')).toEqual([]);
+  });
+});
+
+describe('wordMarks', () => {
+  /** Each word lit, in order, and whether each starts after the one before. */
+  const lit = (text: string) => {
+    const marks = wordMarks(text);
+    let from = 0;
+    const words = marks.map((m) => {
+      const word = text.slice(from, m.at);
+      from = m.at;
+      return word;
+    });
+    for (let i = 1; i < marks.length; i++) expect(marks[i].f).toBeGreaterThan(marks[i - 1].f);
+    return words;
+  };
+
+  it('lights each word, with a pause at a comma', () => {
+    expect(lit('It rained, slowly.')).toEqual(['It', ' rained', ', slowly']);
+    const [it, rained, slowly] = wordMarks('It rained, slowly.').map((m) => m.f);
+    expect(it).toBe(0);
+    expect(slowly - rained).toBeGreaterThan(rained - it);
+  });
+
+  it('keeps an apostrophe or a hyphen inside its word', () => {
+    expect(lit('She’s well-read.')).toEqual(['She’s', ' well-read']);
+  });
+
+  it('lights a Hindi or an Arabic word whole, marks and all', () => {
+    expect(lit('ध्यान से किताब पढ़ो।')).toEqual(['ध्यान', ' से', ' किताब', ' पढ़ो']);
+    expect(lit('كَانَ البَيْتُ.')).toEqual(['كَانَ', ' البَيْتُ']);
+  });
+
+  it('lights Japanese a word at a time, not all at once', () => {
+    const words = lit('時計が鳴り、雨が窓を流れていた。');
+    expect(words.length).toBeGreaterThan(6);
+    expect(words[0]).toBe('時計');
+    expect(words.join('')).toBe('時計が鳴り、雨が窓を流れていた');
+  });
+
+  it('gives a kanji longer than a kana', () => {
+    const marks = wordMarks('雨が。');
+    expect(marks[1].f).toBeCloseTo(3.5 / (3.5 + 2 + 6 + 0.6));
   });
 });

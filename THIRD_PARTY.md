@@ -16,7 +16,7 @@ What Breader ships or runs that others made, and the licence each one states for
 | What | Used for | Licence |
 | --- | --- | --- |
 | Phonon 31M English, Gradium (huggingface.co/gradium/phonon-31m-en) | reading aloud | Apache-2.0 |
-| Phonon 40m French, German, Spanish, Portuguese, Gradium (huggingface.co/gradium/phonon-40m-fr, `-de`, `-es`, `-pt`) | reading aloud | CC BY-NC 4.0 |
+| Phonon 40m French, German, Spanish, Portuguese, Arabic, Dutch, Finnish, Hindi, Italian, Japanese, Korean, Norwegian, Polish, Swedish, Gradium (huggingface.co/gradium/phonon-40m-fr, `-de`, `-es`, `-pt`, `-ar`, `-nl`, `-fi`, `-hi`, `-it`, `-ja`, `-ko`, `-no`, `-pl`, `-sv`) | reading aloud | CC BY-NC 4.0 |
 | Phonon Voices, Gradium (huggingface.co/gradium/phonon-voices) | the voices of both | Apache-2.0 |
 | Breader's panel model (`ai/panels/`), trained with Ultralytics 8.4.166 from its `yolo11s-pose.pt` | finding manga panels | Ultralytics and its weights: not stated here |
 | CLAP, `larger_clap_music_and_speech`, LAION (huggingface.co/Xenova/larger_clap_music_and_speech) | the marker, hearing what a track is like | CLAP: Apache-2.0 (`ai/tools/clap.ts`). These ONNX files: not stated here |

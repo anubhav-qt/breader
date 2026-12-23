@@ -53,6 +53,11 @@
 - A release after this one: remove the voice upload routes, `ListedVoice`/`VoiceEngine` in the
   protocol and the old voice columns (migrations only add).
 
-- Other languages: French, German, Spanish and Portuguese read in Phonon 40m since 2026-11-28, a
-  model picked by the book's language (ADR 0006, `docs/adr/0006-book-languages.md`). Phonon has no
-  Hindi model.
+- Other languages: 14 more read in Phonon 40m, a model picked by the book's language (ADR 0006,
+  `docs/adr/0006-book-languages.md`).
+- `phonon-tts` is 0.8.5 since 2026-12-23: the ten newer languages' numbers, dates and money need it.
+  The first five languages sound as they did on 0.7.1 (only the first 20 ms of a clip differ, under
+  the fade in), checked on 623 clips, but for two things: Spanish and Portuguese ordinals (1.º, 5ª)
+  are said better ("la quinta planta", not "la 5B planta"), and one long French line is paced a
+  little differently in some voices.
+  Not 0.10.0: it changes how every line in every language sounds.

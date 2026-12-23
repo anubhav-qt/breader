@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
+import type { Lang } from '@breader/shared/voices';
 import { springs } from '../../../lib/springs';
 import { readLocal, writeLocal } from '../../../lib/store';
 import type { PlayDesign } from '../../design/round';
@@ -112,7 +113,7 @@ export function PlayBar({ book, narration, immersion, transport, panel, body, mu
     <VoicesButton open={panel === 'voice'} canImmerse={canImmerse} dot={design === 'C' && !seen} onClick={() => toggle('voice')} />
   );
   // How fast, on the right, wherever there's something to play.
-  const speed = main && <Speed />;
+  const speed = main && <Speed lang={narration?.voiceLang()} />;
   // In Immersive, play lights the words; a voice reading them is a button of its own.
   const aloud = immersion && narration && !narration.playing && !immersion.running && (
     <button type="button" className="pl-chip" onClick={narration.toggle}>
@@ -305,12 +306,12 @@ function Skips({ transport }: { transport: Props['transport'] }) {
 
 /**
  * How fast, in words a minute, a step down or up: Immersive's pace (the light, and a voice reading
- * with it), or Normal's speeds, said in the words a minute a voice reads at each.
+ * with it), or Normal's speeds, said in the words a minute a voice reads at each in the book's language.
  */
-function Speed() {
+function Speed({ lang = 'en' }: { lang?: Lang }) {
   const p = useVoicePrefs();
   const pace = p.mode === 'immersive';
-  const wpm = pace ? p.pace : Math.round(spokenWpm(p));
+  const wpm = pace ? p.pace : Math.round(spokenWpm(p, lang));
   const slowest = pace ? p.pace <= PACE.min : p.rate <= RATES[0];
   const fastest = pace ? p.pace >= PACE.max : p.rate >= RATES[RATES.length - 1];
   const step = (dir: 1 | -1) => (pace ? stepPace(dir) : stepRate(dir));
@@ -670,7 +671,7 @@ function Peek({ bits, mode, canImmerse, narration, immersion, panel, aloud, voic
           <span>{word}</span>
         </button>
         <Skips transport={bits.transport} />
-        <Speed />
+        <Speed lang={narration?.voiceLang()} />
       </>
     );
   } else {
