@@ -17,7 +17,7 @@ import { primaryToolUrl } from './jobs/pgTools.ts';
 import { repairStorage } from './jobs/repair.ts';
 import { updateYtDlp } from './jobs/ytdlp.ts';
 import { due, recordError, recordLive, recordOk, recordWell } from './jobs/runs.ts';
-import { asJob, runKind, takeCommands, WORKER_JOBS } from './lib/admin.ts';
+import { asJob, listJobs, runKind, takeCommands, WORKER_JOBS } from './lib/admin.ts';
 import { HOME_MACHINE } from './lib/away.ts';
 import { report, startReporting } from './lib/report.ts';
 import { makeStorage } from './lib/storage.ts';
@@ -239,7 +239,9 @@ runNow['clean-up'] = cleanUpJob;
 runNow['storage-check'] = repair;
 runNow['extensions'] = extensions;
 runNow['yt-dlp'] = ytDlp;
-const mine = WORKER_JOBS.filter((n) => runNow[n]).map(runKind);
+const jobNames = WORKER_JOBS.filter((n) => runNow[n]);
+void listJobs(primary.pool, jobNames).catch((err) => log.warn({ err }, 'could not list the jobs'));
+const mine = jobNames.map(runKind);
 every(3_000, 'admin commands', async () => {
   // Taken by the lease's holder alone, so a run asked for isn't taken by a worker that skips it.
   if (!leading) return;

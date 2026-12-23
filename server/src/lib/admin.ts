@@ -71,6 +71,11 @@ export async function markRunning(pool: pg.Pool, name: string, running: boolean)
   );
 }
 
+/** Gives each job a row in job_runs, which the admin page lists, so one that never ran shows too. */
+export async function listJobs(pool: pg.Pool, names: string[]) {
+  await pool.query('INSERT INTO job_runs (name) SELECT unnest($1::text[]) ON CONFLICT (name) DO NOTHING', [names]);
+}
+
 /** The worker's jobs the admin page knows, by name, and who runs them. */
 export const WORKER_JOBS = ['backup', 'restore-drill', 'clean-up', 'storage-check', 'comics-home', 'extensions', 'reader-extensions', 'extension-trials', 'yt-dlp'] as const;
 export const API_JOBS = ['manga-prefetch', 'manga-update', 'manga-walk', 'manga-keep', 'manga-adult', 'ai-fill', 'ai-covers', 'ai-langs', 'ai-adult', 'trackers'] as const;
