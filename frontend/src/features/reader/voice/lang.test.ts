@@ -65,10 +65,23 @@ describe('the reader’s answer', () => {
   it('gives way when it was Other, only to the name of a language with no voices', async () => {
     const m = await load();
     m.setPickedLang('b1', 'mis');
-    expect(m.speaksNow(book('ja'))).toEqual({ kind: 'other', code: 'ja' });
-    expect(m.langByHand(book('ja'))).toBeNull();
+    expect(m.speaksNow(book('zh'))).toEqual({ kind: 'other', code: 'zh' });
+    expect(m.langByHand(book('zh'))).toBeNull();
+    expect(m.speaksNow(book('nn'))).toEqual({ kind: 'other', code: 'mis' });
     expect(m.speaksNow(book('es'))).toEqual({ kind: 'other', code: 'mis' });
     expect(m.langByHand(book('es'))).toBe('mis');
+  });
+
+  it('from when there were five to pick from is kept, but for Other: there are ten more now', async () => {
+    kept.set('breader.bookLang.v1', JSON.stringify({ b1: 'mis', b2: 'fr' }));
+    const m = await load();
+    expect(m.speaksNow(book('ja'))).toEqual({ kind: 'voices', lang: 'ja' });
+    expect(m.speaksNow(book('und'))).toEqual({ kind: 'ask' });
+    expect(m.speaksNow({ ...book('und'), id: 'b2' })).toEqual({ kind: 'voices', lang: 'fr' });
+    m.setPickedLang('b1', 'mis');
+    const again = await load();
+    expect(again.langByHand(book('und'))).toBe('mis');
+    expect(again.langByHand({ ...book('und'), id: 'b2' })).toBe('fr');
   });
 
   it('reads the same only for the same language', async () => {
@@ -91,7 +104,22 @@ describe('the reader’s answer', () => {
     const m = await load();
     expect(m.choiceName('pt')).toBe('Portuguese');
     expect(m.choiceName('mis')).toBe('Other');
-    expect(m.LANG_CHOICES.map((c) => c.name)).toEqual(['English', 'French', 'German', 'Spanish', 'Portuguese', 'Other']);
+    expect(m.LANG_CHOICES.map((c) => c.name)).toEqual([
+      'English', 'French', 'German', 'Spanish', 'Portuguese',
+      'Arabic', 'Dutch', 'Finnish', 'Hindi', 'Italian', 'Japanese', 'Korean', 'Norwegian', 'Polish', 'Swedish',
+      'Other',
+    ]);
+  });
+});
+
+describe('a book in one of Phonon’s languages', () => {
+  it('reads in its voices, whichever code the language comes as', async () => {
+    const m = await load();
+    const told: Array<[string, string]> = [['it', 'it'], ['ja', 'ja'], ['ko', 'ko'], ['no', 'no'], ['nb', 'no'], ['nn', 'no'], ['arb', 'ar'], ['arz', 'ar'], ['nl-BE', 'nl'], ['pt-PT', 'pt'], ['zh-Hant', '']];
+    for (const [code, lang] of told) {
+      if (lang) expect(m.speaksNow(book(code)), code).toEqual({ kind: 'voices', lang });
+      else expect(m.speaksNow(book(code)), code).toEqual({ kind: 'other', code });
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AiFile, AiGender } from '../../shared/src/ai.ts';
-import { builtInVoice, isLang, READERS, readersIn, voiceId, voicesIn, type BuiltInVoice, type Lang } from '../../shared/src/voices.ts';
+import { builtInVoice, langFor, READERS, readersIn, voiceId, voicesIn, type BuiltInVoice, type Lang } from '../../shared/src/voices.ts';
 import type { Balancer } from './balancer.ts';
 import { GENERIC } from './fetch.ts';
 import { castOf, mins } from './kimi.ts';
@@ -45,12 +45,16 @@ const TRIES = LEADS.length;
 const WHO: Record<'F' | 'M', string> = { F: 'woman', M: 'man' };
 
 /** What each language is called, for the model and for what's wrong with an answer. */
-const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese' };
+const LANG_NAME: Record<Lang, string> = {
+  en: 'English', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese',
+  ar: 'Arabic', nl: 'Dutch', fi: 'Finnish', hi: 'Hindi', it: 'Italian',
+  ja: 'Japanese', ko: 'Korean', no: 'Norwegian', pl: 'Polish', sv: 'Swedish',
+};
 
 /** The language a book is cast in: its own when Phonon has voices for it, else English, as for a book not told yet. */
 export function castLang(lang?: string | null): Lang {
-  if (lang && isLang(lang)) return lang;
-  return 'en';
+  if (!lang) return 'en';
+  return langFor(lang) ?? 'en';
 }
 
 const line = (v: BuiltInVoice) => `${voiceId(v)} | ${WHO[v.gender]} | ${v.accent ?? '-'} | ${v.about}`;

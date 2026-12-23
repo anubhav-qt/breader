@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { langOf, SPOKEN_WPM, type Lang } from '@breader/shared/voices';
 import { store } from '../../lib/store';
 import type { BookRecord } from '../../books/types';
 import { voiceByKey } from '../reader/voice/catalog';
@@ -42,15 +43,17 @@ export const useStage = (id: string, engine: Engine) => useSyncExternalStore(
 
 /* How long it takes, and how big it is */
 
-/** Words a minute, read aloud at 1x. */
-const WPM = 170;
 /** 48 kilobits a second. */
 const MB_A_MINUTE = 0.36;
 
-export const lengthOf = (words: number) => words / WPM;
-export const sizeOf = (words: number) => lengthOf(words) * MB_A_MINUTE;
+/** The language an audiobook's voice reads in; English's for one of Piper's or Kokoro's, all of them English. */
+export const langIn = (voice: string | undefined): Lang => langOf(voice ?? '') ?? 'en';
+
+/** Minutes of sound this many words come to in a language, at 1x. */
+export const lengthOf = (words: number, lang: Lang) => words / SPOKEN_WPM[lang];
+export const sizeOf = (words: number, lang: Lang) => lengthOf(words, lang) * MB_A_MINUTE;
 /** Minutes to make this many words on this device, at Maximum or Minimal (speed.ts). */
-export const timeToMake = (words: number, engine: Engine, mode: Mode = modeNow()) => lengthOf(words) / devicePace(engine, mode);
+export const timeToMake = (words: number, lang: Lang, engine: Engine, mode: Mode = modeNow()) => lengthOf(words, lang) / devicePace(engine, mode);
 
 export function minutes(m: number) {
   if (m < 1.5) return '1 min';
@@ -95,15 +98,17 @@ export async function start(rec: BookRecord, engine: Engine, live: () => boolean
   stage(id, engine, 'Getting the book ready');
   try {
     void navigator.storage?.persist?.().catch(() => {});
-    const plan = await planOf(rec);
     let had = madeOf(id, engine);
+    let voice = had?.voice;
+    if (!voice) voice = await voiceToMake(rec, live);
+    let plan = await planOf(rec, langIn(voice));
     // The book changed since: it starts again.
     if (had && had.total !== plan.parts.length) {
       await dropParts(id, engine, had.total);
       had = undefined;
+      voice = await voiceToMake(rec, live);
+      plan = await planOf(rec, langIn(voice));
     }
-    let voice = had?.voice;
-    if (!voice) voice = await voiceToMake(rec, live);
     put(id, engine, {
       voice,
       total: plan.parts.length,

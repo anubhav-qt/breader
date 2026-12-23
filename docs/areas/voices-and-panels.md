@@ -32,8 +32,17 @@ How many cores it gets: [servers.md](servers.md).
   thread, the same code on devices and in the engine; letting go of it ends its worker.
 - Each clip's first 30 ms fade in (`softStart`): Phonon starts every clip with a small click.
 - English is Phonon 31M: 37 voices, the list shows 25 readers, the 12 character voices are for the AI cast.
-- French, German, Spanish and Portuguese are Phonon 40m, a model each, 65 readers (ADR 0006,
-  `docs/adr/0006-book-languages.md`).
+- 14 more languages (`LANGS`, `shared/src/voices.ts`) are Phonon 40m, a model each, 123 readers (ADR 0006,
+  `docs/adr/0006-book-languages.md`). The language picks the model, never the country (`langFor`): Portugal's and
+  Brazil's books read in one, Nynorsk in the Norwegian one.
+- Text is cut into sentences by the book's language (`reader/sentences.ts`): its own full stops (。 । ؟), short forms
+  (sig., bijv., np.) and how long a piece may be. The first five languages keep one set of rules.
+- Japanese has no spaces: two letters count as a word (`lib/words.ts`), and the browser cuts the words that light up.
+- The ten newer languages' lines are made ready before Phonon reads them (`shared/src/spoken-newer.ts`): each rule there
+  is a slip the voice eval heard. A Japanese word's furigana is drawn over it, no part of the text, and said in its
+  place (`books/furigana.ts`).
+- How fast a language's voices speak at 1x is `SPOKEN_WPM` (`shared/src/voices.ts`), measured; every time left and
+  audiobook length goes by it.
 - Every voice choice is kept per language (`voice/prefs.ts`).
 - Models come from R2 `breader-models` (`infra/models.mjs`). No uploads.
 - The player sets the speed.

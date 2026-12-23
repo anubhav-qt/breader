@@ -31,6 +31,13 @@ describe('lines from a book', () => {
     expect(sentenceAt(emojiAt(275), 0)).toBe(`${'a'.repeat(275)}😀…`);
   });
 
+  it('is the one sentence where the reader stopped, in any language', () => {
+    expect(sentenceAt('家は静かだった。時計が鳴る！誰だろう？', 9)).toBe('時計が鳴る！');
+    expect(sentenceAt('घर शांत था। वह रुकी। फिर सुबह हुई।', 14)).toBe('वह रुकी।');
+    expect(sentenceAt('من هناك؟ لا أحد. نم.', 10)).toBe('لا أحد.');
+    expect(sentenceAt('It rained. She waited. He came.', 12)).toBe('She waited.');
+  });
+
   it('ends a new book’s first line before an emoji at the cut', () => {
     expect(sentence(emojiAt(199))).toBe('a'.repeat(199));
     expect(sentence('Whole 😀. The next one.')).toBe('Whole 😀.');

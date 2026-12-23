@@ -118,3 +118,10 @@ test('a book the sampler can’t read fails, with why on stderr and nothing on s
   assert.equal(run.stdout, '');
   assert.match(run.stderr, /Invalid PDF/);
 });
+
+test('a passage of a Japanese book is a few lines, never pages: it has no spaces to count words by', () => {
+  const paragraphs = Array.from({ length: 400 }, () => '雨が窓を流れていた。家は静かだった。');
+  const out = passages(paragraphs, half);
+  assert.equal(out.length, 2);
+  for (const p of out) assert.ok(p.length > 100 && p.length < 160, `${p.length} letters`);
+});

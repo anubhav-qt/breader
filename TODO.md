@@ -88,12 +88,12 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 ## Phonon, the one voice (ADR 0005)
 - [ ] Next release: remove what's left of uploaded voices (`server/src/routes/voices.ts`, `sync/apply.ts`'s voice checks; `/uploads` takes no voice any more), `ListedVoice`/`VoiceEngine` and `KOKORO_PACK_BYTES` in `shared`, and later the old voice columns.
 - [ ] Phonon's speed on the ThinkPad (x86) and on a real phone, against the 8.5x measured on the Mac (`PER_POINT`, `features/audiobook/speed.ts`).
-- [ ] Hindi and Japanese: Phonon has no model; those books read only in the browser's own voice (ADR 0006).
 
 ## Books in their own language (ADR 0006)
 - [ ] Remote catalogue books count as English; tell their language too once the catalogue is live.
 - [ ] Phonon 40m's speed and memory on the ThinkPad and on a real phone (425 MB a worker in `models.ts`, from the Mac).
-- [ ] Listen to the 195 new sample clips (`frontend/public/voices`): checked for length and loudness only.
+- [ ] Listen to the 369 sample clips of the 14 languages beside English (`frontend/public/voices`): checked for length and loudness only.
+- [ ] Newer French and German Phonon 40m models are out (2026-12-10); ours are the ones from November. Run the voice eval on them before changing.
 - [ ] When the owner next opens the ThinkPad, they move its old Kokoro and Piper data to Phonon (not checked yet what is there).
 
 ## Audiobooks

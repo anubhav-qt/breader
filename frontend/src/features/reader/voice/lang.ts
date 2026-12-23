@@ -1,4 +1,4 @@
-import { isLang, LANGS, type Lang } from '@breader/shared/voices';
+import { langFor, LANGS, type Lang } from '@breader/shared/voices';
 import type { BookRecord } from '../../../books/types';
 import { refreshLibrary, sharedLangOf, tokenForFile } from '../../../data/shelf';
 import { flush, serverAway } from '../../../data/sync';
@@ -7,10 +7,10 @@ import { readLocal, writeLocal } from '../../../lib/store';
 
 /*
  * The language a book reads aloud in (ADR 0006). The server's model tells each uploaded book's
- * (server/src/jobs/langs.ts) and sync brings it as `lang`; until then the book waits for it. English,
- * French, German, Spanish and Portuguese read in Phonon's voices. Any other has none yet, so the
- * reader is told, and may have it read by the browser's own voice for that language, where it has
- * one (browser.ts). The bundled samples are English.
+ * (server/src/jobs/langs.ts) and sync brings it as `lang`; until then the book waits for it. Phonon's
+ * 15 languages (shared LANGS) read in its voices, whichever code of theirs it comes as (langFor).
+ * Any other has none yet, so the reader is told, and may have it read by the browser's own voice for
+ * that language, where it has one (browser.ts). The bundled samples are English.
  *
  * A book whose language can't be told (`und`: no model answered, or it has no words), whose file
  * isn't on the server to tell it by, or that has waited long enough, asks the reader: one of
@@ -41,7 +41,7 @@ export const ENGLISH: Speaks = { kind: 'voices', lang: 'en' };
  */
 function codeOf(told: string | undefined, picked: string | undefined): string | undefined {
   if (!picked) return told;
-  const named = !!told && told !== UNDETERMINED && !isLang(told);
+  const named = !!told && told !== UNDETERMINED && !langFor(told);
   if (picked === OTHER && named) return told;
   return picked;
 }
@@ -54,7 +54,8 @@ export function speaksOf(b: Pick<BookRecord, 'source' | 'lang'>, picked?: string
   const code = codeOf(b.lang, picked);
   if (!code) return { kind: 'waiting' };
   if (code === UNDETERMINED) return { kind: 'ask' };
-  if (isLang(code)) return { kind: 'voices', lang: code };
+  const lang = langFor(code);
+  if (lang) return { kind: 'voices', lang };
   return { kind: 'other', code };
 }
 
@@ -170,8 +171,17 @@ export function setReadsInBrowser(book: string, on: boolean) {
 /*
  * The reader's answer for a book whose language couldn't be told: kept on this device, by the book.
  */
-const PICKED = 'breader.bookLang.v1';
-let picks = readLocal<Record<string, string>>(PICKED, {});
+const PICKED = 'breader.bookLang.v2';
+/** From when there were five languages to pick from. */
+const OF_FIVE = 'breader.bookLang.v1';
+
+/** Answers from when there were five. An Other then may have voices now, so that book is told or asked again. */
+function picksOfFive(): Record<string, string> {
+  const kept = Object.entries(readLocal<Record<string, string>>(OF_FIVE, {}));
+  return Object.fromEntries(kept.filter(([, code]) => code !== OTHER));
+}
+
+let picks = readLocal<Record<string, string> | null>(PICKED, null) ?? picksOfFive();
 
 /** The reader's answer for a book, if they gave one. */
 export const pickedLang = (book: string): string | undefined => picks[book];

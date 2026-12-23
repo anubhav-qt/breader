@@ -1,0 +1,989 @@
+{
+  "$comment": "The golden set for every language but English (cases.json): the ten added with Phonon’s newer 40m models, and French, German, Spanish and Portuguese (ADR 0006). Each case names its lang; pieces is exactly how its paragraphs must be cut; maxCer is the letter error rate at most, for languages Whisper spaces or spells its own way; readings are a Japanese book’s own, set over its words (furigana). The other fields are cases.json’s. Each language’s classic is a line from an old book anyone may use.",
+  "cases": [
+    {
+      "id": "fr-story",
+      "lang": "fr",
+      "paras": ["La maison était silencieuse ce soir-là. Quelque part à l’étage, une horloge battait, et la pluie coulait lentement le long des fenêtres. Anna ferma son livre, le posa sur la table et écouta. Quelqu’un marchait dehors, sur l’étroit sentier qui montait vers la porte. Elle n’attendait personne avant le matin. Puis on frappa trois coups, doux et lents, et une voix qu’elle n’avait pas entendue depuis des années prononça son nom."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fr-long",
+      "lang": "fr",
+      "paras": ["Il marchait le long du vieux port, devant les bateaux qui se balançaient au bout de leurs cordes, devant les hommes qui réparaient des filets dans la dernière lumière, devant l’auberge fermée où son père venait boire, et plus loin vers les falaises où personne n’allait après la tombée de la nuit."],
+      "voice": "phonon:augustin",
+      "maxWer": 0.1
+    },
+    {
+      "id": "fr-dialogue",
+      "lang": "fr",
+      "paras": ["« Où étais-tu ? » demanda-t-il.", "« Dehors, dit-elle. Seulement dehors. »"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fr-numbers",
+      "lang": "fr",
+      "paras": ["La lettre était datée du 3 mai 1898.", "Le train partait à 10 h 30, et le billet coûtait 3,50 francs.", "Plus de 1 250 personnes attendaient."],
+      "say": [["3 mai 1898", "trois mai 1898"], ["10h30", "10 h 30", "10 30", "dix heures trente"], ["3 50", "3 francs 50", "trois francs cinquante", "trois virgule cinquante", "3 virgule 50"], ["1250", "1 250", "mille deux cent cinquante"]],
+      "wrong": "La lettre était datée du 5 mars 1889. Le train partait à 11 h 20, et le billet coûtait 4,60 francs. Plus de 2 350 personnes attendaient."
+    },
+    {
+      "id": "fr-voices",
+      "lang": "fr",
+      "paras": ["Anna ferma son livre, le posa sur la table et écouta. Quelqu’un marchait dehors, sur le petit chemin qui menait à la porte."],
+      "voices": ["phonon:noemie", "phonon:coralie", "phonon:tiphaine", "phonon:maelys", "phonon:orianne", "phonon:solene", "phonon:augustin", "phonon:arnaud", "phonon:jules", "phonon:baptiste", "phonon:lucien", "phonon:marius", "phonon:ninon", "phonon:lilou", "phonon:helene"],
+      "maxCer": 0.02
+    },
+    {
+      "id": "fr-one-word",
+      "lang": "fr",
+      "paras": ["Merci."],
+      "voices": ["phonon:noemie", "phonon:coralie", "phonon:tiphaine", "phonon:maelys", "phonon:orianne", "phonon:solene", "phonon:augustin", "phonon:arnaud", "phonon:jules", "phonon:baptiste", "phonon:lucien", "phonon:marius", "phonon:ninon", "phonon:lilou", "phonon:helene"],
+      "maxWer": 0
+    },
+    {
+      "id": "de-story",
+      "lang": "de",
+      "paras": ["Das Haus war still an diesem Abend. Irgendwo oben tickte eine Uhr, und der Regen lief langsam an den Fenstern hinunter. Anna schloss ihr Buch, legte es auf den Tisch und lauschte. Draußen ging jemand den schmalen Weg zur Tür hinauf. Vor dem Morgen hatte sie niemanden erwartet. Dann klopfte es dreimal, leise und langsam, und eine Stimme, die sie seit vielen Jahren nicht gehört hatte, sagte ihren Namen."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "de-long",
+      "lang": "de",
+      "paras": ["Er ging am Rand des alten Hafens entlang, vorbei an den Booten, die an ihren Seilen schaukelten, vorbei an den Männern, die im letzten Licht ihre Netze flickten, vorbei an dem geschlossenen Gasthaus, in dem sein Vater früher getrunken hatte, und weiter zu den Klippen, zu denen nach Einbruch der Dunkelheit niemand ging."],
+      "voice": "phonon:anton",
+      "maxWer": 0.1
+    },
+    {
+      "id": "de-dialogue",
+      "lang": "de",
+      "paras": ["„Wo bist du gewesen?“, fragte er.", "„Draußen“, sagte sie. „Nur draußen.“"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "de-numbers",
+      "lang": "de",
+      "paras": ["Der Brief war auf den 3. Mai 1898 datiert.", "Der Zug fuhr um 10:30 Uhr, und die Karte kostete 3,50 Mark.", "Mehr als 1.250 Menschen warteten."],
+      "say": [["3 mai 1898", "dritten mai 1898"], ["10 30 uhr", "10 uhr 30", "10:30 uhr", "zehn uhr dreißig"], ["3 50 mark", "3 mark 50", "drei mark fünfzig", "3 komma 50 mark", "3 komma 5 0 mark"], ["1250", "1 250", "tausendzweihundertfünfzig", "eintausendzweihundertfünfzig"]],
+      "wrong": "Der Brief war auf den 5. März 1889 datiert. Der Zug fuhr um 11:20 Uhr, und die Karte kostete 4,60 Mark. Mehr als 2.350 Menschen warteten."
+    },
+    {
+      "id": "de-voices",
+      "lang": "de",
+      "paras": ["Anna schloss ihr Buch, legte es auf den Tisch und lauschte. Draußen ging jemand den schmalen Weg zur Tür hinauf."],
+      "voices": ["phonon:nele", "phonon:jette", "phonon:annika", "phonon:jule", "phonon:lotta", "phonon:josefine", "phonon:anton", "phonon:mirko", "phonon:mats", "phonon:henrik", "phonon:leon", "phonon:mika", "phonon:svea"],
+      "maxCer": 0.02
+    },
+    {
+      "id": "de-one-word",
+      "lang": "de",
+      "paras": ["Danke."],
+      "voices": ["phonon:nele", "phonon:jette", "phonon:annika", "phonon:jule", "phonon:lotta", "phonon:josefine", "phonon:anton", "phonon:mirko", "phonon:mats", "phonon:henrik", "phonon:leon", "phonon:mika", "phonon:svea"],
+      "maxWer": 0
+    },
+    {
+      "id": "es-story",
+      "lang": "es",
+      "paras": ["La casa estaba en silencio aquella noche. En algún lugar del piso de arriba sonaba un reloj, y la lluvia bajaba despacio por las ventanas. Ana cerró su libro, lo dejó sobre la mesa y escuchó. Alguien caminaba fuera, por el estrecho sendero que subía hasta la puerta. No esperaba a nadie antes de la mañana. Entonces sonaron tres golpes, suaves y lentos, y una voz que no había oído en muchos años dijo su nombre."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "es-long",
+      "lang": "es",
+      "paras": ["Caminaba por la orilla del viejo puerto, junto a los barcos que se mecían atados a sus cuerdas, junto a los hombres que remendaban redes con la última luz, junto a la posada cerrada donde su padre solía beber, y más allá hacia los acantilados adonde nadie iba después del anochecer."],
+      "voice": "phonon:marcos",
+      "maxWer": 0.1
+    },
+    {
+      "id": "es-dialogue",
+      "lang": "es",
+      "paras": ["—¿Dónde has estado? —preguntó él.", "—Fuera —dijo ella—. Solo fuera."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "es-numbers",
+      "lang": "es",
+      "paras": ["La carta estaba fechada el 3 de mayo de 1898.", "El tren salía a las 10:30, y el billete costaba 3,50 pesetas.", "Más de 1.250 personas esperaban."],
+      "say": [["3 de mayo de 1898", "tres de mayo de 1898"], ["10 30", "diez y media", "diez y treinta", "10 y 30"], ["3 50 pesetas", "3 pesetas 50", "3 pesetas con 50", "tres con cincuenta", "3 con 50 pesetas", "3 coma 50 pesetas", "tres coma cincuenta pesetas", "3 y 50 pesetas"], ["1250", "1 250", "mil doscientas cincuenta", "mil doscientos cincuenta"]],
+      "wrong": "La carta estaba fechada el 5 de marzo de 1889. El tren salía a las 11:20, y el billete costaba 4,60 pesetas. Más de 2.350 personas esperaban."
+    },
+    {
+      "id": "es-voices",
+      "lang": "es",
+      "paras": ["Ana cerró su libro, lo dejó sobre la mesa y escuchó. Alguien caminaba fuera, por el estrecho sendero que subía hasta la puerta."],
+      "voices": ["phonon:noa", "phonon:lucia-sol", "phonon:candela", "phonon:celia", "phonon:alba", "phonon:alicia", "phonon:marcos", "phonon:borja", "phonon:iker", "phonon:nuno", "phonon:izan", "phonon:guillermo", "phonon:rebeca", "phonon:regina", "phonon:danae", "phonon:azucena", "phonon:jimena", "phonon:ximena", "phonon:lalo", "phonon:aldo", "phonon:yael", "phonon:ulises", "phonon:leonel", "phonon:nico", "phonon:nerea"],
+      "maxCer": 0.02
+    },
+    {
+      "id": "es-one-word",
+      "lang": "es",
+      "paras": ["Gracias."],
+      "voices": ["phonon:noa", "phonon:lucia-sol", "phonon:candela", "phonon:celia", "phonon:alba", "phonon:alicia", "phonon:marcos", "phonon:borja", "phonon:iker", "phonon:nuno", "phonon:izan", "phonon:guillermo", "phonon:rebeca", "phonon:regina", "phonon:danae", "phonon:azucena", "phonon:jimena", "phonon:ximena", "phonon:lalo", "phonon:aldo", "phonon:yael", "phonon:ulises", "phonon:leonel", "phonon:nico", "phonon:nerea"],
+      "maxWer": 0
+    },
+    {
+      "id": "pt-story",
+      "lang": "pt",
+      "paras": ["A casa estava em silêncio naquela noite. Em algum lugar do andar de cima batia um relógio, e a chuva descia devagar pelas janelas. Ana fechou o livro, deixou-o sobre a mesa e escutou. Alguém caminhava lá fora, pelo caminho estreito que subia até a porta. Ela não esperava ninguém antes da manhã. Então ouviram-se três batidas, suaves e lentas, e uma voz que ela não ouvia há muitos anos disse o seu nome."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pt-long",
+      "lang": "pt",
+      "paras": ["Ele andava pela beira do velho porto, passando pelos barcos que balançavam presos às cordas, passando pelos homens que remendavam redes na última luz, passando pela estalagem fechada onde o pai costumava beber, e adiante, rumo às falésias aonde ninguém ia depois do anoitecer."],
+      "voice": "phonon:davi",
+      "maxWer": 0.1
+    },
+    {
+      "id": "pt-dialogue",
+      "lang": "pt",
+      "paras": ["— Onde você esteve? — perguntou ele.", "— Lá fora — disse ela. — Só lá fora."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pt-numbers",
+      "lang": "pt",
+      "paras": ["A carta estava datada de 3 de maio de 1898.", "O trem partia às 10h30, e a passagem custava 3,50 reais.", "Mais de 1.250 pessoas esperavam."],
+      "say": [["3 de maio de 1898", "três de maio de 1898"], ["10h30", "10 30", "dez e meia", "dez e trinta", "10 e 30", "10 horas e 30"], ["3 50 reais", "3 reais e 50", "três reais e cinquenta", "3 vírgula 50 reais", "três vírgula cinquenta reais", "3 50"], ["1250", "1 250", "mil duzentas e cinquenta", "mil duzentos e cinquenta"]],
+      "wrong": "A carta estava datada de 5 de março de 1889. O trem partia às 11h20, e a passagem custava 4,60 reais. Mais de 2.350 pessoas esperavam."
+    },
+    {
+      "id": "pt-voices",
+      "lang": "pt",
+      "paras": ["Ana fechou o livro, deixou-o sobre a mesa e escutou. Alguém caminhava lá fora, pelo caminho estreito que subia até a porta."],
+      "voices": ["phonon:manuela-lu", "phonon:isadora", "phonon:debora", "phonon:rafaela", "phonon:clarice", "phonon:flavia", "phonon:davi", "phonon:igor", "phonon:kaua", "phonon:vitor", "phonon:otavio", "phonon:marcelo"],
+      "maxCer": 0.02
+    },
+    {
+      "id": "pt-one-word",
+      "lang": "pt",
+      "paras": ["Talvez."],
+      "voices": ["phonon:manuela-lu", "phonon:isadora", "phonon:debora", "phonon:rafaela", "phonon:clarice", "phonon:flavia", "phonon:davi", "phonon:igor", "phonon:kaua", "phonon:vitor", "phonon:otavio", "phonon:marcelo"],
+      "maxWer": 0
+    },
+    {
+      "id": "ar-story",
+      "lang": "ar",
+      "paras": ["كان البيت هادئًا في ذلك المساء. كانت ساعة تدق في مكان ما في الطابق العلوي، وكان المطر ينساب ببطء على النوافذ. أغلقت آنا كتابها، ووضعته على الطاولة، وأصغت. كان أحدهم يمشي في الخارج، على الممر الضيق المؤدي إلى الباب. لم تكن تتوقع قدوم أحد قبل الصباح. ثم سُمعت ثلاث طرقات، خفيفة وبطيئة، ونطق باسمها صوت لم تسمعه منذ سنوات طويلة."],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-gaps",
+      "lang": "ar",
+      "paras": ["كان البيت هادئًا في ذلك المساء. كانت ساعة تدق في مكان ما في الطابق العلوي، وكان المطر ينساب ببطء على النوافذ. أغلقت آنا كتابها، ووضعته على الطاولة، وأصغت. كان أحدهم يمشي في الخارج، على الممر الضيق المؤدي إلى الباب. لم تكن تتوقع قدوم أحد قبل الصباح. ثم سُمعت ثلاث طرقات، خفيفة وبطيئة، ونطق باسمها صوت لم تسمعه منذ سنوات طويلة.", "حُكي أنه كان فيما مضى من قديم الزمان ملك من ملوك ساسان، صاحب جند وأعوان وخدم وحشم. وكان له ولدان، أحدهما كبير والآخر صغير."],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-long",
+      "lang": "ar",
+      "paras": ["سار على حافة الميناء القديم، مارًّا بالقوارب التي تتمايل في حبالها، وبالرجال الذين يصلحون الشباك في آخر ضوء النهار، وبالنزل المغلق الذي كان أبوه يجلس فيه كل مساء مع أصحابه من الصيادين، ثم مضى نحو المنحدرات الصخرية العالية التي لا يذهب إليها أحد بعد حلول الظلام."],
+      "voice": "phonon:ammar",
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-dialogue",
+      "lang": "ar",
+      "paras": ["«أين كنتِ؟» سألها.", "قالت: «في الخارج. في الخارج فقط.»"],
+      "pieces": ["«أين كنتِ؟»", "سألها.", "قالت: «في الخارج.", "في الخارج فقط.»"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-dialogue-cast",
+      "lang": "ar",
+      "paras": ["«أين كنتِ؟» سألها.", "قالت: «في الخارج. في الخارج فقط.»"],
+      "voice": "phonon:suhaib",
+      "lines": [{"para": 0, "quote": "«أين كنتِ؟»", "voice": "phonon:ammar"}, {"para": 1, "quote": "«في الخارج. في الخارج فقط.»", "voice": "phonon:asma"}],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-numbers",
+      "lang": "ar",
+      "paras": ["كُتبت الرسالة في 3 مايو 1898.", "غادر القطار في الساعة 10:30، وكان ثمن التذكرة 3.50 دولار.", "انتظر أكثر من 1250 شخصًا."],
+      "say": [["3 مايو 1898", "الثالث من مايو 1898", "ثلاثة مايو 1898"], ["10 30", "العاشرة والنصف", "العاشرة وثلاثين دقيقة"], ["3 50", "350", "ثلاثة دولارات وخمسين", "ثلاثة دولارات ونصف", "3 دولار وخمسين سنت", "3 دولار و50 سنت", "ثلاثة دولار وخمسين سنت"], ["1250", "ألف ومئتين وخمسين", "ألف ومائتين وخمسين"]],
+      "wrong": "كُتبت الرسالة في 5 مارس 1889. غادر القطار في الساعة 11:20، وكان ثمن التذكرة 4.60 دولار. انتظر أكثر من 2350 شخصًا."
+    },
+    {
+      "id": "ar-short",
+      "lang": "ar",
+      "paras": ["وصل د. أحمد متأخرًا. هل جلس؟ نعم، ثم صمت."],
+      "pieces": ["وصل د. أحمد متأخرًا.", "هل جلس؟", "نعم، ثم صمت."],
+      "say": [["دكتور أحمد", "الدكتور أحمد", "د أحمد"]]
+    },
+    {
+      "id": "ar-voices",
+      "lang": "ar",
+      "paras": ["أغلقت آنا كتابها، ووضعته على الطاولة، وأصغت. كان أحدهم يمشي في الخارج، على الممر الضيق المؤدي إلى الباب."],
+      "voices": ["phonon:asma", "phonon:zainab", "phonon:tala", "phonon:ammar", "phonon:bilal", "phonon:suhaib"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-loudness",
+      "lang": "ar",
+      "paras": ["وصل د. أحمد متأخرًا."],
+      "voices": ["phonon:asma", "phonon:zainab", "phonon:tala", "phonon:ammar", "phonon:bilal", "phonon:suhaib"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "ar-classic",
+      "lang": "ar",
+      "paras": ["حُكي أنه كان فيما مضى من قديم الزمان ملك من ملوك ساسان، صاحب جند وأعوان وخدم وحشم. وكان له ولدان، أحدهما كبير والآخر صغير."],
+      "voice": "phonon:asma",
+      "maxCer": 0.08
+    },
+    {
+      "id": "ar-marks",
+      "lang": "ar",
+      "paras": ["كَانَ البَيْتُ هَادِئًا، وَكَانَتِ السَّاعَةُ تَدُقُّ فِي الطَّابِقِ العُلْوِيِّ."],
+      "maxCer": 0.08
+    },
+    {
+      "id": "nl-story",
+      "lang": "nl",
+      "paras": ["Het huis was stil die avond. Ergens boven tikte een klok, en de regen liep langzaam langs de ramen. Anna sloot haar boek, legde het op tafel en luisterde. Buiten liep iemand over het smalle pad naar de deur. Ze had niemand verwacht voor de ochtend. Toen werd er drie keer geklopt, zacht en langzaam, en een stem die ze in jaren niet had gehoord, zei haar naam."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-gaps",
+      "lang": "nl",
+      "paras": ["Het huis was stil die avond. Ergens boven tikte een klok, en de regen liep langzaam langs de ramen. Anna sloot haar boek, legde het op tafel en luisterde. Buiten liep iemand over het smalle pad naar de deur. Ze had niemand verwacht voor de ochtend. Toen werd er drie keer geklopt, zacht en langzaam, en een stem die ze in jaren niet had gehoord, zei haar naam.", "Ik ben makelaar in koffie, en woon op de Lauriergracht. Het is mijn gewoonte niet, romans te schrijven, of zulke dingen."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-long",
+      "lang": "nl",
+      "paras": ["Hij liep langs de rand van de oude haven, voorbij de boten die aan hun touwen trokken, voorbij de mannen die in het laatste licht hun netten herstelden, voorbij de gesloten herberg waar zijn vader vroeger dronk, en verder naar de kliffen waar na het donker niemand kwam."],
+      "voice": "phonon:thijs",
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-dialogue",
+      "lang": "nl",
+      "paras": ["‘Waar was je?’ vroeg hij.", "‘Buiten,’ zei ze. ‘Gewoon buiten.’"],
+      "pieces": ["‘Waar was je?’ vroeg hij.", "‘Buiten,’ zei ze.", "‘Gewoon buiten.’"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-dialogue-cast",
+      "lang": "nl",
+      "paras": ["‘Waar was je?’ vroeg hij.", "‘Buiten,’ zei ze. ‘Gewoon buiten.’"],
+      "voice": "phonon:maarten",
+      "lines": [{"para": 0, "quote": "‘Waar was je?’", "voice": "phonon:thijs"}, {"para": 1, "quote": "‘Buiten,’", "voice": "phonon:eva"}, {"para": 1, "quote": "‘Gewoon buiten.’", "voice": "phonon:eva"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-numbers",
+      "lang": "nl",
+      "paras": ["De brief was gedateerd op 3 mei 1898.", "De trein vertrok om 10:30 uur, en het kaartje kostte € 3,50.", "Meer dan 1.250 mensen stonden te wachten."],
+      "say": [["3 mei 1898", "drie mei 1898", "drie mei achttienhonderdachtennegentig"], ["10 30", "half elf", "tien uur dertig"], ["3 50", "350", "drie euro vijftig"], ["1250", "twaalfhonderdvijftig", "duizend tweehonderdvijftig"]],
+      "wrong": "De brief was gedateerd op 5 maart 1889. De trein vertrok om 11:20 uur, en het kaartje kostte € 4,60. Meer dan 2.350 mensen stonden te wachten."
+    },
+    {
+      "id": "nl-short",
+      "lang": "nl",
+      "paras": ["Dhr. Jansen en mevr. De Vries kwamen te laat. Ze namen brood, kaas enz. mee en zwegen."],
+      "pieces": ["Dhr. Jansen en mevr. De Vries kwamen te laat.", "Ze namen brood, kaas enz. mee en zwegen."],
+      "say": [["de heer jansen", "meneer jansen", "dhr jansen"], ["mevrouw de vries", "mevr de vries"], ["enzovoort", "enzovoorts", "enz"]]
+    },
+    {
+      "id": "nl-voices",
+      "lang": "nl",
+      "paras": ["Anna sloot haar boek, legde het op tafel en luisterde. Buiten liep iemand over het smalle pad naar de deur."],
+      "voices": ["phonon:ingrid", "phonon:eva", "phonon:annemiek", "phonon:thijs", "phonon:rutger", "phonon:maarten"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "nl-loudness",
+      "lang": "nl",
+      "paras": ["Dhr. Jansen en mevr. De Vries kwamen te laat."],
+      "voices": ["phonon:ingrid", "phonon:eva", "phonon:annemiek", "phonon:thijs", "phonon:rutger", "phonon:maarten"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "nl-classic",
+      "lang": "nl",
+      "paras": ["Ik ben makelaar in koffie, en woon op de Lauriergracht. Het is mijn gewoonte niet, romans te schrijven, of zulke dingen."],
+      "voice": "phonon:eva",
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-story",
+      "lang": "fi",
+      "paras": ["Talo oli hiljainen sinä iltana. Jossain yläkerrassa tikitti kello, ja sade valui hitaasti ikkunoita pitkin. Anna sulki kirjansa, laski sen pöydälle ja kuunteli. Joku käveli ulkona kapeaa polkua pitkin kohti ovea. Hän ei ollut odottanut ketään ennen aamua. Sitten kuului kolme koputusta, pehmeää ja hidasta, ja ääni, jota hän ei ollut kuullut moneen vuoteen, sanoi hänen nimensä."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-gaps",
+      "lang": "fi",
+      "paras": ["Talo oli hiljainen sinä iltana. Jossain yläkerrassa tikitti kello, ja sade valui hitaasti ikkunoita pitkin. Anna sulki kirjansa, laski sen pöydälle ja kuunteli. Joku käveli ulkona kapeaa polkua pitkin kohti ovea. Hän ei ollut odottanut ketään ennen aamua. Sitten kuului kolme koputusta, pehmeää ja hidasta, ja ääni, jota hän ei ollut kuullut moneen vuoteen, sanoi hänen nimensä.", "Jukolan talo, eteläisessä Hämeessä, seisoo erään mäen pohjoisella rinteellä, liki Toukolan kylää. Sen läheisin ympäristö on kivistä tannerta."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-long",
+      "lang": "fi",
+      "paras": ["Hän käveli vanhan sataman reunaa pitkin, ohi veneiden, jotka keinuivat köysissään, ohi miesten, jotka paikkasivat verkkoja päivän viimeisessä valossa, ohi suljetun majatalon, jossa hänen isänsä oli tavannut juoda, ja edelleen kohti kallioita, joille kukaan ei mennyt pimeän tultua."],
+      "voice": "phonon:sami",
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-dialogue",
+      "lang": "fi",
+      "paras": ["”Missä sinä olit?” mies kysyi.", "”Ulkona”, nainen sanoi. ”Vain ulkona.”"],
+      "pieces": ["”Missä sinä olit?” mies kysyi.", "”Ulkona”, nainen sanoi.", "”Vain ulkona.”"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-dialogue-cast",
+      "lang": "fi",
+      "paras": ["”Missä sinä olit?” mies kysyi.", "”Ulkona”, nainen sanoi. ”Vain ulkona.”"],
+      "voice": "phonon:juha",
+      "lines": [{"para": 0, "quote": "”Missä sinä olit?”", "voice": "phonon:sami"}, {"para": 1, "quote": "”Ulkona”", "voice": "phonon:emmi"}, {"para": 1, "quote": "”Vain ulkona.”", "voice": "phonon:emmi"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-numbers",
+      "lang": "fi",
+      "paras": ["Kirje oli päivätty 3. toukokuuta 1898.", "Juna lähti kello 10.30, ja lippu maksoi 3,50 euroa.", "Yli 1 250 ihmistä odotti."],
+      "say": [["3 toukokuuta 1898", "kolmas toukokuuta 1898", "kolmantena toukokuuta 1898"], ["10 30", "kymmenen kolmekymmentä", "puoli yksitoista"], ["3 50", "350", "kolme euroa viisikymmentä"], ["1250", "1 250", "tuhat kaksisataaviisikymmentä"]],
+      "wrong": "Kirje oli päivätty 5. maaliskuuta 1889. Juna lähti kello 11.20, ja lippu maksoi 4,60 euroa. Yli 2 350 ihmistä odotti."
+    },
+    {
+      "id": "fi-short",
+      "lang": "fi",
+      "paras": ["Prof. Virtanen tuli klo. 10 aamulla. Hän toi leipää, juustoa jne. ja istuutui."],
+      "pieces": ["Prof. Virtanen tuli klo. 10 aamulla.", "Hän toi leipää, juustoa jne. ja istuutui."],
+      "say": [["professori virtanen", "prof virtanen"], ["kello 10", "kello kymmenen", "klo 10"], ["ja niin edelleen", "jne"]]
+    },
+    {
+      "id": "fi-voices",
+      "lang": "fi",
+      "paras": ["Anna sulki kirjansa, laski sen pöydälle ja kuunteli. Joku käveli ulkona kapeaa polkua pitkin kohti ovea."],
+      "voices": ["phonon:emmi", "phonon:aino", "phonon:sami", "phonon:petri", "phonon:juha"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-loudness",
+      "lang": "fi",
+      "paras": ["Prof. Virtanen tuli klo. 10 aamulla."],
+      "voices": ["phonon:emmi", "phonon:aino", "phonon:sami", "phonon:petri", "phonon:juha"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "fi-classic",
+      "lang": "fi",
+      "paras": ["Jukolan talo, eteläisessä Hämeessä, seisoo erään mäen pohjoisella rinteellä, liki Toukolan kylää. Sen läheisin ympäristö on kivistä tannerta."],
+      "voice": "phonon:emmi",
+      "maxWer": 0.1
+    },
+    {
+      "id": "fi-dots",
+      "lang": "fi",
+      "paras": ["… en tiedä.", "”… vain ulkona.”"],
+      "voices": ["phonon:emmi", "phonon:aino", "phonon:sami", "phonon:petri", "phonon:juha"],
+      "maxCer": 0.12
+    },
+    {
+      "id": "hi-story",
+      "lang": "hi",
+      "paras": ["उस शाम घर में सन्नाटा था। ऊपर कहीं एक घड़ी टिक-टिक कर रही थी, और बारिश की बूँदें धीरे-धीरे खिड़कियों पर बह रही थीं। अन्ना ने अपनी किताब बंद की, उसे मेज़ पर रखा और ध्यान से सुनने लगी। बाहर कोई चल रहा था, दरवाज़े की ओर जाने वाले सँकरे रास्ते पर। सुबह से पहले उसे किसी के आने की उम्मीद नहीं थी। फिर तीन बार दस्तक हुई, हल्की और धीमी, और एक आवाज़ ने, जो उसने बरसों से नहीं सुनी थी, उसका नाम लिया।"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-gaps",
+      "lang": "hi",
+      "paras": ["उस शाम घर में सन्नाटा था। ऊपर कहीं एक घड़ी टिक-टिक कर रही थी, और बारिश की बूँदें धीरे-धीरे खिड़कियों पर बह रही थीं। अन्ना ने अपनी किताब बंद की, उसे मेज़ पर रखा और ध्यान से सुनने लगी। बाहर कोई चल रहा था, दरवाज़े की ओर जाने वाले सँकरे रास्ते पर। सुबह से पहले उसे किसी के आने की उम्मीद नहीं थी। फिर तीन बार दस्तक हुई, हल्की और धीमी, और एक आवाज़ ने, जो उसने बरसों से नहीं सुनी थी, उसका नाम लिया।", "रमज़ान के पूरे तीस रोज़ों के बाद आज ईद आई है। कितना मनोहर, कितना सुहावना प्रभात है।"],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-long",
+      "lang": "hi",
+      "paras": ["वह पुराने बंदरगाह के किनारे-किनारे चलता गया, रस्सियों से बँधी हिलती नावों के पास से, दिन की आख़िरी रोशनी में जाल ठीक करते आदमियों के पास से, उस बंद सराय के पास से जहाँ उसके पिता हर शाम बैठा करते थे, और आगे उन चट्टानों की ओर जहाँ अँधेरा होने के बाद कोई नहीं जाता था।"],
+      "voice": "phonon:siddharth",
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-dialogue",
+      "lang": "hi",
+      "paras": ["“तुम कहाँ थीं?” उसने पूछा।", "“बाहर,” वह बोली। “बस बाहर।”"],
+      "pieces": ["“तुम कहाँ थीं?”", "उसने पूछा।", "“बाहर,” वह बोली।", "“बस बाहर।”"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-dialogue-cast",
+      "lang": "hi",
+      "paras": ["“तुम कहाँ थीं?” उसने पूछा।", "“बाहर,” वह बोली। “बस बाहर।”"],
+      "voice": "phonon:rahul",
+      "lines": [{"para": 0, "quote": "“तुम कहाँ थीं?”", "voice": "phonon:siddharth"}, {"para": 1, "quote": "“बाहर,”", "voice": "phonon:neha"}, {"para": 1, "quote": "“बस बाहर।”", "voice": "phonon:neha"}],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-numbers",
+      "lang": "hi",
+      "paras": ["चिट्ठी पर 3 मई 1898 की तारीख़ थी।", "गाड़ी 10:30 बजे चली, और टिकट ₹350 का था।", "1,250 से ज़्यादा लोग इंतज़ार कर रहे थे।"],
+      "say": [["3 मई 1898", "तीन मई 1898", "तीन मई अठारह सौ अट्ठानवे", "तीन मई अठारह सौ अट्ठानबे"], ["10 30", "साढ़े दस", "दस तीस", "साढे दस", "साड़े 10", "साढ़े 10"], ["350", "साढ़े तीन सौ", "तीन सौ पचास"], ["1250", "एक हज़ार दो सौ पचास", "एक हजार दो सौ पचास", "साढ़े बारह सौ"]],
+      "wrong": "चिट्ठी पर 5 मार्च 1889 की तारीख़ थी। गाड़ी 11:20 बजे चली, और टिकट ₹460 का था। 2,350 से ज़्यादा लोग इंतज़ार कर रहे थे।"
+    },
+    {
+      "id": "hi-short",
+      "lang": "hi",
+      "paras": ["डॉ. वर्मा देर से आए। क्या वे बैठे? हाँ, फिर चुप हो गए।"],
+      "pieces": ["डॉ. वर्मा देर से आए।", "क्या वे बैठे?", "हाँ, फिर चुप हो गए।"],
+      "say": [["डॉक्टर वर्मा", "डॉ वर्मा", "डाक्टर वर्मा"]]
+    },
+    {
+      "id": "hi-voices",
+      "lang": "hi",
+      "paras": ["अन्ना ने अपनी किताब बंद की, उसे मेज़ पर रखा और ध्यान से सुनने लगी। बाहर कोई चल रहा था, दरवाज़े की ओर जाने वाले सँकरे रास्ते पर।"],
+      "voices": ["phonon:neha", "phonon:priya", "phonon:shreya", "phonon:siddharth", "phonon:aditya", "phonon:rahul"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-loudness",
+      "lang": "hi",
+      "paras": ["डॉ. वर्मा देर से आए।"],
+      "voices": ["phonon:neha", "phonon:priya", "phonon:shreya", "phonon:siddharth", "phonon:aditya", "phonon:rahul"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "hi-classic",
+      "lang": "hi",
+      "paras": ["रमज़ान के पूरे तीस रोज़ों के बाद आज ईद आई है। कितना मनोहर, कितना सुहावना प्रभात है।"],
+      "voice": "phonon:neha",
+      "maxCer": 0.08
+    },
+    {
+      "id": "hi-danda",
+      "lang": "hi",
+      "paras": ["घर शांत था।बारिश रुक गई॥फिर सुबह हुई।"],
+      "pieces": ["घर शांत था।", "बारिश रुक गई॥", "फिर सुबह हुई।"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "it-story",
+      "lang": "it",
+      "paras": ["Quella sera la casa era silenziosa. Da qualche parte, al piano di sopra, ticchettava un orologio, e la pioggia scendeva lenta lungo i vetri. Anna chiuse il libro, lo posò sul tavolo e rimase in ascolto. Qualcuno camminava fuori, su per lo stretto sentiero che portava alla porta. Non aspettava nessuno prima del mattino. Poi si sentirono tre colpi, leggeri e lenti, e una voce che non sentiva da molti anni pronunciò il suo nome."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-gaps",
+      "lang": "it",
+      "paras": ["Quella sera la casa era silenziosa. Da qualche parte, al piano di sopra, ticchettava un orologio, e la pioggia scendeva lenta lungo i vetri. Anna chiuse il libro, lo posò sul tavolo e rimase in ascolto. Qualcuno camminava fuori, su per lo stretto sentiero che portava alla porta. Non aspettava nessuno prima del mattino. Poi si sentirono tre colpi, leggeri e lenti, e una voce che non sentiva da molti anni pronunciò il suo nome.", "C’era una volta..."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-long",
+      "lang": "it",
+      "paras": ["Camminava lungo il bordo del vecchio porto, oltre le barche che dondolavano legate alle corde, oltre gli uomini che riparavano le reti nell’ultima luce, oltre la locanda chiusa dove suo padre andava a bere, e poi verso le scogliere dove nessuno andava dopo il tramonto."],
+      "voice": "phonon:luca",
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-dialogue",
+      "lang": "it",
+      "paras": ["«Dove sei stata?» chiese lui.", "«Fuori», rispose lei. «Soltanto fuori.»"],
+      "pieces": ["«Dove sei stata?» chiese lui.", "«Fuori», rispose lei.", "«Soltanto fuori.»"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-dialogue-cast",
+      "lang": "it",
+      "paras": ["«Dove sei stata?» chiese lui.", "«Fuori», rispose lei. «Soltanto fuori.»"],
+      "voice": "phonon:corrado",
+      "lines": [{"para": 0, "quote": "«Dove sei stata?»", "voice": "phonon:luca"}, {"para": 1, "quote": "«Fuori»", "voice": "phonon:giulia"}, {"para": 1, "quote": "«Soltanto fuori.»", "voice": "phonon:giulia"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-numbers",
+      "lang": "it",
+      "paras": ["La lettera era datata 3 maggio 1898.", "Il treno partì alle 10:30, e il biglietto costava 3,50 euro.", "Più di 1.250 persone aspettavano."],
+      "say": [["3 maggio 1898", "tre maggio 1898", "tre maggio milleottocentonovantotto"], ["10 30", "dieci e trenta", "dieci e mezza"], ["3 50", "350", "tre euro e cinquanta", "tre e cinquanta"], ["1250", "milleduecentocinquanta"]],
+      "wrong": "La lettera era datata 5 marzo 1889. Il treno partì alle 11:20, e il biglietto costava 4,60 euro. Più di 2.350 persone aspettavano."
+    },
+    {
+      "id": "it-short",
+      "lang": "it",
+      "paras": ["Il sig. Rossi e la dott.ssa Bianchi arrivarono in ritardo. Presero pane, vino, ecc. e poi tacquero."],
+      "pieces": ["Il sig. Rossi e la dott.ssa Bianchi arrivarono in ritardo.", "Presero pane, vino, ecc. e poi tacquero."],
+      "say": [["signor rossi", "sig rossi"], ["dottoressa bianchi", "dott ssa bianchi", "dottssa bianchi"], ["eccetera", "ecc"]]
+    },
+    {
+      "id": "it-voices",
+      "lang": "it",
+      "paras": ["Anna chiuse il libro, lo posò sul tavolo e rimase in ascolto. Qualcuno camminava fuori, su per lo stretto sentiero che portava alla porta."],
+      "voices": ["phonon:giulia", "phonon:martina", "phonon:francesca", "phonon:luca", "phonon:matteo", "phonon:corrado"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "it-loudness",
+      "lang": "it",
+      "paras": ["Il sig. Rossi e la dott.ssa Bianchi arrivarono in ritardo."],
+      "voices": ["phonon:giulia", "phonon:martina", "phonon:francesca", "phonon:luca", "phonon:matteo", "phonon:corrado"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "it-classic",
+      "lang": "it",
+      "paras": ["C’era una volta...", "— Un re! — diranno subito i miei piccoli lettori.", "— No, ragazzi, avete sbagliato. C’era una volta un pezzo di legno."],
+      "voice": "phonon:giulia",
+      "maxWer": 0.1
+    },
+    {
+      "id": "ja-story",
+      "lang": "ja",
+      "paras": ["その夜、家は静かだった。二階のどこかで時計が鳴り、雨がゆっくりと窓を流れていた。アンナは本を閉じ、机の上に置いて、耳を澄ませた。誰かが外を歩いている。玄関へ続く細い道を、こちらへ上ってくる。朝までは誰も来ないはずだった。それから、静かにゆっくりと、扉を三度叩く音がした。そして、何年も聞いていなかった声が、彼女の名前を呼んだ。"],
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-gaps",
+      "lang": "ja",
+      "paras": ["その夜、家は静かだった。二階のどこかで時計が鳴り、雨がゆっくりと窓を流れていた。アンナは本を閉じ、机の上に置いて、耳を澄ませた。誰かが外を歩いている。玄関へ続く細い道を、こちらへ上ってくる。朝までは誰も来ないはずだった。それから、静かにゆっくりと、扉を三度叩く音がした。そして、何年も聞いていなかった声が、彼女の名前を呼んだ。", "メロスは激怒した。必ず、かの邪智暴虐の王を除かなければならぬと決意した。メロスには政治がわからぬ。メロスは、村の牧人である。"],
+      "checks": ["gaps"],
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-long",
+      "lang": "ja",
+      "paras": ["彼は古い港の縁に沿って歩き、綱につながれて揺れる船のそばを過ぎ、最後の光の中で網を直す男たちのそばを過ぎ、父がよく酒を飲んでいた閉じた宿のそばを過ぎ、暗くなると誰も行かない崖のほうへと歩き続けた。"],
+      "voice": "phonon:kenji",
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-dialogue",
+      "lang": "ja",
+      "paras": ["「どこにいたの？」と彼は聞いた。", "「外よ」と彼女は言った。「ただ外にいただけ。」"],
+      "pieces": ["「どこにいたの？」と彼は聞いた。", "「外よ」と彼女は言った。", "「ただ外にいただけ。」"],
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-dialogue-cast",
+      "lang": "ja",
+      "paras": ["「どこにいたの？」と彼は聞いた。", "「外よ」と彼女は言った。「ただ外にいただけ。」"],
+      "voice": "phonon:haruto",
+      "lines": [{"para": 0, "quote": "「どこにいたの？」", "voice": "phonon:kenji"}, {"para": 1, "quote": "「外よ」", "voice": "phonon:yui"}, {"para": 1, "quote": "「ただ外にいただけ。」", "voice": "phonon:yui"}],
+      "checks": ["gaps"],
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-numbers",
+      "lang": "ja",
+      "paras": ["手紙の日付は1898年5月3日だった。", "列車は10時30分に出て、切符は350円だった。", "1250人以上が待っていた。"],
+      "say": [["1898年5月3日", "一八九八年五月三日"], ["10時30分", "十時三十分", "10時半"], ["350円", "三百五十円"], ["1250人", "千二百五十人"]],
+      "wrong": "手紙の日付は1889年3月5日だった。列車は11時20分に出て、切符は460円だった。2350人以上が待っていた。"
+    },
+    {
+      "id": "ja-short",
+      "lang": "ja",
+      "paras": ["本当？嘘だ！もう帰ろう。"],
+      "pieces": ["本当？", "嘘だ！", "もう帰ろう。"],
+      "say": [["本当", "ほんとう", "ホント"], ["嘘だ", "うそだ"], ["帰ろう"]]
+    },
+    {
+      "id": "ja-voices",
+      "lang": "ja",
+      "paras": ["アンナは本を閉じ、机の上に置いて、耳を澄ませた。誰かが外を歩いている。"],
+      "voices": ["phonon:yui", "phonon:rina", "phonon:haruka", "phonon:kenji", "phonon:takumi", "phonon:haruto"],
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-loudness",
+      "lang": "ja",
+      "paras": ["本当？"],
+      "voices": ["phonon:yui", "phonon:rina", "phonon:haruka", "phonon:kenji", "phonon:takumi", "phonon:haruto"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "ja-classic",
+      "lang": "ja",
+      "paras": ["メロスは激怒した。必ず、かの邪智暴虐の王を除かなければならぬと決意した。メロスには政治がわからぬ。メロスは、村の牧人である。"],
+      "voice": "phonon:yui",
+      "maxCer": 0.1
+    },
+    {
+      "id": "ja-kanji-soseki",
+      "lang": "ja",
+      "paras": ["吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。"],
+      "say": [["吾輩は", "我輩は", "わがはいは", "我が輩は"], ["名前はまだ"], ["見当がつかぬ"]]
+    },
+    {
+      "id": "ja-kanji-common",
+      "lang": "ja",
+      "paras": ["今日は一人で山の上へ行った。", "明日の朝、大人が二人、海辺の小屋に来る。", "彼女の瞳は真珠のように輝いていた。"],
+      "say": [["今日は", "きょうは"], ["一人で", "ひとりで", "1人で"], ["大人が二人", "大人が2人"], ["海辺の小屋"], ["瞳"], ["真珠のように"]]
+    },
+    {
+      "id": "ja-furigana",
+      "lang": "ja",
+      "paras": ["弟は弱虫で、袷の袖を破いた。", "清は時々、台所で人の居ない時に来た。"],
+      "readings": {"弱虫": "よわむし", "袷": "あわせ", "清": "きよ"},
+      "say": [["弱虫で"], ["あわせの袖", "合わせの袖", "袷の袖"], ["きよは", "清は", "キヨは"]]
+    },
+    {
+      "id": "ja-first-sound",
+      "lang": "ja",
+      "paras": ["今日は朝から雨が降っている。", "「京都へ行きたい。」", "「……今日は行かない。」"],
+      "voices": ["phonon:yui", "phonon:rina", "phonon:haruka", "phonon:kenji", "phonon:takumi", "phonon:haruto"],
+      "say": [["今日は朝から", "きょうは朝から"], ["京都へ"], ["今日は行かない", "今日はいかない"]]
+    },
+    {
+      "id": "ja-dots",
+      "lang": "ja",
+      "paras": ["「……知らない。」", "でも……多分明日。", "彼は黙っていた…"],
+      "voices": ["phonon:yui", "phonon:rina", "phonon:haruka", "phonon:kenji", "phonon:takumi", "phonon:haruto"],
+      "never": ["知らない知らない", "ドット"],
+      "maxCer": 0.05
+    },
+    {
+      "id": "ja-brackets",
+      "lang": "ja",
+      "paras": ["【第一章】", "（彼は誰だろう。）", "東京（とうきょう）は大きい。", "ちょっと待ってくれよ〜"],
+      "say": [["第1章", "第一章"], ["彼は誰だろう"], ["東京東京は大きい"], ["待ってくれよ"]],
+      "maxCer": 0.2
+    },
+    {
+      "id": "ja-kana-words",
+      "lang": "ja",
+      "paras": ["今朝、母は台所にいた。", "急いで家に帰った。", "彼は黙って頷いた。", "真夜中に電話が鳴った。", "三日後に船が港に着いた。", "私は歌が下手だ。"],
+      "voices": ["phonon:yui", "phonon:rina", "phonon:haruka", "phonon:kenji", "phonon:takumi", "phonon:haruto"],
+      "say": [["今朝"], ["台所に"], ["急いで家に"], ["うなずいた", "頷いた"], ["真夜中に"], ["3日後に", "三日後に"], ["下手だ"]]
+    },
+    {
+      "id": "ja-names",
+      "lang": "ja",
+      "paras": ["田中さんは東京から大阪へ行き、小林先生に会った。"],
+      "say": [["田中さん"], ["東京から大阪"], ["小林先生"]]
+    },
+    {
+      "id": "ko-story",
+      "lang": "ko",
+      "paras": ["그날 저녁 집은 조용했다. 위층 어딘가에서 시계가 똑딱거렸고, 비가 천천히 창문을 타고 흘러내렸다. 안나는 책을 덮어 탁자 위에 놓고 귀를 기울였다. 누군가 밖에서 문으로 이어지는 좁은 길을 걸어오고 있었다. 아침이 되기 전에 누가 올 거라고는 생각하지 못했다. 그때 부드럽고 느리게 문을 두드리는 소리가 세 번 들렸고, 오랫동안 듣지 못했던 목소리가 그녀의 이름을 불렀다."],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-gaps",
+      "lang": "ko",
+      "paras": ["그날 저녁 집은 조용했다. 위층 어딘가에서 시계가 똑딱거렸고, 비가 천천히 창문을 타고 흘러내렸다. 안나는 책을 덮어 탁자 위에 놓고 귀를 기울였다. 누군가 밖에서 문으로 이어지는 좁은 길을 걸어오고 있었다. 아침이 되기 전에 누가 올 거라고는 생각하지 못했다. 그때 부드럽고 느리게 문을 두드리는 소리가 세 번 들렸고, 오랫동안 듣지 못했던 목소리가 그녀의 이름을 불렀다.", "새침하게 흐린 품이 눈이 올 듯하더니 눈은 아니 오고 얼다가 만 비가 추적추적 내리는 날이었다."],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-long",
+      "lang": "ko",
+      "paras": ["그는 오래된 항구의 가장자리를 따라, 밧줄에 묶여 흔들리는 배들을 지나, 마지막 빛 속에서 그물을 고치는 남자들을 지나, 아버지가 술을 마시곤 하던 문 닫은 여관을 지나, 어두워지면 아무도 가지 않는 절벽을 향해 계속 걸었다."],
+      "voice": "phonon:hyunwoo",
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-dialogue",
+      "lang": "ko",
+      "paras": ["“어디 있었어?”라고 그가 물었다.", "“밖에.” 그녀가 말했다. “그냥 밖에.”"],
+      "pieces": ["“어디 있었어?”라고 그가 물었다.", "“밖에.”", "그녀가 말했다.", "“그냥 밖에.”"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-dialogue-cast",
+      "lang": "ko",
+      "paras": ["“어디 있었어?”라고 그가 물었다.", "“밖에.” 그녀가 말했다. “그냥 밖에.”"],
+      "voice": "phonon:kyungmin",
+      "lines": [{"para": 0, "quote": "“어디 있었어?”", "voice": "phonon:hyunwoo"}, {"para": 1, "quote": "“밖에.”", "voice": "phonon:yerin"}, {"para": 1, "quote": "“그냥 밖에.”", "voice": "phonon:yerin"}],
+      "checks": ["gaps"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-numbers",
+      "lang": "ko",
+      "paras": ["편지의 날짜는 1898년 5월 3일이었다.", "기차는 10시 30분에 떠났고, 표는 3,500원이었다.", "1,250명이 넘는 사람들이 기다리고 있었다."],
+      "say": [["1898년 5월 3일", "천팔백구십팔 년 오월 삼일"], ["10시 30분", "열시 삼십분", "열 시 삼십 분"], ["3500원", "삼천오백원", "삼천오백 원"], ["1250명", "천이백오십명", "천이백오십 명"]],
+      "wrong": "편지의 날짜는 1889년 3월 5일이었다. 기차는 11시 20분에 떠났고, 표는 4,600원이었다. 2,350명이 넘는 사람들이 기다리고 있었다."
+    },
+    {
+      "id": "ko-short",
+      "lang": "ko",
+      "paras": ["정말? 거짓말이야! 이제 집에 가자."],
+      "pieces": ["정말?", "거짓말이야!", "이제 집에 가자."],
+      "say": [["정말"], ["거짓말이야"], ["집에 가자"]]
+    },
+    {
+      "id": "ko-voices",
+      "lang": "ko",
+      "paras": ["안나는 책을 덮어 탁자 위에 놓고 귀를 기울였다. 누군가 밖에서 문으로 이어지는 좁은 길을 걸어오고 있었다."],
+      "voices": ["phonon:yerin", "phonon:mijin", "phonon:hyesun", "phonon:hyunwoo", "phonon:jinwoo", "phonon:kyungmin"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-loudness",
+      "lang": "ko",
+      "paras": ["정말?"],
+      "voices": ["phonon:yerin", "phonon:mijin", "phonon:hyesun", "phonon:hyunwoo", "phonon:jinwoo", "phonon:kyungmin"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "ko-classic",
+      "lang": "ko",
+      "paras": ["새침하게 흐린 품이 눈이 올 듯하더니 눈은 아니 오고 얼다가 만 비가 추적추적 내리는 날이었다."],
+      "voice": "phonon:yerin",
+      "maxCer": 0.08
+    },
+    {
+      "id": "ko-wave",
+      "lang": "ko",
+      "paras": ["그날은 아무도 오지 않았다~", "안녕~ 잘 지냈어?"],
+      "maxCer": 0.08
+    },
+    {
+      "id": "no-story",
+      "lang": "no",
+      "paras": ["Huset var stille den kvelden. Et sted oppe tikket en klokke, og regnet rant sakte nedover vinduene. Anna lukket boken, la den på bordet og lyttet. Noen gikk der ute, opp den smale stien mot døren. Hun hadde ikke ventet noen før om morgenen. Så banket det tre ganger, mykt og langsomt, og en stemme hun ikke hadde hørt på mange år, sa navnet hennes."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-gaps",
+      "lang": "no",
+      "paras": ["Huset var stille den kvelden. Et sted oppe tikket en klokke, og regnet rant sakte nedover vinduene. Anna lukket boken, la den på bordet og lyttet. Noen gikk der ute, opp den smale stien mot døren. Hun hadde ikke ventet noen før om morgenen. Så banket det tre ganger, mykt og langsomt, og en stemme hun ikke hadde hørt på mange år, sa navnet hennes.", "Det var i den tid jeg gikk omkring og sultet i Kristiania, denne forunderlige by som ingen forlater før han har fått merker av den."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-long",
+      "lang": "no",
+      "paras": ["Han gikk langs kanten av den gamle havnen, forbi båtene som gynget i tauene sine, forbi mennene som bøtte garn i det siste lyset, forbi det stengte vertshuset der faren hans pleide å drikke, og videre mot klippene der ingen gikk etter mørkets frembrudd."],
+      "voice": "phonon:eirik",
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-dialogue",
+      "lang": "no",
+      "paras": ["«Hvor har du vært?» spurte han.", "«Ute», sa hun. «Bare ute.»"],
+      "pieces": ["«Hvor har du vært?» spurte han.", "«Ute», sa hun.", "«Bare ute.»"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-dialogue-cast",
+      "lang": "no",
+      "paras": ["«Hvor har du vært?» spurte han.", "«Ute», sa hun. «Bare ute.»"],
+      "voice": "phonon:kjetil",
+      "lines": [{"para": 0, "quote": "«Hvor har du vært?»", "voice": "phonon:eirik"}, {"para": 1, "quote": "«Ute»", "voice": "phonon:hanne"}, {"para": 1, "quote": "«Bare ute.»", "voice": "phonon:hanne"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-numbers",
+      "lang": "no",
+      "paras": ["Brevet var datert 3. mai 1898.", "Toget gikk klokken 10.30, og billetten kostet 3,50 kroner.", "Over 1250 mennesker ventet."],
+      "say": [["3 mai 1898", "tredje mai 1898"], ["10 30", "ti tretti", "halv elleve"], ["3 50", "350", "tre kroner og femti øre", "3 kroner og 50 øre", "tre og en halv krone"], ["1250", "tolvhundreogfemti", "ett tusen to hundre og femti"]],
+      "wrong": "Brevet var datert 5. mars 1889. Toget gikk klokken 11.20, og billetten kostet 4,60 kroner. Over 2350 mennesker ventet."
+    },
+    {
+      "id": "no-short",
+      "lang": "no",
+      "paras": ["Dr. Berg kom kl. 10 om morgenen. Han hadde med brød, ost osv. og satte seg."],
+      "pieces": ["Dr. Berg kom kl. 10 om morgenen.", "Han hadde med brød, ost osv. og satte seg."],
+      "say": [["doktor berg", "dr berg"], ["klokken 10", "klokka 10", "klokken ti", "klokka ti", "kl 10"], ["og så videre", "osv"]]
+    },
+    {
+      "id": "no-voices",
+      "lang": "no",
+      "paras": ["Anna lukket boken, la den på bordet og lyttet. Noen gikk der ute, opp den smale stien mot døren."],
+      "voices": ["phonon:hanne", "phonon:marte", "phonon:eirik", "phonon:morten", "phonon:kjetil"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-loudness",
+      "lang": "no",
+      "paras": ["Dr. Berg kom kl. 10 om morgenen."],
+      "voices": ["phonon:hanne", "phonon:marte", "phonon:eirik", "phonon:morten", "phonon:kjetil"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "no-classic",
+      "lang": "no",
+      "paras": ["Det var i den tid jeg gikk omkring og sultet i Kristiania, denne forunderlige by som ingen forlater før han har fått merker av den."],
+      "voice": "phonon:hanne",
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-dots",
+      "lang": "no",
+      "paras": ["… jeg vet ikke.", "«… bare ute.»"],
+      "voices": ["phonon:hanne", "phonon:marte", "phonon:eirik", "phonon:morten", "phonon:kjetil"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "no-nynorsk",
+      "lang": "no",
+      "paras": ["Huset var stille den kvelden. Ein stad oppe tikka ei klokke, og regnet rann sakte nedover vindauga. Ho lukka boka og lytta."],
+      "maxCer": 0.15
+    },
+    {
+      "id": "pl-story",
+      "lang": "pl",
+      "paras": ["Tego wieczoru w domu było cicho. Gdzieś na piętrze tykał zegar, a deszcz powoli spływał po szybach. Anna zamknęła książkę, położyła ją na stole i zaczęła nasłuchiwać. Ktoś szedł na zewnątrz wąską ścieżką w stronę drzwi. Nie spodziewała się nikogo przed rankiem. Potem rozległy się trzy stuknięcia, ciche i powolne, i głos, którego nie słyszała od wielu lat, wypowiedział jej imię."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-gaps",
+      "lang": "pl",
+      "paras": ["Tego wieczoru w domu było cicho. Gdzieś na piętrze tykał zegar, a deszcz powoli spływał po szybach. Anna zamknęła książkę, położyła ją na stole i zaczęła nasłuchiwać. Ktoś szedł na zewnątrz wąską ścieżką w stronę drzwi. Nie spodziewała się nikogo przed rankiem. Potem rozległy się trzy stuknięcia, ciche i powolne, i głos, którego nie słyszała od wielu lat, wypowiedział jej imię.", "Litwo! Ojczyzno moja! Ty jesteś jak zdrowie. Ile cię trzeba cenić, ten tylko się dowie, kto cię stracił."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-long",
+      "lang": "pl",
+      "paras": ["Szedł brzegiem starego portu, obok łodzi, które kołysały się na linach, obok mężczyzn naprawiających sieci w ostatnim świetle dnia, obok zamkniętej gospody, w której pijał kiedyś jego ojciec, i dalej w stronę klifów, gdzie po zmroku nikt nie chodził."],
+      "voice": "phonon:pawel",
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-dialogue",
+      "lang": "pl",
+      "paras": ["— Gdzie byłaś? — zapytał.", "— Na dworze — odpowiedziała. — Tylko na dworze."],
+      "pieces": ["— Gdzie byłaś? — zapytał.", "— Na dworze — odpowiedziała.", "— Tylko na dworze."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-dialogue-cast",
+      "lang": "pl",
+      "paras": ["— Gdzie byłaś? — zapytał.", "— Na dworze — odpowiedziała. — Tylko na dworze."],
+      "voice": "phonon:michal",
+      "lines": [{"para": 0, "quote": "Gdzie byłaś?", "voice": "phonon:pawel"}, {"para": 1, "quote": "Na dworze", "voice": "phonon:karolina"}, {"para": 1, "quote": "Tylko na dworze.", "voice": "phonon:karolina"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-numbers",
+      "lang": "pl",
+      "paras": ["List nosił datę 3 maja 1898 roku.", "Pociąg odjechał o 10:30, a bilet kosztował 3,50 zł.", "Czekało ponad 1250 osób."],
+      "say": [["3 maja 1898", "trzeciego maja 1898", "trzeci maja 1898"], ["10 30", "dziesiątej trzydzieści"], ["3 50", "350", "trzy złote pięćdziesiąt groszy", "trzy pięćdziesiąt"], ["1250", "tysiąc dwieście pięćdziesiąt"]],
+      "wrong": "List nosił datę 5 marca 1889 roku. Pociąg odjechał o 11:20, a bilet kosztował 4,60 zł. Czekało ponad 2350 osób."
+    },
+    {
+      "id": "pl-short",
+      "lang": "pl",
+      "paras": ["Prof. Nowak mieszkał przy ul. Długiej. Kupił chleb, ser itd. i wrócił do domu."],
+      "pieces": ["Prof. Nowak mieszkał przy ul. Długiej.", "Kupił chleb, ser itd. i wrócił do domu."],
+      "say": [["profesor nowak", "prof nowak"], ["ulicy długiej", "ul długiej"], ["i tak dalej", "itd"]]
+    },
+    {
+      "id": "pl-voices",
+      "lang": "pl",
+      "paras": ["Anna zamknęła książkę, położyła ją na stole i zaczęła nasłuchiwać. Ktoś szedł na zewnątrz wąską ścieżką w stronę drzwi."],
+      "voices": ["phonon:karolina", "phonon:marta", "phonon:natalia", "phonon:pawel", "phonon:lukasz", "phonon:michal"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-loudness",
+      "lang": "pl",
+      "paras": ["Prof. Nowak mieszkał przy ul. Długiej."],
+      "voices": ["phonon:karolina", "phonon:marta", "phonon:natalia", "phonon:pawel", "phonon:lukasz", "phonon:michal"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "pl-classic",
+      "lang": "pl",
+      "paras": ["Litwo! Ojczyzno moja! Ty jesteś jak zdrowie. Ile cię trzeba cenić, ten tylko się dowie, kto cię stracił."],
+      "voice": "phonon:karolina",
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-dots",
+      "lang": "pl",
+      "paras": ["… nie wiem.", "… tylko na dworze."],
+      "voices": ["phonon:karolina", "phonon:marta", "phonon:natalia", "phonon:pawel", "phonon:lukasz", "phonon:michal"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "pl-one-word",
+      "lang": "pl",
+      "paras": ["Tak."],
+      "voices": ["phonon:karolina", "phonon:marta", "phonon:natalia", "phonon:pawel", "phonon:lukasz", "phonon:michal"],
+      "maxWer": 0
+    },
+    {
+      "id": "sv-story",
+      "lang": "sv",
+      "paras": ["Huset var tyst den kvällen. Någonstans på övervåningen tickade en klocka, och regnet rann sakta nerför fönstren. Anna stängde sin bok, lade den på bordet och lyssnade. Någon gick där ute, uppför den smala stigen mot dörren. Hon hade inte väntat någon före morgonen. Sedan hördes tre knackningar, mjuka och långsamma, och en röst som hon inte hade hört på många år sade hennes namn."],
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-gaps",
+      "lang": "sv",
+      "paras": ["Huset var tyst den kvällen. Någonstans på övervåningen tickade en klocka, och regnet rann sakta nerför fönstren. Anna stängde sin bok, lade den på bordet och lyssnade. Någon gick där ute, uppför den smala stigen mot dörren. Hon hade inte väntat någon före morgonen. Sedan hördes tre knackningar, mjuka och långsamma, och en röst som hon inte hade hört på många år sade hennes namn.", "Det var en gång en pojke. Inte stort dugde han till: sova och äta ville han helst, och därnäst tyckte han om att ställa till odygd."],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-long",
+      "lang": "sv",
+      "paras": ["Han gick längs kanten av den gamla hamnen, förbi båtarna som gungade i sina rep, förbi männen som lagade nät i det sista ljuset, förbi det stängda värdshuset där hans far brukade dricka, och vidare mot klipporna dit ingen gick efter mörkrets inbrott."],
+      "voice": "phonon:mattias",
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-dialogue",
+      "lang": "sv",
+      "paras": ["”Var har du varit?” frågade han.", "”Ute”, sade hon. ”Bara ute.”"],
+      "pieces": ["”Var har du varit?” frågade han.", "”Ute”, sade hon.", "”Bara ute.”"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-dialogue-cast",
+      "lang": "sv",
+      "paras": ["”Var har du varit?” frågade han.", "”Ute”, sade hon. ”Bara ute.”"],
+      "voice": "phonon:fredrik",
+      "lines": [{"para": 0, "quote": "”Var har du varit?”", "voice": "phonon:mattias"}, {"para": 1, "quote": "”Ute”", "voice": "phonon:lovisa"}, {"para": 1, "quote": "”Bara ute.”", "voice": "phonon:lovisa"}],
+      "checks": ["gaps"],
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-numbers",
+      "lang": "sv",
+      "paras": ["Brevet var daterat den 3 maj 1898.", "Tåget gick klockan 10.30, och biljetten kostade 3,50 kronor.", "Över 1 250 människor väntade."],
+      "say": [["3 maj 1898", "tredje maj 1898"], ["10 30", "tio och trettio", "tio trettio", "halv elva"], ["3 50", "350", "tre kronor och femtio öre", "3 kronor och 50 öre", "tre och femtio"], ["1250", "1 250", "ettusen tvåhundrafemtio", "tolvhundrafemtio"]],
+      "wrong": "Brevet var daterat den 5 mars 1889. Tåget gick klockan 11.20, och biljetten kostade 4,60 kronor. Över 2 350 människor väntade."
+    },
+    {
+      "id": "sv-short",
+      "lang": "sv",
+      "paras": ["Dr. Berg kom kl. 10 på morgonen. Han hade med sig bröd, ost osv. och satte sig."],
+      "pieces": ["Dr. Berg kom kl. 10 på morgonen.", "Han hade med sig bröd, ost osv. och satte sig."],
+      "say": [["doktor berg", "dr berg"], ["klockan 10", "klockan tio", "kl 10"], ["och så vidare", "osv"]]
+    },
+    {
+      "id": "sv-voices",
+      "lang": "sv",
+      "paras": ["Anna stängde sin bok, lade den på bordet och lyssnade. Någon gick där ute, uppför den smala stigen mot dörren."],
+      "voices": ["phonon:lovisa", "phonon:maja", "phonon:saga", "phonon:mattias", "phonon:gustav", "phonon:fredrik"],
+      "maxCer": 0.02
+    },
+    {
+      "id": "sv-loudness",
+      "lang": "sv",
+      "paras": ["Dr. Berg kom kl. 10 på morgonen."],
+      "voices": ["phonon:lovisa", "phonon:maja", "phonon:saga", "phonon:mattias", "phonon:gustav", "phonon:fredrik"],
+      "checks": ["loudness"]
+    },
+    {
+      "id": "sv-classic",
+      "lang": "sv",
+      "paras": ["Det var en gång en pojke. Inte stort dugde han till: sova och äta ville han helst, och därnäst tyckte han om att ställa till odygd."],
+      "voice": "phonon:lovisa",
+      "maxWer": 0.1
+    },
+    {
+      "id": "sv-one-word",
+      "lang": "sv",
+      "paras": ["Tack."],
+      "voices": ["phonon:lovisa", "phonon:maja", "phonon:saga", "phonon:mattias", "phonon:gustav", "phonon:fredrik"],
+      "maxWer": 0
+    }
+  ]
+}

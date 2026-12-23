@@ -1,6 +1,8 @@
 import type { BookRecord } from '../../books/types';
+import { readingsIn, saidAs } from '../../books/furigana';
 import { loadRecord } from '../../books/load';
 import { collectBlocks } from '../reader/dom';
+import type { Lang } from '@breader/shared/voices';
 import { sentencesIn, wordsIn } from '../reader/narration';
 
 /*
@@ -20,7 +22,8 @@ export interface Plan {
   words: number;
 }
 
-export async function planOf(rec: BookRecord): Promise<Plan> {
+/** What an audiobook of a book reads, its sentences cut as its language ends them. */
+export async function planOf(rec: BookRecord, lang: Lang): Promise<Plan> {
   const book = await loadRecord(rec);
   if (book.kind !== 'flow') throw new Error('Only books made of words become audiobooks.');
   const parts: string[][] = [];
@@ -30,9 +33,9 @@ export async function planOf(rec: BookRecord): Promise<Plan> {
     const from = parts.length;
     const doc = new DOMParser().parseFromString(section.html, 'text/html');
     for (const el of collectBlocks(doc.body)) {
-      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const text = saidAs(el.textContent ?? '', readingsIn(el)).replace(/\s+/g, ' ').trim();
       if (!text) continue;
-      const said = sentencesIn(text, 0).map(([a, b]) => text.slice(a, b).trim()).filter(Boolean);
+      const said = sentencesIn(text, 0, lang).map(([a, b]) => text.slice(a, b).trim()).filter(Boolean);
       if (!said.length) continue;
       parts.push(said);
       words += wordsIn(text);

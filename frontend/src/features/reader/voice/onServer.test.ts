@@ -37,10 +37,21 @@ describe('a book whose words can’t light up (a PDF)', () => {
   it('reads in Normal, at Normal’s speed, though Immersive is picked', async () => {
     const m = await load();
     m.setVoicePrefs({ mode: 'immersive', rate: 1.25, pace: 600 });
-    expect(m.rateOf(m.voicePrefs())).toBe(2);
+    expect(m.rateOf(m.voicePrefs(), 'en')).toBe(2);
     m.setCanLight(false);
     expect(m.voicePrefs().mode).toBe('normal');
-    expect(m.rateOf(m.voicePrefs())).toBe(1.25);
+    expect(m.rateOf(m.voicePrefs(), 'en')).toBe(1.25);
+  });
+
+  it('has Immersive’s pace said in each language: a slower-spoken one is played faster', async () => {
+    const m = await load();
+    const { SPOKEN_WPM } = await import('@breader/shared/voices');
+    m.setVoicePrefs({ mode: 'immersive', pace: SPOKEN_WPM.fi });
+    expect(m.rateOf(m.voicePrefs(), 'fi')).toBe(1);
+    expect(m.rateOf(m.voicePrefs(), 'en')).toBeLessThan(1);
+    expect(m.spokenWpm(m.voicePrefs(), 'fi')).toBe(SPOKEN_WPM.fi);
+    m.setVoicePrefs({ mode: 'normal', rate: 1.5 });
+    expect(m.spokenWpm(m.voicePrefs(), 'ja')).toBe(1.5 * SPOKEN_WPM.ja);
   });
 
   it('stays in Normal as other choices change', async () => {

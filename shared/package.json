@@ -27,6 +27,7 @@
     "./public": "./src/public.ts",
     "./report": "./src/report.ts",
     "./speech": "./src/speech.ts",
+    "./spoken-newer": "./src/spoken-newer.ts",
     "./trackers": "./src/trackers.ts",
     "./voices": "./src/voices.ts",
     "./voice-files.json": "./src/voice-files.json"
@@ -35,7 +36,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "phonon-tts": "0.7.1",
+    "phonon-tts": "0.8.5",
     "zod": "^4.6.5"
   }
 }

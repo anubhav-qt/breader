@@ -45,6 +45,14 @@ describe('parseEpub', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
+  it('keeps a Japanese word’s reading out of the words, to show over it', async () => {
+    const book = await parseEpub(await epubOf('<p>彼は<ruby>弱虫<rt>よわむし</rt></ruby>だ。</p>'), 'Test');
+    const page = shown(book.sections[0].html);
+    expect(page.textContent).toBe('彼は弱虫だ。');
+    expect(page.querySelector('rt')?.getAttribute('data-reading')).toBe('よわむし');
+    expect(book.words).toBe(3);
+  });
+
   it('shows the book’s own pictures, and those it keeps on a web site from there', async () => {
     const book = await parseEpub(
       await epubOf(

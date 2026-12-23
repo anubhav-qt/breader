@@ -1,3 +1,5 @@
+import { IN_WORD, unspacedIn } from './words';
+
 /** Reading speed used for every time estimate. */
 export const WPM = 230;
 const DAY = 86_400_000;
@@ -75,7 +77,16 @@ export function whenPhrase(verb: string, t: number, now: number): string {
   }
 }
 
+/** How many words a text has: what stands between its spaces, or its letters where a language puts none (lib/words.ts). */
 export function countWords(text: string): number {
+  const { words, rest } = unspacedIn(text);
+  if (words === 0) return spacedWords(text);
+  // Marks left standing alone between those letters aren't words.
+  const spaced = rest.split(/\s+/).filter((part) => IN_WORD.test(part));
+  return words + spaced.length;
+}
+
+function spacedWords(text: string): number {
   let n = 0;
   let inWord = false;
   for (let i = 0; i < text.length; i++) {

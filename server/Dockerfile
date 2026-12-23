@@ -25,7 +25,7 @@ COPY server server
 COPY ai/panels/model/live.json ai/panels/model/
 RUN npm run build -w server
 COPY frontend/src/books frontend/src/books
-COPY frontend/src/lib/format.ts frontend/src/lib/cutText.ts frontend/src/lib/
+COPY frontend/src/lib/format.ts frontend/src/lib/cutText.ts frontend/src/lib/words.ts frontend/src/lib/
 COPY frontend/src/features/reader/dom.ts frontend/src/features/reader/search.ts frontend/src/features/reader/
 COPY ai/build.mjs ai/
 COPY ai/pi ai/pi

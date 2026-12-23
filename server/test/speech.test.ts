@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { VOICES as BUILT_IN } from '@breader/shared/voices';
+import { LANGS, VOICES as BUILT_IN } from '@breader/shared/voices';
 import { describe, expect, it, vi } from 'vitest';
 import { makeApp } from '../src/app.ts';
 import { users } from '../src/db/schema.ts';
@@ -108,9 +108,11 @@ describe('the server voice', () => {
 describe('the server’s voices', () => {
   it('are the app’s own, readers and characters alike, every language’s, and no uploads', () => {
     expect([...VOICES].sort()).toEqual(BUILT_IN.map((v) => v.key).sort());
-    expect(VOICES.length).toBe(102);
+    expect(VOICES.length).toBe(160);
     expect(VOICES.every((v) => v.startsWith('phonon:'))).toBe(true);
     const inLang = (lang: string) => BUILT_IN.filter((v) => v.lang === lang && VOICES.includes(v.key)).length;
-    expect({ en: inLang('en'), fr: inLang('fr'), de: inLang('de'), es: inLang('es'), pt: inLang('pt') }).toEqual({ en: 37, fr: 15, de: 13, es: 25, pt: 12 });
+    expect(Object.fromEntries(LANGS.map((l) => [l, inLang(l)]))).toEqual({
+      en: 37, fr: 15, de: 13, es: 25, pt: 12, ar: 6, nl: 6, fi: 5, hi: 6, it: 6, ja: 6, ko: 6, no: 5, pl: 6, sv: 6,
+    });
   });
 });

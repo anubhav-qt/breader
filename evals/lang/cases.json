@@ -57,6 +57,10 @@
       "Jenta løp opp trappa og banket på døra. Hva gjør du her, spurte han, og hun visste ikke hva hun skulle svare.",
       "Etterpå satt de ute på brygga og så på båtene. Broren hennes hadde kjøpt ny jakke, og nå snakket han ikke om noe annet."
     ] },
+    { "id": "nn-not-nb", "tests": "Norwegian Nynorsk: any of its codes gets the Norwegian voices", "lang": ["nn", "no", "nb"], "passages": [
+      "Jenta sprang opp trappa og banka på døra. Kva gjer du her, spurde han, og ho visste ikkje kva ho skulle svare.",
+      "Etterpå sat dei ute på bryggja og såg på båtane. Bror hennar hadde kjøpt ny jakke, og no snakka han ikkje om noko anna."
+    ] },
     { "id": "sv-plain", "tests": "Swedish", "lang": "sv", "passages": [
       "Pojken satt på bryggan och väntade på att någon skulle komma. Vattnet var alldeles stilla och skogen på andra sidan såg svart ut.",
       "Hon hade inte sagt någonting på hela kvällen. När klockan slog elva reste hon sig, tog sin väska och gick ut genom köket."
@@ -124,7 +128,7 @@
       "پیرمرد کنار پنجره نشسته بود و به باران نگاه می‌کرد. چند روز بود که هیچ‌کس به خانه‌اش نیامده بود.",
       "دختر کلید را برداشت و به خیابان رفت. برادرش گفت صبر کن، اما او چیزی نشنید."
     ] },
-    { "id": "hi-plain", "tests": "Hindi, a language with no voices here", "lang": "hi", "passages": [
+    { "id": "hi-plain", "tests": "Hindi", "lang": "hi", "passages": [
       "बूढ़ा आदमी खिड़की के पास बैठा बारिश देख रहा था। कई दिनों से कोई उससे मिलने नहीं आया था।",
       "लड़की ने चाबी उठाई और गली की ओर दौड़ी। रुको, उसके भाई ने कहा, लेकिन उसने नहीं सुना।"
     ] },

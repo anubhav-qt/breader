@@ -461,7 +461,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     if (!l || !from) return;
     const p = voicePrefs();
     let wpm = p.pace;
-    if (voiceKeys) wpm = spokenWpm(p);
+    if (voiceKeys) wpm = spokenWpm(p, narration.voiceLang());
     let to = await wordsOn(l, from, Math.round((seconds * wpm) / 60));
     if (to && voiceKeys && seconds > 0 && overlaps(to.s, from.s)) to = await sentenceOn(l, to, 1);
     if (to) keyTo(to);
@@ -957,7 +957,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
         <main className="rd-stage" onTouchStart={onTouchStart} onTouchMove={onHandScroll} onTouchEnd={onTouchEnd} onWheel={onHandScroll} onClickCapture={onClickCapture} onPointerDown={onPointerDown} onClick={onClick} onContextMenu={(e) => { if (looking()) e.preventDefault(); }}>
           <h1 className="sr-only">{title || book.title}</h1>
           {book.kind === 'flow' ? (
-            <FlowView ref={view} book={book} lang={textLang(record, book.lang)} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
+            <FlowView ref={view} book={book} lang={() => textLang(record, book.lang)} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
           ) : book.kind === 'manga' ? (
             <MangaView ref={view} book={book} layout={mangaLook.layout} dir={mangaLook.dir} width={mangaLook.width} pages={mangaLook.pages} start={start} onLocation={onLocation} onWidth={setPageW} onTap={tapPage} onGrow={onBook} tint={coloured ? tint : null} />
           ) : (

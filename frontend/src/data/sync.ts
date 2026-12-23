@@ -5,6 +5,7 @@ import type { AccountResponse, Book, LibraryResponse, Mutation, NewMutation, Pul
 import type { BookEdit, BookRecord, Format, ReadState } from '../books/types';
 import { api, ApiError, OfflineError, type ApiBase } from '../lib/api';
 import { cutText } from '../lib/cutText';
+import { hex } from '../lib/hex';
 import { putFile, UploadError } from '../lib/putFile';
 import { report } from '../lib/report';
 import { tokenForFile } from './shelf';
@@ -616,8 +617,6 @@ async function pullNow() {
   if (res.lapsed) host!.lapsed(res.lapsed);
   void fetchCovers(res.books);
 }
-
-const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Hash, ask, upload straight to storage, confirm. Returns the server's file id. */
 async function uploadBlob(blob: Blob, mime: string, kind: UploadRequest['kind']): Promise<string> {

@@ -6,7 +6,7 @@ model or how an answer is read runs its set first and after. Reading aloud has a
 
 | Set | Run | Asked through | Cases |
 | --- | --- | --- | --- |
-| A book's language | `npm run eval:lang` | `askLang`, `server/src/jobs/langs.ts` | 46 |
+| A book's language | `npm run eval:lang` | `askLang`, `server/src/jobs/langs.ts` | 47 |
 | 18+ books | `npm run eval:adult` | `askAdult`, `server/src/jobs/adultBooks.ts` | 48 |
 | Same series | `npm run eval:series` | `makeSame`, `server/src/manga/same.ts` | 37, and 14 with no model |
 | Who says what | `npm run eval:speakers` | `markParts` and `settleTwice`, `ai/tools/mark.ts` | 34 passages, 160 lines |

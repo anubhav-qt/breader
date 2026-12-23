@@ -9,7 +9,7 @@
  *
  *   node infra/models.mjs
  *
- * The French, German, Spanish and Portuguese models are gated: it sends the token saved by
+ * Every language's model but English is gated (its terms are accepted on Hugging Face): it sends the token saved by
  * `hf auth login` (~/.cache/huggingface/token, or HF_TOKEN), and only to huggingface.co.
  */
 import { execFileSync } from 'node:child_process';

@@ -1,5 +1,6 @@
 import { countWords } from '../lib/format';
 import { openArchive } from './archive';
+import { readingsAside } from './furigana';
 import { BookRefused } from './refused';
 import { sanitize, WEB_PICTURE } from './sanitize';
 import type { FlowBook, Section, TocItem } from './types';
@@ -23,8 +24,10 @@ function resolve(base: string, href: string): string {
 const byTag = (root: Document | Element, tag: string) => Array.from(root.getElementsByTagNameNS('*', tag));
 
 function parseMarkup(text: string): Document {
-  const doc = new DOMParser().parseFromString(text, 'application/xhtml+xml');
-  return doc.getElementsByTagName('parsererror').length ? new DOMParser().parseFromString(text, 'text/html') : doc;
+  let doc = new DOMParser().parseFromString(text, 'application/xhtml+xml');
+  if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(text, 'text/html');
+  readingsAside(doc);
+  return doc;
 }
 
 interface ManifestItem { href: string; type: string; props: string[] }

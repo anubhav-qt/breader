@@ -1,8 +1,9 @@
-import type { Case, Join, Spoken } from './speak.ts';
+import { piecesOf, type Case, type Join, type Spoken } from './speak.ts';
 
 /*
- * The graders, strictest first: gaps and loudness measured by code, then the words a
- * speech-to-text model heard, checked against what each case must and must never say.
+ * The graders, strictest first: where the text is cut, checked exactly; gaps and loudness measured
+ * by code; then the words a speech-to-text model heard, checked against what each case must and
+ * must never say.
  */
 
 export interface Targets {
@@ -18,6 +19,8 @@ export interface Graded {
   /** Each voice's speech level, in dB. */
   levels: Record<string, number>;
   wer: number | null;
+  /** The same by letter, for a case that asks for it. */
+  cer: number | null;
 }
 
 /** Below this a sample counts as quiet: the same line frame.ts draws. */
@@ -73,29 +76,54 @@ export function levelsOf(spoken: Spoken): Record<string, number> {
 }
 
 /**
- * Words as plain as they can be compared: lower case, one apostrophe, % as "percent", full stops
- * and thousands' commas gone (p.m. is pm, 3,000 is 3000), any other mark a space.
+ * Words as plain as they can be compared: lower case, one apostrophe and only inside a word, % as "percent", full stops
+ * and thousands' commas gone (p.m. is pm, 3,000 is 3000), a decimal's or a time's mark and any
+ * other a space (3,50 is 3 50). Vowel marks stay on their letters (Hindi).
  */
 export function normalise(text: string): string {
   let out = text.normalize('NFKC').toLowerCase();
   out = out.replace(/[‘’ʼ]/g, "'");
+  out = out.replace(/(^|[^\p{L}\p{N}\p{M}])'+/gu, '$1').replace(/'+(?=$|[^\p{L}\p{N}])/gu, '');
   out = out.replace(/%/g, ' percent');
+  out = out.replace(/(\d)[.,](?=\d{1,2}(?!\d))/g, '$1 ');
   out = out.replace(/(\d),(\d)/g, '$1$2');
   out = out.replace(/\./g, '');
-  out = out.replace(/[^\p{L}\p{N}'/ ]+/gu, ' ');
+  out = out.replace(/[^\p{L}\p{N}\p{M}'/ ]+/gu, ' ');
   out = out.replace(/\s+/g, ' ');
   return out.trim();
 }
 
-/** Whether `phrase` is heard in `text` as whole words. Both normalised. */
+/** Letters of Japanese and Korean: no spaces between words, or endings joined on to them. */
+const JOINED_ON = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+/** Whether `phrase` is heard in `text` as whole words (in Japanese and Korean, letter by letter). Both normalised. */
 export function heard(text: string, phrase: string): boolean {
+  if (JOINED_ON.test(phrase)) return letters(text).includes(letters(phrase));
   return ` ${normalise(text)} `.includes(` ${normalise(phrase)} `);
+}
+
+/**
+ * Letters as plain as they can be compared: no spaces, and ways of writing the same sound made one.
+ * Arabic's vowel marks and the hamza on an alef, and Hindi's dots, are often left out in writing.
+ */
+export function letters(text: string): string {
+  let out = normalise(text).normalize('NFD');
+  out = out.replace(/[\u064B-\u0655\u0670\u0640]/g, '').replace(/\u0671/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  out = out.replace(/\u093C/g, '').replace(/\u0901/g, '\u0902');
+  return out.normalize('NFC').replace(/[' ]/g, '');
 }
 
 /** Word error rate: the fewest words changed, added or dropped to turn `said` into `wanted`, over `wanted`'s words. */
 export function wer(wanted: string, said: string): number {
-  const a = normalise(wanted).split(' ').filter(Boolean);
-  const b = normalise(said).split(' ').filter(Boolean);
+  return errorRate(normalise(wanted).split(' ').filter(Boolean), normalise(said).split(' ').filter(Boolean));
+}
+
+/** The same by letter. */
+export function cer(wanted: string, said: string): number {
+  return errorRate([...letters(wanted)], [...letters(said)]);
+}
+
+function errorRate(a: string[], b: string[]): number {
   if (a.length === 0) return b.length === 0 ? 0 : 1;
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
@@ -109,6 +137,14 @@ export function wer(wanted: string, said: string): number {
   return row[b.length] / a.length;
 }
 
+/** What's wrong with where a case's paragraphs are cut, for one that says. */
+export function cutFails(c: Case): string[] {
+  if (!c.pieces) return [];
+  const cut = piecesOf(c).map((p) => p.text.trim());
+  if (cut.join('|') === c.pieces.join('|')) return [];
+  return [`cut as "${cut.join('" "')}"`];
+}
+
 /** The words a case wants heard: its paragraphs, once for each voice that says them. */
 export function wantedText(c: Case): string {
   const once = c.paras.join(' ');
@@ -117,7 +153,7 @@ export function wantedText(c: Case): string {
 }
 
 /** Only the word checks, for a transcript. */
-export function wordFails(c: Case, transcript: string): { fails: string[]; wer: number | null } {
+export function wordFails(c: Case, transcript: string): { fails: string[]; wer: number | null; cer: number | null } {
   const fails: string[] = [];
   for (const options of c.say ?? []) {
     const found = options.some((o) => heard(transcript, o));
@@ -131,12 +167,17 @@ export function wordFails(c: Case, transcript: string): { fails: string[]; wer: 
     rate = wer(wantedText(c), transcript);
     if (rate > c.maxWer) fails.push(`word error rate ${rate.toFixed(2)} over ${c.maxWer}`);
   }
-  return { fails, wer: rate };
+  let byLetter: number | null = null;
+  if (c.maxCer !== undefined) {
+    byLetter = cer(wantedText(c), transcript);
+    if (byLetter > c.maxCer) fails.push(`letter error rate ${byLetter.toFixed(2)} over ${c.maxCer}`);
+  }
+  return { fails, wer: rate, cer: byLetter };
 }
 
 /** Every check a case asks for, on one run of it. */
 export function grade(c: Case, spoken: Spoken, transcript: string, targets: Targets): Graded {
-  const fails: string[] = [];
+  const fails = cutFails(c);
   const gaps = spoken.joins.map((j) => ({ kind: j.kind, s: gapAt(spoken.audio, j.at, spoken.rate) }));
   if (c.checks?.includes('gaps')) {
     for (const g of gaps) {
@@ -154,5 +195,5 @@ export function grade(c: Case, spoken: Spoken, transcript: string, targets: Targ
   }
   const words = wordFails(c, transcript);
   fails.push(...words.fails);
-  return { pass: fails.length === 0, fails, gaps, levels, wer: words.wer };
+  return { pass: fails.length === 0, fails, gaps, levels, wer: words.wer, cer: words.cer };
 }

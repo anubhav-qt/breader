@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { phononFor, type Lang } from '@breader/shared/voices';
+import { phononFor, SPOKEN_WPM, type Lang } from '@breader/shared/voices';
 import { readLocal, writeLocal } from '../../../lib/store';
 import { handheld } from '../../../lib/handheld';
 import { DEFAULTS, voiceByKey, type Mode, type VoiceInfo } from './catalog';
@@ -51,18 +51,16 @@ const OLD = 'breader.voice.v3';
 export const RATES = [0.8, 1, 1.25, 1.5, 2];
 /** Words a minute. A little under most people's silent reading, to start with. */
 export const PACE = { min: 80, max: 600, step: 20, start: 200 };
-/** About how many words a minute a voice says at 1×. */
-const SPOKEN = 170;
 /** Background music's loudness, in tenths. Well under the voice, to start with. */
 export const MUSIC_VOLUME = { min: 0, max: 1, step: 0.1, start: 0.1 };
 
-/** About how many words a minute the voice says, for the keys' seconds. */
-export const spokenWpm = (p: VoicePrefs) => rateOf(p) * SPOKEN;
+/** About how many words a minute the voice says in a language, for the keys' seconds. */
+export const spokenWpm = (p: VoicePrefs, lang: Lang) => rateOf(p, lang) * SPOKEN_WPM[lang];
 
-/** How fast a voice reads: Normal at its speed, Immersive at its pace, as near as a voice goes (RATES). */
-export function rateOf(p: VoicePrefs) {
+/** How fast a voice reads a language: Normal at its speed, Immersive at its pace, as near as a voice goes (RATES). */
+export function rateOf(p: VoicePrefs, lang: Lang) {
   if (p.mode !== 'immersive') return p.rate;
-  return Math.min(RATES[RATES.length - 1], Math.max(RATES[0], p.pace / SPOKEN));
+  return Math.min(RATES[RATES.length - 1], Math.max(RATES[0], p.pace / SPOKEN_WPM[lang]));
 }
 
 export { handheld };

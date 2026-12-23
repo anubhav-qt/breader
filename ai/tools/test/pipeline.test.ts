@@ -234,7 +234,9 @@ test('the next volume reads everyone in the voices they have in the one before, 
 test('a book is cast in its own language, or in English when Phonon has no voices for it or none is told', () => {
   assert.equal(castLang('fr'), 'fr');
   assert.equal(castLang('pt'), 'pt');
-  assert.equal(castLang('it'), 'en', 'a language without Phonon voices');
+  assert.equal(castLang('it'), 'it');
+  assert.equal(castLang('nn'), 'no', 'Norwegian by its own code');
+  assert.equal(castLang('zh'), 'en', 'a language without Phonon voices');
   assert.equal(castLang(undefined), 'en', 'none told yet');
   assert.equal(castLang(null), 'en');
   assert.equal(castLang(''), 'en');

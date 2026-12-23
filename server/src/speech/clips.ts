@@ -13,7 +13,7 @@ import { makeFiles } from './files.ts';
  * in frontend/public/voices. Made on the same Phonon the engine reads with, its files fetched as the
  * server fetches them (files.ts), and only the clips missing. ffmpeg does the AAC.
  *
- *   npx tsx src/speech/clips.ts <cache dir> [fr de es pt]
+ *   npx tsx src/speech/clips.ts <cache dir> [ja ko]
  */
 
 /** Where the app looks for the clips. */
@@ -96,7 +96,7 @@ const run = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]
 if (run) {
   const [cache, ...rest] = process.argv.slice(2);
   if (!cache) {
-    console.error('Usage: npx tsx src/speech/clips.ts <cache dir> [fr de es pt]');
+    console.error('Usage: npx tsx src/speech/clips.ts <cache dir> [ja ko]');
     process.exit(2);
   }
   await makeClips(cache, CLIPS_DIR, langsFrom(rest));

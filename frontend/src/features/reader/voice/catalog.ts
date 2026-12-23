@@ -5,8 +5,8 @@ import { hosted, type HostedName, type Want } from './store';
 export type { SamplePart } from '@breader/shared/voices';
 
 /*
- * The voices that read aloud: Phonon's (ADR 0005, ADR 0006), one model for each language (English,
- * French, German, Spanish, Portuguese), each voice a small file of its own that speaks one of them.
+ * The voices that read aloud: Phonon's (ADR 0005, ADR 0006), one model for each of the 15
+ * languages (shared LANGS), each voice a small file of its own that speaks one of them.
  * A book reads in its own language's voices. The voice list shows that language's readers; English's
  * 12 character voices (a wizard, an ogre, a snow queen…) are for the cast alone, where the AI marker
  * gives them to people they suit.
@@ -26,7 +26,7 @@ export interface VoiceInfo {
   name: string;
   /** The language it speaks. */
   lang: Lang;
-  /** US, UK, FR, DE, ES, MX or BR; a character voice may have none. */
+  /** The country it sounds of (US, MX, BR, JP); a character voice and an Arabic one may have none. */
   accent?: string;
   /** Short lines in this voice, a bundled clip of each part of the sample. */
   sample: { parts: Record<SamplePart, string> };
@@ -77,6 +77,9 @@ export function voiceWant(v: VoiceInfo): Want {
   return hosted(voiceFile(built) as HostedName);
 }
 
+/** Phonon's runtime: a small file, and the only one a new version of it changes. */
+export const RUNTIME: HostedName = 'phonon-wasm';
+
 /**
  * The engine's own files: its runtime, and a language's model with its tokenizer and settings. The
  * runtime is phonon-tts's plain build: its Relaxed SIMD one was slower on an M-series Mac (5.7 times
@@ -84,7 +87,7 @@ export function voiceWant(v: VoiceInfo): Want {
  */
 export function engineFiles(lang: Lang) {
   const m = modelFiles(lang);
-  return { wasm: hosted('phonon-wasm'), model: hosted(m.model as HostedName), tokenizer: hosted(m.tokenizer as HostedName), config: hosted(m.config as HostedName) };
+  return { wasm: hosted(RUNTIME), model: hosted(m.model as HostedName), tokenizer: hosted(m.tokenizer as HostedName), config: hosted(m.config as HostedName) };
 }
 
 type Files = typeof manifest.files;

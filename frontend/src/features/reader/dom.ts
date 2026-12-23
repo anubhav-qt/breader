@@ -135,7 +135,7 @@ export function firstCharWhere(el: HTMLElement, pred: (r: DOMRect) => boolean): 
 
 /** The sentence around a character offset, for the library card's "where you stopped" line. */
 export function sentenceAt(text: string, offset: number): string {
-  const re = /[.!?…]["”’)\]]*\s+/g;
+  const re = /[.!?…؟۔]["”’)\]]*\s+|[。！？｡।॥]["”’）」』]*\s*/g;
   let start = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) && m.index + m[0].length <= offset) start = m.index + m[0].length;
