@@ -42,9 +42,11 @@ const NEW = build('bbbbbbbb');
 function boot(first: Answer, options: { saveData?: boolean; free?: number } = {}) {
   const stores = new Map<string, Map<string, Response>>();
   const full = { on: false };
+  const broken = { on: false };
   const key = (r: Request | string) => (typeof r === 'string' ? new URL(r, HOME).href : r.url);
   const caches = {
     open: async (name: string) => {
+      if (broken.on) throw new Error('UnknownError');
       if (!stores.has(name)) stores.set(name, new Map());
       const m = stores.get(name)!;
       const put = async (r: Request | string, res: Response) => {
@@ -98,7 +100,7 @@ function boot(first: Answer, options: { saveData?: boolean; free?: number } = {}
   const idle = (loaded: string[] = []) => send('message', { data: { keep: loaded } }).done;
   const kept = async (path: string, cache = FILES) => (await (await caches.open(cache)).match(path)) ?? null;
   const filesKept = () => [...(stores.get(FILES)?.keys() ?? [])].map((u) => new URL(u).pathname).sort();
-  return { get, navigate, open, install, idle, kept, filesKept, network, full, caches, send };
+  return { get, navigate, open, install, idle, kept, filesKept, network, full, broken, caches, send };
 }
 
 const whole = (b: ReturnType<typeof build>) => [b.main, b.list, ...b.later].sort();
@@ -161,10 +163,34 @@ describe('the service worker', () => {
     it('opens offline once all its files are kept', async () => {
       const sw = await withBuild(OLD);
       sw.network.answer = NEW.answer;
-      expect(await sw.open()).toBe(NEW.page);
-      await sw.idle([NEW.main]);
+      await sw.open();
+      await sw.idle();
       sw.network.answer = offline;
       expect(await sw.open()).toBe(NEW.page);
+    });
+
+    it('opens the old page once more, and the new one from then on', async () => {
+      const sw = await withBuild(OLD);
+      sw.network.answer = NEW.answer;
+      expect(await sw.open()).toBe(OLD.page);
+      await sw.idle([OLD.main]);
+      expect(await sw.open()).toBe(NEW.page);
+    });
+
+    it('comes from the network while its files aren’t all here', async () => {
+      const sw = await withBuild(OLD);
+      sw.network.answer = NEW.answer;
+      expect(await sw.open()).toBe(OLD.page);
+      // Closed before it was idle, so none of its files came.
+      expect(await sw.open()).toBe(NEW.page);
+    });
+
+    it('is fetched only once the old page is idle, never while it opens', async () => {
+      const sw = await withBuild(OLD);
+      sw.network.answer = NEW.answer;
+      sw.network.asked = [];
+      await sw.open();
+      expect(sw.network.asked).toEqual(['/']);
     });
 
     it('leaves the old page opening while its own files aren’t here', async () => {
@@ -214,10 +240,22 @@ describe('the service worker', () => {
       expect(await sw.open()).toBe(OLD.page);
     });
 
-    it('lets go of the last build’s files nobody opened once the new one is kept', async () => {
+    it('leaves the old build’s pieces here while its page is open', async () => {
       const sw = await withBuild(OLD);
       sw.network.answer = NEW.answer;
+      expect(await sw.open()).toBe(OLD.page);
+      await sw.idle([OLD.main]);
+      // Opened for the first time now, and the release took it away.
+      expect(await (await sw.get(OLD.later[2]))!.text()).toBe(OLD.later[2]);
+    });
+
+    it('lets go of the last build’s files nobody opened once the new one has opened', async () => {
+      const sw = await withBuild(OLD);
+      await sw.get(OLD.main);
+      sw.network.answer = NEW.answer;
       await sw.open();
+      await sw.idle([OLD.main]);
+      expect(await sw.open()).toBe(NEW.page);
       await sw.idle([NEW.main]);
       // The main file was used, so a tab still open on the old build may ask for it.
       expect(sw.filesKept()).toEqual([OLD.main, OLD.list, ...whole(NEW)].sort());
@@ -227,8 +265,26 @@ describe('the service worker', () => {
   describe('a slow network', () => {
     beforeEach(() => { vi.useFakeTimers(); });
 
-    it('opens the kept page after 3 seconds, not before', async () => {
+    it('opens the kept page at once, whatever the network does', async () => {
       const sw = await withBuild(OLD);
+      // A phone just unlocked: its connection is dead, and nothing says so.
+      sw.network.answer = never;
+      expect(await (await sw.navigate().answer!).text()).toBe(OLD.page);
+    });
+
+    it('opens the same build at once, though its page is never written quite the same', async () => {
+      const sw = await withBuild(OLD);
+      // Cloudflare adds a script of its own to the page, which may change by itself.
+      sw.network.answer = (path) => (path === '/' ? html(`${OLD.page}<script src="https://static.cloudflareinsights.com/beacon.min.js/v2"></script>`) : OLD.answer(path));
+      await sw.open();
+      sw.network.answer = never;
+      expect(await (await sw.navigate().answer!).text()).toContain(OLD.main);
+    });
+
+    it('opens the kept page after 3 seconds, not before, while a new build’s files aren’t all here', async () => {
+      const sw = await withBuild(OLD);
+      sw.network.answer = NEW.answer;
+      await sw.open();
       sw.network.answer = never;
       const opened = vi.fn();
       void sw.navigate().answer!.then(opened);
@@ -243,10 +299,11 @@ describe('the service worker', () => {
       let arrive: (page: Response) => void = () => {};
       sw.network.answer = (path) => (path === '/' ? new Promise((done) => { arrive = done; }) : NEW.answer(path));
       const { answer, done } = sw.navigate();
-      await vi.advanceTimersByTimeAsync(3100);
       expect(await (await answer!).text()).toBe(OLD.page);
+      const idle = sw.idle([OLD.main]);
+      await vi.advanceTimersByTimeAsync(5000);
       arrive(html(NEW.page));
-      await done;
+      await Promise.all([done, idle]);
       sw.network.answer = offline;
       expect(await sw.open()).toBe(NEW.page);
     });
@@ -284,6 +341,13 @@ describe('the service worker', () => {
     expect(await sw.open('/admin')).toBe(OLD.page);
   });
 
+  it('opens from the network when what’s kept can’t be read', async () => {
+    const sw = await withBuild(OLD);
+    sw.broken.on = true;
+    expect(await (await sw.navigate().answer!).text()).toBe(OLD.page);
+    expect(await (await sw.get(OLD.main))!.text()).toBe(OLD.main);
+  });
+
   it('never keeps a page that says it failed', async () => {
     const sw = await withBuild(OLD);
     sw.network.answer = () => html('Bad gateway', 502);
@@ -309,8 +373,9 @@ describe('the service worker', () => {
       sw.network.answer = offline;
       expect(await sw.open()).toBe(OLD.page);
 
+      // Its files aren't fetched ahead here, so the network's page opens, and the pieces come as they're used.
       sw.network.answer = NEW.answer;
-      await sw.open();
+      expect(await sw.open()).toBe(NEW.page);
       await sw.idle([NEW.main, NEW.later[0]]);
       sw.network.answer = offline;
       expect(await sw.open()).toBe(NEW.page);

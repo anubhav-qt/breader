@@ -8,8 +8,10 @@ Picking a server: [servers.md](servers.md). Keys and loaders: [reader.md](reader
 
 ## Offline and new builds
 
-- The app opens offline (`public/sw.js`, built app only), a whole build kept at a time: a new one takes over once all
-  its files are here (`scripts/appFiles.ts`, `lib/keepLoaded.ts`).
+- The app opens from the copy kept in the browser, at once, offline too (`public/sw.js`, built app only): waiting on a
+  just unlocked phone's dead connection was a white screen. The network's page is fetched behind it, so a new build opens
+  the next time. A build is kept whole: a new one takes over once all its files are here (`scripts/appFiles.ts`,
+  `lib/keepLoaded.ts`), and until then the network is asked first.
 - A piece of the app that fails to load (an old build's file, a dropped connection) reloads the page, once a minute at
   most, and only then goes to Sentry (`frontend/src/lib/stale-build.ts`). The styles a page
   starts with reload it too, the admin page's as well.

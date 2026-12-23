@@ -101,8 +101,10 @@ until the library changes.
 ## Offline
 
 The worker (`frontend/public/sw.js`) keeps the app a whole build at a time. The build lists its files (`scripts/appFiles.ts`,
-`/assets/files-*.json`), the page says when it's idle (`keepApp`, `lib/keepLoaded.ts`), and a new page takes over only once its files are here. A slow
-page gives way to the kept one after 3 s. With Save-Data on or little room, only what's used is kept.
+`/assets/files-*.json`), the page says when it's idle (`keepApp`, `lib/keepLoaded.ts`), and a new page takes over only once its files are here. The kept
+page opens at once, the network's fetched behind it, so a new build shows one open later. While a new build's files aren't all here the network's page
+opens, and gives way to the kept one after 3 s, so no one is left on an old build. The old build's pieces stay until the new one has opened. With
+Save-Data on or little room, only what's used is kept.
 
 ## Books in any language and script
 

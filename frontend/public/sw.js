@@ -1,14 +1,16 @@
 /*
  * Breader's service worker: the app itself kept in this browser, so it opens with no connection,
- * and from a phone's Home Screen like any app. The page is asked of the network first, and the
- * copy kept when it can't be reached or is slow; the files it's built from have a new name each
- * build, so they're kept as they come and never asked again. Books, manga and the server's answers
+ * and from a phone's Home Screen like any app. The copy kept opens at once, and the network's page is
+ * fetched behind it, so a new build opens the next time: a phone just unlocked may have a dead
+ * connection, and waiting on it showed a white screen. The files a page is built from have a new name
+ * each build, so they're kept as they come and never asked again. Books, manga and the server's answers
  * aren't the worker's: the app keeps what it reads offline itself (books/kept.ts), and the server is
  * another site.
  *
  * The app is kept a whole build at a time. A new page waits in NEXT while its files come, the pieces
  * loaded on demand too (its list names them all, scripts/appFiles.ts), and only then takes the kept
- * page's place. Until then the old page opens offline, with its old files.
+ * page's place. Until then the network is asked for the page first, so no one stays on an old build
+ * whose next can't be kept whole, and the old page opens offline or when the network is slow.
  */
 
 /** The pages that open offline. */
@@ -23,7 +25,7 @@ const STALE_MS = 30 * 24 * 3_600_000;
 const ASKED = 'x-breader-asked';
 /** The app's own page. */
 const APP = '/';
-/** How long a page may take to come before the kept one opens. */
+/** How long a new build's page may take to come before the kept one opens. */
 const SLOW_MS = 3000;
 /** Room left alone for the reader's books and chapters: with less, nothing is fetched ahead. */
 const ROOM = 50_000_000;
@@ -146,6 +148,8 @@ async function keepNewest(loaded) {
   const old = await keptText(SHELL);
   const html = (await keptText(NEXT)) ?? old;
   if (!html) return;
+  // Before the new page takes over: the old one is open now, and may still ask for its pieces.
+  await sweep();
   try {
     await fetchMissing([...namedIn(html), ...loaded], Date.now());
     // Never asked for yet, so they go with their build unless a page uses them.
@@ -157,7 +161,6 @@ async function keepNewest(loaded) {
     const next = await (await caches.open(NEXT)).match(APP);
     await (await caches.open(SHELL)).put(APP, next);
   }
-  await sweep();
 }
 
 /** One at a time, whichever tabs ask. */
@@ -167,19 +170,45 @@ function keepInTurn(loaded) {
   return last;
 }
 
-/** The app's page kept here, once the network has had its time, if the files it starts with are here too. */
-async function keptOnceSlow() {
-  await new Promise((done) => setTimeout(done, SLOW_MS));
+/** Whether a newer build's page has come and its files aren't all here yet. */
+async function newerIsComing() {
+  const next = await keptText(NEXT);
+  const kept = await keptText(SHELL);
+  if (!next || !kept) return false;
+  // By their files: Cloudflare adds a script of its own to the page, which may change by itself.
+  return namedIn(next).join() !== namedIn(kept).join();
+}
+
+/** The app's page kept here, if the files it starts with are here too. */
+async function keptWhole() {
   const html = await keptText(SHELL);
   if (!html || (await missingOf(namedIn(html))).length > 0) return null;
   return (await caches.open(SHELL)).match(APP);
 }
 
-/** A page: the network's, or the kept one when it can't be reached or is slow (the app's, for one never kept). */
+/** The app's page kept here, once the network has had its time. */
+async function keptOnceSlow() {
+  await new Promise((done) => setTimeout(done, SLOW_MS));
+  return keptWhole();
+}
+
+/** The app's own page: the kept one at once, but for a newer build on its way, which the network gives first. */
+async function openApp(coming) {
+  let first = null;
+  try {
+    if (await newerIsComing()) first = await Promise.race([coming, keptOnceSlow()]);
+    else first = await keptWhole();
+  } catch {
+    // What's kept can't be read, or there's no connection, which openPage hears of too.
+  }
+  return first ?? coming;
+}
+
+/** A page: the app's own, or the network's, or a kept one when it can't be reached (the app's, for one never kept). */
 async function openPage(coming, at) {
   try {
-    const first = at === APP ? await Promise.race([coming, keptOnceSlow()]) : null;
-    return first ?? (await coming);
+    if (at === APP) return await openApp(coming);
+    return await coming;
   } catch {
     const c = await caches.open(SHELL);
     const kept = (await c.match(at)) ?? (await c.match(APP));
@@ -189,30 +218,37 @@ async function openPage(coming, at) {
 }
 
 /** Keeps a page that came for next time. The app's waits for its files, fetched once the page is idle (lib/keepLoaded.ts). */
-async function keepPage(coming, copy, opened, at) {
+async function keepPage(copy, at) {
   const res = await copy;
   if (!res.ok) return;
-  if (at !== APP) return (await caches.open(SHELL)).put(at, res);
-  await (await caches.open(NEXT)).put(APP, res);
-  // It came too late to open, and the old page may have said it's idle already.
-  if ((await opened) !== (await coming)) await keepInTurn([]);
+  const cache = at === APP ? NEXT : SHELL;
+  await (await caches.open(cache)).put(at, res);
 }
+
+/** The page coming from the network now, until it's kept: a page idle before then has the worker wait for it. */
+let arriving = Promise.resolve();
 
 function page(e) {
   const at = new URL(e.request.url).pathname;
   const coming = fetch(e.request);
   // Copied before the browser starts reading it.
   const copy = coming.then((res) => res.clone());
-  const opened = openPage(coming, at);
-  e.respondWith(opened);
-  e.waitUntil(keepPage(coming, copy, opened, at).catch(() => {}));
+  e.respondWith(openPage(coming, at));
+  arriving = keepPage(copy, at).catch(() => {});
+  e.waitUntil(arriving);
 }
 
 /** A build's file, whose name changes when it does: kept, it's never asked for again. */
 async function file(req, cache) {
-  const c = await caches.open(cache);
-  // By its name alone: a server may say its answers vary by who asks (Vary: Origin), and a file fetched ahead was asked for by the worker.
-  const kept = await c.match(req, { ignoreVary: true });
+  let c = null;
+  let kept = null;
+  try {
+    c = await caches.open(cache);
+    // By its name alone: a server may say its answers vary by who asks (Vary: Origin), and a file fetched ahead was asked for by the worker.
+    kept = await c.match(req, { ignoreVary: true });
+  } catch {
+    // What's kept can't be read: the network's.
+  }
   if (kept) {
     // Stamped again now and then, so it isn't swept while it's still used.
     const asked = Number(kept.headers.get(ASKED) ?? 0);
@@ -220,6 +256,7 @@ async function file(req, cache) {
     return kept;
   }
   const res = await fetch(req);
+  if (!c) return res;
   try {
     if (res.type === 'opaque') await c.put(req, res.clone());
     else if (isFile(res)) await c.put(req, await stamped(res.clone(), Date.now()));
@@ -246,7 +283,7 @@ async function fresh(req) {
 
 /** The page has loaded these files and is idle (lib/keepLoaded.ts). */
 self.addEventListener('message', (e) => {
-  if (Array.isArray(e.data?.keep)) e.waitUntil(keepInTurn(e.data.keep));
+  if (Array.isArray(e.data?.keep)) e.waitUntil(arriving.then(() => keepInTurn(e.data.keep)));
 });
 
 self.addEventListener('fetch', (e) => {
