@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { repairVersions } from '../src/db/restored.ts';
 import { restoreDrill } from '../src/jobs/drill.ts';
 import { repairStorage } from '../src/jobs/repair.ts';
-import { addCommand, asJob, readAdminState, takeCommands } from '../src/lib/admin.ts';
+import { addCommand, asJob, listJobs, readAdminState, takeCommands } from '../src/lib/admin.ts';
 import { clientIp } from '../src/lib/http.ts';
 import { musicImportKey } from '@breader/shared';
 import { aiFile } from './ai-fixture.ts';
@@ -226,6 +226,18 @@ describe('admin controls', () => {
     await post('/admin/jobs/trackers/on', { on: false });
     expect((await readAdminState(primary.pool)).jobsOff).toEqual(['trackers']);
     await post('/admin/jobs/trackers/on', { on: true });
+  });
+
+  it('lists a job that never ran, so it can be run now, and leaves the others as they are', async () => {
+    await q(`DELETE FROM job_runs WHERE name = 'comics-home'`);
+    await q(`INSERT INTO job_runs (name, last_ok_at) VALUES ('clean-up', '2026-12-01') ON CONFLICT (name) DO UPDATE SET last_ok_at = '2026-12-01'`);
+    await listJobs(primary.pool, ['clean-up', 'comics-home']);
+    await listJobs(primary.pool, ['clean-up', 'comics-home']);
+    const s = await (await app.request('/admin/status', { headers: admin })).json() as { jobs: { name: string; last_ok_at: string | null; running: boolean }[] };
+    const named = (name: string) => s.jobs.filter((j) => j.name === name);
+    expect(named('comics-home')).toMatchObject([{ last_ok_at: null, running: false }]);
+    expect(named('clean-up')).toHaveLength(1);
+    expect((await q(`SELECT last_ok_at = '2026-12-01' AS kept FROM job_runs WHERE name = 'clean-up'`)).rows[0].kept).toBe(true);
   });
 
   it('hands each command to one taker, and lets old ones go', async () => {
