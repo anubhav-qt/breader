@@ -23,6 +23,12 @@ the time read, edits filled in, the same file or series as one book. Every colum
 test fails on a new one. A series its owner shares with no one is refused (`owner_keeps_it`). A key library in Public, or opened by its
 readers, never expires.
 
+## A comic kept in one place
+
+A comic nobody opens leaves R2 only after the ThinkPad's copy was read whole and matched what the reader uploaded
+(`server/src/jobs/comics.ts`), with its row locked, and goes straight back if anything fails halfway. The daily check fails when the
+ThinkPad's copy of one is gone (`jobs/repair.ts`).
+
 ## Text cut whole
 
 Text is cut only between whole characters (`frontend/src/lib/cutText.ts`), as half an emoji can't be kept by Postgres, and the server cleans

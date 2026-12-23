@@ -330,6 +330,9 @@ function Glance({ snap }: { snap: Snapshot }) {
   );
 }
 
+/** What a file's status is called here; any other goes by its own name. */
+const FILES_ARE: Record<string, string> = { ready: 'Stored', home: 'On the ThinkPad' };
+
 /** The plumbing behind a tile, for when it's wanted. */
 function detailsOf(area: Area, snap: Snapshot): Array<[string, string]> {
   const st = snap.status;
@@ -356,7 +359,7 @@ function detailsOf(area: Area, snap: Snapshot): Array<[string, string]> {
     return st.files.byStatus.map((f) => {
       let v = `${f.files} files, ${mb(f.bytes)}`;
       if (f.unused) v += `, ${f.unused} waiting for clean-up`;
-      return [f.status === 'ready' ? 'Stored' : f.status, v];
+      return [FILES_ARE[f.status] ?? f.status, v];
     });
   }
   if (area === 'sync') {

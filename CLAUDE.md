@@ -14,7 +14,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 ## Working on something? Read its file in docs/areas/ first
 
 - `servers.md`: the ThinkPad, Azure, GCP, AWS, how the app picks a server, images, addresses from outside.
-- `sync-and-data.md`: the database and its copies, push and pull, how far a reader has read, new tables and fields.
+- `sync-and-data.md`: the database and its copies, stored files, push and pull, how far a reader has read, new tables and fields.
 - `manga-search.md`: Browse's search, a series' kind, which copies are one series, the catalogue's routes.
 - `manga-reading.md`: the walk, the best copy, a copy that's down, Coloured, pages in R2, downloads.
 - `manga-sources.md`: readers' own sources, the store, trials, daily checks, the Sources picker.

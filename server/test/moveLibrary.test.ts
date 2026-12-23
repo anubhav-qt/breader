@@ -194,6 +194,19 @@ describe('moving a key library into an account', () => {
     expect(await q('SELECT status FROM blobs WHERE id = $1', [back])).toEqual([{ status: 'ready' }]);
   });
 
+  it('knows a comic kept only on the ThinkPad still is, when the account takes its file', async () => {
+    const { home, away, to, from, move } = await twoLibraries();
+    const sha = newSha();
+    const back = await file(to, sha, 30, 'deleted');
+    const comic = await file(from, sha, 30);
+    await q(`UPDATE blobs SET away_since = '2026-12-01', wanted_at = '2026-11-01' WHERE id = $1`, [comic]);
+    await send(away, putBook(book({ fileId: comic })));
+    await move();
+    expect((await pull(home)).books[0].fileId).toBe(back);
+    const [row] = await q('SELECT away_since, wanted_at FROM blobs WHERE id = $1', [back]);
+    expect(row).toEqual({ away_since: new Date('2026-12-01'), wanted_at: new Date('2026-11-01') });
+  });
+
   it('brings every list id, sent again from the start, and a working login over a broken one', async () => {
     const { home, away, to, from, move } = await twoLibraries();
     const [onlyBaka, both, guessed] = [1, 2, 3].map(() => seriesBook(`mangadex:${crypto.randomUUID()}:en`));

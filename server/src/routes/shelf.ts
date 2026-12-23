@@ -38,6 +38,7 @@ import {
 } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
 import { blobs, libraries, libraryGrants, librarySettings, libraryItems } from '../db/schema.ts';
+import { askBack } from '../lib/away.ts';
 import { ApiError, parse, readJson, signedOut } from '../lib/errors.ts';
 import { rateLimit } from '../lib/http.ts';
 import { seal, unseal } from '../lib/seal.ts';
@@ -592,7 +593,7 @@ export function shelfRoutes(deps: Deps) {
     const { token, fileId } = parse(SharedLinkRequest, await readJson(c));
     const { lib } = await opened(token);
     const [blob] = await db
-      .select({ r2Key: blobs.r2Key })
+      .select({ r2Key: blobs.r2Key, awaySince: blobs.awaySince })
       .from(blobs)
       .where(and(
         eq(blobs.id, fileId),
@@ -604,6 +605,7 @@ export function shelfRoutes(deps: Deps) {
         )`,
       ));
     if (!blob) throw new ApiError(404, 'not_found', 'That book isn’t shared in this library any more.');
+    if (blob.awaySince) await askBack(deps.pool, fileId);
     c.header('Cache-Control', 'private, no-store');
     return c.json(await storage.downloadLink(blob.r2Key));
   });

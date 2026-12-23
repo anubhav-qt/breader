@@ -122,6 +122,7 @@ const JOBS: Record<string, string> = {
   'restore-drill': 'Backup restore test',
   'clean-up': 'Old files clean-up',
   'storage-check': 'Missing files check',
+  'comics-home': 'Old comics kept at home',
   'extensions': 'Manga sources update',
   'reader-extensions': 'Readers’ sources install',
   'extension-trials': 'Readers’ sources test',
