@@ -819,23 +819,48 @@ export function flush(): Promise<void> {
 }
 
 /**
- * A stored file, fetched through a short-lived signed link. A shared book's file (`shelf`) comes
- * through a shared library in the reader's list that has it, which needs no library of their own,
- * and otherwise from this library, whose copies of shared books can read their file while someone
- * shares it, and for good once they're read far enough into.
+ * A stored file's short-lived signed link. A shared book's file (`shelf`) comes through a shared
+ * library in the reader's list that has it, which needs no library of their own, and otherwise from
+ * this library, whose copies of shared books can read their file while someone shares it, and for
+ * good once they're read far enough into.
  */
-export async function downloadFile(fileId: string, shelf = false): Promise<Blob> {
+async function linkTo(fileId: string, shelf: boolean): Promise<{ url: string }> {
   const id = encodeURIComponent(fileId);
-  let link: { url: string } | null = null;
   const token = shelf ? tokenForFile(fileId) : null;
   if (token) {
     try {
-      link = await api.post<{ url: string }>('/v1/shared/link', { token, fileId });
+      return await api.post<{ url: string }>('/v1/shared/link', { token, fileId });
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404) || !host?.snapshot().key) throw e;
     }
   }
-  link ??= await signedIn(() => api.get<{ url: string }>(`/v1/files/${id}/link`));
+  return signedIn(() => api.get<{ url: string }>(`/v1/files/${id}/link`));
+}
+
+/** How often a comic on its way back is asked for again, and for how long. */
+const COMIC_ASK_MS = 2_000;
+const COMIC_WAIT_MS = 5 * 60_000;
+
+/**
+ * A comic nobody opened for a while is kept off the file store, and asked for, it's on its way back
+ * (server lib/away.ts): asked for again until it's there.
+ */
+async function linkOnceBack(fileId: string, shelf: boolean): Promise<{ url: string }> {
+  const until = Date.now() + COMIC_WAIT_MS;
+  for (;;) {
+    try {
+      return await linkTo(fileId, shelf);
+    } catch (e) {
+      const coming = e instanceof ApiError && e.code === 'coming_back';
+      if (!coming || Date.now() >= until) throw e;
+    }
+    await new Promise((ok) => setTimeout(ok, COMIC_ASK_MS));
+  }
+}
+
+/** A stored file, fetched through its link. */
+export async function downloadFile(fileId: string, shelf = false): Promise<Blob> {
+  const link = await linkOnceBack(fileId, shelf);
   const res = await fetch(link.url);
   if (!res.ok) throw new Error('Breader couldn’t download this book. Try again in a moment.');
   return res.blob();

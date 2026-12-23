@@ -4,6 +4,7 @@ import { loadEnv } from './env.ts';
 import { backupIfDue, type Backup } from './jobs/backup.ts';
 import { pruneReadFeed } from './jobs/chores.ts';
 import { cleanUp } from './jobs/cleanup.ts';
+import { makeComicsBack, moveComicsHome } from './jobs/comics.ts';
 import { restoreDrill } from './jobs/drill.ts';
 import { extensionsClient } from './extensions/client.ts';
 import { copyStore, keepInstalled, tryNext } from './extensions/keeper.ts';
@@ -17,6 +18,7 @@ import { repairStorage } from './jobs/repair.ts';
 import { updateYtDlp } from './jobs/ytdlp.ts';
 import { due, recordError, recordLive, recordOk, recordWell } from './jobs/runs.ts';
 import { asJob, runKind, takeCommands, WORKER_JOBS } from './lib/admin.ts';
+import { HOME_MACHINE } from './lib/away.ts';
 import { report, startReporting } from './lib/report.ts';
 import { makeStorage } from './lib/storage.ts';
 import { log } from './log.ts';
@@ -28,13 +30,14 @@ import { makeFileMirror } from './mirror/files.ts';
 /*
  * The laptop's background process: keeps the copy and the file mirror current, prunes feed
  * records it has read, cleans up, writes the nightly backups and tests that they restore, puts
- * back files missing from R2, keeps Suwayomi's extensions current, and runs the AI marker with
- * the proxy for its AI accounts. It never runs on the fallback. The admin page can switch each job
- * off, or run it now (lib/admin.ts), and sees which are running.
+ * back files missing from R2, takes comics nobody opens out of it, keeps Suwayomi's extensions
+ * current, and runs the AI marker with the proxy for its AI accounts. It never runs on the
+ * fallback. The admin page can switch each job off, or run it now (lib/admin.ts), and sees which
+ * are running.
  *
  * If a second machine ever runs the same stack, each keeps its own copy, file mirror, Suwayomi and
- * yt-dlp current, but the jobs that must happen once (the backup, clean-up, the storage check,
- * pruning the feed, the AI marker) go to whichever holds the lease (jobs/lease.ts).
+ * yt-dlp current, but the jobs that must happen once (the backup, clean-up, the storage check, old
+ * comics, pruning the feed, the AI marker) go to whichever holds the lease (jobs/lease.ts).
  */
 startReporting('worker');
 const env = loadEnv();
@@ -51,7 +54,7 @@ const storage = makeStorage(env);
 const copies = connectCopies(env);
 const folder = migrationsBeside(import.meta.url);
 
-const files = makeFileMirror(storage, env.FILES_DIR);
+const files = makeFileMirror(storage, env.FILES_DIR, primary.pool);
 const stop = new AbortController();
 
 let leading = false;
@@ -106,7 +109,7 @@ const every = (ms: number, name: string, fn: () => Promise<unknown>) => {
  */
 const busy = new Set<string>();
 /** The jobs only the lease's holder runs. */
-const ONCE = new Set(['backup', 'restore-drill', 'clean-up', 'storage-check', 'extension-trials']);
+const ONCE = new Set(['backup', 'restore-drill', 'clean-up', 'storage-check', 'comics-home', 'extension-trials']);
 const job = (name: string, fn: (now: boolean) => Promise<object | null>) => async (now = false) => {
   if (busy.has(name)) return;
   if (ONCE.has(name) && !leading) return;
@@ -172,6 +175,15 @@ const first = setTimeout(() => void repair(), 10 * 60_000);
 stop.signal.addEventListener('abort', () => clearTimeout(first));
 /** Run now, from the admin page, by job name (filled in below). */
 const runNow: Record<string, ((now?: boolean) => Promise<void>) | null> = {};
+// Comics nobody opened lately leave R2 every hour, and come back once one is opened. Only the
+// ThinkPad keeps them, so no other machine's worker takes one out.
+if (env.MACHINE === HOME_MACHINE) {
+  const comicFiles = { primary: primary.pool, storage, filesDir: env.FILES_DIR };
+  const comicsHome = job('comics-home', () => moveComicsHome(comicFiles));
+  every(60 * 60_000, 'comics home', comicsHome);
+  runNow['comics-home'] = comicsHome;
+  every(3_000, 'comics back', makeComicsBack(comicFiles));
+}
 // Suwayomi's extensions once a day too, the first time a quarter of an hour after start.
 let extensions: ((now?: boolean) => Promise<void>) | null = null;
 if (env.SUWAYOMI_URL) {

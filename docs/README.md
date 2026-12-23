@@ -55,6 +55,7 @@ A new one starts from [template.md](adr/template.md). Each says at its top wheth
 - [0006](adr/0006-book-languages.md): books read aloud in their own language.
 - [0007](adr/0007-sync-push-function.md): a reading save in one Postgres function.
 - [0008](adr/0008-multi-copy-api.md): four copies of the API, sharing through Redis.
+- [0009](adr/0009-old-comics-at-home.md): comics nobody opens leave R2 and stay on the ThinkPad.
 
 ## History
 

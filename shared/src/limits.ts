@@ -52,6 +52,9 @@ export const CLEANUP = {
   deletedRowDays: 30,
 } as const;
 
+/** A comic (CBZ) nobody opened for this many days is kept only on the ThinkPad, until someone does (server jobs/comics.ts). */
+export const COMIC_HOME_DAYS = 14;
+
 /** The synced setting a library's own name is kept in, which the people it's shared with see. */
 export const LIBRARY_NAME = 'libraryName';
 export const LIBRARY_NAME_CHARS = 60;

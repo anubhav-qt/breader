@@ -150,7 +150,8 @@ async function moveFiles({ c, from, to }: Move): Promise<number> {
   const both = [from, to];
   // The account's copy may be deleted, or never have arrived: it takes the one that's there.
   const revived = await c.query<{ id: string; size: number }>(
-    `UPDATE blobs t SET status = 'ready', r2_key = f.r2_key, size = f.size, mime = f.mime, kind = f.kind, ready_at = f.ready_at, unused_since = NULL
+    `UPDATE blobs t SET status = 'ready', r2_key = f.r2_key, size = f.size, mime = f.mime, kind = f.kind, ready_at = f.ready_at, unused_since = NULL,
+       away_since = f.away_since, wanted_at = f.wanted_at
      FROM blobs f
      WHERE f.owner_library_id = $1 AND f.status = 'ready' AND t.owner_library_id = $2 AND t.sha256 = f.sha256 AND t.status <> 'ready'
      RETURNING f.id, f.size`,

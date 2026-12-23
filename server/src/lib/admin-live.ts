@@ -96,9 +96,11 @@ export async function slowStatus(deps: Pick<Deps, 'env' | 'pool' | 'mirror'>, st
     ),
     all<{ status: string; files: number; bytes: number; unused: number }>(
       pool,
-      `SELECT status, count(*)::int AS files, coalesce(sum(size), 0)::bigint AS bytes,
+      // Comics kept only on the ThinkPad (jobs/comics.ts) take no room in R2, so they're counted apart.
+      `SELECT CASE WHEN status = 'ready' AND away_since IS NOT NULL THEN 'home' ELSE status END AS status,
+              count(*)::int AS files, coalesce(sum(size), 0)::bigint AS bytes,
               count(*) FILTER (WHERE unused_since IS NOT NULL)::int AS unused
-       FROM blobs GROUP BY status ORDER BY status`,
+       FROM blobs GROUP BY 1 ORDER BY 1`,
     ),
     one<{ timeline: string }>(pool, 'SELECT timeline FROM sync_meta WHERE id = 1'),
     // Trackers and languages readers asked for (trackers/asks.ts, extensions/langAsks.ts): one a name, however many libraries asked.

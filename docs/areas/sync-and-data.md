@@ -17,6 +17,17 @@ The decision on the push: [ADR 0007](../adr/0007-sync-push-function.md).
 - Reads that may come from a copy use `c.var.read` (`server/src/db/reads.ts`); writes and a reader's own fresh writes
   go to the primary.
 
+## Stored files
+
+- Books, covers and voices' files are in R2, a row each in `blobs`, sent and fetched by signed links (`routes/files.ts`).
+  The ThinkPad's worker keeps a copy of every one (`mirror/files.ts`) and puts back what R2 lost (`jobs/repair.ts`).
+- R2 is free up to 10 GB. A comic (CBZ) nobody opened for 14 days is kept only on the ThinkPad (`blobs.away_since`) and
+  goes back to R2 when a reader opens it (`blobs.wanted_at`): `jobs/comics.ts`, `lib/away.ts`,
+  [ADR 0009](../adr/0009-old-comics-at-home.md).
+- Anything that reads a file from R2 must mind `away_since`: a link asks for it back first (`askBack`), and the app
+  waits (`linkOnceBack`, `data/sync.ts`). The ThinkPad's copy of such a comic is the only one, so nothing deletes it
+  while a live row has its key (`stillUsed`, `mirror/files.ts`).
+
 ## Push and pull
 
 - Sync hot paths: `POST /v1/sync/push` folds session validation and `read.put`, `time.put`, and simple `edit.put`

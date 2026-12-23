@@ -167,6 +167,7 @@ function statusFor(scene: Scene): Status {
     files: {
       byStatus: [
         { status: 'ready', files: 1203, bytes: 2.4 * 1024 ** 3, unused: 3 },
+        { status: 'home', files: 100, bytes: 5 * 1024 ** 3, unused: 0 },
         { status: 'pending', files: 2, bytes: 18 * 1024 ** 2, unused: 0 },
       ],
       freeBytes: 10 * 1024 ** 3,
@@ -176,6 +177,7 @@ function statusFor(scene: Scene): Status {
       job('restore-drill', 5 * 86400),
       job('clean-up', 7 * 3600),
       job('storage-check', 40 * 60),
+      job('comics-home', 25 * 60),
       job('extensions', 9 * 3600),
       job('manga-prefetch', 20 * 60),
       job('manga-update', 18 * 60),

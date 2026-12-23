@@ -6,6 +6,7 @@ import type { AppEnv, Deps, LibraryRow } from '../context.ts';
 import { blobs, libraries } from '../db/schema.ts';
 import type { Db } from '../db/client.ts';
 import { lookUp, type Source } from '../db/reads.ts';
+import { askBack } from '../lib/away.ts';
 import { ApiError, parse, readJson } from '../lib/errors.ts';
 import { checkHeld, requireLibrary } from '../lib/library.ts';
 import { keeps, sharedSomewhere, usedBy } from '../lib/shelf.ts';
@@ -88,7 +89,7 @@ export function fileRoutes(deps: Deps) {
     } else {
       [blob] = await db
         .update(blobs)
-        .set({ status: 'pending', size: body.size, mime: body.mime, kind: body.kind, unusedSince: new Date() })
+        .set({ status: 'pending', size: body.size, mime: body.mime, kind: body.kind, unusedSince: new Date(), awaySince: null })
         .where(eq(blobs.id, blob.id))
         .returning();
     }
@@ -143,6 +144,7 @@ export function fileRoutes(deps: Deps) {
   /** A signed download link, for fetch(). */
   r.get('/files/:id/link', async (c) => {
     const blob = await visible(c, c.req.param('id'), c.var.library);
+    if (blob.awaySince) await askBack(deps.pool, blob.id);
     c.header('Cache-Control', 'private, no-store');
     return c.json(await storage.downloadLink(blob.r2Key));
   });
@@ -150,6 +152,7 @@ export function fileRoutes(deps: Deps) {
   /** A redirect to the signed link, for <img src> and plain links. */
   r.get('/files/:id', async (c) => {
     const blob = await visible(c, c.req.param('id'), c.var.library);
+    if (blob.awaySince) await askBack(deps.pool, blob.id);
     c.header('Cache-Control', 'private, max-age=300');
     return c.redirect((await storage.downloadLink(blob.r2Key)).url, 302);
   });

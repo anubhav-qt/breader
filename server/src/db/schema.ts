@@ -109,6 +109,13 @@ export const blobs = pgTable(
      * at it (ready), or it was deleted. Clean-up counts from here; null while a book uses it.
      */
     unusedSince: at('unused_since'),
+    /**
+     * Since when it's kept only on the ThinkPad, out of R2 (jobs/comics.ts): a comic nobody opened
+     * for a while. Null while it's in R2.
+     */
+    awaySince: at('away_since'),
+    /** When a reader last asked for it while it was away: later than away_since, it's wanted back in R2. */
+    wantedAt: at('wanted_at'),
     version: version(),
   },
   (t) => [

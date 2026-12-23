@@ -9,7 +9,8 @@ import { sha256File } from './backup.ts';
 /*
  * Puts back files that went missing from R2 (backend design §12), from the laptop's copy of every
  * file (mirror/files.ts). The worker runs it once a day. R2 lists 1,000 files per request, so
- * checking every file costs a few requests, not one per file.
+ * checking every file costs a few requests, not one per file. A comic kept only on the laptop
+ * (comics.ts) isn't missing from R2, but its copy has to be there.
  */
 export async function repairStorage(opts: { mirror: pg.Pool; primary: pg.Pool; storage: Storage; filesDir: string }) {
   const root = resolve(opts.filesDir);
@@ -25,12 +26,17 @@ export async function repairStorage(opts: { mirror: pg.Pool; primary: pg.Pool; s
   for (const b of rows) {
     if (stored.get(b.r2_key) === Number(b.size)) continue;
     // The copy is a moment behind Supabase: a file clean-up has just deleted isn't missing.
-    const { rows: [now] } = await opts.primary.query<{ status: string }>('SELECT status FROM blobs WHERE id = $1', [b.id]);
+    const { rows: [now] } = await opts.primary.query<{ status: string; away: boolean }>(
+      'SELECT status, away_since IS NOT NULL AS away FROM blobs WHERE id = $1',
+      [b.id],
+    );
     if (now?.status !== 'ready') continue;
     const path = resolve(join(root, b.r2_key));
     // Only inside the copy: a key can't reach out of it. `sep`, as Windows writes \.
     const have = path.startsWith(root + sep) ? await stat(path).catch(() => null) : null;
-    if (!have || have.size !== Number(b.size) || (await sha256File(path)) !== b.sha256) {
+    const sameSize = have?.size === Number(b.size);
+    if (now.away && sameSize) continue;
+    if (!sameSize || (await sha256File(path)) !== b.sha256) {
       lost.push(b.r2_key);
       continue;
     }

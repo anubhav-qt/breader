@@ -807,6 +807,11 @@ and key libraries unused for a year, with their files.
 laptop's copy. A file missing from both makes the job fail every day, on the status page and in
 Sentry, until someone looks.
 
+**Old comics kept at home.** R2 is free up to 10 GB, so every hour the worker takes comics nobody opened for 14 days out
+of it, once the laptop's copy of each is found whole (ADR 0009). One a reader opens is put back within seconds. The `files`
+volume then holds the only server copy of them: never delete it, and copy it first when moving to another machine.
+The status page counts them apart, as "On the ThinkPad".
+
 **The marker.** The worker also runs the AI marker, as a process of its own that it starts again
 a minute after a crash. It gives every book whose AI switch is on its voice marks, then its Revisit
 notes, through NVIDIA's free API (`ai/procedure.md` › The marker). Its NVIDIA key comes in the
@@ -907,8 +912,11 @@ worker's daily R2 check puts back whatever is missing. To do it at once, for a w
 
 ```sh
 docker compose -f infra/compose.yml cp worker:/data/files ./files
-rclone copy ./files r2:breader-files   # an rclone remote for R2 with the laptop token
+rclone copy ./files r2:breader-files --exclude 'ai/**'   # an rclone remote for R2 with the laptop token
 ```
+
+This puts the comics kept only on the laptop in R2 too, which may pass the free 10 GB. They stay there until each is opened
+and left again; the daily check alone leaves them out.
 
 ## Restore drill with the key
 
