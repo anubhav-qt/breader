@@ -2,7 +2,7 @@
 
 What a model tells Breader, checked against answers known to be right. Any change to a prompt, a
 model or how an answer is read runs its set first and after. Reading aloud has a set of its own:
-`docs/voice-eval.md`.
+`docs/voice-eval.md`, and so has reading PDFs, where no model is asked: `docs/pdf-reading.md`.
 
 | Set | Run | Asked through | Cases |
 | --- | --- | --- | --- |

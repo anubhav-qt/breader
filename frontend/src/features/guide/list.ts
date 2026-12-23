@@ -65,6 +65,7 @@ export const FEATURES: Feature[] = [
   { id: 'jump', group: 'Reading', name: 'Jump anywhere', what: 'The dots along the bottom are the whole book. Click one to go there.', where: 'The bottom of a book', keys: ['jump'] },
   { id: 'find', group: 'Reading', name: 'Find', what: 'Search the book for words.', where: 'The magnifier, at the top of a book', keys: ['find'] },
   { id: 'look', group: 'Reading', name: 'Look', what: 'Typeface, size, spacing and theme. Pages or scrolling.', where: 'Aa, at the top of a book', keys: ['bigger', 'smaller'], also: 'font dark mode night' },
+  { id: 'pdf-as', group: 'Reading', name: 'PDFs as text', what: 'Read a PDF as text in your own typeface and size, or as its printed pages. Listen and Immersive work in both.', where: 'Aa, then Show as, in a PDF', since: day(2026, 12, 23) },
   { id: 'full', group: 'Reading', name: 'Full screen', what: 'Just the words on the whole screen.', where: 'The corners icon, at the top of a book', keys: ['full'] },
   { id: 'place', group: 'Reading', name: 'Your place', what: 'Kept as you read. Read on from an earlier chapter and Breader asks which place to keep.', where: 'Happens by itself', also: 'bookmark' },
 
@@ -88,7 +89,7 @@ export const FEATURES: Feature[] = [
   { id: 'first', group: 'AI reading along', name: 'AI reads this one first', what: 'The AI reads this book before your others.', where: 'A book’s ⋯, while its AI is reading' },
 
   // Audiobooks
-  { id: 'audiobook', group: 'Audiobooks', name: 'Make an audiobook', what: 'Any book but a PDF, made on this device while Breader is open, and kept as MP3. Listen while the rest is made.', where: 'The arrow on a book’s card', since: day(2026, 11, 7) },
+  { id: 'audiobook', group: 'Audiobooks', name: 'Make an audiobook', what: 'Any book with words, made on this device while Breader is open, and kept as MP3. Listen while the rest is made.', where: 'The arrow on a book’s card', since: day(2026, 11, 7) },
   { id: 'audiobook-bar', group: 'Audiobooks', name: 'Keep listening', what: 'Close the audiobook and it plays on. Play and pause stay at the top, beside Select.', where: 'The top of the library', keys: ['toggle', 'back5', 'on5', 'back10', 'on10', 'prev', 'next'], since: day(2026, 11, 7) },
 
   // Manga

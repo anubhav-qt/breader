@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FlowBook, LoadedBook } from '../../books/types';
 
 const saved = new Map<string, unknown>();
 vi.mock('../../lib/store', () => ({
@@ -52,5 +53,28 @@ describe('a book that only scrolls', () => {
     expect(kept.style).toBe('book');
     expect(kept.modern.size).toBe(31);
     expect(kept.book.size).not.toBe(31);
+  });
+});
+
+describe('how a PDF is shown', () => {
+  const pdf = (plain: boolean) => ({ kind: 'flow', pdf: { kind: 'pdf', plain } }) as unknown as FlowBook;
+
+  it('is as it reads best, until the reader picks', async () => {
+    const { pdfShownAs } = await load();
+    expect(pdfShownAs(pdf(true).pdf!, undefined)).toBe('text');
+    expect(pdfShownAs(pdf(false).pdf!, undefined)).toBe('pages');
+    expect(pdfShownAs(pdf(true).pdf!, { as: 'pages' })).toBe('pages');
+    expect(pdfShownAs(pdf(false).pdf!, { as: 'text' })).toBe('text');
+    expect(pdfShownAs(pdf(true).pdf!, { sharp: true })).toBe('text');
+  });
+
+  it('is its pages when it has no words, whatever’s picked, and never for another book', async () => {
+    const { pagesShown } = await load();
+    const wordless = { kind: 'pdf', pages: 3 } as unknown as LoadedBook;
+    const scan = pdf(false);
+    expect(pagesShown(wordless, { as: 'text' })).toBe(wordless);
+    expect(pagesShown(scan, undefined)).toBe(scan.pdf);
+    expect(pagesShown(pdf(true), undefined)).toBeNull();
+    expect(pagesShown({ kind: 'flow' } as unknown as FlowBook, { as: 'pages' })).toBeNull();
   });
 });

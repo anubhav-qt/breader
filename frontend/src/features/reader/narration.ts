@@ -85,8 +85,8 @@ export interface Listen {
   /** Whether that spot is on the page on screen. */
   onScreen: (s: Sentence, at: number) => boolean;
   clear: () => void;
-  /** All of a chapter's sentences (a PDF: a page's), without showing it; null past the end. */
-  section: (i: number) => Promise<Sentence[] | null>;
+  /** All of a chapter's sentences (a PDF: a page's), without showing it; null past the end. `notes`: a PDF's footnotes too, which aren't read aloud. */
+  section: (i: number, notes?: boolean) => Promise<Sentence[] | null>;
   /** Takes the page to that spot: the voice read on while the page was out of sight. */
   reach: (s: Sentence, at: number) => void;
   /** The sentence at a point on screen, for Immersive's tap to begin there (pacing.ts). */
@@ -95,6 +95,8 @@ export interface Listen {
   paragraphs?: () => Paragraph[];
   /** A sentence's words on the page, when its chapter is the one on screen: to point at them. */
   range?: (s: Sentence) => Range | null;
+  /** Points at a sentence where the words are drawn, with no range to light (PdfView.tsx). */
+  flash?: (s: Sentence) => void;
   /** A chapter's fingerprint (shared printOf), to tell it's the text 2 voices' marks were made from. */
   print?: (i: number) => Promise<string | null>;
   /**
@@ -136,6 +138,13 @@ export const setTone = (g: Two | null, color: BookColor | null = null) => {
   if (color) tone = `-${color}`;
   else if (g) tone = TONES[g];
   else tone = '';
+};
+/** That colour, for words drawn on a PDF's page. */
+export const toneColor = () => {
+  if (tone === TONES.F) return 'var(--her-mark)';
+  if (tone === TONES.M) return 'var(--his-mark)';
+  if (tone) return `var(--bc${tone})`;
+  return 'var(--book-mark)';
 };
 type Highlights = { get: (name: string) => { clear: () => void } | undefined; set: (name: string, h: unknown) => void; delete: (name: string) => void };
 const highlights = (globalThis.CSS as unknown as { highlights?: Highlights } | undefined)?.highlights;

@@ -1,0 +1,1461 @@
+{
+  "cases": [
+    {
+      "id": "indents",
+      "file": "files/indents.pdf",
+      "why": "Justified paragraphs told apart only by their first lines, some with very short last lines.",
+      "expect": {
+        "headings": [
+          "Down the Rabbit-Hole"
+        ],
+        "paragraphs": [
+          "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it.",
+          "“And what is the use of a book,” thought Alice, “without pictures or conversations?”",
+          "So she was considering in her own mind (as well as she could, for the hot day made her feel very sleepy and stupid), whether the pleasure of making a daisy chain would be worth the trouble of getting up and picking the daisies.",
+          "There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, “Oh dear! Oh dear! I shall be late!”",
+          "When she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural.",
+          "In another moment down went Alice after it, never once considering how in the world she was to get out again."
+        ]
+      }
+    },
+    {
+      "id": "gaps",
+      "file": "files/gaps.pdf",
+      "why": "Paragraphs set apart by space alone, with no indent.",
+      "expect": {
+        "paragraphs": [
+          "The harbour office opens at seven, and the first boat is usually waiting by then. Leave your papers in the tray by the door and somebody will stamp them.",
+          "Moorings on the north wall are kept for working boats. Visitors tie up along the pontoon, two abreast if the weather is fine and the owners agree.",
+          "Fresh water is on the quay. Please coil the hose when you have finished with it, because the next person will not thank you for a knot.",
+          "The showers take coins, and the machine by the slipway gives change for notes. It is out of order more often than anyone would like.",
+          "If you leave before the office opens, drop the key through the letter box and write the name of your boat on the envelope."
+        ]
+      }
+    },
+    {
+      "id": "indents-and-gaps",
+      "file": "files/indents-and-gaps.pdf",
+      "why": "Paragraphs with both a first-line indent and space between them.",
+      "expect": {
+        "paragraphs": [
+          "My father kept bees for forty years and never once wrote anything down. He said that a hive told you what it needed if you stood beside it long enough.",
+          "I have not inherited the gift. I keep a notebook, a thermometer and a small scale, and I am still surprised most weeks.",
+          "In April the colony wakes. The first warm afternoon brings them out in a brown cloud, and for an hour the garden hums.",
+          "By June the work is heavy. Frames that were light as paper in spring now need both hands.",
+          "August is for taking honey, and for being stung.",
+          "Then the year turns, the drones are put out, and the whole house draws close against the cold until it is time to begin once more."
+        ]
+      }
+    },
+    {
+      "id": "over-page",
+      "file": "files/over-page.pdf",
+      "why": "One paragraph runs over a page end and stays one paragraph.",
+      "expect": {
+        "paragraphs": [
+          "The ferry had not run since the storm, and the village on the far side was beginning to feel like a place in a story, visible on clear mornings and otherwise only rumoured.",
+          "We could see the smoke from their chimneys. We could count the roofs, and on still evenings somebody swore that they could hear the school bell, though the school had been shut for a month and the bell had been taken down to be mended long before that. There was a telescope in the window of the inn, and it was in such demand that the landlord began to charge for it by the minute.",
+          "On the ninth day the baker’s daughter decided that she would row across. She was not a strong rower and the boat she had in mind leaked at the stern, but she had a basket of letters and a stubborn chin, and there was nobody at home who could talk her out of anything once the chin was set. She took a tin for bailing, a coil of line, two apples and the oldest of the oilskins, which had belonged to a grandfather nobody remembered and still smelled faintly of tar. Half the village came down to the slip to watch her go, offering advice that she did not want and could not have followed, since most of it contradicted the rest, and she listened to all of it politely while she checked the rowlocks and stowed the basket under the middle seat where the spray would not reach it. When at last she pushed off, the water took her sideways at once, and there was a groan from the slip, and then a long silence while she found her stroke and began, slowly, to make headway against the tide.",
+          "It took her two hours. She came back after dark with a sack of flour and news of three marriages."
+        ]
+      }
+    },
+    {
+      "id": "over-page-footnote",
+      "file": "files/over-page-footnote.pdf",
+      "why": "A paragraph runs over a page end with a footnote printed under its first half.",
+      "expect": {
+        "paragraphs": [
+          "The parish ledger for that winter is unusually full. The clerk, who at other times records nothing but burials and the price of coal, filled nineteen pages with the doings of a single week.",
+          "He begins with the weather, as was proper, and notes that the pond froze in one night so hard that the carrier drove over it. He goes on to the matter of the soup kitchen, which was set up in the vestry against the wishes of the churchwarden, and from there he passes without a pause to a quarrel about a borrowed ladder which had by then been running for some years.",
+          "What follows is more curious. On the Wednesday a stranger arrived on foot from the north, carrying a case of instruments and asking for the doctor. The clerk describes the coat, the boots and the manner of speech with great care, as though he expected to be asked about them later, and he sets down the sum the man offered for a bed, which was more than the bed was worth. The landlady accepted it at once. That evening the stranger sat by the fire and unpacked the case on the table, piece by piece, and the whole tap room drew near to see what he had brought, and among the things he laid out were a glass, a rule, a small brass wheel and a bundle of papers tied with green tape, which he would not let anyone touch. By morning he was gone, the bill was paid, and the bundle of papers was lying on the hearth where anybody might have read it.",
+          "Nobody did. The landlady lit the fire with it."
+        ],
+        "notes": [
+          "1 Parish ledger, volume four, leaves 61 to 79. The later entries are in another hand."
+        ],
+        "marks": [
+          "1"
+        ]
+      }
+    },
+    {
+      "id": "over-page-figure",
+      "file": "files/over-page-figure.pdf",
+      "why": "A paragraph runs over a page end with a captioned picture above its second half.",
+      "expect": {
+        "paragraphs": [
+          "The mill stood where the valley narrows, and its wheel was still turning when I first saw it, though no corn had been ground there for half a century.",
+          "My uncle bought the place for the price of a small car. He meant to make it a house, and for the first year he did nothing but walk about in it with a lamp and a notebook, tapping beams and putting his ear to walls. The floors sloped toward the river. The windows had been made by someone with strong opinions about draughts, for none of them opened, and the only stair was a ladder fixed to the wall of the sack hoist. He drew plan after plan, and every plan began with the wheel, which he would not give up, and ended with a kitchen that had no room in it for a table. In the second year he had the leat cleared out by two brothers from the next farm, who found in the silt three horseshoes, a clay pipe, the lid of a churn and a great quantity of eels, and who declared when they had finished that the water now ran faster than it had run at any time since their grandfather, who had a name for such things, was a boy, which may well have been true, since it carried off the footbridge before the week was out and very nearly took the younger brother with it.",
+          "My uncle built a new bridge of railway sleepers. It is there yet, and so is he."
+        ],
+        "figures": {
+          "count": 1,
+          "captions": [
+            "Figure 1: The mill seen from the lane."
+          ]
+        }
+      }
+    },
+    {
+      "id": "two-columns",
+      "file": "files/two-columns.pdf",
+      "why": "Two columns, read down the left one and then the right.",
+      "expect": {
+        "paragraphs": [
+          "The orchard was planted in rows that ran down to the road, and each row had a name that only the pickers used. The first was called the long walk, though it was no longer than the rest. Nobody now remembers why.",
+          "In September the ladders came out of the barn. They were wide at the foot and narrow at the top, and a new hand was always given the worst of them, the one with a rung that turned.",
+          "You picked with the whole hand and lifted, never pulling, so that the stalk came away with the fruit. A pulled apple would not keep, and the foreman could tell one at a glance.",
+          "At noon we ate under the walnut at the corner. Somebody had nailed a bench around its trunk many years before, and the tree had since grown into the wood and held it fast.",
+          "The cider house took what was bruised or small. Its floor was always wet, and the smell of it stayed in your clothes until the washing after next.",
+          "By the end of the month the light was going early, and we finished the last row with a lamp hung in the branches.",
+          "Then the accounts were made up on the kitchen table, and each of us was paid in notes and given a sack to take home. Mine was heavier than I had expected, and I carried it on my shoulder by the river path, stopping twice to rest."
+        ]
+      }
+    },
+    {
+      "id": "paper",
+      "file": "files/paper.pdf",
+      "why": "A title and abstract across the whole page, then two columns with section headings.",
+      "expect": {
+        "headings": [
+          "Tides in a Narrow Estuary",
+          "Abstract",
+          "1 Introduction",
+          "2 Method"
+        ],
+        "paragraphs": [
+          "R. Penhale and M. Okoro",
+          "We measured the height of the water at four stations along a narrow estuary for one year. The tide arrives later and stands higher at the head than at the mouth, and we show that the shape of the banks accounts for most of the difference.",
+          "An estuary that narrows toward its head gathers the incoming tide into less and less room. The water has nowhere to go but up, and so the range inland can be larger than on the open coast.",
+          "This has long been known to boatmen. It is less often measured, because the instruments must be left in place through winter floods and recovered by hand.",
+          "Our stations were fixed to the piers of old bridges. Each held a pressure gauge and a clock, and each was visited once a month.",
+          "Readings were taken every six minutes. We removed the effect of air pressure using the record from a nearby airfield, and we discarded the days on which a gauge had been fouled by weed.",
+          "The banks were surveyed from a small boat with a weighted line. Though slow, this gave widths that agreed well with the maps.",
+          "All figures are given in metres above the lowest water seen at the mouth."
+        ]
+      }
+    },
+    {
+      "id": "three-columns",
+      "file": "files/three-columns.pdf",
+      "why": "Three columns, read one after another from the left.",
+      "expect": {
+        "paragraphs": [
+          "The orchard was planted in rows that ran down to the road, and each row had a name that only the pickers used. The first was called the long walk, though it was no longer than the rest. Nobody now remembers why.",
+          "In September the ladders came out of the barn. They were wide at the foot and narrow at the top, and a new hand was always given the worst of them, the one with a rung that turned.",
+          "You picked with the whole hand and lifted, never pulling, so that the stalk came away with the fruit. A pulled apple would not keep, and the foreman could tell one at a glance.",
+          "At noon we ate under the walnut at the corner. Somebody had nailed a bench around its trunk many years before, and the tree had since grown into the wood and held it fast.",
+          "The cider house took what was bruised or small. Its floor was always wet, and the smell of it stayed in your clothes until the washing after next.",
+          "By the end of the month the light was going early, and we finished the last row with a lamp hung in the branches.",
+          "Then the accounts were made up on the kitchen table, and each of us was paid in notes and given a sack to take home. Mine was heavier than I had expected, and I carried it on my shoulder by the river path, stopping twice to rest.",
+          "The next spring the pruning began while frost still lay in the hollows. We cut out whatever crossed or crowded, and left the middle open to the sun.",
+          "A tree pruned well looks startled for a month and grateful for a year, or so the foreman said each time, to whoever was nearest.",
+          "The brash was burned at the foot of the long walk, and its ash was forked back into the ground before the rain could take it.",
+          "Grafting came after. A slip from a good tree was bound to a plain stock with wet string and clay."
+        ]
+      }
+    },
+    {
+      "id": "running-heads",
+      "file": "files/running-heads.pdf",
+      "why": "Running heads and page numbers, on the left and right by turns, are left out.",
+      "expect": {
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls.",
+          "Nobody argued. In the morning they went back for the carts and found them standing in a row, white to the axles, with a fox asleep on the middle one.",
+          "The road is a track for walkers now. You can still find the hollow where the soup house stood, and if you dig with your heel you will turn up pieces of brown glazed bowl.",
+          "My grandfather kept one of those pieces on the windowsill. He said it was the only thing the carters ever left unpaid for.",
+          "When the railway came the trade ended in a single summer. The salt went round by the coast in closed wagons, cheaper and drier than any sack had ever been, and the seven sold their mules one by one at the autumn fair.",
+          "Wenna would not sell hers. She walked it up to the top of the hill every fine Sunday until one of them could no longer manage the climb, and nobody in the town was rude enough to ask her which."
+        ],
+        "never": [
+          "THE SALT ROAD",
+          "THE CARTERS"
+        ]
+      }
+    },
+    {
+      "id": "roman-folios",
+      "file": "files/roman-folios.pdf",
+      "why": "Roman page numbers at the foot of each page are left out.",
+      "expect": {
+        "headings": [
+          "Preface"
+        ],
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls.",
+          "Nobody argued. In the morning they went back for the carts and found them standing in a row, white to the axles, with a fox asleep on the middle one.",
+          "The road is a track for walkers now. You can still find the hollow where the soup house stood, and if you dig with your heel you will turn up pieces of brown glazed bowl.",
+          "My grandfather kept one of those pieces on the windowsill. He said it was the only thing the carters ever left unpaid for.",
+          "When the railway came the trade ended in a single summer. The salt went round by the coast in closed wagons, cheaper and drier than any sack had ever been, and the seven sold their mules one by one at the autumn fair.",
+          "Wenna would not sell hers. She walked it up to the top of the hill every fine Sunday until one of them could no longer manage the climb, and nobody in the town was rude enough to ask her which."
+        ]
+      }
+    },
+    {
+      "id": "page-of",
+      "file": "files/page-of.pdf",
+      "why": "A title over each page and \"Page 3 of 4\" under it are left out.",
+      "expect": {
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls.",
+          "Nobody argued. In the morning they went back for the carts and found them standing in a row, white to the axles, with a fox asleep on the middle one.",
+          "The road is a track for walkers now. You can still find the hollow where the soup house stood, and if you dig with your heel you will turn up pieces of brown glazed bowl.",
+          "My grandfather kept one of those pieces on the windowsill. He said it was the only thing the carters ever left unpaid for.",
+          "When the railway came the trade ended in a single summer. The salt went round by the coast in closed wagons, cheaper and drier than any sack had ever been, and the seven sold their mules one by one at the autumn fair.",
+          "Wenna would not sell hers. She walked it up to the top of the hill every fine Sunday until one of them could no longer manage the climb, and nobody in the town was rude enough to ask her which."
+        ],
+        "never": [
+          "Annual Letter",
+          "Page 1",
+          "Page 2",
+          "Page 3"
+        ]
+      }
+    },
+    {
+      "id": "chapter-number",
+      "file": "files/chapter-number.pdf",
+      "why": "A number on its own line over a name makes one chapter title.",
+      "expect": {
+        "chapters": [
+          "1. The Lamp",
+          "2. The Tide",
+          "3. The Ferry"
+        ],
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows."
+        ]
+      }
+    },
+    {
+      "id": "chapter-words",
+      "file": "files/chapter-words.pdf",
+      "why": "Chapters found by their \"Chapter One\" headings, with no outline to go by.",
+      "expect": {
+        "chapters": [
+          "Chapter One",
+          "Chapter Two",
+          "Chapter Three"
+        ],
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls.",
+          "Nobody argued. In the morning they went back for the carts and found them standing in a row, white to the axles, with a fox asleep on the middle one.",
+          "The road is a track for walkers now. You can still find the hollow where the soup house stood, and if you dig with your heel you will turn up pieces of brown glazed bowl.",
+          "My grandfather kept one of those pieces on the windowsill. He said it was the only thing the carters ever left unpaid for."
+        ]
+      }
+    },
+    {
+      "id": "outline",
+      "file": "files/outline.pdf",
+      "why": "The PDF has its own list of chapters and parts, which the contents follow.",
+      "expect": {
+        "chapters": [
+          "Getting Ready",
+          "On the Water",
+          "Afterwards"
+        ],
+        "toc": [
+          [
+            "Getting Ready",
+            0
+          ],
+          [
+            "Tools",
+            1
+          ],
+          [
+            "Weather",
+            1
+          ],
+          [
+            "On the Water",
+            0
+          ],
+          [
+            "Casting Off",
+            1
+          ],
+          [
+            "Coming Home",
+            1
+          ],
+          [
+            "Afterwards",
+            0
+          ],
+          [
+            "Cleaning",
+            1
+          ]
+        ],
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls."
+        ]
+      }
+    },
+    {
+      "id": "hyphen-rejoin",
+      "file": "files/hyphen-rejoin.pdf",
+      "why": "Words cut by a hyphen at a line end are put back together.",
+      "expect": {
+        "paragraphs": [
+          "The new keeper found that the whole establishment ran by clockwork, and that the controller of it was a small brass key which hung behind the kitchen door. Every third evening he climbed the stair, wound the mechanism and set down the hour in a book.",
+          "He was not a superstitious man, but he admitted afterwards that the silence of the gallery troubled him, and that he sang to himself on the way up so as to have some company."
+        ]
+      }
+    },
+    {
+      "id": "hyphen-real",
+      "file": "files/hyphen-real.pdf",
+      "why": "A word's own hyphen is kept when it falls at a line end.",
+      "expect": {
+        "paragraphs": [
+          "It is a well-known fact that a lighthouse keeper must be self-taught in a dozen trades. My own uncle, who was known to all as a patient and self-contained man, had taught himself to sole boots, pull teeth and repair a clock that no well-trained jeweller would touch.",
+          "He kept the light for twenty years, with his self-winding silver watch and his stubborn Anglo-Saxon temper, and retired at last to a cottage from which the lamp could not be seen at all."
+        ]
+      }
+    },
+    {
+      "id": "dialogue",
+      "file": "files/dialogue.pdf",
+      "why": "Talk, where each short line is a paragraph of its own.",
+      "expect": {
+        "paragraphs": [
+          "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”",
+          "Mr. Bennet replied that he had not.",
+          "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”",
+          "Mr. Bennet made no answer.",
+          "“Do you not want to know who has taken it?” cried his wife impatiently.",
+          "“You want to tell me, and I have no objection to hearing it.”",
+          "This was invitation enough.",
+          "“What is his name?”",
+          "“Bingley.”",
+          "“Is he married or single?”",
+          "“Oh! Single, my dear, to be sure!”",
+          "“How so? How can it affect them?”"
+        ]
+      }
+    },
+    {
+      "id": "speech-page",
+      "file": "files/speech-page.pdf",
+      "why": "A whole page of short speech, every line set in as a first line is: nothing on it shows where the page's edge is.",
+      "expect": {
+        "paragraphs": [
+          "The keeper of the lighthouse lived with his family in a small house by the wall of the fort, and the winter storms shook the windows so hard that nobody could sleep until the wind had gone round to the north again.",
+          "In the morning the boat was gone from the sand. The two children walked down to the water with their father, looked along the whole of the beach, and found one oar, a wet rope and the old tin cup.",
+          "“Where is the boat?”",
+          "“Gone.”",
+          "“Out with the tide, I think.”",
+          "“You tied it?”",
+          "“I tied it twice.”",
+          "“Then who untied it?”",
+          "Nobody answered her.",
+          "“Was it you, Tom?”",
+          "“No, Mother.”",
+          "“Look at me when you say it to me.”",
+          "“It was not me. I was asleep.”",
+          "“And you, Father?”",
+          "He put down his cup.",
+          "“The rope was cut,” he said.",
+          "“Cut?”",
+          "“With a knife.”",
+          "“Mine,” said Tom.",
+          "“There was a man on the sand.”",
+          "“What did he want?”",
+          "She sat down slowly, and for a while there was only the sound of the kettle. Then she took the rope from the table, looked at its end by the light of the window, and put it in the pocket of her apron.",
+          "The boy told her all of it, from the lamp he had seen on the water to the voice that had called him by his name."
+        ]
+      }
+    },
+    {
+      "id": "spanish-dialogue",
+      "file": "files/spanish-dialogue.pdf",
+      "why": "Spanish talk opened by a dash, with inverted marks and accents.",
+      "expect": {
+        "paragraphs": [
+          "La mañana era fría y el puerto seguía en silencio cuando Inés llegó al muelle con las redes al hombro.",
+          "–¿Vienes con nosotros? –preguntó su hermano desde la barca.",
+          "–Todavía no –dijo ella–. Primero quiero ver qué hace el cielo.",
+          "–El cielo hará lo que quiera, como siempre.",
+          "–¡Precisamente por eso!",
+          "Él se encogió de hombros, soltó el cabo y empujó la barca con el pie, sin añadir una sola palabra más."
+        ],
+        "items": []
+      }
+    },
+    {
+      "id": "poem",
+      "file": "files/poem.pdf",
+      "why": "A centred poem keeps each of its lines apart.",
+      "expect": {
+        "paragraphs": [
+          "She folded her hands on her lap, as if she were saying lessons, and began to repeat it, but her voice sounded hoarse and strange.",
+          "How doth the little crocodile",
+          "Improve his shining tail,",
+          "And pour the waters of the Nile",
+          "On every golden scale!",
+          "How cheerfully he seems to grin,",
+          "How neatly spread his claws,",
+          "And welcome little fishes in",
+          "With gently smiling jaws!",
+          "“I am sure those are not the right words,” said poor Alice, and her eyes filled with tears again as she went on."
+        ]
+      }
+    },
+    {
+      "id": "drop-caps",
+      "file": "files/drop-caps.pdf",
+      "why": "A big first letter is joined to its word (\"It\") or stands as a word (\"A\").",
+      "expect": {
+        "paragraphs": [
+          "It was the third week of the drought when the well behind the chapel began to give up things that had been lost in it. First came a child’s shoe, then a pewter spoon, and then a quantity of small coins which the sexton gathered in his hat.",
+          "Nobody claimed the shoe. The spoon was traced to a family that had moved away, and the coins were put toward the roof.",
+          "A lamp burned in the chapel all that night. The old women said that it was for rain, and the young ones that it was for the sexton, who had gone down the well on a rope to see what else there was and had not yet found a reason to come up.",
+          "He came up at breakfast time, very muddy, holding a key."
+        ]
+      }
+    },
+    {
+      "id": "block-quote",
+      "file": "files/block-quote.pdf",
+      "why": "A passage set in from both margins is a block quote.",
+      "expect": {
+        "quotes": [
+          "The room is cold and the children sit in their coats. The master has no register and appears to think that none is wanted. I saw one slate between four scholars, and a map of a country which no longer exists."
+        ],
+        "paragraphs": [
+          "The inspector’s report on the school is brief, and it is not kind. He visited on a wet Monday in November and stayed, by his own account, a little under an hour.",
+          "The room is cold and the children sit in their coats. The master has no register and appears to think that none is wanted. I saw one slate between four scholars, and a map of a country which no longer exists.",
+          "The master’s reply fills six pages. He does not dispute the map, but he has a great deal to say about the price of coal, and about inspectors who arrive without warning."
+        ]
+      }
+    },
+    {
+      "id": "lists",
+      "file": "files/lists.pdf",
+      "why": "Bulleted, nested and numbered lists, each entry on its own.",
+      "expect": {
+        "paragraphs": [
+          "Before the first frost there are a few things to see to, and they are easily forgotten.",
+          "Then, for the stove, work through these in order."
+        ],
+        "items": [
+          "Drain the outside tap and wrap the pipe in sacking so that it cannot freeze and split in the night.",
+          "Bring in the tender pots.",
+          "The green one by the wall.",
+          "The pair on the step.",
+          "Oil the hinges of the shed door.",
+          "1. Rake out the old ash and carry it to the bed where the currants grow.",
+          "2. Look up the flue with a mirror.",
+          "3. Lay paper, then kindling, then one small log.",
+          "4. Open both vents before you strike the match."
+        ]
+      }
+    },
+    {
+      "id": "drawn-bullets",
+      "file": "files/drawn-bullets.pdf",
+      "why": "A list whose dots are little drawn circles, as a printed web page has them.",
+      "expect": {
+        "paragraphs": [
+          "Pack the bag the night before, when there is time to think. It should hold these and very little else.",
+          "Anything more will sit in the bottom of the boat and get wet."
+        ],
+        "items": [
+          "A dry shirt, rolled tight and put in an oiled bag.",
+          "The chart of the sound, folded so that the day’s water shows.",
+          "Bread, cheese and two apples.",
+          "A knife that opens with one hand."
+        ]
+      }
+    },
+    {
+      "id": "footnotes",
+      "file": "files/footnotes.pdf",
+      "why": "Footnotes go apart from the text, and their marks are not read as words.",
+      "expect": {
+        "paragraphs": [
+          "The bridge was opened in the spring of that year by a gentleman whose name has not come down to us. It was built of the local stone and had three arches, the middle one higher than the others so that barges could pass beneath.",
+          "Its cost is a matter of dispute. The county paid a third, the mill owners a third, and the remainder was to have come from a toll which was never once collected.",
+          "It carries lorries today, to the alarm of everyone who knows how it was made."
+        ],
+        "notes": [
+          "1 The newspaper of that week is missing from the library’s file.",
+          "2 A toll house was built. It has been a tea room, a barber’s and a house again."
+        ],
+        "marks": [
+          "1",
+          "2"
+        ]
+      }
+    },
+    {
+      "id": "code",
+      "file": "files/code.pdf",
+      "why": "Code keeps its line breaks and indents.",
+      "expect": {
+        "paragraphs": [
+          "The function below walks a list once and keeps the largest value it has seen so far.",
+          "An empty list gives back nothing at all, which is usually what the caller wants."
+        ],
+        "code": [
+          "def largest(values):\n    best = None\n    for value in values:\n        if best is None:\n            best = value\n        elif value > best:\n            best = value\n    return best"
+        ]
+      }
+    },
+    {
+      "id": "drawing-labels",
+      "file": "files/drawing-labels.pdf",
+      "why": "A drawing is one picture, and the words inside it are never read as text.",
+      "expect": {
+        "paragraphs": [
+          "Rain from the roof is led down one pipe and stored until it is needed in the garden. The arrangement is shown below.",
+          "Gravity does the first half of the work for nothing. Only the last lift, up to the beds by the wall, asks for any effort, and a child can manage it."
+        ],
+        "figures": {
+          "count": 1
+        },
+        "never": [
+          "Gutter",
+          "Cistern",
+          "Pump"
+        ]
+      }
+    },
+    {
+      "id": "ruled-table",
+      "file": "files/ruled-table.pdf",
+      "why": "A ruled table is shown as a picture, with its caption.",
+      "expect": {
+        "paragraphs": [
+          "The count was made on the first day of May, when every vessel that meant to fish that season had been launched.",
+          "The smallest of them brought home more for each pair of hands than any other, a fact its neighbours put down to luck."
+        ],
+        "figures": {
+          "count": 1,
+          "captions": [
+            "Table 1: Boats by harbour"
+          ]
+        },
+        "never": [
+          "Porthmellin",
+          "Cawsey",
+          "Elder Cove"
+        ]
+      }
+    },
+    {
+      "id": "unruled-table",
+      "file": "files/unruled-table.pdf",
+      "why": "A table held together only by its alignment is shown as a picture.",
+      "expect": {
+        "paragraphs": [
+          "The count was made on the first day of May, when every vessel that meant to fish that season had been launched.",
+          "The smallest of them brought home more for each pair of hands than any other, a fact its neighbours put down to luck."
+        ],
+        "figures": {
+          "count": 1,
+          "captions": [
+            "Table 1: Boats by harbour"
+          ]
+        },
+        "never": [
+          "Porthmellin",
+          "Cawsey",
+          "Elder Cove"
+        ]
+      }
+    },
+    {
+      "id": "formula",
+      "file": "files/formula.pdf",
+      "why": "A formula on lines of its own, with raised and lowered parts, is shown as a picture.",
+      "expect": {
+        "paragraphs": [
+          "The rule for the whole stack is found by adding the shares of each course in turn, from the lowest to the highest.",
+          "Here the number of courses is written at the top of the sign, and the weight of a single stone is taken to be one."
+        ],
+        "figures": {
+          "count": 1
+        },
+        "never": [
+          "∑",
+          "="
+        ]
+      }
+    },
+    {
+      "id": "inline-styles",
+      "file": "files/inline-styles.pdf",
+      "why": "Bold, italic, code, raised and lowered letters in a line, and joined letters like fi and ffl.",
+      "expect": {
+        "paragraphs": [
+          "Press the red button once, wait for the second chime, and then type reset now at the prompt.",
+          "The office staff found five fine waffles and filed an affidavit about the difficult affair of the offline fireflies.",
+          "A square of side x has area x2, and each drop of H2O in it weighs next to nothing."
+        ],
+        "styles": {
+          "b": [
+            "red button"
+          ],
+          "i": [
+            "second"
+          ],
+          "code": [
+            "reset now"
+          ],
+          "sup": [
+            "2"
+          ],
+          "sub": [
+            "2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "scene-break",
+      "file": "files/scene-break.pdf",
+      "why": "A row of stars between two scenes stands on its own.",
+      "expect": {
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "* * *",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls."
+        ],
+        "items": []
+      }
+    },
+    {
+      "id": "small-caps",
+      "file": "files/small-caps.pdf",
+      "why": "Headings in small capitals set wide apart read as whole words.",
+      "expect": {
+        "headings": [
+          "THE LAMP ROOM",
+          "THE OIL STORE"
+        ],
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it."
+        ]
+      }
+    },
+    {
+      "id": "german",
+      "file": "files/german.pdf",
+      "why": "German with its quotes, umlauts and long words hyphenated at line ends.",
+      "expect": {
+        "paragraphs": [
+          "Der Leuchtturmwärter wohnte mit seiner Familie in einem niedrigen Häuschen unmittelbar neben der Befestigungsmauer, und die Winterstürme schüttelten die Fensterläden so gewaltig, dass niemand schlafen konnte.",
+          "„Morgen früh“, sagte er gewöhnlich, „wird die Überfahrtsgenehmigung ankommen.“ Sie kam aber selten vor der Mittagszeit, und manchmal überhaupt nicht.",
+          "Die Kinder lernten Schwimmen, Knotenknüpfen und Wetterbeobachtung, lange bevor sie die Rechtschreibung beherrschten.",
+          "Außerdem führte die Großmutter ein Haushaltungsbuch, in dem jede Kerze verzeichnet wurde."
+        ]
+      }
+    },
+    {
+      "id": "french",
+      "file": "files/french.pdf",
+      "why": "French with « » quotes, accents and talk opened by a dash and a space.",
+      "expect": {
+        "paragraphs": [
+          "Le café fermait à minuit, mais le patron, qui détestait la solitude, laissait volontiers la lumière allumée jusqu’à l’aube.",
+          "« Vous êtes encore là ? » demanda-t-il en essuyant le même verre pour la troisième fois.",
+          "– Je vous attendais, répondit la vieille dame.",
+          "– Moi ?",
+          "– Vous. Asseyez-vous donc, ça ne sera pas long.",
+          "Il hésita, regarda l’horloge arrêtée au-dessus de la porte, puis tira une chaise à côté d’elle."
+        ],
+        "items": []
+      }
+    },
+    {
+      "id": "hebrew",
+      "file": "files/hebrew.pdf",
+      "why": "Hebrew is read right to left, in order.",
+      "expect": {
+        "paragraphs": [
+          "בראשית ברא אלהים את השמים ואת הארץ.",
+          "והארץ היתה תהו ובהו וחשך על פני תהום ורוח אלהים מרחפת על פני המים.",
+          "ויאמר אלהים יהי אור ויהי אור.",
+          "וירא אלהים את האור כי טוב ויבדל אלהים בין האור ובין החשך.",
+          "ויקרא אלהים לאור יום ולחשך קרא לילה ויהי ערב ויהי בקר יום אחד.",
+          "ויאמר אלהים יהי רקיע בתוך המים ויהי מבדיל בין מים למים.",
+          "ויעש אלהים את הרקיע ויבדל בין המים אשר מתחת לרקיע ובין המים אשר מעל לרקיע ויהי כן."
+        ],
+        "dir": "rtl"
+      }
+    },
+    {
+      "id": "japanese",
+      "file": "files/japanese.pdf",
+      "why": "Japanese runs on from line to line with no spaces and no hyphens.",
+      "expect": {
+        "paragraphs": [
+          "吾輩は猫である。名前はまだ無い。",
+          "どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。吾輩はここで始めて人間というものを見た。",
+          "しかもあとで聞くとそれは書生という人間中で一番獰悪な種族であったそうだ。この書生というのは時々我々を捕えて煮て食うという話である。",
+          "しかしその当時は何という考もなかったから別段恐しいとも思わなかった。ただ彼の掌に載せられてスーと持ち上げられた時何だかフワフワした感じがあったばかりである。"
+        ]
+      }
+    },
+    {
+      "id": "japanese-speech",
+      "file": "files/japanese-speech.pdf",
+      "why": "Short speech in Japanese, whose sentences end in marks of their own: 。！？ and 」.",
+      "expect": {
+        "paragraphs": [
+          "灯台守は家族と一緒に、城壁のそばの低い家に住んでいた。冬になると嵐が雨戸をひどく揺らすので、風が北へ回るまで誰も眠ることができなかった。",
+          "朝になると、砂の上に舟はなかった。二人の子供は父と一緒に水ぎわまで下りて行き、長い浜をすみずみまで見て回って、一本の櫂と濡れた綱を見つけた。",
+          "「舟はどこ？」",
+          "「ない。」",
+          "「潮に流されたんだと思う。」",
+          "「つないだの？」",
+          "「二回つないだ。」",
+          "「では誰がほどいたの？」",
+          "誰も答えなかった。",
+          "「あなたなの、太郎？」",
+          "「ちがうよ、母さん。」",
+          "「私の目を見て言いなさい。」",
+          "「ぼくじゃない。寝ていたんだ。」",
+          "父は茶碗を置いた。",
+          "「綱は切られていた！」",
+          "「刃物で？」",
+          "「ぼくの小刀だ。」",
+          "「浜に男の人がいたんだ。」",
+          "母はゆっくりと腰を下ろし、しばらくのあいだ湯の沸く音だけが聞こえていた。それから卓の上の綱を手に取り、窓の光でその端をよく見て、前掛けの中へしまった。"
+        ]
+      }
+    },
+    {
+      "id": "japanese-named",
+      "file": "files/japanese-named.pdf",
+      "why": "The font isn't in the file: which letter each code is comes from a table pdf.js has to be given.",
+      "expect": {
+        "paragraphs": [
+          "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所で泣いていた事だけは記憶している。"
+        ]
+      }
+    },
+    {
+      "id": "korean-named",
+      "file": "files/korean-named.pdf",
+      "why": "Korean by such a table too, with its spaces kept where lines end.",
+      "expect": {
+        "paragraphs": [
+          "등대지기는 저녁마다 등불을 켜고 바다를 바라보았다. 작은 배 한 척이 항구로 들어오고 있었다."
+        ]
+      }
+    },
+    {
+      "id": "korean-cut",
+      "file": "files/korean-cut.pdf",
+      "why": "A Korean line may end inside a word: the rest of the book tells which.",
+      "expect": {
+        "paragraphs": [
+          "등대지기는 저녁마다 등불을 켜고 바다를 바라보았다. 바다를 오래 바라보면 배가 들어오는 것을 누구보다 먼저 알 수 있었다. 등대지기는 배가 들어오는 날이면 등불을 두 개 켜고 항구로 내려갔다. 항구로 내려가는 길은 어두웠지만 등대지기는 등불을 들고 천천히 걸었다. 어두웠지만 길은 늘 같았고, 등불을 든 사람은 길을 잃지 않았다. 저녁마다 같은 길을 걷는 사람은 등대지기뿐이었다. 배가 많은 날이면 천천히 걸었고, 배가 없는 날이면 바다를 오래 보는 것을 좋아했다."
+        ]
+      }
+    },
+    {
+      "id": "slides",
+      "file": "files/slides.pdf",
+      "why": "Wide pages of big titles and short points are slides, shown as printed, their few words read all the same.",
+      "expect": {
+        "readable": true,
+        "plain": false
+      }
+    },
+    {
+      "id": "landscape-page",
+      "file": "files/landscape-page.pdf",
+      "why": "One wide page with a table in a book of tall ones.",
+      "expect": {
+        "paragraphs": [
+          "The salt road left the town by the lower gate and climbed for most of a day before it showed anyone the sea. Carters who used it every week still stopped at the top to look.",
+          "There were seven of them in the years I am speaking of, and each had a mule that he swore was the worst in the county. They travelled together in winter and apart in summer, when the grass at the halting places would not feed more than two beasts at a time.",
+          "The salt was carried in sacks lined with oiled cloth. A wet sack lost weight, and the weight was what they were paid for, so a carter would take off his own coat to cover the load and arrive home soaked to the skin and perfectly content.",
+          "At the halfway house a woman sold soup and would not take coins. She took salt, a cupful for a bowl, and by the autumn she had enough to cure every ham in the valley, which she then sold back to the carters at a price they complained of bitterly.",
+          "Old Wenna had walked the road since before the bridge was built. She remembered fording the river with the sacks on her shoulders and the mule swimming behind, and she thought the young men with their bridge and their iron shod wheels did not know what work was.",
+          "The figures the carters quoted can be set beside those of the fishing fleet.",
+          "One January the snow came while they were on the high ground. It came without wind, so softly that at first they laughed at it, and within an hour they could not tell the road from the moor on either side of it.",
+          "They unharnessed the mules and let them choose. The beasts put their heads down and went, and the carters took hold of their tails and followed, and at dusk they walked into the yard of the halfway house with ice in their eyebrows.",
+          "The soup was on. The woman looked at them, looked at the empty harness, and said that the price that night was two cupfuls.",
+          "Nobody argued. In the morning they went back for the carts and found them standing in a row, white to the axles, with a fox asleep on the middle one.",
+          "The road is a track for walkers now. You can still find the hollow where the soup house stood, and if you dig with your heel you will turn up pieces of brown glazed bowl."
+        ],
+        "figures": {
+          "count": 1,
+          "captions": [
+            "Table 1: Boats by harbour"
+          ]
+        },
+        "plain": true
+      }
+    },
+    {
+      "id": "line-numbers",
+      "file": "files/line-numbers.pdf",
+      "why": "Numbers down the margin beside each line are not words of the text.",
+      "expect": {
+        "paragraphs": [
+          "The tenant shall keep the roof, the walls and the drains of the cottage in good repair, and shall not suffer any tree to grow within three yards of them without the consent in writing of the landlord.",
+          "The landlord may enter at any reasonable hour, having given two days of notice, to view the state of the premises and to see to anything which the tenant has neglected.",
+          "Either party may end this agreement at the quarter day by a letter delivered to the other not less than three months before it."
+        ]
+      }
+    },
+    {
+      "id": "drawing-order",
+      "file": "files/drawing-order.pdf",
+      "why": "Lines drawn out of reading order, with words broken at their ends.",
+      "expect": {
+        "paragraphs": [
+          "The keeper of the western light was a methodical person who wrote up the journal every evening, whatever the weather had done to him during the day.",
+          "His successor preferred conversation, and the journal for the following winter is remarkably short."
+        ]
+      }
+    },
+    {
+      "id": "scan",
+      "file": "files/scan.pdf",
+      "why": "A scanned page, a picture with unseen words over it, is shown as printed.",
+      "expect": {
+        "plain": false,
+        "readable": true,
+        "paragraphsInclude": [
+          "The minutes of the last meeting were read and approved, after a correction touching the price of rope which the treasurer had set down wrongly."
+        ]
+      }
+    },
+    {
+      "id": "no-words",
+      "file": "files/no-words.pdf",
+      "why": "Pages with drawings and no words at all cannot be read as text.",
+      "expect": {
+        "readable": false
+      }
+    },
+    {
+      "id": "picture-book",
+      "file": "files/picture-book.pdf",
+      "why": "A line under each picture is few words, and they are the book's: it can be read aloud. It opens as its pages, for the pictures.",
+      "expect": {
+        "plain": false,
+        "paragraphs": [
+          "Tom had a small red boat.",
+          "As soon as it was light he rowed it to the island.",
+          "The gulls came along to look for crumbs.",
+          "At night the boat slept beside the wall."
+        ],
+        "readable": true
+      }
+    },
+    {
+      "id": "stamped-scan",
+      "file": "files/stamped-scan.pdf",
+      "why": "A scan whose only words are a library's stamp on every page has none of its own to read.",
+      "expect": {
+        "readable": false
+      }
+    },
+    {
+      "id": "unknown-font",
+      "file": "files/unknown-font.pdf",
+      "why": "A font that does not say what its letters are cannot be read as text.",
+      "expect": {
+        "readable": false
+      }
+    },
+    {
+      "id": "rotated",
+      "file": "files/rotated.pdf",
+      "why": "A page stored sideways and turned by the file reads like the rest.",
+      "expect": {
+        "paragraphs": [
+          "The first page of this leaflet was made in the ordinary way, upright, and it reads from the top to the bottom as any page does.",
+          "The second page was stored on its side and carries an instruction to turn it, which every reader obeys without being asked.",
+          "The third page is upright again, and the three together should read as one short leaflet."
+        ],
+        "readable": true,
+        "plain": true
+      }
+    },
+    {
+      "id": "poem-left",
+      "file": "files/poem-left.pdf",
+      "why": "A poem set in from the left keeps its lines apart, and the prose after it does not become verse.",
+      "expect": {
+        "paragraphs": [
+          "He put the lamp down and said the only verses he had ever got by heart, looking at the wall while he did it.",
+          "The herring boats go out at night,",
+          "The herring boats come home,",
+          "And some come in with silver scales",
+          "And some with only foam.",
+          "Nobody clapped. It was not that sort of room."
+        ]
+      }
+    },
+    {
+      "id": "talk-and-signs",
+      "file": "files/talk-and-signs.pdf",
+      "why": "Short lines of talk, then a sentence whose second line starts with a capital: it is no poem. A line back at the margin goes on, however short the first was.",
+      "expect": {
+        "paragraphs": [
+          "“Is that a question?”",
+          "“It is an order.”",
+          "“Then I had better go.”",
+          "I bought a tin sign for the gate that said BEWARE OF GEESE which was the right size to hang from the top bar, and nobody came up the path for a week.",
+          "Then she stopped and set down the basket. “Well,” she said.",
+          "“Well what?”"
+        ]
+      }
+    },
+    {
+      "id": "bold-over-page",
+      "file": "files/bold-over-page.pdf",
+      "why": "A paragraph all in bold runs over a page end in the middle of a word.",
+      "expect": {
+        "paragraphs": [
+          "The harbour board met four times that winter, and it heard from everyone who had a boat and from several who only wished they had. It asked each of them the same three questions, and it wrote down what they said.",
+          "The answers did not agree. The older men wanted the wall raised, the younger ones wanted it moved, and the woman who kept the light said that no wall had ever been any use to anyone in a north wind.",
+          "First advice: The board should raise the north wall by two feet before the next winter, and it should pay for the stone out of the harbour dues, with careful supervision of the masons and a report to the town each month until the work is done.",
+          "The town clerk put this to the vote, and it was carried by one hand, which some say was raised to ask about the tea."
+        ]
+      }
+    },
+    {
+      "id": "figure-titled",
+      "file": "files/figure-titled.pdf",
+      "why": "A picture with a title over it and a credit under it stands in the middle of a sentence, and neither is part of it.",
+      "expect": {
+        "paragraphsInclude": [
+          "The race that fed it came off the river a mile above, and it ran along the foot of the hill in a stone channel that had been cut, so the story went, by prisoners from some war or other. My grandfather would not have it that they were prisoners. He said they were cousins, and that they had been paid in cider.",
+          "Either way the channel has never leaked."
+        ],
+        "figures": {
+          "count": 1,
+          "captions": [
+            "Drawn by Marco Penhale"
+          ]
+        }
+      }
+    },
+    {
+      "id": "typed-message",
+      "file": "files/typed-message.pdf",
+      "why": "A letter set in typewriter letters runs on as a paragraph, while a program keeps its lines.",
+      "expect": {
+        "paragraphsInclude": [
+          "I have taken the small boat and the good oars. Do not wait for me at dinner, and do not let anybody touch the blue tin on the shelf.",
+          "He read it twice. Then he ran the only line of the program that he knew."
+        ],
+        "code": [
+          "for tin in shelf:\n    if tin == \"blue\":\n        leave(tin)"
+        ]
+      }
+    },
+    {
+      "id": "dotted-contents",
+      "file": "files/dotted-contents.pdf",
+      "why": "Dots that lead to a page number are left out, and a pause of four dots is not.",
+      "expect": {
+        "paragraphs": [
+          "1.1 Boats 3",
+          "1.2 Oars and sails 9",
+          "1.3 Weather 14",
+          "1.4 Coming home 21",
+          "1.5 Mending nets 28",
+          "“We could go now, all of us.... We could be over the bar before it is light,” he said, and then he looked at the sky and thought better of it.",
+          "The sky was the colour of a slate, and it had something written on it that he did not care to read."
+        ]
+      }
+    },
+    {
+      "id": "hyphen-chains",
+      "file": "files/hyphen-chains.pdf",
+      "why": "Hyphens at line ends in chains of words and after numbers stay; one that only broke a word goes, though others start the same.",
+      "expect": {
+        "paragraphs": [
+          "It was a multi-coloured kite, top-of-the-range, and the line was the best that money could buy. Behind it on the quay stood an 18-wheeler with the name of a circus on the side, and the wind got up under the kite with a multiplicative sort of force.",
+          "Nobody in the crowd had a care. The kite went up past the masts, and it had an up-to-the-minute look about it. The year was 1950-51, or near it."
+        ]
+      }
+    },
+    {
+      "id": "terms",
+      "file": "files/terms.pdf",
+      "why": "Each word of a glossary starts an entry, and a bold word broken over two lines does not.",
+      "expect": {
+        "paragraphs": [
+          "anchor: A weight with arms that holds a boat to the bed of the sea.",
+          "bilge: The lowest part inside a boat, where water lies.",
+          "cleat: A piece of wood or iron to make a rope fast to.",
+          "Before a rope can be made fast it has to be led to the belay: that is the old word for it, and you will still hear it said by people who learned from people who said it."
+        ]
+      }
+    },
+    {
+      "id": "initials",
+      "file": "files/initials.pdf",
+      "why": "A name that starts with an initial is no list, and answers marked A, B and C are.",
+      "expect": {
+        "paragraphs": [
+          "R. Penhale",
+          "There is a quarrel about who first wrote these down. Some give the credit to the schoolmaster, and some to his friend J. Okoro, who drew the pictures and was never paid for them.",
+          "Which of these would you use to tie a boat to a ring?",
+          "If you chose the last one, start again from the first page."
+        ],
+        "items": [
+          "A. Round turn and two half hitches.",
+          "B. Sheet bend.",
+          "C. Granny knot."
+        ]
+      }
+    },
+    {
+      "id": "dashed-list",
+      "file": "files/dashed-list.pdf",
+      "why": "A list whose entries start with a dash is a list, not talk.",
+      "expect": {
+        "paragraphs": [
+          "Three things are kept in the locker by the door, and they are kept there in this order.",
+          "Anything else that you find in there belongs to somebody, and you should ask."
+        ],
+        "items": [
+          "A lamp with a full tank, and a spare wick wrapped in waxed paper so that it stays dry.",
+          "The spare key",
+          "A coil of thin line"
+        ]
+      }
+    },
+    {
+      "id": "hebrew-names",
+      "file": "files/hebrew-names.pdf",
+      "why": "Names in English and numbers inside Hebrew keep their own order, and brackets still face each other.",
+      "expect": {
+        "paragraphs": [
+          "הספר הזה (והוא לא היחיד) נמכר גם באתר של Old Harbour Books, ושם הוא זול יותר.",
+          "את המפה אפשר להוריד מ-Harbour Map Store, או לבקש אותה בדואר.",
+          "המכשיר הישן (Tide Clock 12) עובד גם היום, אבל Tide Clock (Model B) כבר לא נמכר.",
+          "בשנת 1948 היו כאן 12, 14 או 16 סירות, ולכל אחת היה שם.",
+          "Printed by HARBOUR PRESS INC. in the old town.",
+          "ויאמר הזקן כי הים היה אז שקט יותר, וכי הדגים היו גדולים יותר, ואיש לא התווכח איתו."
+        ],
+        "dir": "rtl"
+      }
+    },
+    {
+      "id": "counted-terms",
+      "file": "files/counted-terms.pdf",
+      "why": "Numbers that belong to the words after them are words of the text, even when they count up line by line.",
+      "expect": {
+        "paragraphs": [
+          "What the ferryman does depends on how many passengers are waiting when the bell is rung.",
+          "0 passengers. The ferry stays where it is, and the bell is not answered.",
+          "1 passenger. The small boat is sent, unless the wind is from the north.",
+          "2 passengers. The small boat is sent, and one of them is asked to row.",
+          "3 passengers. The ferry is sent, and it leaves again as soon as it is full.",
+          "4 passengers. The ferry is sent at once, and nobody is asked to row."
+        ]
+      }
+    },
+    {
+      "id": "hebrew-points",
+      "file": "files/hebrew-points.pdf",
+      "why": "Hebrew's points stay on the letters they were put on.",
+      "expect": {
+        "paragraphs": [
+          "בְּרֵאשִׁית בָּרָא אֱלֹהִים אֵת הַשָּׁמַיִם וְאֵת הָאָרֶץ.",
+          "וַיֹּאמֶר אֱלֹהִים יְהִי אוֹר וַיְהִי אוֹר."
+        ],
+        "dir": "rtl"
+      }
+    },
+    {
+      "id": "arabic",
+      "file": "files/arabic.pdf",
+      "why": "Arabic is read right to left, with its marks on their letters and its brackets facing each other.",
+      "expect": {
+        "paragraphs": [
+          "كان القارب الصغير (وهو أقدم من البيت) لا يزال يُستعمل كل يوم.",
+          "يُرجى ترك المفتاح عند الباب، فالبحّارة يعودون بعد الساعة 10 مساءً.",
+          "اشترى الخريطة من متجر Harbour Maps ولم يخبر أحدًا."
+        ],
+        "dir": "rtl"
+      }
+    },
+    {
+      "id": "arabic-voweled",
+      "file": "files/arabic-voweled.pdf",
+      "why": "Arabic with all its vowels, as in books for children: the font draws two marks as one sign, which must part no word.",
+      "expect": {
+        "paragraphs": [
+          "كَانَ البَيْتُ هَادِئًا، وَكَانَتِ السَّاعَةُ تَدُقُّ فِي الطَّابِقِ العُلْوِيِّ.",
+          "جَلَسَ الحَارِسُ قُرْبَ النَّافِذَةِ يَنْتَظِرُ السَّفِينَةَ الأَخِيرَةَ."
+        ],
+        "dir": "rtl"
+      }
+    },
+    {
+      "id": "verse-short",
+      "file": "files/verse-short.pdf",
+      "why": "Four lines of a song are four lines, though the first of them is the longest.",
+      "expect": {
+        "paragraphs": [
+          "The keeper had only one song, and he sang it every night as he climbed the stairs to the lamp:",
+          "The boats are gone, the boats are gone,",
+          "And nobody will say",
+          "Where all the oars were left to lie",
+          "Or who has gone away.",
+          "Nobody in the town had ever heard the rest of it, and he never told them whether there was any."
+        ]
+      }
+    },
+    {
+      "id": "dedication",
+      "file": "files/dedication.pdf",
+      "why": "A few small words alone on a page are not the end of the page before.",
+      "expect": {
+        "paragraphs": [
+          "This is a story, and the harbour in it is not on any map. Nobody in it ever lived, and none of the boats ever sailed.",
+          "for my sister, who can row",
+          "The harbour was quiet that year, and nobody could say why the boats had stopped coming in with the tide.",
+          "The keeper lit the lamp all the same."
+        ]
+      }
+    },
+    {
+      "id": "title-two-lines",
+      "file": "files/title-two-lines.pdf",
+      "why": "A chapter's name set over two lines, in the middle of the page, is one name.",
+      "expect": {
+        "headings": [
+          "THE LAMP AND THE TIDE",
+          "WHAT TO DO? A PLAN"
+        ],
+        "paragraphs": [
+          "The harbour was quiet that year, and nobody could say why the boats had stopped coming in with the tide.",
+          "The keeper lit the lamp all the same, and he sat under it with a book that he never opened, until the clock in the town struck four.",
+          "In the morning there was one boat on the sand, with nobody in it and nothing to say whose it was.",
+          "The town met in the net loft, because it was the only room that would hold everyone, and nobody agreed about anything.",
+          "It was decided to leave the boat where it was until somebody asked for it, and to feed the cat that had come with it.",
+          "Nobody ever asked for the boat, and the cat stayed."
+        ]
+      }
+    },
+    {
+      "id": "portuguese",
+      "file": "files/portuguese.pdf",
+      "why": "Portuguese keeps its accents, its lines of speech and the hyphens inside its verbs.",
+      "expect": {
+        "headings": [
+          "Capítulo 1"
+        ],
+        "paragraphs": [
+          "O farol ficava no fim da praia, e ninguém se lembrava de quem o tinha construído nem de quando a luz se apagara pela última vez.",
+          "— Onde está o quarto remo? — perguntou a irmã, sem levantar os olhos da rede.",
+          "— Nunca houve um quarto remo — respondeu ele. — Conta outra vez, se não acreditas em mim.",
+          "Ela contou-os de novo, devagar, e pôs a mão no ombro dele. Lembrar-se-ia daquela manhã durante muitos anos, embora não soubesse porquê.",
+          "Depois a maré subiu, e os dois puxaram o barco para cima da areia antes que a água o levasse."
+        ]
+      }
+    },
+    {
+      "id": "italian",
+      "file": "files/italian.pdf",
+      "why": "Italian keeps its apostrophes, its accents and its talk between « », long words cut at line ends.",
+      "expect": {
+        "headings": [
+          "Capitolo 1"
+        ],
+        "paragraphs": [
+          "Il guardiano del faro abitava con la famiglia in una casetta bassissima accanto alla fortificazione, e d’inverno le tempeste scuotevano le finestre così violentemente che nessuno riusciva a dormire.",
+          "«Dov’è il quarto remo?» domandò la sorella, senza alzare gli occhi dalla rete.",
+          "«Non c’è mai stato un quarto remo» rispose lui. «Contali un’altra volta, se non mi credi.»",
+          "Lei li contò di nuovo, lentamente, e gli mise una mano sulla spalla. Dell’imbarcazione non parlarono più, perché l’acqua cominciava già a salire.",
+          "Poi tirarono la barca sulla sabbia, più su dell’ultima riga d’alghe."
+        ]
+      }
+    },
+    {
+      "id": "dutch",
+      "file": "files/dutch.pdf",
+      "why": "Dutch, with words that start with an apostrophe, its low and high quotes, and long words cut at line ends.",
+      "expect": {
+        "headings": [
+          "Hoofdstuk 1"
+        ],
+        "paragraphs": [
+          "De vuurtorenwachter woonde met zijn familie in een laag huisje vlak naast de vestingmuur, en ’s winters rammelden de vensterluiken zo verschrikkelijk dat niemand kon slapen.",
+          "‘Waar is de vierde roeiriem?’ vroeg zijn zus, zonder van het visnet op te kijken.",
+          "‘Er is nooit een vierde geweest,’ zei hij. ‘Tel ze nog maar eens, als je me niet gelooft.’",
+          "’s Avonds telde zij ze opnieuw, heel langzaam, en legde een hand op zijn schouder. Over de overtochtvergunning werd die week niet meer gesproken.",
+          "Daarna trokken ze samen de boot het strand op, voordat het vloedwater hem kon meenemen."
+        ]
+      }
+    },
+    {
+      "id": "polish",
+      "file": "files/polish.pdf",
+      "why": "Polish keeps its letters, and its talk is opened by a dash.",
+      "expect": {
+        "headings": [
+          "Rozdział 1"
+        ],
+        "paragraphs": [
+          "Latarnik mieszkał z rodziną w niskim domku tuż obok murów obronnych, a zimowe burze potrząsały okiennicami tak gwałtownie, że nikt nie mógł zasnąć.",
+          "— Gdzie jest czwarte wiosło? — zapytała siostra, nie podnosząc wzroku znad sieci.",
+          "— Nigdy nie było czwartego wiosła — odpowiedział. — Policz jeszcze raz, jeżeli mi nie wierzysz.",
+          "Policzyła je ponownie, bardzo powoli, i położyła mu rękę na ramieniu. O pozwoleniu na przeprawę przez cieśninę nie rozmawiali już tego tygodnia.",
+          "Potem wciągnęli łódkę na piasek, zanim przypływ zdążył ją zabrać."
+        ]
+      }
+    },
+    {
+      "id": "swedish",
+      "file": "files/swedish.pdf",
+      "why": "Swedish, its talk opened by a short dash, with long words cut at line ends.",
+      "expect": {
+        "headings": [
+          "Kapitel 1"
+        ],
+        "paragraphs": [
+          "Fyrvaktaren bodde med sin familj i ett lågt hus alldeles intill befästningsmuren, och vinterstormarna skakade fönsterluckorna så våldsamt att ingen kunde sova.",
+          "– Var är den fjärde åran? frågade systern utan att lyfta blicken från nätet.",
+          "– Det har aldrig funnits någon fjärde åra, svarade han. Räkna dem en gång till, om du inte tror mig.",
+          "Hon räknade dem på nytt, mycket långsamt, och lade handen på hans axel. Om överfartstillståndet talade de inte mer den veckan.",
+          "Sedan drog de upp båten på sanden innan tidvattnet hann ta den."
+        ]
+      }
+    },
+    {
+      "id": "norwegian",
+      "file": "files/norwegian.pdf",
+      "why": "Norwegian, its talk between « », with long words cut at line ends.",
+      "expect": {
+        "headings": [
+          "Kapittel 1"
+        ],
+        "paragraphs": [
+          "Fyrvokteren bodde med familien sin i et lavt hus like ved siden av festningsmuren, og vinterstormene ristet vindusskoddene så voldsomt at ingen fikk sove.",
+          "«Hvor er den fjerde åren?» spurte søsteren uten å løfte blikket fra garnet.",
+          "«Det har aldri vært noen fjerde åre», svarte han. «Tell dem en gang til, hvis du ikke tror meg.»",
+          "Hun telte dem på nytt, ganske langsomt, og la hånden på skulderen hans. Overfartstillatelsen snakket de ikke mer om den uken.",
+          "Så dro de båten opp på sanden før tidevannet rakk å ta den."
+        ]
+      }
+    },
+    {
+      "id": "finnish",
+      "file": "files/finnish.pdf",
+      "why": "Finnish, whose quotes look the same at both ends, with very long words cut at line ends.",
+      "expect": {
+        "headings": [
+          "Luku 1"
+        ],
+        "paragraphs": [
+          "Majakanvartija asui perheineen matalassa talossa aivan linnoitusmuurin vieressä, ja talvimyrskyt ravistelivat ikkunaluukkuja niin voimakkaasti, ettei kukaan saanut nukutuksi.",
+          "”Missä neljäs airo on?” kysyi sisar nostamatta katsettaan verkosta.",
+          "”Neljättä airoa ei ole koskaan ollutkaan”, hän vastasi. ”Laske ne uudestaan, jos et usko minua.”",
+          "Sisar laski ne vielä kerran, hyvin hitaasti, ja pani kätensä veljensä olkapäälle. Ylityslupahakemuksesta ei sillä viikolla enää puhuttu.",
+          "Sitten he vetivät veneen hiekalle, ennen kuin nousuvesi ehti viedä sen."
+        ]
+      }
+    },
+    {
+      "id": "korean",
+      "file": "files/korean.pdf",
+      "why": "A Mac's Korean font has a space with no name, so its words are parted by a letter nobody knows.",
+      "expect": {
+        "headings": [
+          "제1장"
+        ],
+        "paragraphs": [
+          "등대지기는 식구들과 함께 성벽 바로 옆의 낮은 집에서 살았고, 겨울이면 폭풍이 덧문을 어찌나 세게 흔드는지 아무도 잠을 이루지 못했다.",
+          "“네 번째 노는 어디 있어?” 누나가 그물에서 눈을 떼지 않고 물었다.",
+          "“네 번째 노는 처음부터 없었어.” 그가 대답했다. “못 믿겠으면 다시 세어 봐.”",
+          "누나는 아주 천천히 다시 세어 보고는 그의 어깨에 손을 얹었다. 그 주에는 건널 배 이야기를 더 꺼내지 않았다.",
+          "그러고 나서 두 사람은 밀물이 배를 가져가기 전에 모래 위로 끌어 올렸다."
+        ]
+      }
+    },
+    {
+      "id": "hindi",
+      "file": "files/hindi.pdf",
+      "why": "Printed by Chrome, whose Hindi letters are named only in a list pdf.js doesn't read: too many are unknown, so it stays as its pages.",
+      "expect": {
+        "readable": false
+      }
+    },
+    {
+      "id": "hindi-drawn",
+      "file": "files/hindi-drawn.pdf",
+      "why": "A Mac writes Hindi in the order it's drawn: the short i before its letters, the r after them, a dot back over its letter.",
+      "expect": {
+        "paragraphs": [
+          "दीपघर का रखवाला हर शाम बत्ती जलाता था और समुद्र की शर्तों के अधीन रहता था। किसी ने उसे कंधे पर हाथ रखकर यह निर्धारित काम दिया था, इसलिए वह रविवार को भी बिना शिकायत के आता था।"
+        ]
+      }
+    },
+    {
+      "id": "numbered-lessons",
+      "file": "files/numbered-lessons.pdf",
+      "why": "One lesson a page, each under a big name whose number counts up as the pages do: it is a heading, not a page number.",
+      "expect": {
+        "headings": [
+          "1. Be Patient",
+          "2. Speak Kindly",
+          "3. Rest Well",
+          "4. Give Freely"
+        ],
+        "paragraphs": [
+          "The kettle boils when it is ready and not when you are. Sit down, look out of the window, and let the morning come up over the sheds.",
+          "You will find that most of what you were in a hurry for has been done by the time you stand up again.",
+          "A word said gently at the gate is worth ten shouted across the yard. The dog knows it, and so does the postman.",
+          "If you cannot find the gentle word, admire the weather until you can.",
+          "Put the tools away clean and leave the last row for tomorrow. The beans will not notice.",
+          "A bed made in the morning is a present to the person who comes home tired at night.",
+          "Plant more than you need and leave a basket by the road. Somebody will need it more than the frost does.",
+          "Never count what was taken from the basket. Count the times it came back with eggs in it."
+        ]
+      }
+    },
+    {
+      "id": "play",
+      "file": "files/play.pdf",
+      "why": "A play whose pages open with a speaker’s name: a name said on page after page is no running title when it is said in the middle of them too.",
+      "expect": {
+        "paragraphsInclude": [
+          "You said the boat would be here by noon, and the sun has gone behind the chapel.",
+          "I said it would be here by noon if the wind held. I never spoke for the wind.",
+          "Then speak for the soup, which has been off the fire for an hour and is good for nothing now but the cat.",
+          "The cat has been fed. She told me so herself, at some length, before you came in.",
+          "Listen. That is an oar against the wall, or else it is the shutter again.",
+          "It is the shutter. It has been the shutter every night since you mended it.",
+          "A mended shutter ought to be allowed a little noise, to show that it is grateful.",
+          "Then let it be grateful on somebody else’s house, and go down and look at the water.",
+          "Well? You have the face of a man who has seen a lamp and does not want to say so.",
+          "There is a lamp. It is a long way out and it is not moving as a boat moves.",
+          "Then it is a star, and you have come up forty steps to tell me that there are stars.",
+          "I have come up forty steps for my coat. Stars do not swing from side to side.",
+          "Hold the light higher. They will see the steps and think well of us.",
+          "They will see the soup and think again, but they are welcome to it all the same.",
+          "That is the kindest thing you have said since Tuesday, and I shall repeat it to them.",
+          "Repeat it to the shutter. I am going down to put the pot back on the fire."
+        ]
+      }
+    },
+    {
+      "id": "plain-chapter-names",
+      "file": "files/plain-chapter-names.pdf",
+      "why": "“Chapter 2” no bigger than the text at the top of its page is the chapter’s name, not a running title.",
+      "expect": {
+        "headings": [
+          "Chapter 1",
+          "Chapter 2",
+          "Chapter 3"
+        ],
+        "chapters": [
+          "Chapter 1",
+          "Chapter 2",
+          "Chapter 3"
+        ],
+        "paragraphs": [
+          "The ferry had stopped running by the time I came to live on the quay, and its bell hung in the porch of the inn, where it was rung for dinner.",
+          "People still spoke of crossing over, though what they meant was the long walk round by the bridge.",
+          "I made that walk every day for a year, and I never once met anybody who was glad to see the other side.",
+          "In the spring a man came with a flat boat and a pole, and put up a board with his prices on it.",
+          "He carried hens for nothing, on the ground that they were good company, and charged double for anyone who whistled.",
+          "By June there was a queue. By August there was a second man, with a second boat, and they did not speak.",
+          "It was the hens that made peace between them. One evening nine of them got out of a crate in the middle of the river.",
+          "Both men went in after them with their boots on, and both came up holding the same hen.",
+          "They have run the one ferry between them ever since, and the bell is back on its post."
+        ]
+      }
+    },
+    {
+      "id": "line-over-picture",
+      "file": "files/line-over-picture.pdf",
+      "why": "A paragraph’s short last line right over a picture is the paragraph’s, not a label of the picture.",
+      "expect": {
+        "figures": {
+          "count": 1
+        },
+        "paragraphsInclude": [
+          "The council met in March and agreed that the old pier should be closed until the builders had been to look at it, which they did.",
+          "The work began in June and went on for the whole of that summer, with the band moved to the park and the gulls left in charge of the turnstiles."
+        ]
+      }
+    },
+    {
+      "id": "scanned-letter",
+      "file": "files/scanned-letter.pdf",
+      "why": "A scanned letter of a few short parts keeps them all: words said once are not specks.",
+      "expect": {
+        "plain": false,
+        "readable": true,
+        "paragraphsInclude": [
+          "4 May 1998",
+          "Dear Mrs. Bennet,",
+          "Your order was sent on Monday.",
+          "Total due: 45 dollars.",
+          "Yours sincerely,",
+          "John Smith"
+        ],
+        "never": [
+          "3TJ?VJ"
+        ]
+      }
+    }
+  ]
+}

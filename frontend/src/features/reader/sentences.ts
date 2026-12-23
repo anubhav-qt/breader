@@ -164,7 +164,6 @@ export function sentencesIn(text: string, from: number, lang?: string): Array<[n
     if (rules.goesOn && followedOn(text, m.index, end)) continue;
     push(start, end);
     start = end;
-    if (end >= text.length) break;
   }
   if (start < text.length) push(start, text.length);
   return out;

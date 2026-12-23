@@ -241,7 +241,7 @@ export function uncountOpens() {
  * marker ends with it open, and past MOST_OPENS the book is set aside: a file that ends the marker
  * would otherwise be the first it opens each time it starts, and no other book would get its turn.
  */
-async function opening<T>(b: QueueBook, open: () => Promise<T>): Promise<T> {
+export async function opening<T>(b: QueueBook, open: () => Promise<T>): Promise<T> {
   const file = opensFile(b.key);
   const before: Opens = existsSync(file) ? readJson<Opens>(file) : { times: 0 };
   if (before.times >= MOST_OPENS) throw new Error(`It can’t be opened, so it’s set aside. ${before.why ?? 'The marker ended each time it was open.'}`);

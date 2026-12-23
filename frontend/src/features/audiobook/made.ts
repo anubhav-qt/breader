@@ -10,8 +10,8 @@ import type { Mode } from './speed';
  * need. Apart from the making itself (audiobooks.ts), which loads only when it's wanted.
  */
 
-/** Books made of words: a PDF's pages and a manga's pictures aren't read this way yet. */
-export const AUDIOBOOK_FORMATS: Format[] = ['EPUB', 'TXT', 'MD', 'Text'];
+/** Books made of words: a manga's pictures aren't read this way. A PDF with no words to read says so (plan.ts). */
+export const AUDIOBOOK_FORMATS: Format[] = ['EPUB', 'PDF', 'TXT', 'MD', 'Text'];
 /** Every engine a book may have been made with, to listen to. */
 export const ENGINES: Engine[] = ['phonon', 'piper', 'kokoro'];
 /** The one that makes them now (ADR 0005). */

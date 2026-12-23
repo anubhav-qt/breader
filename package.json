@@ -16,9 +16,10 @@
     "eval:adult": "tsx evals/adult/run.ts",
     "eval:series": "tsx evals/series/run.ts",
     "eval:speakers": "tsx evals/speakers/run.ts",
+    "eval:pdf": "tsx evals/pdf/run.ts",
     "lint": "eslint . && npm run lint -w frontend",
     "typecheck": "npm run typecheck -w shared -w server && npm run typecheck:ai && npm run build -w frontend",
-    "typecheck:ai": "npm --prefix ai run typecheck && tsc -p evals/voice && tsc -p evals && tsc -p e2e"
+    "typecheck:ai": "npm --prefix ai run typecheck && tsc -p evals/voice && tsc -p evals/pdf && tsc -p evals && tsc -p e2e"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

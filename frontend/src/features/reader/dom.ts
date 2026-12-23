@@ -13,6 +13,9 @@ export function collectBlocks(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(BLOCKS)).filter((el) => !el.querySelector(INNER));
 }
 
+/** Whether a block is shown but not read aloud: a PDF's footnotes, at the end of their chapter (books/pdf/book.ts). */
+export const isQuiet = (el: Element) => !!el.closest('[data-quiet]');
+
 /** A picture Immersive stops at, and the block it's in, or else the last one before it (-1: none). */
 export interface Pic {
   el: Element;

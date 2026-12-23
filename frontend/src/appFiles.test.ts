@@ -28,6 +28,8 @@ const BUILD = bundleOf([
   asset('assets/tts.worker-1.js'),
   asset('assets/Libron-1.woff2'),
   asset('assets/main-1.js.map'),
+  asset('assets/UniJIS-UTF16-H-1.bcmap'),
+  asset('assets/FoxitSymbol-1.pfb'),
   asset('index.html'),
 ]);
 

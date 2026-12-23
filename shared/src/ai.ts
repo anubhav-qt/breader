@@ -54,6 +54,13 @@ const AiMusic = z.strictObject({
 /** Each chapter's block count and text hash ("count:fnv1a"), to tell the app parsed the same text. */
 const Sections = z.array(z.string().regex(/^\d+:[0-9a-f]{8}$/));
 
+/**
+ * A PDF's chapters are read off its pages, and readers' places in one are kept by page: which way of
+ * reading it these are from (READING, frontend/src/books/pdf/book.ts), and each page's first paragraph.
+ */
+const AiPdf = z.strictObject({ reading: N, pages: z.array(z.tuple([N, N])) });
+export type AiPdf = z.infer<typeof AiPdf>;
+
 export const AiFile = z.strictObject({
   v: z.literal(1),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -66,6 +73,8 @@ export const AiFile = z.strictObject({
   by: z.string().min(1).max(200),
   /** Each chapter's block count and text hash ("count:fnv1a"), to tell the app parsed the same text. */
   sections: Sections,
+  /** Only a PDF's, and none for one marked when each page was a single paragraph. */
+  pdf: AiPdf.optional(),
   revisit: z.strictObject({ people: z.array(AiEntry), places: z.array(AiEntry), terms: z.array(AiEntry) }),
   voices: z.strictObject({
     cast: z.array(z.strictObject({
@@ -154,6 +163,7 @@ export function aiProblems(f: AiFile): string[] {
     if (s < last[0] || (s === last[0] && (b < last[1] || (b === last[1] && start < last[2])))) out.push(`a line at ${where(s, b)} is out of order`);
     last = [s, b, end];
   }
+  for (const [s, b] of f.pdf?.pages ?? []) if (!real(s, b)) out.push(`a page starts at ${where(s, b)}, which isn’t a paragraph`);
   if (f.music) out.push(...musicProblems(f.music, real));
   return out;
 }

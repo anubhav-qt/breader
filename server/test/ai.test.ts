@@ -72,6 +72,42 @@ describe('ai notes', () => {
     expect(again.body.people.map((p: { name: string }) => p.name)).toEqual(['Anna', 'Tomas', 'Mara']);
   });
 
+  it('cuts a PDF’s notes and cast at the page read to, and no further', async () => {
+    const { b, a, sha256 } = await reader();
+    // Three pages: from the start, from the stranger’s arrival, and from the middle of chapter 2.
+    await notes(sha256, { format: 'PDF', pdf: { reading: 1, pages: [[0, 0], [0, 6], [1, 6]] } });
+    const upTo = async (page: number, block: number) => {
+      await readTo(b, a.id, mark(page, block, 0.1 + page / 10 + block / 1000));
+      const revisit = (await b.get(`/v1/books/${a.id}/revisit`)).body;
+      const cast = (await b.get(`/v1/books/${a.id}/cast`)).body;
+      expect(cast.upTo).toEqual(revisit.upTo);
+      return { at: revisit.upTo, said: JSON.stringify([revisit.people, cast.people]) };
+    };
+
+    // The second page is read as far as its first paragraph: chapter 1, not the page's number.
+    const early = await upTo(1, 0);
+    expect(early.at).toEqual([0, 6]);
+    expect(early.said).toContain('the stranger');
+    for (const later of ['Anna', 'Tomas', 'Mara']) expect(early.said).not.toContain(later);
+
+    // Further down that page than it goes: held where the next one starts.
+    const held = await upTo(1, 40);
+    expect(held.at).toEqual([1, 6]);
+    expect(held.said).toContain('Tomas');
+    expect(held.said).not.toContain('Mara');
+  });
+
+  it('cuts by page once a PDF’s file is moved onto paragraphs', async () => {
+    const { b, a, sha256 } = await reader();
+    const f = await notes(sha256, { format: 'PDF' });
+    await readTo(b, a.id, mark(1, 0, 0.3));
+    expect((await b.get(`/v1/books/${a.id}/revisit`)).body.upTo).toEqual([1, 0]);
+
+    const moved = { ...f, pdf: { reading: 1, pages: [[0, 0], [0, 6]] } };
+    await primary.pool.query('UPDATE ai_notes SET data = $2 WHERE sha256 = $1', [sha256, JSON.stringify(moved)]);
+    expect((await b.get(`/v1/books/${a.id}/revisit`)).body.upTo).toEqual([0, 6]);
+  });
+
   it('hands over voice marks with no names in them', async () => {
     const { b, a, sha256 } = await reader();
     await notes(sha256);

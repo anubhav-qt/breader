@@ -30,7 +30,8 @@ How many cores it gets: [servers.md](servers.md).
 
 - Every voice is Phonon (ADR 0005, `docs/adr/0005-phonon-voices.md`, `shared/src/speech.ts`), WebAssembly on one
   thread, the same code on devices and in the engine; letting go of it ends its worker.
-- Each clip's first 30 ms fade in (`softStart`): Phonon starts every clip with a small click.
+- Each clip's first 30 ms fade in (`softStart`): Phonon starts every clip with a small click. A voice already speaking by
+  then (the ten newer languages) fades in over 10 ms, so its first letter stays whole.
 - English is Phonon 31M: 37 voices, the list shows 25 readers, the 12 character voices are for the AI cast.
 - 14 more languages (`LANGS`, `shared/src/voices.ts`) are Phonon 40m, a model each, 123 readers (ADR 0006,
   `docs/adr/0006-book-languages.md`). The language picks the model, never the country (`langFor`): Portugal's and
@@ -45,6 +46,8 @@ How many cores it gets: [servers.md](servers.md).
   audiobook length goes by it.
 - Every voice choice is kept per language (`voice/prefs.ts`).
 - Models come from R2 `breader-models` (`infra/models.mjs`). No uploads.
+- A new `phonon-tts` changes only its small runtime (`RUNTIME`, `voice/catalog.ts`), never the models. A device fetches it
+  by itself, with no download asked about (`missingAll`, `voice/speaker.ts`).
 - The player sets the speed.
 
 The voices of the AI's cast are picked by the marker: [ai-marker.md](ai-marker.md).
@@ -58,8 +61,8 @@ The voices of the AI's cast are picked by the marker: [ai-marker.md](ai-marker.m
   words), the app asks the reader, kept on that device (`chrome/AskLanguage.tsx`); they change it in Read aloud's
   Language step or the book's ⋯ (`langByHand`, `gallery/LanguageField.tsx`).
 - Play waits 20 s for a book's language at most, then asks (`voice/lang.ts`).
-- A PDF reads in Normal only and its reader never names Immersive (its pages are drawn: `setCanLight`,
-  `voice/prefs.ts`; TODO.md).
+- A PDF reads as other books do, as text or lit on its printed pages. One with no words to read never names Immersive
+  (`setCanLight`, `voice/prefs.ts`), and can't be made an audiobook (`NO_WORDS`, `audiobook/plan.ts`).
 
 ## The voice eval
 

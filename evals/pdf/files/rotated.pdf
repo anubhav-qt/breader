@@ -1,0 +1,62 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 504] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<<  /Length 272 >>
+stream
+BT /F1 11 Tf 0.400 Tw 1 0 0 1 58 444 Tm (The first page of this leaflet was made in the ordinary) Tj ET
+BT /F1 11 Tf 1.220 Tw 1 0 0 1 40 429 Tm (way, upright, and it reads from the top to the bottom as) Tj ET
+BT /F1 11 Tf 0.000 Tw 1 0 0 1 40 414 Tm (any page does.) Tj ET
+
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 504 360] /Rotate 90 /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<<  /Length 268 >>
+stream
+BT /F1 11 Tf 1.191 Tw 0 1 -1 0 60 58 Tm (The second page was stored on its side and carries) Tj ET
+BT /F1 11 Tf 0.271 Tw 0 1 -1 0 75 40 Tm (an instruction to turn it, which every reader obeys without) Tj ET
+BT /F1 11 Tf 0.000 Tw 0 1 -1 0 90 40 Tm (being asked.) Tj ET
+
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 504] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<<  /Length 186 >>
+stream
+BT /F1 11 Tf 5.311 Tw 1 0 0 1 58 444 Tm (The third page is upright again, and the three) Tj ET
+BT /F1 11 Tf 0.000 Tw 1 0 0 1 40 429 Tm (together should read as one short leaflet.) Tj ET
+
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000350 00000 n 
+0000000674 00000 n 
+0000000811 00000 n 
+0000001131 00000 n 
+0000001257 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1495
+%%EOF

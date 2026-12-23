@@ -18,7 +18,7 @@ A reading app: books, manga, voices. Free to run ($0 hosting, one domain).
 - `manga-search.md`: Browse's search, a series' kind, which copies are one series, the catalogue's routes.
 - `manga-reading.md`: the walk, the best copy, a copy that's down, Coloured, pages in R2, downloads.
 - `manga-sources.md`: readers' own sources, the store, trials, daily checks, the Sources picker.
-- `reader.md`: opening a book, loaders, the notes over the page, keyboard shortcuts.
+- `reader.md`: opening a book, PDFs (`docs/pdf-reading.md`), loaders, the notes over the page, keyboard shortcuts.
 - `voices-and-panels.md`: reading aloud, a book's language, the engine, the voice eval, audiobooks, panels.
 - `library.md`: Recent's heroes, the shelves, covers, 18+.
 - `shared-and-public.md`: shared libraries, the public feed, copies and asks, Add to.

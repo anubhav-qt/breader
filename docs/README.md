@@ -41,6 +41,7 @@ How each part works today. Read the one you're about to change, and update it wi
 - [new-reader-audit.md](new-reader-audit.md): what a first visit finds, and how to test one.
 - [evals.md](evals.md): the golden sets, and how to run one.
 - [voice-eval.md](voice-eval.md): the golden set for reading aloud.
+- [pdf-reading.md](pdf-reading.md): how a PDF is read as text, and its golden set.
 - [voice-natural-research.md](voice-natural-research.md): making Phonon read more naturally.
 
 ## Big decisions (ADRs)

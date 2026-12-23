@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>code</title>
+<link rel="stylesheet" href="page.css">
+<body>
+<div class="page">
+<div class="body spaced">
+<p>The function below walks a list once and keeps the largest value it has seen so far.</p>
+<pre>def largest(values):
+    best = None
+    for value in values:
+        if best is None:
+            best = value
+        elif value &gt; best:
+            best = value
+    return best</pre>
+<p>An empty list gives back nothing at all, which is usually what the caller wants.</p>
+</div>
+</div>
+</body>
+</html>

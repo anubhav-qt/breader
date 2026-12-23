@@ -264,9 +264,26 @@ label.clbl { display: block; }
 .fv-flow .ph-author { font: var(--ui-w) 13px/1.4 var(--ui); color: var(--r-mu); margin: -0.2em 0 1.4em; }
 .fv-flow .ph-note { font: var(--ui-w) 12.5px/1.6 var(--ui); color: var(--r-mu); margin-top: 2em; text-indent: 0 !important; }
 
+/* A PDF's text (books/pdf/book.ts): a chapter's name over two lines, lines set in the middle, numbered
+   points with their numbers hung out, note marks drawn from an attribute so they aren't among the
+   words, and the notes themselves small at the chapter's end. */
+.fv-flow h1 + h1 { margin-top: -0.2em; }
+.fv-flow [data-mid] { text-align: center; }
+.fv-flow sup[data-mark]::before { content: attr(data-mark); }
+.fv-flow aside[data-quiet] { margin-top: 2em; padding-top: 1em; border-top: 1px solid var(--r-line); font-size: 0.82em; color: var(--r-mu); }
+.fv-flow figure { margin: 1.2em 0; break-inside: avoid; }
+.fv-flow figure img { margin: 0 auto; }
+.fv-flow figcaption { margin-top: 0.6em; font-size: 0.82em; line-height: 1.35; color: var(--r-mu); text-align: center; }
+/* Parts of its pages, in the theme's colours as its pages are. */
+.fv-flow img[data-cut] { filter: var(--r-pdf); }
+.fv-flow img[data-cut][data-photo] { filter: var(--r-pdf-pics); }
+.fv-flow img[data-cut]:not([src]) { visibility: hidden; }
+
 /* Book style: indents, centred chapter heads, a drop cap. Modern: spaced paragraphs, left heads. */
 .st-book .fv-flow p + p { text-indent: 1.5em; }
 .st-book .fv-flow h1, .st-book .fv-flow h2, .st-book .fv-flow h3 { text-align: center; }
+.rd .fv-flow p[data-item] { margin-inline-start: 1.6em; text-indent: -1.6em; }
+.rd .fv-flow [data-mid] { text-indent: 0; }
 /* A placeholder's author line isn't prose, so it never takes the drop cap; nor does a number (books/bigLetter.ts). */
 .st-book .fv-flow :is(h1, h2) + p:not(.ph-author, [data-plain])::first-letter { -webkit-initial-letter: 2; initial-letter: 2; font-weight: var(--rws); margin-right: 0.08em; }
 .st-modern .fv-flow p { margin-bottom: 0.8em; }
@@ -312,14 +329,34 @@ label.clbl { display: block; }
 .pdfv { position: absolute; inset: 0; }
 /* Between the lines of controls, as a book's pages are, so none of a page sits under them. */
 .pdf-page { position: absolute; top: 72px; bottom: calc(var(--foot, 76px) + 8px); left: var(--pg-x, 48px); right: var(--pg-x, 48px); display: grid; place-items: center; }
-.pdf-page canvas, .pdf-slot canvas { grid-area: 1 / 1; filter: var(--r-pdf); box-shadow: 0 0 0 1px var(--r-line), 0 18px 40px -24px var(--r-shadow); border-radius: 2px; background: #fff; }
-/* Pictures, redrawn over the page so dark themes don't turn photos into negatives. */
-.pdf-page .pdf-pics, .pdf-slot .pdf-pics { z-index: 1; filter: var(--r-pdf-pics); box-shadow: none; background: none; pointer-events: none; }
+.pdf-page canvas, .pdf-slot canvas { grid-area: 1 / 1; filter: var(--r-pdf); border-radius: 2px; background: #fff; }
+/* Pictures, redrawn over the page so dark themes don't turn photos into negatives, nor its shadow. */
+.pdf-page .pdf-pics, .pdf-slot .pdf-pics { z-index: 1; filter: var(--r-pdf-pics); box-shadow: 0 0 0 1px var(--r-line), 0 18px 40px -24px var(--r-shadow); background: none; pointer-events: none; }
+/* What lights words on a page (pdfLight.ts). Ink turns the book's colour under its shape and paper stays
+   as it is: light pages take the lighter of the two, dark ones the darker. In Immersive a sheet of
+   the paper's own colour dims all but the sentence, under the pictures. */
+.pdf-page, .pdf-slot { isolation: isolate; }
+.pdf-over { grid-area: 1 / 1; z-index: 2; pointer-events: none; }
+.pdf-paper { z-index: 0; filter: var(--r-pdf); opacity: 0; transition: opacity 600ms ease; }
+.pdf-paper path { fill: var(--paper, #fff); }
+.pdf-ink { mix-blend-mode: var(--r-pdf-ink); }
+.pdf-ink path { fill: var(--lit, var(--book-mark)); }
+.pdf-ink .is-said { fill: none; }
+.pdf-over .is-found { fill: color-mix(in srgb, var(--book) 22%, transparent); transition: opacity 900ms ease; }
+.pdf-ink .is-found { fill: var(--book-mark); }
+.pdfv.is-found .pdf-over .is-found { opacity: 0; }
+.pdf-over:has(.is-numbers) { overflow: visible; }
+.pdf-over .is-numbers { font-family: var(--ui); font-weight: var(--ui-w-strong); letter-spacing: 0.06em; fill: var(--book-mark); }
+.rd.is-immersed .pdf-paper { opacity: 0.68; }
+.rd.is-immersed .pdf-ink .is-sentence { fill: none; }
+.rd.is-immersed .pdf-ink .is-said { fill: var(--lit); }
+.rd.is-immersed:not(.is-aloud) .pdfv { cursor: pointer; }
 /* A scan's paper is grey and its print soft: sharper, the paper whiter and the print darker. Set per book. */
 .pdfv.is-sharp .pdf-page, .pdfv.is-sharp .pdf-slot { filter: contrast(1.35) brightness(1.06); }
 .pdf-scroll { position: absolute; inset: 0; overflow-y: auto; padding: 48px 0; display: flex; flex-direction: column; align-items: center; gap: min(24px, var(--pg-x, 24px)); }
 .pdf-slot { flex: none; display: grid; place-items: center; }
 .pdfv .fv-zone { width: calc(50% - var(--vw, 600px) / 2 + 60px); }
+.rd.is-immersed .pdfv .fv-zone { width: max(44px, calc(50% - var(--vw, 600px) / 2)); }
 
 /* Manga (MangaView.tsx). Pictures as they are, never inverted by a dark theme. Pages can be
    pinched to zoom, so the browser keeps its touches; but a sideways swipe turns the page, never

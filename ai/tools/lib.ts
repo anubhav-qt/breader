@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AiPdf } from '../../shared/src/ai.ts';
 import type { Style } from './quotes.ts';
 
 /*
@@ -111,6 +112,8 @@ export interface Book {
   words: number;
   style: Style;
   sections: Section[];
+  /** Only a PDF read as chapters has it: what the server tells a reader's place in it by. */
+  pdf?: AiPdf;
   parts: Part[];
   segs: Seg[];
   /** Paragraphs whose quote marks don't pair up. */

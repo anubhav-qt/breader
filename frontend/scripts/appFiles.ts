@@ -24,6 +24,9 @@ function reachedFrom(bundle: Bundle, entry: string): Set<string> {
   return reached;
 }
 
+/** What only some PDFs need (src/books/pdfFiles.ts), kept once one asks: 170 files are too many to fetch ahead. */
+const FOR_SOME_PDFS = /\.(bcmap|pfb)$/;
+
 /**
  * The files of the app, leaving out those only the other pages use (the admin page, the logins).
  * Workers and typefaces are no entry's in the bundle, so whatever isn't known to be another page's
@@ -41,6 +44,7 @@ export function appFiles(bundle: Bundle, appEntry: string): string[] {
   }
   return Object.keys(bundle)
     .filter((name) => name.startsWith('assets/') && !name.endsWith('.map'))
+    .filter((name) => !FOR_SOME_PDFS.test(name))
     .filter((name) => ofApp.has(name) || !ofOthers.has(name))
     .map((name) => `/${name}`)
     .sort();

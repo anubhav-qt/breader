@@ -1,4 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { Cut } from './pdf/book';
+import type { Places } from './pdf/places';
 import type { ListStatus, MangaKind } from '@breader/shared/manga';
 
 /** CBZ: a manga or comic, its pages as pictures in a zip. */
@@ -42,9 +44,23 @@ export interface FlowBook {
   turnsLeftward?: boolean;
   /** Most of its words run right to left; left out otherwise. */
   dir?: 'rtl';
+  /** Read from a PDF: its pages, which it can be shown as too. */
+  pdf?: PdfPages;
   cleanup?: () => void;
 }
 
+/** The pages a book read from a PDF comes from, and where its words are on them. */
+export interface PdfPages extends PdfBook {
+  places: Places;
+  /** The pictures, tables and formulas in its text, each a part of a page. */
+  cuts: Cut[];
+  /** Those drawn so far, by their place in `cuts` (reader/pdfCuts.ts). They go when the book is let go of. */
+  drawn: Map<number, Promise<string>>;
+  /** It reads best as text, so it opens as text (pdf/book.ts). */
+  plain: boolean;
+}
+
+/** A PDF as its pages alone: one with no words, or whose words can't be told. */
 export interface PdfBook {
   kind: 'pdf';
   title: string;

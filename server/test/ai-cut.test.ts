@@ -62,6 +62,82 @@ describe('the spoiler line', () => {
   });
 });
 
+/*
+ * A PDF's mark is a page and which of the paragraphs on it. Three chapters of ten paragraphs, five
+ * pages: the second page starts in the first chapter and the fourth in the second.
+ */
+describe('the spoiler line in a PDF', () => {
+  const paged = { pages: [[0, 0], [0, 4], [0, 9], [1, 5], [2, 7]] as Array<[number, number]>, sections: f.sections };
+  const cut = (page: number, block: number, p = paged) => cutAt({ pos: { section: page, block }, progress: 0.5 }, p);
+
+  it('counts on from the page’s first paragraph', () => {
+    expect(cut(0, 0)).toEqual([0, 0]);
+    expect(cut(1, 0)).toEqual([0, 4]);
+    expect(cut(1, 2)).toEqual([0, 6]);
+    expect(cut(3, 1)).toEqual([1, 6]);
+  });
+
+  it('carries on into the next chapter, and past one with no paragraphs', () => {
+    expect(cut(2, 0)).toEqual([0, 9]);
+    expect(cut(2, 1)).toEqual([1, 0]);
+    expect(cut(2, 3)).toEqual([1, 2]);
+    const gap = { pages: [[0, 9], [2, 4]] as Array<[number, number]>, sections: ['10:0000000a', '0:811c9dc5', '10:0000000c'] };
+    expect(cut(0, 1, gap)).toEqual([2, 0]);
+  });
+
+  it('never goes past where the next page starts', () => {
+    expect(cut(1, 5)).toEqual([0, 9]);
+    expect(cut(1, 6)).toEqual([0, 9]);
+    expect(cut(1, 500)).toEqual([0, 9]);
+    // Carried over a chapter’s end and still held.
+    expect(cut(2, 30)).toEqual([1, 5]);
+  });
+
+  it('runs to the book’s last paragraph on the last page, and never past it', () => {
+    expect(cut(4, 0)).toEqual([2, 7]);
+    expect(cut(4, 2)).toEqual([2, 9]);
+    expect(cut(4, 3)).toEqual([2, 9]);
+    expect(cut(4, 40)).toEqual([2, 9]);
+  });
+
+  it('takes a page the file doesn’t know as the end', () => {
+    expect(cut(5, 0)).toEqual([2, 9]);
+    expect(cut(99, 3)).toEqual([2, 9]);
+  });
+
+  it('goes by the plain place in a book whose file has no pages', () => {
+    for (const pages of [null, undefined]) {
+      expect(cutAt({ pos: { section: 1, block: 4 }, progress: 0.4 }, { pages: pages as null, sections: f.sections })).toEqual([1, 4]);
+    }
+    expect(cutAt({ pos: { section: 1, block: 4 }, progress: 0.4 }, null)).toEqual([1, 4]);
+  });
+
+  it('has nothing read with no mark, and all of it once finished', () => {
+    expect(cutAt(null, paged)).toEqual([0, 0]);
+    expect(cutAt({ progress: 0.4 }, paged)).toEqual([0, 0]);
+    expect(cutAt({ pos: { section: 1, block: 0 }, progress: 1 }, paged)).toBeNull();
+    expect(cutAt({ pos: { section: 1, block: 0 }, progress: 0.1, n: 1 }, paged)).toBeNull();
+  });
+
+  it('takes a file with its pages, or without', () => {
+    const pdf = { reading: 1, pages: paged.pages };
+    expect(AiFile.parse({ ...f, format: 'PDF', pdf }).pdf).toEqual(pdf);
+    expect(AiFile.parse(f).pdf).toBeUndefined();
+    expect(aiProblems({ ...f, pdf })).toEqual([]);
+    expect(AiFile.safeParse({ ...f, pdf: { pages: paged.pages } }).success).toBe(false);
+    expect(AiFile.safeParse({ ...f, pdf: { reading: 1, pages: [[0, -1]] } }).success).toBe(false);
+    expect(AiFile.safeParse({ ...f, pdf: { ...pdf, more: 1 } }).success).toBe(false);
+  });
+
+  it('says so when a page starts at no paragraph', () => {
+    const pages: Array<[number, number]> = [[0, 0], [0, 10], [3, 0], [2, 9]];
+    expect(aiProblems({ ...f, pdf: { reading: 1, pages } })).toEqual([
+      'a page starts at 0:10, which isn’t a paragraph',
+      'a page starts at 3:0, which isn’t a paragraph',
+    ]);
+  });
+});
+
 describe('voice marks', () => {
   const v = voicesFor(f);
 

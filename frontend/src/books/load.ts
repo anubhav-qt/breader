@@ -87,9 +87,10 @@ function placeholderBook(rec: BookRecord): FlowBook {
 
 /** A book's cover: the one it carries, its first picture, or a PDF's or manga's first page. */
 export async function coverOf(book: LoadedBook): Promise<Blob | undefined> {
-  if (book.kind === 'flow') return book.cover;
+  if (book.kind === 'flow' && !book.pdf) return book.cover;
   if (book.kind === 'manga') return (await import('./manga')).mangaCover(book);
-  return (await import('./pdf')).pdfCover(book.doc);
+  const { doc } = book.kind === 'pdf' ? book : book.pdf!;
+  return (await import('./pdf')).pdfCover(doc);
 }
 
 const cache = new Map<string, LoadedBook>();
@@ -105,34 +106,37 @@ export async function loadRecord(rec: BookRecord, at?: Position): Promise<Loaded
   return going;
 }
 
-async function openRecord(rec: BookRecord, at?: Position): Promise<LoadedBook> {
-  let book: LoadedBook;
-  if (rec.source === 'placeholder') {
-    book = placeholderBook(rec);
-  } else if (rec.source === 'remote') {
-    // A series from a catalogue: its chapters as they are now, its pages as they're read. One from
-    // a Suwayomi source opens around its place, so it isn't kept to open again elsewhere.
-    book = await (await import('./remote')).openRemote(rec, at);
-    if (rec.url?.startsWith('sw:')) return book;
-  } else if (rec.source === 'sample' && rec.url) {
+/** A book opened for its caller alone, who lets go of it when done (`cleanup`): one open in the reader isn't touched. */
+export async function openApart(rec: BookRecord, at?: Position): Promise<LoadedBook> {
+  if (rec.source === 'placeholder') return placeholderBook(rec);
+  if (rec.source === 'remote') {
+    // A series from a catalogue: its chapters as they are now, its pages as they're read.
+    return (await import('./remote')).openRemote(rec, at);
+  }
+  if (rec.source === 'sample' && rec.url) {
     const res = await fetch(rec.url);
     if (!res.ok) throw new Error(`Couldn't load ${rec.url}`);
-    book = await parseSource(await res.blob(), rec.format, rec.title);
-  } else {
-    let data: Blob | string | undefined;
-    // One that can't be read here is fetched, when the server has it.
-    if (rec.fileId) data = await store.find(`file:${rec.id}`);
-    else data = await store.get(`file:${rec.id}`);
-    // Added in another browser: fetch it once, then it's kept here too.
-    if (data === undefined && rec.fileId) {
-      data = await downloadFile(rec.fileId, !!rec.origin || rec.source === 'shelf');
-      await store.set(`file:${rec.id}`, data);
-    }
-    if (data === undefined) {
-      throw new Error('This book’s file isn’t on the server. Open it in the browser that added it, or remove it and add the file again.');
-    }
-    book = await parseSource(data, rec.format, rec.title);
+    return parseSource(await res.blob(), rec.format, rec.title);
   }
+  let data: Blob | string | undefined;
+  // One that can't be read here is fetched, when the server has it.
+  if (rec.fileId) data = await store.find(`file:${rec.id}`);
+  else data = await store.get(`file:${rec.id}`);
+  // Added in another browser: fetch it once, then it's kept here too.
+  if (data === undefined && rec.fileId) {
+    data = await downloadFile(rec.fileId, !!rec.origin || rec.source === 'shelf');
+    await store.set(`file:${rec.id}`, data);
+  }
+  if (data === undefined) {
+    throw new Error('This book’s file isn’t on the server. Open it in the browser that added it, or remove it and add the file again.');
+  }
+  return parseSource(data, rec.format, rec.title);
+}
+
+async function openRecord(rec: BookRecord, at?: Position): Promise<LoadedBook> {
+  const book = await openApart(rec, at);
+  // A series from a Suwayomi source opens around its place, so it isn't kept to open again elsewhere.
+  if (rec.source === 'remote' && rec.url?.startsWith('sw:')) return book;
   cache.set(rec.id, book);
   // Keep the three most recent books parsed.
   while (cache.size > 3) {

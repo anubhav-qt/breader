@@ -1,11 +1,10 @@
 # Breader: to do later
 
-## Immersive on PDFs, properly (soon, asked by the owner 2026-12-18)
-A PDF's page is drawn as a picture, so nothing can dim or light up; its reader hides Immersive for now (`setCanLight`, `voice/prefs.ts`).
-- [ ] Know where each sentence and word sits on the drawn page (pdf.js's text positions, through the trim in `pdfCrop.ts`).
-- [ ] Dim the page and light the words over it, in every theme, in Pages and Scroll, with a voice and at the reader's own pace.
-- [ ] Begin from a tapped sentence, numbered paragraphs, and a stop at pictures, as other books have. A scan with no words stays without it.
-- [ ] Then show it again: the play bar's Immersive, the voice sheet's Mode, and their labels (`canImmerse`, `canLight`).
+## PDFs (`docs/pdf-reading.md`)
+- [ ] A PDF with no words (a scan nobody ran through a reader) shows its pages only: reading its letters needs a model, not picked yet.
+- [ ] After `READING` is raised, a PDF whose folder is gone from `ai/work` keeps marks that don't fit its new text (`reread.ts` tries again each hour): mark it anew, or keep the old text with the marks.
+- [ ] Hindi printed by Chrome (and other programs that name its letters only in `ActualText`) shows its pages only: pdf.js 4.10 doesn't read those names.
+- [ ] A Korean word cut at a line's end is joined by the words the book has elsewhere: right about 9 times in 10 where lines cut words (measured on one long text).
 
 ## Scalability plan (`docs/plan.md`, built and shipped 2026-12-07)
 - [ ] Update the Cloudflare Cache Rule on `api.breader.site` with the catalog paths (`infra/README.md`).
@@ -92,6 +91,7 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 ## Books in their own language (ADR 0006)
 - [ ] Remote catalogue books count as English; tell their language too once the catalogue is live.
 - [ ] Phonon 40m's speed and memory on the ThinkPad and on a real phone (425 MB a worker in `models.ts`, from the Mac).
+- [ ] Some Polish and Swedish voices say a one-word line twice ("Tak.", "Tack."), and Dutch "enz." comes out garbled (`docs/voice-eval.md`).
 - [ ] Listen to the 369 sample clips of the 14 languages beside English (`frontend/public/voices`): checked for length and loudness only.
 - [ ] Newer French and German Phonon 40m models are out (2026-12-10); ours are the ones from November. Run the voice eval on them before changing.
 - [ ] When the owner next opens the ThinkPad, they move its old Kokoro and Piper data to Phonon (not checked yet what is there).
@@ -99,7 +99,6 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 ## Audiobooks
 - [ ] Delete `voices/books/` on the ThinkPad: audiobooks are made on devices now, and nothing reads it.
 - [ ] Next release: remove the `/v1/audiobooks` stub (`server/src/routes/audiobooks.ts`) and its test, once apps from before it are gone.
-- [ ] PDFs: read their pages' words into an audiobook as well.
 - [ ] Chapters in the exported MP3 (ID3 CHAP frames), so players can jump between them. Issue #7.
 - [ ] On a real phone: Maximum's three Phonon engines (heat, memory, a locked screen), and the speed check's guess against what it measures.
 - [ ] After the engine's first release (96185ba, 2026-11-08), on the ThinkPad: `compose ps` shows engine healthy; `compose logs engine api` has no "terminate called" and no "engine down"; total and free memory (`free -m`); the budget, workers and threads at "engine listening". Seen from outside so far: engine up, 4 workers, budget 5553 MB, about 10.5 GB free.

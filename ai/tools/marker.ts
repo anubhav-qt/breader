@@ -13,7 +13,7 @@ import { castPass } from './cast.ts';
 import { addSeriesVoices, castLang, seriesVoices, voicesIntoCast, type Voices } from './casting.ts';
 import { control, controlLoop, readControl } from './control.ts';
 import { prodClient, prodPool } from './env.ts';
-import { castFromFile, fetchBook, openAgain, openBook, startCast, uncountOpens } from './fetch.ts';
+import { castFromFile, download, fetchBook, openAgain, openBook, startCast, uncountOpens } from './fetch.ts';
 import { waitingForLimits } from './harness.ts';
 import { castsOnServer, checkFile, fileOnServer, live, loadOne, onServer, replace, upsert, wanted } from './import.ts';
 import { beatNow, failed, resendStop, saveStop, stopNow, worked } from './health.ts';
@@ -28,6 +28,7 @@ import { nvidiaKey } from './nim.ts';
 import { writeNotes } from './notes.ts';
 import { revisitOf } from './pack.ts';
 import { noHarness } from './proxy.ts';
+import { readBefore, rereadBook } from './reread.ts';
 import { researchBook, researched, seriesName } from './research.ts';
 import { carryFromTwin, dropCarry, finishCarry } from './twins.ts';
 import { dropUpload, fits, readUpload, uploads } from './uploads.ts';
@@ -715,6 +716,36 @@ async function voicesInto(db: pg.Client, b: QueueBook, earlier: Map<string, Voic
   voicesIntoCast(b, f, lang);
   console.log(`${clock()} ${b.title}: voices for ${changed} people, as the series has them or at random`);
   return cast;
+}
+
+/** PDFs looked at since the marker started, by sha256, and when to look again: never, or in a while for one that couldn't be moved. */
+const rereadAt = new Map<string, number>();
+const REREAD_AGAIN_MS = 60 * 60_000;
+
+/**
+ * Marks, notes and music of PDFs that read differently now, moved onto their text (reread.ts). No
+ * model is asked. A book being worked on waits for the next round.
+ */
+async function pdfsReadAnew(books: QueueBook[], server: Map<string, OnServer>) {
+  const waiting = (b: QueueBook) => (rereadAt.get(b.sha256) ?? 0) > Date.now();
+  const pdfs = books.filter((b) => b.format === 'PDF' && server.has(b.sha256) && !waiting(b) && !running.has(b.sha256));
+  if (!pdfs.length) return;
+  const db = await prodClient('breader-ai-marker');
+  try {
+    const due = await readBefore(db, pdfs);
+    for (const b of pdfs) rereadAt.set(b.sha256, Infinity);
+    for (const b of due) {
+      try {
+        const moved = await rereadBook(db, b, await download(b));
+        if (moved) console.log(`${clock()} ${b.title}: its marks are on its text as it reads now`);
+      } catch (e) {
+        rereadAt.set(b.sha256, Date.now() + REREAD_AGAIN_MS);
+        console.log(`${clock()} ${b.title}: its marks stay as they are for now: ${message(e)}`);
+      }
+    }
+  } finally {
+    await db.end();
+  }
 }
 
 /** Notes for a book with marks on the server, made here or anywhere, into its file on the server. */
@@ -1485,6 +1516,7 @@ async function round(lbs: Balancers, pool: pg.Pool) {
   pickFirsts(books, server);
   const m = control.marker;
   if (m.paused) return;
+  await pdfsReadAnew(books, server);
   // Voices the same through a series, or at random, need no model, so they go in before anything starts.
   await voicesForOld(books, server);
   const free = (p: Phase) => {

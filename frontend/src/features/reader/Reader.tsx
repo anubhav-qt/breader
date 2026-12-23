@@ -37,9 +37,11 @@ import { checkDevice } from './able';
 import { refreshSpeech } from './voice/server';
 import { mayReadOnServer, setCanLight, setVoicePrefs, spokenWpm, stepPace, stepRate, useVoicePrefs, voicePrefs } from './voice/prefs';
 import { useLoadState } from './voice/speaker';
-import { SIZE_MAX, SIZE_MIN, TWO_COLORS, mangaLookOf, onlyScrolling, panelled, scrollOnly, useNarrow, useReaderSettings, withMangaLook, type ThemeName } from './settings';
+import { SIZE_MAX, SIZE_MIN, TWO_COLORS, mangaLookOf, onlyScrolling, pagesShown, panelled, scrollOnly, useNarrow, useReaderSettings, withMangaLook, type Layout, type MangaLayout, type ThemeName } from './settings';
+import { pageAt } from '../../books/pdf/places';
 import { flash, readBook, type Found } from './search';
 import { useSleepWatch } from './sleep';
+import { stillThere } from './sections';
 import { keepStop, stopIn, type Stop } from './stops';
 import { useReadingClock } from './useReadingClock';
 import { tintInkOf, tintOf } from '../../data/colors';
@@ -92,6 +94,9 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     if (leftward) return onlyScrolling(chosen, change);
     return [chosen, change] as const;
   }, [leftward, chosen, change]);
+  // A PDF is read as text or shown as its pages, by the same places either way.
+  const pages = pagesShown(book, settings.pdfOwn?.[record.id]);
+  const pdfText = useMemo(() => (book.kind === 'flow' && book.pdf ? { ...book, pdf: book.pdf } : undefined), [book]);
   // Each manga scrolls until a layout is picked for it, and keeps the one picked, for narrow screens
   // apart from wide ones. Only manga from Japan is read a panel at a time, and a manhwa or manhua is
   // only scrolled.
@@ -129,7 +134,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   // A headset's press carries on from Immersive's light, which comes later.
   const lightAt = useRef<() => Sentence | undefined>(() => undefined);
   // What an AI made of the book, if the reader let one read along: Revisit's notes, 2 voices' marks (ai.ts).
-  // A PDF's pages are drawn, so its words can't light up: it reads in Normal (voice/prefs.ts).
+  // A PDF with no words to read has none to light up: it reads in Normal (voice/prefs.ts).
   useLayoutEffect(() => {
     if (!closing) setCanLight(book.kind === 'flow');
   }, [closing, book.kind]);
@@ -307,7 +312,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
    * first Begin after opening it carries on from there, when it's on the page the book opened at.
    * Noted every second while either goes, and kept when they stop or the book closes.
    */
-  const [stoppedBefore] = useState(() => stopIn(record.id));
+  const [stoppedBefore] = useState(() => {
+    const stop = stopIn(record.id);
+    return stop && stillThere(book, stop.s) ? stop : null;
+  });
   const stopped = useRef(stoppedBefore);
   /** The book was read before: Begin offers Continue, not the top. */
   const resumable = begun || !!stoppedBefore || (initial?.progress ?? record.progress) > 0;
@@ -347,7 +355,11 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     const l = view.current?.listen;
     if (!l) return;
     if (!l.onScreen(f.s, 0)) l.reach(f.s, 0);
-    void shown(f.s).then(() => flash(view.current?.listen.range?.(f.s) ?? null, body.current));
+    void shown(f.s).then(() => {
+      const there = view.current?.listen;
+      if (there?.flash) there.flash(f.s);
+      else flash(there?.range?.(f.s) ?? null, body.current);
+    });
   };
   const readAll = useCallback((onRead?: (done: number, of: number) => void) => readBook(book, view.current!.listen, onRead), [book]);
   /** The voice to a sentence: reading on from there if it's reading, or waiting there, lit, for play. */
@@ -534,7 +546,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     const narrates = canNarrate && !pictures;
     if (isPageKey(e) && !keysOn) return false;
     if (k.do === 'full') return true;
-    if (k.do === 'size') return book.kind === 'flow';
+    if (k.do === 'size') return book.kind === 'flow' && !pages;
     if (k.do === 'find' || k.do === 'keys') return !pictures;
     if (k.do === 'toggle' || k.do === 'mute' || k.do === 'speed') return narrates;
     return narrates && keysOn;
@@ -580,6 +592,29 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const picked = useRef(!!initial?.pos && !samePos(initial.pos, latest?.pos));
   // Opening at the mark, the first place found is the mark (opensAtMark).
   const atMark = useRef(opensAtMark(initial));
+  /** The sentence lit, or where the light or the voice stopped, when it's on the page on screen. */
+  const spotHere = (): Spot | null => {
+    const at = pacing.current() ?? narration.place();
+    return at && view.current?.listen.onScreen(at.s, at.at) ? at : null;
+  };
+  // A PDF turned from text to its pages, or back, opens there where the reader is: at what's lit, else at the page's top.
+  const startNow = useMemo<Start>(() => {
+    if (!herePos.current) return start;
+    const lit = spotHere();
+    if (!lit) return { kind: 'pos', pos: herePos.current };
+    return { kind: 'pos', pos: { section: lit.s.section, block: lit.s.block, offset: lit.s.start + lit.at } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!pages]);
+  // What was lit where it paused is lit there too, when it's on the page it opened at.
+  useEffect(() => {
+    if (narration.playing || pacing.running) return;
+    const stay = pacing.current() ?? narration.place();
+    if (!stay) return;
+    void shown(stay.s).then(() => {
+      if (spotHere()) view.current?.listen.show(stay.s, stay.at);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!pages]);
   /** Reading on from one chapter into the next, behind the mark, and not yet asked about since a jump: the chapters to ask about. */
   const askedAt = useCallback((l: Loc, mark: ReadMark) => {
     const v = visit;
@@ -686,7 +721,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     if (!away) return null;
     // A series from a catalogue keeps its places by chapter: its pages can move between openings.
     const i = chapterAt(chapters, { section: book.kind === 'manga' && book.locate ? book.locate(away.pos) : away.pos.section });
-    const where = chapters.length > 1 ? `in ${chapterName(chapters, i)}` : book.kind !== 'flow' ? `on page ${away.pos.section + 1}` : 'further back';
+    let where = 'further back';
+    if (chapters.length > 1) where = `in ${chapterName(chapters, i)}`;
+    else if (pdfText) where = `on page ${pageAt(pdfText.pdf.places, away.pos) + 1}`;
+    else if (book.kind !== 'flow') where = `on page ${away.pos.section + 1}`;
     return {
       id: 1,
       text: `You were reading ${where} before you jumped here.`,
@@ -694,10 +732,12 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       action: { label: 'Go back', run: goBack },
       also: { label: 'Stay here', run: stayHere },
     };
-  }, [away, chapters, book, goBack, stayHere]);
+  }, [away, chapters, book, pdfText, goBack, stayHere]);
 
   /* A quick, mostly sideways swipe turns the page in the paged layouts. */
-  const layout = book.kind === 'pdf' ? settings.pdfLayout : book.kind === 'manga' ? mangaLook.layout : settings[settings.style].layout;
+  let layout: Layout | MangaLayout = settings[settings.style].layout;
+  if (pages) layout = settings.pdfLayout;
+  if (book.kind === 'manga') layout = mangaLook.layout;
   const paged = layout !== 'scroll';
   /** A manga's pages turning right to left: swipes and arrows go on the other way. */
   const rtl = book.kind === 'manga' && paged && mangaLook.dir === 'rtl';
@@ -859,7 +899,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     view.current?.goTo(c.section, c.anchor);
   }, [chapters]);
 
-  const style = book.kind === 'flow' ? settings.style : 'modern';
+  const style = book.kind === 'flow' && !pages ? settings.style : 'modern';
 
   // 2 voices and the music as the server has them; during the design round, as the pretend AI does.
   let twoState: ChromeProps['two'] = 'off';
@@ -943,6 +983,8 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
     },
   };
   const tones = settings.twoColors ?? TWO_COLORS;
+  const headShown = !hush || awake || !!panel;
+  const langNow = () => textLang(record, book.kind === 'flow' ? book.lang : undefined);
   const vars: Record<string, string> = {
     '--book': tintOf(color),
     '--book-ink': tintInkOf(color),
@@ -956,13 +998,13 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       <div className="rd-body" ref={body}>
         <main className="rd-stage" onTouchStart={onTouchStart} onTouchMove={onHandScroll} onTouchEnd={onTouchEnd} onWheel={onHandScroll} onClickCapture={onClickCapture} onPointerDown={onPointerDown} onClick={onClick} onContextMenu={(e) => { if (looking()) e.preventDefault(); }}>
           <h1 className="sr-only">{title || book.title}</h1>
-          {book.kind === 'flow' ? (
-            <FlowView ref={view} book={book} lang={() => textLang(record, book.lang)} style={settings.style} s={settings[settings.style]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={!hush || awake || !!panel} />
+          {pages ? (
+            <PdfView ref={view} book={pages} text={pdfText} lang={langNow} layout={settings.pdfLayout} trim={settings.pdfMargins !== 'full'} look={settings.pdfOwn?.[record.id]} start={startNow} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={headShown} />
+          ) : book.kind === 'flow' ? (
+            <FlowView ref={view} book={book} lang={langNow} style={settings.style} s={settings[settings.style]} start={startNow} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} numbered={choosing} head={headShown} />
           ) : book.kind === 'manga' ? (
             <MangaView ref={view} book={book} layout={mangaLook.layout} dir={mangaLook.dir} width={mangaLook.width} pages={mangaLook.pages} start={start} onLocation={onLocation} onWidth={setPageW} onTap={tapPage} onGrow={onBook} tint={coloured ? tint : null} />
-          ) : (
-            <PdfView ref={view} book={book} layout={settings.pdfLayout} trim={settings.pdfMargins !== 'full'} look={settings.pdfOwn?.[record.id]} start={start} turnStyle="wipe" onLocation={onLocation} onWidth={setPageW} />
-          )}
+          ) : null}
         </main>
         <div className="rd-chrome">
           <InstrumentChrome {...chromeProps} />
