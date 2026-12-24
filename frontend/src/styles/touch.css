@@ -4,10 +4,10 @@
  * it: top, right, bottom, left). Beside another button it stops halfway, so neither takes the other's taps.
  */
 @media (pointer: coarse) {
-  :where(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b) {
+  :where(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b, .fb-kind, .fb-x, .fb-add, .fb-pick) {
     position: relative;
   }
-  :is(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b)::before {
+  :is(.hdr-icon, .lpk-btn, .ls-tab, .ls-plus, .tile-more, .tile-fav, .tile-ab, .tile-pick, .groups-drop, .groups-icon, .shelf-arrow, .mdx-sort, .mds-more, .hint-go, .hint-x, .i3-side, .i3-mid, .pl-icon, .pl-skip, .pl-dropup-b, .fb-kind, .fb-x, .fb-add, .fb-pick)::before {
     content: "";
     position: absolute;
     inset: var(--grow);
@@ -30,6 +30,12 @@
   .mds-more { --grow: -14px -7px -17px; }
   .hint-go { --grow: -6px -3px; }
   .hint-x { --grow: -6px; }
+
+  /* Request Feature / Report Bug. */
+  .fb-kind { --grow: -5px -2px; }
+  .fb-x { --grow: -9px; }
+  .fb-add { --grow: -2px; }
+  .fb-pick { --grow: -4px -3px; }
 
   /* The reader's top line. */
   .i3-mid { --grow: -7px 0; }

@@ -1030,7 +1030,7 @@ function SettingsButton({ open }: { open: boolean }) {
           <button type="button" className="acct-item"><IconPencil /><span> Rename libraries</span></button>
           <button type="button" className="acct-item"><IconKey /><span> Library key</span></button>
           <button type="button" className="acct-item dm-al"><IconLink /><span> Connect Trackers</span></button>
-          <button type="button" className="acct-item"><IconChat /><span> Request a feature / Feedback</span></button>
+          <button type="button" className="acct-item"><IconChat /><span> Request Feature / Report Bug</span></button>
         </div>
       )}
     </div>

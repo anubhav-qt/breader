@@ -113,8 +113,8 @@ export function liveAdmin(token: string): Admin {
     }
   }
 
-  /** A request where the stream is, then the other copy when that one can't be reached. The JSON answer, or what went wrong. */
-  async function send<T>(method: string, path: string, body?: unknown, raw?: string): Promise<T> {
+  /** A request where the stream is, then the other copy when that one can't be reached. The answer, or what went wrong. */
+  async function ask(method: string, path: string, body?: unknown, raw?: string): Promise<Response> {
     const init: RequestInit = { method, headers: headers(body !== undefined || raw !== undefined) };
     if (raw !== undefined) init.body = raw;
     else if (body !== undefined) init.body = JSON.stringify(body);
@@ -122,10 +122,16 @@ export function liveAdmin(token: string): Admin {
     let res = await attempt(via, path, init);
     if (!res && other) res = await attempt(other, path, init);
     if (!res) throw new Error('Neither server answered.');
+    if (res.ok) return res;
     const data = await res.json().catch(() => null);
     if (res.status === 401) throw new NotAdmin(data?.message ?? 'That isn’t the admin token.');
-    if (!res.ok) throw new Error(data?.message ?? `The server answered ${res.status}.`);
-    return data as T;
+    throw new Error(data?.message ?? `The server answered ${res.status}.`);
+  }
+
+  /** The same, for its JSON. */
+  async function send<T>(method: string, path: string, body?: unknown, raw?: string): Promise<T> {
+    const res = await ask(method, path, body, raw);
+    return (await res.json().catch(() => null)) as T;
   }
 
   /** The home server alone: the AI accounts are only there. */
@@ -287,7 +293,12 @@ export function liveAdmin(token: string): Admin {
       return `${r.cues} cues, ${r.tracks} tracks`;
     },
     async feedback() {
-      return (await send<{ items: FeedbackItem[] }>('GET', '/admin/feedback')).items;
+      const { items } = await send<{ items: FeedbackItem[] }>('GET', '/admin/feedback');
+      // A server from before pictures and picks says nothing of them.
+      return items.map((f) => ({ ...f, picks: f.picks ?? {}, pictures: f.pictures ?? [] }));
+    },
+    async feedbackPicture(id, n) {
+      return (await ask('GET', `/admin/feedback/${id}/pictures/${n}`)).blob();
     },
     async feedbackDone(id, done, reply) {
       await send('POST', `/admin/feedback/${id}/done`, reply === undefined ? { done } : { done, reply });

@@ -44,9 +44,7 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 - [ ] Find why the app couldn't open library manga on 2026-11-16, 21:45 to 21:51 IST (ThinkPad logs).
 
 ## Readers' next chapters in R2 (ADR 0003)
-- [ ] Paribelle's backups go to MEGA, never Breader's Cloudflare (it is Breader's only). The old
-      paribelle-backups bucket is being emptied (2026-11-28); delete the bucket once it's empty.
-- [ ] Then count every bucket in the account for the room (the keeper's token sees Breader's two only).
+- [ ] Count every bucket in the account for the room (the keeper's token sees Breader's two only).
 - [ ] The admin page's Infra part shows R2's bytes and writes; not its chapters, its room or whether it's capped (`manga-keep` detail `cloud`).
 
 ## Give a series of no known kind its kind (after the extensions work)
@@ -55,6 +53,14 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 ## Sources for every language in Browse (found 2026-12-07)
 - [ ] French, Turkish and Arabic have no defaults of their own yet (MangaFire covers French).
 - [ ] Check on the ThinkPad, after its next store copy, that the other languages' defaults went on as core.
+
+## Readers' feedback
+- [ ] Its pictures are kept for good (R2, `feedback/`, counted in the free 10 GB): decide whether done ones go after a while. Two asks may share one, and one whose ask failed halfway has no row.
+
+## Tests
+- [ ] `server/test/cloud-s3.test.ts` fails on a new, empty test store: today's `rustfs/rustfs:latest` won't make a bucket for the region
+      `auto` (`InvalidLocationConstraint`); `us-east-1` works. It passes on the dev stack because its buckets are there already. Look at
+      every other `CreateBucketCommand` too (`server`, `e2e`, `infra`).
 
 ## Demo
 - [ ] Check how all the demos look for new users.
@@ -73,9 +79,6 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
   - Mouse-first is what the current design assumes: left nav, hover reveals, clicks.
   - Shortcuts for everything are built, each one changeable (Settings, Keyboard shortcuts). Keyboard-first would add a command bar (e.g. `/` or `⌘K`) for chapters, fonts, themes and search, and visible shortcut hints.
   - Both modes must stay fully usable with either input. The setting only changes what the UI puts forward.
-
-## Parked from the design spec
-- [ ] Define the Immersive reading style (a third style next to Book and Modern).
 
 ## Found while building the frontend
 - [ ] Strip Project Gutenberg front matter and licence from EPUBs, so percentages match the story itself. It currently reads ~5% low on Alice.
@@ -117,9 +120,9 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
   - Tapping a sentence to light it, the pace setter on the bottom line, and pages turning under the light.
 
 ## Manga, to decide after testing
-- [ ] The reader: the scrolled column's width on desktop (860px), space above and below pages on phones, a setting to offset spreads by a page, and reading direction per series rather than for all.
-- [ ] The shelf: a series card shows its number, not its cover; files named like "c001" read as volume 1.
-- [ ] MangaDex: picking a chapter's group by hand; covers on another device need the laptop on.
+- [ ] The reader: space above and below pages on phones, and a setting to offset spreads by a page.
+- [ ] The shelf: files named like "c001" read as volume 1.
+- [ ] MangaDex: picking a chapter's group by hand.
 - [ ] Your own servers: how many chapters a Suwayomi series opens at a time (now the one before and seven after); its UI login (only no login or a basic one now); reading an OPDS book page by page (its page streaming) before or instead of downloading it; the catalog on the Books shelf too.
 - [ ] Limits: a key library's 100 MB a file, and the header wrapping on the narrowest phones (320px).
 

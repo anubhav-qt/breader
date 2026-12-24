@@ -414,6 +414,13 @@
       "when": 1798014002418,
       "tag": "0058_comics_home",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798102228390,
+      "tag": "0059_feedback_pictures",
+      "breakpoints": true
     }
   ]
 }

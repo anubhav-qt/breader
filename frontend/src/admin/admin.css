@@ -312,14 +312,20 @@ h2.adm-bad { font: 700 32px/0.9 var(--read); }
   .adm-set-line { flex-wrap: wrap; }
 }
 
-/* Feedback (Feedback.tsx): what readers asked for or told us, the newest first. */
+/* Feedback (Feedback.tsx): what readers asked for or reported, the newest first. */
 .adm-fb-list { display: grid; align-content: start; gap: 8px; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .adm-fb-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: start; padding: 12px 14px; border-radius: 14px; background: var(--fill); }
 .adm-fb-item.is-done { opacity: 0.55; }
 .adm-fb-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; font: var(--ui-w) 11px/1.4 var(--ui); color: var(--ink-2); }
 .adm-fb-kind { color: var(--ink); }
 .adm-fb-kind.is-feature { color: var(--accent); }
+.adm-fb-kind.is-bug { color: var(--danger); }
+.adm-fb-pick { color: var(--ink); }
+.adm-fb-said { display: grid; gap: 10px; }
 .adm-fb-body { margin: 0; font: 400 19px/1.2 var(--read); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-fb-pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-fb-pic { border-radius: 9px; overflow: hidden; background: var(--canvas); box-shadow: 0 0 0 1px var(--tile-border); }
+.adm-fb-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .adm-fb-acts { grid-column: 2; grid-row: 2; display: flex; gap: 6px; }
 .adm-fb-reply { grid-column: 1 / -1; margin: 0; padding-left: 10px; border-left: 2px solid var(--line); font: 400 18px/1.15 var(--read); color: var(--ink-2); overflow-wrap: anywhere; }
 .adm-fb-ask { grid-column: 1 / -1; }

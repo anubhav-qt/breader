@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '../help/test.ts';
+import { choose, takePicture } from '../help/feedback.ts';
 import { openByKey } from '../help/key.ts';
 import { libraryWith, makeSeries, pretendManga } from '../help/manga.ts';
 import { addBook, openBook } from '../help/reader.ts';
@@ -39,6 +40,10 @@ test('Personal, a book and the login window', async ({ page }) => {
   // Its code loads as it's first opened.
   await page.getByRole('dialog', { name: 'Log in' }).waitFor();
   await check(page, 'Log in');
+  await page.keyboard.press('Escape');
+  await takePicture(page);
+  await choose(page, 'What', 'Looks wrong');
+  await check(page, 'Report Bug');
   await page.keyboard.press('Escape');
   await openBook(page);
   await check(page, 'a book');

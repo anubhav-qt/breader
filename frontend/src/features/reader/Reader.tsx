@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { AnimatePresence } from 'motion/react';
+import type { FeedbackWhere } from '@breader/shared/feedback';
 import type { BookRecord, LoadedBook, Position, ReadMark, ReadState, TocItem } from '../../books/types';
 import { markTracker, opensAtMark, screenWords, seriesLayout, withChaptersRead, type MarkPlace } from '../../books/mark';
 import { remoteOf } from '../../books/remote';
@@ -7,6 +8,7 @@ import { setColoured, useColourCopy, useColoured } from '../manga/coloured';
 import { Tint } from './colour/tint';
 import { Toast, type ToastMessage } from '../../components/Toast';
 import { useCopyDown } from './useCopyDown';
+import { whereInBook } from '../feedback/where';
 import { paintBars } from '../../lib/bars';
 import { usePageTitle } from '../../lib/pageTitle';
 import { behindMark, chapterTitles, isAway, leave, markOrder, readingOrder, resume, type Visit } from './chapterBack';
@@ -67,6 +69,8 @@ interface Props {
   /** Seconds spent reading, counted while the book is on screen and being read. */
   onReadTime?: (seconds: number) => void;
   onRemove?: () => void;
+  /** Takes a picture of the page, for a bug found here (features/feedback). */
+  onScreenshot: (where: FeedbackWhere) => void;
   /** The reader lets an AI read the book along with them: Revisit and 2 voices, once it has. */
   ai?: boolean;
   /** Flips that, from where 2 voices asks for it. */
@@ -86,7 +90,7 @@ const samePos = (a: Position, b: Position | undefined) => !!b && a.section === b
 
 const MEDIA_KEYS: Record<string, 'play' | 'pause' | 'toggle'> = { MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause', MediaStop: 'pause' };
 
-export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, ai = false, onAi, onBook, series }: Props) {
+export function Reader({ record, title, color, book, initial, latest, closing = false, covered = false, onBack, onSave, onReadTime = noTime, onRemove, onScreenshot, ai = false, onAi, onBook, series }: Props) {
   const [chosen, change] = useReaderSettings();
   /** Its words run right to left, so it only scrolls. */
   const leftward = book.kind === 'flow' && book.dir === 'rtl';
@@ -844,6 +848,8 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       // A keyboard's media keys, where the browser passes them on: play and pause the voice.
       const key = MEDIA_KEYS[e.key];
       if (key) { mediaKey.current(key); e.preventDefault(); return; }
+      // A dialog over the book has the keys.
+      if (document.querySelector('.modal-root')) return;
       if (e.key === 'Escape') { if (behind) return; if (panel) openPanel(null); else if (choosing) setAsking(false); else onBack(); return; }
       // The browser's own find sees only the chapter on screen: this one reads the whole book.
       // Its keys with Cmd, Ctrl or Alt work from anywhere in the book, as no one types them.
@@ -964,6 +970,10 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
       pick: (p: Paragraph) => beginAt(p.s),
     } : null,
     focus: { on: focus, toggle: toggleFocus, ask: bar.ask },
+    onScreenshot: () => {
+      openPanel(null);
+      onScreenshot(whereInBook(book.kind, narration.playing));
+    },
     note: note?.text ?? null,
     search: pictures ? null : { read: readAll, go: goFound },
     sleep: asked ? {

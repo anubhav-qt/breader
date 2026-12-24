@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FEEDBACK_REPLY_CHARS, type FeedbackItem } from '@breader/shared/feedback';
+import { FEEDBACK_REPLY_CHARS, PICK_WORDS, type FeedbackItem, type FeedbackKind, type FeedbackPicks } from '@breader/shared/feedback';
+import { FeedbackPictures } from './FeedbackPictures';
 import { ago } from './format';
 import { Seg } from './parts';
 import type { Admin } from './types';
@@ -8,10 +9,22 @@ import type { Admin } from './types';
 const EVERY_MS = 60_000;
 
 type Show = 'open' | 'all';
+
+/** 'feedback' is what an app from before bug reports sent. */
+const KIND_NAMES: Record<FeedbackKind, string> = { feature: 'Feature', bug: 'Bug', feedback: 'Feedback' };
+
+/** What was picked, in words. */
+function pickNames({ where, what, often }: FeedbackPicks): string[] {
+  const names: string[] = [];
+  if (where) names.push(PICK_WORDS[where]);
+  if (what) names.push(PICK_WORDS[what]);
+  if (often) names.push(PICK_WORDS[often]);
+  return names;
+}
 type Change = Partial<Pick<FeedbackItem, 'working' | 'done' | 'reply'>>;
 
 /**
- * What readers asked for or told us (the app's Request a feature / Feedback), the newest first.
+ * What readers asked for or reported (the app's Request Feature / Report Bug), the newest first.
  * Each can be marked Working, and Done with a line on what it became: the library that sent it
  * is told each once (server routes/feedback.ts). Done ones hide unless All is picked.
  */
@@ -84,7 +97,7 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
       {said && <p className="adm-bad" role="alert">{said}</p>}
       <ul className="adm-fb-list adm-scroll">
         {shown.map((f) => (
-          <Row key={f.id} f={f} busy={busy.has(f.id)} onWorking={() => void working(f)} onDone={(reply) => done(f, reply)} />
+          <Row key={f.id} admin={admin} f={f} busy={busy.has(f.id)} onWorking={() => void working(f)} onDone={(reply) => done(f, reply)} />
         ))}
       </ul>
     </section>
@@ -95,7 +108,7 @@ export function FeedbackCard({ admin }: { admin: Admin }) {
  * One reader's feedback. Done asks first for the line they're told, when there's a library to
  * tell; without one it's done at once. Not done puts it back.
  */
-function Row({ f, busy, onWorking, onDone }: { f: FeedbackItem; busy: boolean; onWorking: () => void; onDone: (reply?: string) => Promise<boolean> }) {
+function Row({ admin, f, busy, onWorking, onDone }: { admin: Admin; f: FeedbackItem; busy: boolean; onWorking: () => void; onDone: (reply?: string) => Promise<boolean> }) {
   const [asking, setAsking] = useState(false);
   const [line, setLine] = useState(f.reply ?? '');
   const ready = line.trim().length > 0 && line.trim().length <= FEEDBACK_REPLY_CHARS;
@@ -120,14 +133,18 @@ function Row({ f, busy, onWorking, onDone }: { f: FeedbackItem; busy: boolean; o
   return (
     <li className={className}>
       <div className="adm-fb-meta">
-        <span className={`adm-fb-kind is-${f.kind}`}>{f.kind === 'feature' ? 'Feature' : 'Feedback'}</span>
+        <span className={`adm-fb-kind is-${f.kind}`}>{KIND_NAMES[f.kind]}</span>
+        {pickNames(f.picks).map((name) => <span key={name} className="adm-fb-pick">{name}</span>)}
         <span>{ago(new Date(f.at).toISOString())}</span>
         <span title={f.library ?? undefined}>{f.library ? `library ${f.library.slice(0, 8)}` : 'no library'}</span>
         {f.release && <span title={f.release}>{`build ${f.release.slice(0, 7)}`}</span>}
         {f.toldWorking && <span>told working</span>}
         {f.toldDone && <span>told done</span>}
       </div>
-      <p className="adm-fb-body">{f.body}</p>
+      <div className="adm-fb-said">
+        {f.body && <p className="adm-fb-body">{f.body}</p>}
+        {f.pictures.length > 0 && <FeedbackPictures admin={admin} id={f.id} pictures={f.pictures} />}
+      </div>
       <div className="adm-fb-acts">
         {!f.done && (
           <button type="button" className={f.working ? 'btn btn-quiet adm-small is-on' : 'btn btn-quiet adm-small'} aria-pressed={f.working} disabled={busy} onClick={onWorking}>

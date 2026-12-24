@@ -217,6 +217,7 @@
 .mdp-back svg { width: 20px; height: 20px; }
 .mdp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--read); font-size: 28px; line-height: 1; opacity: 0; transform: translateY(4px); transition: opacity 160ms ease, transform 160ms ease; }
 .mdp-bar.is-scrolled .mdp-name { opacity: 1; transform: none; }
+.mdp-bar .mdp-camera { flex: none; margin-left: auto; width: 40px; padding: 0; }
 .mdp-in { max-width: 920px; margin: 0 auto; padding: 8px 36px 96px; }
 .mds-title { margin: 0 0 4px; font-family: var(--read); font-size: 56px; font-weight: 400; line-height: 0.8; overflow-wrap: anywhere; }
 .mds-top { display: grid; grid-template-columns: 196px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "cover info" "cover actions"; column-gap: 22px; }
@@ -344,6 +345,7 @@
   .mdp { --mdp-bar: 56px; }
   .mdp-bar { padding: 0 10px; gap: 6px; }
   .mdp-name { font-size: 25px; }
+  .mdp-bar .mdp-camera { display: none; }
   .mdp-in { padding: 4px 16px 72px; }
   .mds-title { font-size: 40px; }
   .mds-top { grid-template-columns: 116px minmax(0, 1fr); grid-template-rows: auto auto; grid-template-areas: "cover info" "actions actions"; column-gap: 14px; }

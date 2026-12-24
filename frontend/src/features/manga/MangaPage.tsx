@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { namesIn, seriesName, shownKind, type AniCard, type AniListAbout, type AniRelation, type MangaChapter, type MangaFound, type MangaSeries, type SourceSeries } from '@breader/shared/manga';
-import { IconBack, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconTrash } from '../../components/icons';
+import { IconBack, IconCamera, IconCheck, IconDownload, IconOrder, IconOut, IconPlus, IconTrash } from '../../components/icons';
 import { BulkBar, type BulkAction } from '../../components/BulkBar';
 import { FULL, keepChapters, letGo, stopChapter, useKept } from '../../books/kept';
 import { useLabels } from '../../data/labels';
@@ -90,6 +90,8 @@ interface Props {
   /** Under the reader, a chapter read from it open over it. */
   covered: boolean;
   onBack: () => void;
+  /** Takes a picture of the page and opens it on Report Bug (features/feedback). */
+  onScreenshot: () => void;
 }
 
 type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; value: T };
@@ -134,7 +136,7 @@ function copyAt(key: string, places: Place[]): Copy | null {
   return null;
 }
 
-function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, onBetter, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack }: Props) {
+function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onKeep, onBetter, say, onAddTo, trackedOf, onTrack, from, al, kept, onOpen, covered, onBack, onScreenshot }: Props) {
   const labels = useLabels();
   const main = start[0];
   // A series in one of the reader's libraries opens, 18+ or not, whatever Browse's 18+ is.
@@ -637,6 +639,7 @@ function SeriesPage({ found: start, prefs: asked, recordOf, placeOf, onRead, onK
       <header className={`mdp-bar${scrolled ? ' is-scrolled' : ''}`}>
         <button type="button" className="mdp-back" onClick={onBack}><IconBack /><span>{` ${from}`}</span></button>
         <span className="mdp-name" aria-hidden="true">{main.card.title}</span>
+        <button type="button" className="btn btn-ghost hdr-icon mdp-camera" onClick={onScreenshot} aria-label="Report bug" title="Report bug"><IconCamera /></button>
       </header>
       <div className="mdp-in">
         <div className="mds-top">

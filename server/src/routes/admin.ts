@@ -3,8 +3,9 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, LanguageAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type TrackerAsksAnswer, type LanguageAsksAnswer } from '@breader/shared';
+import { ACCOUNT_KINDS, ExtensionsAct, FEEDBACK_LIMIT, FeedbackDone, FeedbackWorking, FirstAction, MarkerPatch, MusicImport, QueueAction, StagesAction, TrackerAsksDone, LanguageAsksDone, musicImportKey, musicImportProblems, queueKey, withStages, type ExtensionsAdminAnswer, type FeedbackItem, type FeedbackKind, type FeedbackPicks, type TrackerAsksAnswer, type LanguageAsksAnswer } from '@breader/shared';
 import type { AppEnv, Deps } from '../context.ts';
+import type { KeptPicture } from '../db/schema.ts';
 import { actOn, adminRows } from '../extensions/admin.ts';
 import { askRows, doneAsks } from '../trackers/asks.ts';
 import { doneLanguageAsks, languageAskRows } from '../extensions/langAsks.ts';
@@ -12,6 +13,7 @@ import { ADMIN_JOBS, addCommand, changeAdminState, runKind } from '../lib/admin.
 import { adminHub, inUseOrder } from '../lib/admin-live.ts';
 import { cancelSignIn, cliproxyFor, finishSignIn, listAccounts, putFirst, removeAccount, signInStatus, startSignIn, type Cliproxy } from '../lib/cliproxy.ts';
 import { ApiError, parse, readJson } from '../lib/errors.ts';
+import { PICTURE_TYPE, readPicture } from '../lib/feedbackPictures.ts';
 import { rateLimit } from '../lib/http.ts';
 
 const ConnectRequest = z.object({ kind: z.enum(ACCOUNT_KINDS) });
@@ -21,6 +23,8 @@ const CancelRequest = z.object({ state: State });
 const JobName = z.string().refine((n) => ADMIN_JOBS.includes(n), 'No such job.');
 const JobOn = z.object({ on: z.boolean() });
 const FeedbackId = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+/** Which of a feedback's pictures, from 0. */
+const PictureAt = z.coerce.number().int().nonnegative();
 const ModelCheck = z.object({ id: z.string().regex(/^[\w.-]+\/[\w.:-]+$/).optional() });
 /** A call out, by its name in the marker's process (ai/tools/jobs.ts, Flight.key). */
 const StopCall = z.object({ key: z.string().regex(/^\d{1,10}\.\d{1,15}$/) });
@@ -199,12 +203,27 @@ export function adminRoutes(deps: Deps) {
   r.get('/admin/feedback', control, async (c) => {
     checkToken(c);
     const { rows } = await pool.query<FeedbackRow>(
-      `SELECT id, at, kind, body, library_id, release, done_at, working_at, reply, told_working_at, told_done_at
+      `SELECT id, at, kind, body, library_id, release, done_at, working_at, reply, told_working_at, told_done_at, picks, pictures
        FROM feedback ORDER BY at DESC, id DESC LIMIT $1`,
       [FEEDBACK_LIMIT],
     );
     const items: FeedbackItem[] = rows.map(feedbackItem);
     return c.json({ items });
+  });
+
+  // One picture sent with it. Apart from the other limits, as a page of feedback asks for many at once.
+  r.get('/admin/feedback/:id/pictures/:n', rateLimit({ name: 'admin-pictures', max: 600, windowMs: 60_000 }), async (c) => {
+    checkToken(c);
+    const id = parse(FeedbackId, c.req.param('id'));
+    const n = parse(PictureAt, c.req.param('n'));
+    const { rows } = await pool.query<Pick<FeedbackRow, 'pictures'>>('SELECT pictures FROM feedback WHERE id = $1', [id]);
+    const picture = rows[0]?.pictures?.[n];
+    if (!picture) throw new ApiError(404, 'not_found', 'No such picture.');
+    const bytes = await readPicture(storage, picture);
+    if (!bytes) throw new ApiError(404, 'not_found', 'No such picture.');
+    c.header('Content-Type', PICTURE_TYPE);
+    c.header('Cache-Control', 'private, max-age=86400');
+    return c.body(bytes as Uint8Array<ArrayBuffer>);
   });
 
   // Readers' own sources (extensions/admin.ts): what was asked for and tried, or the whole store.
@@ -375,6 +394,8 @@ interface FeedbackRow {
   reply: string | null;
   told_working_at: Date | null;
   told_done_at: Date | null;
+  picks: FeedbackPicks | null;
+  pictures: KeptPicture[] | null;
 }
 
 function feedbackItem(f: FeedbackRow): FeedbackItem {
@@ -383,6 +404,8 @@ function feedbackItem(f: FeedbackRow): FeedbackItem {
     at: f.at.getTime(),
     kind: f.kind,
     body: f.body,
+    picks: f.picks ?? {},
+    pictures: (f.pictures ?? []).map(({ w, h }) => ({ w, h })),
     library: f.library_id,
     release: f.release,
     working: f.working_at !== null,

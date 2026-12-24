@@ -1,5 +1,5 @@
 import type { AiAccount } from '@breader/shared/accounts';
-import type { FeedbackItem } from '@breader/shared/feedback';
+import type { FeedbackItem, FeedbackPicture } from '@breader/shared/feedback';
 import { TRIAL_STEPS, type ExtensionAdminRow, type ExtensionState, type LanguageAskRow, type TrialResult } from '@breader/shared/extensions';
 import type { TrackerAskRow } from '@breader/shared/trackers';
 import { modelName } from './format';
@@ -364,13 +364,34 @@ function accountsFor(scene: Scene): AiAccount[] {
   return [first, second, claude];
 }
 
+/** A page of a book, drawn here: the last line cut in half. */
+function drawnPage({ w, h }: FeedbackPicture): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ink = canvas.getContext('2d')!;
+  ink.fillStyle = '#000';
+  ink.fillRect(0, 0, w, h);
+  ink.fillStyle = '#fff';
+  const edge = Math.round(w * 0.12);
+  for (let y = 60; y < h; y += 34) ink.fillRect(edge, y, w - 2 * edge, 12);
+  return new Promise((done, fail) => {
+    canvas.toBlob((blob) => {
+      if (blob) done(blob);
+      else fail(new Error('No picture.'));
+    });
+  });
+}
+
 export function demoAdmin(scene: Scene): Admin {
   const now = Date.now();
   const sources = demoSources(scene);
   const feedback: FeedbackItem[] = scene === 'quiet' ? [] : [
-    { id: 3, at: now - 4 * 60_000, kind: 'feature', body: 'Could manga remember the zoom per series?', library: 'b7f2c9d1-1111-4a2b-9c3d-000000000001', release: '3e48c27abc', working: true, done: false, reply: null, toldWorking: false, toldDone: false },
-    { id: 2, at: now - 3 * 3_600_000, kind: 'feedback', body: 'The voices are lovely. The pause button is a bit small on my phone.', library: null, release: '3e48c27abc', working: false, done: false, reply: null, toldWorking: false, toldDone: false },
-    { id: 1, at: now - 2 * 86_400_000, kind: 'feature', body: 'Dark covers for night reading.', library: 'a1c3e5f7-2222-4b3c-8d4e-000000000002', release: null, working: true, done: true, reply: 'Covers dim at night now, in dark mode.', toldWorking: true, toldDone: true },
+    { id: 5, at: now - 60_000, kind: 'bug', body: '', picks: { where: 'manga' }, pictures: [{ w: 390, h: 844 }], library: null, release: '3e48c27abc', working: false, done: false, reply: null, toldWorking: false, toldDone: false },
+    { id: 4, at: now - 2 * 60_000, kind: 'bug', body: 'The last line of the page is cut in half.', picks: { where: 'reading', what: 'looks', often: 'always' }, pictures: [{ w: 1280, h: 800 }, { w: 390, h: 844 }], library: 'b7f2c9d1-1111-4a2b-9c3d-000000000001', release: '3e48c27abc', working: false, done: false, reply: null, toldWorking: false, toldDone: false },
+    { id: 3, at: now - 4 * 60_000, kind: 'feature', body: 'Could manga remember the zoom per series?', picks: { where: 'manga', what: 'new' }, pictures: [], library: 'b7f2c9d1-1111-4a2b-9c3d-000000000001', release: '3e48c27abc', working: true, done: false, reply: null, toldWorking: false, toldDone: false },
+    { id: 2, at: now - 3 * 3_600_000, kind: 'feedback', body: 'The voices are lovely. The pause button is a bit small on my phone.', picks: {}, pictures: [], library: null, release: '3e48c27abc', working: false, done: false, reply: null, toldWorking: false, toldDone: false },
+    { id: 1, at: now - 2 * 86_400_000, kind: 'feature', body: 'Dark covers for night reading.', picks: {}, pictures: [], library: 'a1c3e5f7-2222-4b3c-8d4e-000000000002', release: null, working: true, done: true, reply: 'Covers dim at night now, in dark mode.', toldWorking: true, toldDone: true },
   ];
   const status = statusFor(scene);
   let asks = demoAsks(scene);
@@ -724,6 +745,12 @@ export function demoAdmin(scene: Scene): Admin {
     },
     async feedback() {
       return feedback.map((f) => ({ ...f }));
+    },
+    async feedbackPicture(id, n) {
+      const size = feedback.find((x) => x.id === id)?.pictures[n];
+      if (!size) throw new Error('No such picture.');
+      await sleep(400);
+      return drawnPage(size);
     },
     async feedbackDone(id, done, reply) {
       const f = feedback.find((x) => x.id === id);

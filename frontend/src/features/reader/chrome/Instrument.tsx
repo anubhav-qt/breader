@@ -17,7 +17,7 @@ import { useRound } from '../../design/round';
 import type { Paragraph, Sentence } from '../narration';
 import type { Found } from '../search';
 import type { Asleep } from '../sleep';
-import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES } from './icons';
+import { CAMERA, CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES } from './icons';
 import { SpeakerChip } from './Cast';
 import { useGiveFocusBack, useTakeFocus } from './dropFocus';
 import { ChapterLabel, CloseDots, Digits, DotIcon, Typed } from './parts';
@@ -64,7 +64,7 @@ function dropName(panel: PanelName, canLight: boolean): string {
  * chapter and turns into controls under the pointer; the line below is a dot-matrix of the whole
  * book. Pages change with a hard wipe.
  */
-export function InstrumentChrome({ book, bookId, title, loc, chapters, current, settings, update, manga, panel, openPanel, canRemove, onBack, onRemove, onGo, onPick, body, narration, immersion, focus, note, search, sleep, revisit, two, music, letAi, aiProgress, transport }: ChromeProps) {
+export function InstrumentChrome({ book, bookId, title, loc, chapters, current, settings, update, manga, panel, openPanel, canRemove, onBack, onRemove, onGo, onPick, body, narration, immersion, focus, note, search, sleep, revisit, two, music, letAi, aiProgress, transport, onScreenshot }: ChromeProps) {
   const [head, setHead] = useState(false);
   const [foot, setFoot] = useState(false);
   const headRef = useRef<HTMLDivElement>(null);
@@ -192,6 +192,9 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
             </button>
           )}
           <button type="button" className={`i3-side i3-aa${panel === 'look' ? ' is-open' : ''}`} onClick={() => toggle('look')} aria-label="Appearance" aria-expanded={panel === 'look'} data-tip="Appearance">Aa</button>
+          <button type="button" className="i3-side i3-icon" onClick={onScreenshot} aria-label="Report bug" data-tip="Report bug">
+            <DotIcon rows={CAMERA} />
+          </button>
           <button type="button" className={`i3-side i3-icon${focus.on ? ' is-open' : ''}`} onClick={focus.toggle} aria-label="Full screen" aria-pressed={focus.on} data-tip={focus.on ? 'Leave full screen' : 'Full screen'}>
             <DotIcon rows={focus.on ? SHRINK : GROW} />
           </button>

@@ -70,7 +70,7 @@ function calmInfra(): Infra {
 }
 
 function feedback(id: number, done: boolean): FeedbackItem {
-  return { id, at: NOW, kind: 'feature', body: 'x', library: null, release: null, working: false, done, reply: null, toldWorking: false, toldDone: false };
+  return { id, at: NOW, kind: 'feature', body: 'x', picks: {}, pictures: [], library: null, release: null, working: false, done, reply: null, toldWorking: false, toldDone: false };
 }
 
 function source(state: ExtensionState): ExtensionAdminRow {

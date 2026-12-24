@@ -24,6 +24,8 @@ const env: NodeJS.ProcessEnv = {
   COOKIE_SECURE: 'false',
   KEY_PEPPER: dev.KEY_PEPPER,
   SESSION_SECRET: dev.SESSION_SECRET,
+  // The admin page is there too (feedback.spec.ts reads what was sent).
+  ADMIN_TOKEN: dev.ADMIN_TOKEN,
   PRIMARY_URL: DATABASE_URL,
   S3_ENDPOINT: FILES,
   S3_BUCKET: 'breader-browser-tests',

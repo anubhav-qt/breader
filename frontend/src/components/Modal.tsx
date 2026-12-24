@@ -12,6 +12,8 @@ interface Props {
   children: Elements;
   width?: number;
   className?: string;
+  /** At its top in the title's place, which is then only heard. */
+  head?: Elements;
 }
 
 /** True when no other dialog or popover is open over this one. */
@@ -53,7 +55,7 @@ function giveBack(prev: HTMLElement | null) {
 }
 
 /** Centred dialog. Render it inside <AnimatePresence> so it can animate out. */
-export function Modal({ title, onClose, children, width = 460, className = '' }: Props) {
+export function Modal({ title, onClose, children, width = 460, className = '', head }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -121,7 +123,7 @@ export function Modal({ title, onClose, children, width = 460, className = '' }:
         transition={springs.snappy}
       >
         <div className="modal-head">
-          <h2 className="modal-title">{title}</h2>
+          {head ?? <h2 className="modal-title">{title}</h2>}
           <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
             <IconClose />
           </button>

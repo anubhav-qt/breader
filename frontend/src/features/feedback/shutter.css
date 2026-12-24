@@ -1,0 +1,5 @@
+/* The camera (shutter.ts): the page as a picture on its way into the box, under a white flash. */
+.fb-fly { position: fixed; z-index: 98; left: 0; top: 0; width: 100vw; height: 100dvh; max-width: none; object-fit: cover; object-position: top; transform-origin: 0 0; pointer-events: none; }
+.fb-flash { position: fixed; inset: 0; z-index: 99; background: #fff; opacity: 0; pointer-events: none; }
+/* A menu it was pressed in, and the tip by the pointer, aren't in the picture. */
+.is-shooting :is(.acct-menu, .i3-drop, .i3-scrim, .sa-tip.is-head) { visibility: hidden; }

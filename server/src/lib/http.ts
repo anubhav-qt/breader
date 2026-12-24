@@ -1,5 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { bodyLimit } from 'hono/body-limit';
 import type { AppEnv } from '../context.ts';
 import type { Env } from '../env.ts';
 import type { Redis } from './cache.ts';
@@ -97,6 +98,34 @@ export function rateLimit(opts: Limit & { redis?: Redis | null }): MiddlewareHan
       throw new ApiError(429, 'too_many', 'Too many tries from this network. Wait a few minutes and try again.');
     }
     await next();
+  };
+}
+
+/** The most a request's body may be, unless its route takes more. */
+export const USUAL_BYTES = 1024 * 1024;
+
+/** Turns away a body bigger than `maxSize`, saying `message`. */
+export function atMost(maxSize: number, message: string): MiddlewareHandler {
+  return bodyLimit({
+    maxSize,
+    onError: () => { throw new ApiError(413, 'too_large', message); },
+  });
+}
+
+/** Takes in at most `max` big bodies at once, turning away the next before it's read: `refusal` says how. */
+export function fewBigAtOnce(max: number, refusal: () => ApiError): MiddlewareHandler {
+  let taken = 0;
+  return async (c, next) => {
+    // One that doesn't say its length may be any.
+    const length = Number(c.req.header('content-length') ?? Infinity);
+    if (length <= USUAL_BYTES) return next();
+    if (taken >= max) throw refusal();
+    taken += 1;
+    try {
+      await next();
+    } finally {
+      taken -= 1;
+    }
   };
 }
 

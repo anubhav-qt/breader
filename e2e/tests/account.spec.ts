@@ -23,6 +23,8 @@ test('a reader makes an account, confirms it, logs out and gets the library back
   await openLogin(page);
   await page.getByRole('button', { name: 'Create an account' }).click();
   const make = page.getByRole('button', { name: 'Create account' });
+  // The login form slides out first: typed then, a password lands in the new form's email.
+  await expect(make).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('short');
   await expect(make).toBeDisabled();

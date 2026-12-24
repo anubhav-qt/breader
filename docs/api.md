@@ -27,6 +27,7 @@ Made by a script, never by hand: `node frontend/scripts/apiList.mjs`.
 - POST `/admin/jobs/:name/run`
 - POST `/admin/jobs/:name/on`
 - GET `/admin/feedback`
+- GET `/admin/feedback/:id/pictures/:n`
 - GET `/admin/extensions`
 - POST `/admin/extensions`
 - GET `/admin/trackers/asks`

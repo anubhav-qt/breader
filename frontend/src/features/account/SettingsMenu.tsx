@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { IconChat, IconEye, IconKey, IconKeyboard, IconLink, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
+import { IconCamera, IconChat, IconEye, IconKey, IconKeyboard, IconLink, IconList, IconPencil, IconSettings, IconThumb } from '../../components/icons';
 import { DEFAULT_LABELS, LABEL_CHARS, readLabels, renameLabel, type LibraryLabels } from '../../data/labels';
 import { unsaved, type Unsaved } from '../../data/sync';
 import { loginError, sendVerification, type AccountState } from '../../lib/account';
@@ -24,7 +24,9 @@ interface Props {
   onGuide: () => void;
   /** How much in the guide is new since it was last opened: a dot on the button says so. */
   news: number;
-  /** Asking for a feature or telling us something (features/feedback). */
+  /** Takes a picture of the page and opens it on Report Bug; on phones, where the header has no camera. */
+  onScreenshot: () => void;
+  /** Asking for a feature or reporting a bug (features/feedback). */
   onFeedback: () => void;
   /** The keyboard's shortcuts, to change (features/keys); absent where there's no keyboard. */
   onShortcuts?: () => void;
@@ -35,10 +37,10 @@ interface Props {
 /**
  * The header's settings: the guide first, then manga's covers on their own, for the owner the thumbs
  * on panels while reading (reader/panelVotes.ts), the names of the
- * switch between libraries, the library key, AniList and MyAnimeList, asking for a feature or giving feedback, and logging
+ * switch between libraries, the library key, AniList and MyAnimeList, a screenshot of a bug, asking for a feature or reporting a bug, and logging
  * in, or who's logged in and logging out.
  */
-export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onFeedback, onShortcuts, onTrackers }: Props) {
+export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, onCoversOnly, onGuide, news, onScreenshot, onFeedback, onShortcuts, onTrackers }: Props) {
   const guideKey = namesOf(useBindings(), 'guide')[0];
   const [open, setOpen] = useState(false);
   /** Log out was pressed: what it would lose. */
@@ -194,8 +196,11 @@ export function SettingsMenu({ account, onLogin, onLogOut, onKey, coversOnly, on
             <button type="button" className="acct-item" onClick={() => leaveFor(onTrackers)}>
               <IconLink /><span> Connect Trackers</span>
             </button>
+            <button type="button" className="acct-item acct-camera" onClick={() => leaveFor(onScreenshot)}>
+              <IconCamera /><span> Screenshot a Bug</span>
+            </button>
             <button type="button" className="acct-item" onClick={() => leaveFor(onFeedback)}>
-              <IconChat /><span> Request a feature / Feedback</span>
+              <IconChat /><span> Request Feature / Report Bug</span>
             </button>
             {ending}
           </motion.div>

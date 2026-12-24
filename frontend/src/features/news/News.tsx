@@ -22,7 +22,7 @@ export function News({ notes, onClose, onFeedback, onDemo }: { notes: Note[]; on
           Got it
         </button>
         <button type="button" className="btn btn-quiet" onClick={onFeedback}>
-          Request a feature / Feedback
+          Request Feature / Report Bug
         </button>
       </div>
     </Modal>

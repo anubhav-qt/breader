@@ -100,6 +100,8 @@ export interface ChromeProps {
    * own, asking whether to hide too (focus.ts).
    */
   focus: { on: boolean; toggle: () => void; ask: BarAsk | null };
+  /** Takes a picture of the page and opens it on Report Bug (features/feedback). */
+  onScreenshot: () => void;
   /** What a key just did (keys.ts), said for a moment above the bottom line. */
   note: string | null;
   /** Finding words in the book (search.ts): its text, read once (hearing how far it's got), and going to a match. */

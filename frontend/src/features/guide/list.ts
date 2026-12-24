@@ -44,7 +44,7 @@ export const FEATURES: Feature[] = [
   { id: 'login', group: 'Start', name: 'Log in', what: 'Keeps your books and places on every device. Email or Google.', where: 'Settings, then Log in', go: 'login', also: 'account password backup' },
   { id: 'whats-new', group: 'Start', name: 'What’s new', what: 'After each update, a note says in a line or two what changed. It shows once.', where: 'Shows by itself, over the library', since: day(2026, 11, 9) },
   { id: 'see-how', group: 'Start', name: 'See how', what: 'On an empty shelf, tap a card to watch how it’s done, then start it.', where: 'The cards under Start with a book, or a manga', since: day(2026, 11, 9) },
-  { id: 'feedback', group: 'Start', name: 'Request a feature / Feedback', what: 'Ask for something Breader should do, or tell us what you think. We read every one.', where: 'Settings, then Request a feature / Feedback', since: day(2026, 11, 9) },
+  { id: 'feedback', group: 'Start', name: 'Request Feature / Report Bug', what: 'Ask for something Breader should do, or report what went wrong, with a picture of the page. We read every one.', where: 'Settings, or the camera at the top. On a phone, the library’s is in Settings', since: day(2026, 12, 24), also: 'feedback screenshot camera idea problem' },
   { id: 'shortcuts', group: 'Start', name: 'Keyboard shortcuts', what: 'Change any shortcut, or give one more keys.', where: 'Settings, then Keyboard shortcuts', go: 'shortcuts', mouse: true, since: day(2026, 12, 3) },
 
   // Your library

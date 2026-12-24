@@ -288,8 +288,10 @@ export interface Admin {
   startSignIn: (kind: string) => Promise<{ url: string; state: string }>;
   finishSignIn: (state: string, address: string) => Promise<void>;
   uploadMusic: (text: string) => Promise<string>;
-  /** What readers asked for or told us, the newest first. */
+  /** What readers asked for or reported, the newest first. */
   feedback: () => Promise<FeedbackItem[]>;
+  /** One of a row's pictures, from 0. */
+  feedbackPicture: (id: number, n: number) => Promise<Blob>;
   /** Done, and the line the reader is told it became (when they sent it from a library). */
   feedbackDone: (id: number, done: boolean, reply?: string) => Promise<void>;
   feedbackWorking: (id: number, working: boolean) => Promise<void>;

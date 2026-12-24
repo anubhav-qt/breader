@@ -1,13 +1,12 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { isPublicPath } from '@breader/shared';
 import type { AppEnv, Deps } from './context.ts';
 import { noteWrite, onlyPrimary } from './db/reads.ts';
 import { isRedis } from './lib/cache.ts';
-import { ApiError, neverKept, onError } from './lib/errors.ts';
-import { clientIp, sameOriginWrites } from './lib/http.ts';
+import { neverKept, onError } from './lib/errors.ts';
+import { atMost, clientIp, sameOriginWrites, USUAL_BYTES } from './lib/http.ts';
 import { jsonOnly } from './lib/media.ts';
 import { log } from './log.ts';
 import { accountRoutes } from './routes/account.ts';
@@ -94,13 +93,12 @@ export function makeApp(deps: Deps) {
     await next();
     if (isWrite(c) && c.res.status < 400) noteWrite(c, deps.env);
   });
-  app.use(
-    '/v1/*',
-    bodyLimit({
-      maxSize: 1024 * 1024,
-      onError: () => { throw new ApiError(413, 'too_large', 'That request is too large.'); },
-    }),
-  );
+  const usual = atMost(USUAL_BYTES, 'That request is too large.');
+  app.use('/v1/*', (c, next) => {
+    // Feedback comes with pictures, and says itself how much it takes (routes/feedback.ts).
+    if (c.req.path === '/v1/feedback') return next();
+    return usual(c, next);
+  });
 
   app.route('/', healthRoutes(deps));
   app.route('/', adminRoutes(deps));

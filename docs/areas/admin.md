@@ -32,8 +32,24 @@ asked for: [trackers.md](trackers.md).
 
 ## Feedback
 
-- Readers send requests and feedback from the app (`frontend/src/features/feedback/`,
-  `server/src/routes/feedback.ts`); they show on the admin page (`frontend/src/admin/`).
+- Readers ask for a feature or report a bug in one dialog, Request Feature / Report Bug, in words, pictures or both
+  (`frontend/src/features/feedback/`, `server/src/routes/feedback.ts`); they show on the admin page
+  (`frontend/src/admin/`). What's being written is kept in memory until it's sent (`draft.ts`).
+- The camera button takes the page as it's seen into a bug (`shutter.ts`, `screenshot.ts`), one screenshot at a time,
+  with Where filled in (`where.ts`). It's in the reader's top line on every screen, and in the library's header and a
+  series' page; on small screens the library's is a row in Settings, and a series' page has none.
+- The camera's picture is the page drawing itself, so no prompt shows (`screenshot.ts`): a copy with its styles, fonts
+  and on-screen pictures written in becomes an SVG on a canvas, at most `PICTURE_SIDE`. A picture its site won't share
+  is an empty box. `e2e/tests/screenshot.spec.ts` holds it to the browser's own.
+- Every picture sent is made small and written afresh on the device (`pictures.ts`): WebP, or JPEG on Safari.
 - Working and Done (with the admin's one line) tell the library that sent it, or the browser with no library by its
   sender id (`feedback.sender`, `features/feedback/sender.ts`), once each: a thin toast, and the What's new dialog
   (`features/feedback/replies.ts`).
+- An ask may carry quick picks and pictures (`feedback.picks`, `feedback.pictures`), 20 MB in all (`FEEDBACK_BYTES`,
+  every other ask 1 MB). Each picture is made again as WebP, at most 2000 px, with nothing the camera wrote beside it,
+  one at a time on a server (`lib/feedbackPictures.ts`), and kept in the private bucket under `feedback/` by its hash,
+  before the row is written.
+- A server takes in two asks over 1 MB at once and answers the next 503 before reading it (`fewBigAtOnce`, `lib/http.ts`),
+  so a small one never fills its memory; no picture may open to more than `PICTURE_SIDE` squared pixels.
+- Only the admin page gets a picture back (`GET /admin/feedback/:id/pictures/:n`). While the file store is away, words
+  alone still go in, and an ask with pictures gets a 503, so the app asks its next server.

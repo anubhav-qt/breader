@@ -16,6 +16,8 @@ export const CROSS = ['.....', 'x...x', '.x.x.', '..x..', '.x.x.', 'x...x', '...
 export const VOICES = ['..x....', '..x.x..', 'x.x.x.x', 'x.x.x.x', 'x.x.x.x', '..x.x..', '..x....'];
 /** Search: a magnifying glass. */
 export const SEARCH = ['.xxx...', 'x...x..', 'x...x..', 'x...x..', '.xxx...', '....xx.', '.....xx'];
+/** A camera: a picture of the page, to report a bug. */
+export const CAMERA = ['.......', '..xxx..', 'xxxxxxx', 'x..x..x', 'x.x.x.x', 'x..x..x', 'xxxxxxx'];
 /** Back and on, as a player has them: two chevrons each way. */
 export const BACK = ['...x..x', '..x..x.', '.x..x..', 'x..x...', '.x..x..', '..x..x.', '...x..x'];
 export const ON = ['x..x...', '.x..x..', '..x..x.', '...x..x', '..x..x.', '.x..x..', 'x..x...'];

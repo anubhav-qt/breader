@@ -1,4 +1,4 @@
-import type { TrialResult } from '@breader/shared';
+import type { FeedbackPicks, TrialResult } from '@breader/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -826,6 +826,14 @@ export const adminCommands = pgTable(
   (t) => [index('admin_commands_open_idx').on(t.kind).where(sql`${t.doneAt} IS NULL`)],
 );
 
+/** One picture sent with feedback, as it's kept in the file store (lib/feedbackPictures.ts). */
+export interface KeptPicture {
+  key: string;
+  w: number;
+  h: number;
+  bytes: number;
+}
+
 /**
  * What readers ask for or tell us (routes/feedback.ts), read on the admin page. The library is
  * the one they were signed into, if any, and goes when it does. Not fed: only the admin reads it,
@@ -848,6 +856,9 @@ export const feedback = pgTable(
     reply: text('reply'),
     toldWorkingAt: at('told_working_at'),
     toldDoneAt: at('told_done_at'),
+    /** What the reader picked instead of writing it, if anything. */
+    picks: jsonb('picks').$type<FeedbackPicks>(),
+    pictures: jsonb('pictures').$type<KeptPicture[]>(),
   },
   (t) => [index('feedback_at_idx').on(t.at), index('feedback_library_idx').on(t.libraryId), index('feedback_sender_idx').on(t.sender)],
 );

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Category } from '../books/category';
 import type { LibraryLabels } from '../data/labels';
-import { IconCaret, IconPencil, IconSelect } from './icons';
+import { IconCamera, IconCaret, IconPencil, IconSelect } from './icons';
 import { LibraryEdit } from './LibraryEdit';
 import { LibraryPick } from './LibraryPick';
 import { LibrarySwitch } from './LibrarySwitch';
@@ -42,6 +42,8 @@ interface Props {
   /** The page is dark, picked by the sun-or-moon button or, until it's first tapped, by the device. */
   dark: boolean;
   onTheme: () => void;
+  /** Takes a picture of the page and opens it on Report Bug (features/feedback). On phones it's in settings instead. */
+  onScreenshot: () => void;
   /** Settings: manga's covers on their own, the library key, and logging in or out. */
   settings: Elements;
   /** Starts picking books to act on together, where the library showing has any: Select is greyed out where not. */
@@ -67,9 +69,9 @@ function SharedIcon() {
 /**
  * The library header: the switch between the reader's own library, the shared ones and Public at
  * the start (one button for them on phones), with the pencil for the one showing; books-or-manga
- * and the + button, Select, light or dark and settings at the end. On phones books-or-manga floats at the bottom instead (ShelfSwitch).
+ * and the + button, Select, light or dark, the camera and settings at the end. On phones books-or-manga floats at the bottom instead (ShelfSwitch).
  */
-export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd, libraries, ownMenu, librariesOpen, onLibrariesOpen, dark, onTheme, settings, onSelect, bulk, audiobook, adult }: Props) {
+export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd, libraries, ownMenu, librariesOpen, onLibrariesOpen, dark, onTheme, onScreenshot, settings, onSelect, bulk, audiobook, adult }: Props) {
   const plus: PlusButton = { run: onAdd, pressed: tab === 'browse' };
 
   return (
@@ -108,6 +110,9 @@ export function Header({ category, onCategory, tab, counts, labels, onTab, onAdd
           </button>
         )}
         <ThemeToggle dark={dark} onToggle={onTheme} />
+        <button type="button" className="btn btn-ghost hdr-icon hdr-camera" onClick={onScreenshot} aria-label="Report bug" title="Report bug">
+          <IconCamera />
+        </button>
         {settings}
       </div>
     </header>

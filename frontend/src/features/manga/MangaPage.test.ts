@@ -91,6 +91,7 @@ async function open(found: MangaFound[], lang: string, records: Record<string, s
     onOpen: vi.fn(),
     covered: false,
     onBack: vi.fn(),
+    onScreenshot: vi.fn(),
   };
   await act(async () => {
     root.render(createElement(MangaPage, props));

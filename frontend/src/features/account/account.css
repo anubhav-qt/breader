@@ -54,6 +54,8 @@
 }
 .acct-item:hover { background: var(--fill); }
 .acct-item svg { flex: none; width: 16px; height: 16px; color: var(--ink-2); }
+/* On phones only: wider, the header has the camera (header.css). */
+@media (min-width: 720.02px) { .acct-camera { display: none; } }
 /* The guide's item: how much is new, or its key. */
 .acct-new { margin-left: auto; padding: 4px 7px; border-radius: 6px; background: var(--ink); color: var(--canvas); font: var(--ui-w-strong) 11px/1 var(--ui); }
 .acct-kbd { margin-left: auto; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--fill); font: var(--ui-w) 11.5px/1 var(--ui); color: var(--ink-2); }

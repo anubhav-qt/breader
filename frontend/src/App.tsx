@@ -17,7 +17,8 @@ import type { DemoId } from './features/guide/Demo';
 import type { Note } from './features/news/notes';
 import { firstOnServer, markShown, unseen } from './features/news/seen';
 import { anyWorking, askReplies, doneNote, WORKING, WORKING_MS } from './features/feedback/replies';
-import type { FeedbackReply } from '@breader/shared/feedback';
+import type { FeedbackReply, FeedbackWhere } from '@breader/shared/feedback';
+import { whereIn } from './features/feedback/where';
 import { PreviewBar, type AppTheme } from './components/PreviewBar';
 import { Toast, type ToastMessage } from './components/Toast';
 import { AudiobookHost, AudiobookNav } from './features/audiobook/Audiobook';
@@ -219,7 +220,9 @@ const AddBook = lazyPiece(() => loadAdd().then((m) => ({ default: m.AddBook })))
 const Guide = lazyPiece(() => import('./features/guide/Guide').then((m) => ({ default: m.Guide })));
 const News = lazyPiece(() => import('./features/news/News').then((m) => ({ default: m.News })));
 const Demo = lazyPiece(() => import('./features/guide/Demo').then((m) => ({ default: m.Demo })));
-const Feedback = lazyPiece(() => import('./features/feedback/Feedback').then((m) => ({ default: m.Feedback })));
+const loadFeedback = () => import('./features/feedback/Feedback');
+const loadShutter = () => import('./features/feedback/shutter');
+const Feedback = lazyPiece(() => loadFeedback().then((m) => ({ default: m.Feedback })));
 const Shortcuts = lazyPiece(() => import('./features/keys/Shortcuts').then((m) => ({ default: m.Shortcuts })));
 /* The dialogs and menus too: none shows as the library opens. */
 const loadLogin = () => import('./features/account/LoginDialog');
@@ -243,7 +246,7 @@ const RemoveDialog = lazyPiece(() => loadRemove().then((m) => ({ default: m.Remo
 const LibraryMenu = lazyPiece(() => loadLibraries().then((m) => ({ default: m.LibraryMenu })));
 const OwnLibraryMenu = lazyPiece(() => loadOwn().then((m) => ({ default: m.OwnLibraryMenu })));
 const DesignBar = lazyPiece(() => import('./features/design/DesignBar').then((m) => ({ default: m.DesignBar })));
-const LATER = [loadReader, loadBrowse, loadPage, loadAdd, loadLogin, loadKey, loadWhere, loadAddTo, loadPublicBook, loadRemove, loadLibraries, loadOwn, loadEditPopover, loadAudiobooks];
+const LATER = [loadReader, loadBrowse, loadPage, loadAdd, loadLogin, loadKey, loadWhere, loadAddTo, loadPublicBook, loadRemove, loadLibraries, loadOwn, loadEditPopover, loadAudiobooks, loadFeedback, loadShutter];
 function loadSoon() {
   const all = () => { for (const load of LATER) void load().catch(() => {}); };
   // Safari has no requestIdleCallback.
@@ -1287,12 +1290,14 @@ export default function App() {
   useEffect(() => {
     if (route.name !== 'library') return;
     let depth = 0;
+    // Add book and Report Bug take what's dropped themselves.
+    const taken = adding || feedbackOpen;
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
-    const enter = (e: DragEvent) => { if (!hasFiles(e) || adding) return; e.preventDefault(); depth++; setDragOver(true); };
-    const over = (e: DragEvent) => { if (hasFiles(e) && !adding) e.preventDefault(); };
+    const enter = (e: DragEvent) => { if (!hasFiles(e) || taken) return; e.preventDefault(); depth++; setDragOver(true); };
+    const over = (e: DragEvent) => { if (hasFiles(e) && !taken) e.preventDefault(); };
     const leave = () => { depth = Math.max(0, depth - 1); if (!depth) setDragOver(false); };
     const drop = (e: DragEvent) => {
-      if (!hasFiles(e) || adding) return;
+      if (!hasFiles(e) || taken) return;
       e.preventDefault();
       depth = 0;
       setDragOver(false);
@@ -1309,7 +1314,7 @@ export default function App() {
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('drop', drop);
     };
-  }, [route.name, adding, addFiles]);
+  }, [route.name, adding, feedbackOpen, addFiles]);
 
   /** The guide, from settings, an empty library, a tip or ? in the library; `q`: what it looks for first. */
   /** The button under a What's new video: it opens what the video showed, where there's one to open. */
@@ -1876,6 +1881,20 @@ export default function App() {
     setRepliesWaiting(null);
   }, [repliesWaiting, busy, newsWaiting, route.name, say]);
 
+  /** The camera button: a picture of the page, then Report Bug with it in. A second press waits for the first. */
+  const shooting = useRef(false);
+  const screenshotBug = async (where: FeedbackWhere) => {
+    if (shooting.current) return;
+    shooting.current = true;
+    try {
+      const { shoot } = await loadShutter();
+      await shoot(where);
+    } finally {
+      shooting.current = false;
+    }
+    setFeedbackOpen(true);
+  };
+
   const flipCovers = () => {
     const next = !coversOnly;
     setCoversOnly(next);
@@ -1992,6 +2011,7 @@ export default function App() {
               setTheme(next);
               writeLocal(THEME, next);
             }}
+            onScreenshot={() => void screenshotBug(whereIn(route))}
             settings={(
               <SettingsMenu
                 account={account}
@@ -2002,6 +2022,7 @@ export default function App() {
                 coversOnly={books.length > 0 || shownTab === 'public' ? coversOnly : undefined}
                 onCoversOnly={flipCovers}
                 onGuide={() => openGuide()}
+                onScreenshot={() => void screenshotBug(whereIn(route))}
                 onFeedback={() => setFeedbackOpen(true)}
                 // A device with a mouse or trackpad is thought to have a keyboard: phones get no shortcuts.
                 onShortcuts={mouse ? () => setShortcutsOpen(true) : undefined}
@@ -2099,6 +2120,7 @@ export default function App() {
             trackedOf={(rec) => lib.edits[rec.id]?.track !== false}
             onTrack={(rec, on) => void editBook(rec.id, { track: on })}
             onBack={leaveSeries}
+            onScreenshot={() => void screenshotBug(whereIn(route))}
           />
           </Piece>
         )}
@@ -2121,6 +2143,7 @@ export default function App() {
             onSave={saveShown}
             onReadTime={(seconds) => lib.addReadTime(shown.id, seconds)}
             onRemove={canRemove(shownRec) ? removeOpen : undefined}
+            onScreenshot={(where) => void screenshotBug(where)}
             ai={!!lib.edits[shown.id]?.ai}
             onAi={(on) => on && void editBook(shown.id, { ai: true })}
             series={shownSeries}

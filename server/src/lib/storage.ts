@@ -102,9 +102,9 @@ export function makeStorage(env: Env) {
       }
     },
 
-    /** A small object whole, in place of what was there. */
-    async write(key: string, body: Buffer, signal?: AbortSignal): Promise<void> {
-      await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentLength: body.length, ContentType: 'application/json' }), { abortSignal: signal });
+    /** A small object whole, in place of what was there: JSON, unless `type` says otherwise. */
+    async write(key: string, body: Buffer, signal?: AbortSignal, type = 'application/json'): Promise<void> {
+      await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentLength: body.length, ContentType: type }), { abortSignal: signal });
     },
 
     /** With a SHA-256 (hex), storage refuses the object unless it arrives intact. */
