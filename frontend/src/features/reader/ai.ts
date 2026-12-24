@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
 import type { AiCastResponse, AiStatus, AiVoicesResponse, RevisitResponse } from '@breader/shared/ai';
 import type { AiMusicResponse } from '@breader/shared/music';
-import { flush, hasKey } from '../../data/sync';
+import { flush } from '../../data/sync';
 import { api } from '../../lib/api';
 import { readLocal, writeLocal } from '../../lib/store';
-import { marksOf, type Marks } from './voice/two';
 
 /*
  * What an AI made of the open book, when the reader said yes to it (the book's AI switch):
@@ -20,7 +18,6 @@ const CAST = 'breader.ai.cast.v2';
 const MUSIC = 'breader.ai.music.v1';
 /** Books whose notes and marks are kept here, the most recently opened ones. */
 const KEEP = 6;
-const NONE: AiStatus = { made: null, revisit: false, voices: false, music: false };
 const path = (bookId: string, what: string) => `/v1/books/${encodeURIComponent(bookId)}/${what}`;
 
 // Answers kept before they said who's who across a series (v2 marks, v1 casts), or who says each
@@ -39,26 +36,26 @@ function keep<T>(key: string, bookId: string, value: T | null) {
 }
 const kept = <T>(key: string, bookId: string) => readLocal<Record<string, { at: number; v: T }>>(key, {})[bookId]?.v ?? null;
 
-/** Whether the open book has notes and marks: what's kept here at once, then what the server says. */
-export function useAiStatus(bookId: string, on: boolean): AiStatus {
-  const [status, setStatus] = useState<AiStatus>(() => (on ? kept<AiStatus>(STATUS, bookId) ?? NONE : NONE));
-  useEffect(() => {
-    if (!on || !hasKey()) {
-      setStatus(NONE);
-      if (!on) { keep(STATUS, bookId, null); keep(REVISIT, bookId, null); keep(VOICES, bookId, null); keep(CAST, bookId, null); keep(MUSIC, bookId, null); }
-      return;
-    }
-    let live = true;
-    api.get<AiStatus>(path(bookId, 'ai'))
-      .then((s) => {
-        if (!live) return;
-        setStatus(s);
-        keep(STATUS, bookId, s.made ? s : null);
-      })
-      .catch(() => { /* offline: what's kept stands */ });
-    return () => { live = false; };
-  }, [bookId, on]);
-  return status;
+/** What's ready of a book, without what the AI is doing to it: that's only of this minute. */
+const readyOf = ({ made, revisit, voices, music, done }: AiStatus): AiStatus => ({ made, revisit, voices, music, done });
+
+/** Keeps what's ready of a book for offline. */
+export function keepStatus(bookId: string, s: AiStatus) {
+  let ready: AiStatus | null = null;
+  if (s.made) ready = readyOf(s);
+  keep(STATUS, bookId, ready);
+}
+
+/** Lets go of all that's kept of a book: its AI is off. */
+export function forgetBook(bookId: string) {
+  for (const key of [STATUS, REVISIT, VOICES, CAST, MUSIC]) keep(key, bookId, null);
+}
+
+/** What was ready of a book the last time the server said, or null. An older app kept what was being done too. */
+export function keptStatus(bookId: string): AiStatus | null {
+  const s = kept<AiStatus>(STATUS, bookId);
+  if (!s) return null;
+  return readyOf(s);
 }
 
 /** Waits for the reader's latest place to reach the server, but not for long. */
@@ -93,6 +90,35 @@ export async function loadCast(bookId: string): Promise<AiCastResponse | null> {
 /** The cast fetched last time, if any, to show while asking again. */
 export const keptCast = (bookId: string) => kept<AiCastResponse>(CAST, bookId);
 
+/** How long until a part that couldn't be fetched is asked for again. */
+const AGAIN_MS = 20_000;
+
+/**
+ * Loads a part of the open book, and again every little while until it's as new as `made`: a dropped
+ * connection mustn't leave the book without it. `take` gets it each time it changes, and whether it
+ * came later than the first try. Gives back how to stop.
+ */
+export function loadTill<T extends { made: string }>(made: string, load: () => Promise<T | null>, take: (part: T | null, late: boolean) => void): () => void {
+  let live = true;
+  let timer = 0;
+  let tries = 0;
+  let had: T | null = null;
+  const ask = async () => {
+    const part = await load();
+    if (!live) return;
+    tries++;
+    if (tries === 1 || part?.made !== had?.made) take(part, tries > 1);
+    had = part;
+    if (part && part.made >= made) return;
+    timer = window.setTimeout(ask, AGAIN_MS);
+  };
+  void ask();
+  return () => {
+    live = false;
+    window.clearTimeout(timer);
+  };
+}
+
 /** 2 voices' marks for the book: kept here once fetched, and fetched again only when they change. */
 export async function loadVoiceMarks(bookId: string, made: string): Promise<AiVoicesResponse | null> {
   const have = kept<AiVoicesResponse>(VOICES, bookId);
@@ -117,16 +143,4 @@ export async function loadMusic(bookId: string, made: string): Promise<AiMusicRe
   } catch {
     return have;
   }
-}
-
-/** The open book's 2 voices marks, once it has them. */
-export function useVoiceMarks(bookId: string, status: AiStatus): Marks | null {
-  const [marks, setMarks] = useState<Marks | null>(null);
-  useEffect(() => {
-    if (!status.voices || !status.made) { setMarks(null); return; }
-    let live = true;
-    void loadVoiceMarks(bookId, status.made).then((r) => { if (live) setMarks(r?.spans.length ? marksOf(r) : null); });
-    return () => { live = false; };
-  }, [bookId, status.voices, status.made]);
-  return marks;
 }

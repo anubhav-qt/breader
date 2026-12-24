@@ -185,10 +185,12 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
   if (waiting === 'music') soonOff = music === 'off';
   if (waiting === 'cast') soonOff = ai.stage === 'off';
 
+  const status = <SheetAi p={ai} book={bookId} onAi={onAi} />;
   if (!onStart || !onStop) {
     return (
       <div className="pnl vs">
         <div className="pnl-h">Read aloud</div>
+        {status}
         {canLight && <Segmented label="Mode" value={mode} onChange={setMode} options={MODES} />}
         <p className="p-note vs-about">{NO_VOICES}</p>
         {pace}
@@ -229,7 +231,7 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
   return (
     <div className="pnl vs" ref={onRoot}>
       <div className="pnl-h">Read aloud</div>
-      <SheetAi p={ai} book={bookId} onAi={onAi} />
+      {status}
       {canLight && (
         <Step n={modeN} title="Mode">
           <Segmented bare label="Mode" value={mode} onChange={setMode} options={MODES} />

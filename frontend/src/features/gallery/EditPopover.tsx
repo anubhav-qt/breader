@@ -113,6 +113,21 @@ export function EditPopover({ book, seriesNames, noSeries = false, anchor, other
     setPos({ left, top: above ? Math.max(MARGIN, a.top - 8 - h) : below, above });
   }, [anchor]);
 
+  // Grown since it opened (the AI's steps, as its switch goes on), it moves up as far as it must to stay on screen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => {
+      const lowest = Math.max(MARGIN, window.innerHeight - MARGIN - el.offsetHeight);
+      setPos((p) => {
+        if (!p || p.top <= lowest) return p;
+        return { ...p, top: lowest };
+      });
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   const commitName = () => {
     if (removing.current) return;
     const t = name.trim();

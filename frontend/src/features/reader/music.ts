@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { AiStatus } from '@breader/shared/ai';
 import type { AiMusicResponse, MusicLink } from '@breader/shared/music';
 import { api } from '../../lib/api';
-import { loadMusic } from './ai';
+import { loadMusic, loadTill } from './ai';
+import type { BookAi } from './bookAi';
 import type { ViewHandle } from './FlowView';
 import type { Sentence } from './narration';
+import { useOnceQuiet } from './onceQuiet';
 import type { Spot } from './pacing';
 import { useVoicePrefs, voicePrefs } from './voice/prefs';
 import { wav } from './voice/speaker';
@@ -251,22 +252,29 @@ function leave() {
 export function useMusic(
   view: RefObject<ViewHandle | null>,
   bookId: string,
-  status: AiStatus,
+  { status, since }: BookAi,
   open: boolean,
   narration: { playing: boolean; current: () => Sentence | null },
   pacing: { running: boolean; current: () => Spot | null },
 ) {
   const prefs = useVoicePrefs();
-  const [score, setScore] = useState<AiMusicResponse | null>(null);
+  const [latest, setScore] = useState<AiMusicResponse | null>(null);
+  /** It couldn't be fetched at first, and came while the book was open. */
+  const [late, setLate] = useState(false);
+  // Music made while they listen comes in at the next play, or as they turn it on.
+  const hearing = narration.playing || pacing.running;
+  const score = useOnceQuiet(latest, (since || late) && prefs.music && hearing);
   // Whether each chapter is the text the music was made for (shared printOf), as it's reached.
   const same = useRef(new Map<number, boolean>());
+  useEffect(() => { same.current = new Map(); }, [bookId, score]);
+  const { music: scored, made } = status;
   useEffect(() => {
-    same.current = new Map();
-    if (!status.music || !status.made) { setScore(null); return; }
-    let live = true;
-    void loadMusic(bookId, status.made).then((m) => { if (live) setScore(m); });
-    return () => { live = false; };
-  }, [bookId, status.music, status.made]);
+    if (!scored || !made) { setScore(null); return; }
+    return loadTill(made, () => loadMusic(bookId, made), (music, cameLate) => {
+      setScore(music);
+      setLate(cameLate);
+    });
+  }, [bookId, scored, made]);
 
   useEffect(() => {
     hasMusic = open && !!score;
@@ -284,7 +292,7 @@ export function useMusic(
     return pacing.current()?.s ?? null;
   };
 
-  const on = open && prefs.music && !!score && (narration.playing || pacing.running);
+  const on = open && prefs.music && !!score && hearing;
   useEffect(() => {
     if (!on || !score) { rest(); return; }
     let live = true;

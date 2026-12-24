@@ -13,8 +13,7 @@ import type { MangaControls } from '../Panels';
 import type { ReaderSettings } from '../settings';
 
 /** `revisit` is the drop up from the bottom line; `recap` the window it opens (chrome/Revisit.tsx). */
-/** `ai`: how far the AI has got with the book, from the spark or the meter up top (design round, features/ai). */
-export type PanelName = 'toc' | 'look' | 'voice' | 'paras' | 'sleep' | 'find' | 'revisit' | 'recap' | 'keys' | 'ai';
+export type PanelName = 'toc' | 'look' | 'voice' | 'paras' | 'sleep' | 'find' | 'revisit' | 'recap' | 'keys';
 
 /** Everything the reader's controls get from the reader shell. */
 export interface ChromeProps {

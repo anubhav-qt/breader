@@ -28,6 +28,7 @@
     "./report": "./src/report.ts",
     "./speech": "./src/speech.ts",
     "./spoken-newer": "./src/spoken-newer.ts",
+    "./steps": "./src/steps.ts",
     "./trackers": "./src/trackers.ts",
     "./voices": "./src/voices.ts",
     "./voice-files.json": "./src/voice-files.json"

@@ -95,6 +95,21 @@ Manga's small jobs: [manga-search.md](manga-search.md). Covers and 18+: [library
   model cools and another is asked.
 - The beat carries the heap, said from 80% full.
 
+## What a reader sees of it
+
+- A reader sees the marker's major steps on their own book: `now` on `GET /v1/books/:id/ai` (`server/src/lib/ai-now.ts`),
+  taken from the live view in `job_runs`, asked of Supabase once every 3 s a process at most, and `[]` once the marker
+  is silent for 3 minutes. Only `AiWork`'s fields ever leave.
+- A step's name, share of the whole and `major` are in `shared/src/steps.ts`, for the admin page and readers alike.
+- In the open book the meter and its steps are at the top of the voices' sheet (`SheetAi`, `features/ai/AiStatus.tsx`),
+  opened by the waveform on the play row. While the AI is at it, each line of that icon has a colour of its own and a
+  soft glow passes along them (`is-reading`, `chrome/play.css`).
+- One poller asks for a book (`features/ai/asks.ts`), only while the tab shows: every 5 s while it's worked on, every
+  20 s while it waits, and no more once all is ready. A lower percent shows only after 3 lower answers in a row, as a
+  server a few seconds behind says a task just finished isn't.
+- `done` on the same answer lists the finished tasks, though one may have made nothing: a book no one speaks in has marks
+  and no voices (`doneWith`, `routes/ai.ts`). Progress goes by `done`, what can be used by `voices`, `music` and `revisit`.
+
 ## Steps, stops and files
 
 - Each step, call and digest piece logs its start, end and time (`trace`, `ai/tools/jobs.ts`); text into job_runs is

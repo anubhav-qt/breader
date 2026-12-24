@@ -16,6 +16,8 @@ export type Two = 'F' | 'M';
 /** A book's voice marks, looked up by paragraph. */
 export interface Marks {
   made: string;
+  /** They came while the book was open: a voice already reading goes on as it is (../onceQuiet.ts). */
+  since?: boolean;
   /** Each section's fingerprint when the AI read it (shared printOf). */
   prints: string[];
   /** Whose voice the narration is in at a paragraph, or null for the reader's pick. */

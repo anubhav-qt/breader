@@ -40,7 +40,7 @@ const names = async (b: Reader, bookId: string) => ((await b.get(`/v1/books/${bo
 describe('ai notes', () => {
   it('has nothing for a book until the AI has read it and its switch is on', async () => {
     const { b, a, sha256 } = await reader(undefined, false);
-    expect((await b.get(`/v1/books/${a.id}/ai`)).body).toEqual({ made: null, revisit: false, voices: false, music: false });
+    expect((await b.get(`/v1/books/${a.id}/ai`)).body).toEqual({ made: null, revisit: false, voices: false, music: false, now: [] });
     await notes(sha256);
     expect((await b.get(`/v1/books/${a.id}/ai`)).body.made).toBeNull();
     expect((await b.get(`/v1/books/${a.id}/revisit`)).status).toBe(404);
@@ -49,8 +49,24 @@ describe('ai notes', () => {
 
     await b.post('/v1/sync/push', push('r', { type: 'edit.put', bookId: a.id, edit: { ai: true } }));
     const status = await b.get(`/v1/books/${a.id}/ai`);
-    expect(status.body).toEqual({ made: '2026-09-29T08:00:00.000Z', revisit: true, voices: true, music: false });
+    expect(status.body).toEqual({ made: '2026-09-29T08:00:00.000Z', revisit: true, voices: true, music: false, done: ['marks', 'notes'], now: [] });
     expect(status.headers.get('cache-control')).toBe('private, no-store');
+  });
+
+  it('says which tasks are done, though they made nothing of the book', async () => {
+    const f = aiFile('');
+    const voices = { ...f.voices, spans: [] };
+    const revisit = { people: [], places: [], terms: [] };
+    const doneOf = async (more: Partial<AiFile>) => {
+      const { b, a, sha256 } = await reader();
+      await notes(sha256, { voices, revisit, ...more });
+      const { voices: v, revisit: r, music, done } = (await b.get(`/v1/books/${a.id}/ai`)).body;
+      return { voices: v, revisit: r, music, done };
+    };
+    const none = { voices: false, revisit: false, music: false };
+    expect(await doneOf({ by: 'marks by a model; research by another' })).toEqual({ ...none, done: ['marks'] });
+    expect(await doneOf({ by: 'marks by a model; notes by a model' })).toEqual({ ...none, done: ['marks', 'notes'] });
+    expect(await doneOf({ by: 'marks by a model', music: { tracks: [], cues: [] } })).toEqual({ ...none, music: true, done: ['marks', 'music'] });
   });
 
   it('cuts Revisit at how far the reader has really read', async () => {

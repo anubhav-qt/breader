@@ -44,6 +44,10 @@
 .rd.has-play .i3-drop.is-up { top: auto; bottom: calc(var(--foot) + 8px); }
 /* The voice sheet opens over the voices button, at the left of the row. */
 .rd.has-play .i3-drop.is-voice.is-up { left: max(12px, calc(50% - min(max(var(--pw) + 48px, 720px), 100% - 32px) / 2)); right: auto; }
+/* On a phone it's in the middle, as far from one side as from the other. */
+@media (max-width: 639.98px) {
+  .rd.has-play .i3-drop.is-voice.is-up { left: 0; right: 0; margin-inline: auto; width: min(420px, calc(100% - 24px)); }
+}
 .rd.has-play .fv-next { padding-bottom: calc(var(--foot) + 20px); }
 .rd.has-play .fv.is-pages .fv-flow :is(img, svg) { max-height: calc(100dvh - 114px - var(--foot)); }
 
@@ -80,6 +84,15 @@
 .pl-wpm small { font: var(--ui-w) 10px/1 var(--ui); color: var(--r-mu); }
 .pl-voices { position: relative; }
 .pl-voices.has-dot::after { content: ""; position: absolute; top: 9px; right: 8px; width: 5px; height: 5px; border-radius: 1px; background: var(--book-mark); }
+/* An AI is reading the book: each line of the waveform solid, in a colour of its own, a soft glow passing along them. */
+.pl-voices.is-reading svg { overflow: visible; }
+.pl-voices.is-reading rect { fill: var(--line); stroke: var(--line); stroke-width: 0.3; animation: pl-reading 3.6s ease-in-out infinite; }
+.pl-voices.is-reading .dot-a { --line: var(--ai-rose); }
+.pl-voices.is-reading .dot-b { --line: var(--ai-amber); animation-delay: 0.35s; }
+.pl-voices.is-reading .dot-c { --line: var(--ai-teal); animation-delay: 0.7s; }
+.pl-voices.is-reading .dot-d { --line: var(--ai-violet); animation-delay: 1.05s; }
+@keyframes pl-reading { 0%, 60%, 100% { opacity: 0.85; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pl-voices.is-reading rect { animation: none; } }
 .pl-chip {
   height: 32px;
   padding: 0 10px;

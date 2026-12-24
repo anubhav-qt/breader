@@ -98,6 +98,8 @@
   --bc-plum: #581F45; --bc-plum-ink: #FFFFFF;
   --bc-blush: #AC776E; --bc-blush-ink: #37120D;
   --bc-graphite: #2A2E34; --bc-graphite-ink: #FFFFFF;
+  /* An AI at work: a colour for each line of the waveform, strong enough for lines two pixels wide. */
+  --ai-rose: #E11D48; --ai-amber: #C26A00; --ai-teal: #00857E; --ai-violet: #7C3AED;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -115,6 +117,7 @@
     --bc-plum: #E399C5; --bc-plum-ink: #2D0D22;
     --bc-blush: #FEC9C0; --bc-blush-ink: #310D09;
     --bc-graphite: #A5ABB4; --bc-graphite-ink: #161B21;
+    --ai-rose: #FF5C7C; --ai-amber: #FFC42E; --ai-teal: #22E0D0; --ai-violet: #A98BFF;
   }
 }
 :root[data-theme="dark"], .t-dusk, .t-night {
@@ -132,6 +135,7 @@
   --bc-plum: #E399C5; --bc-plum-ink: #2D0D22;
   --bc-blush: #FEC9C0; --bc-blush-ink: #310D09;
   --bc-graphite: #A5ABB4; --bc-graphite-ink: #161B21;
+  --ai-rose: #FF5C7C; --ai-amber: #FFC42E; --ai-teal: #22E0D0; --ai-violet: #A98BFF;
 }
 
 /* Phones: heavier dots and a stronger grey, so the small interface text stays readable. */

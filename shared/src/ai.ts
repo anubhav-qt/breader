@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MarkerTask } from './admin.ts';
 import { TRACK_ID } from './music.ts';
 import { builtInVoice } from './voices.ts';
 
@@ -240,6 +241,11 @@ export function musicImportProblems(m: MusicImport): string[] {
   return out;
 }
 
+/** Whether a file's notes were written, by its credits (`by`): they may have come out empty, for a book with no one to note. */
+export function notesWritten(by: string): boolean {
+  return /\bnotes (and research )?by\b/.test(by);
+}
+
 /* ---- What the server hands a reader (server/src/routes/ai.ts) ---- */
 
 /** [section, block]: a paragraph. */
@@ -253,6 +259,21 @@ export interface AiStatus {
   voices: boolean;
   /** Background music (shared/src/music.ts). */
   music: boolean;
+  /** The tasks done with, though one may have made nothing: no one speaks in some books. Left out: none, or an older server's answer. */
+  done?: MarkerTask[];
+  /** What the marker is doing to it this minute, for how far it's got (steps.ts). None: it waits its turn. Older servers don't say. */
+  now?: AiWork[];
+}
+
+/** One task the marker is doing to a book, without anything of the book's own. */
+export interface AiWork {
+  task: MarkerTask;
+  /** The step it's on, and those it doesn't take, by their keys in STEPS (steps.ts). */
+  step: string;
+  skipped: string[];
+  /** Its parts done, of all, on a step done part by part; else 0 of 0. */
+  parts: number;
+  of: number;
 }
 
 /**

@@ -1,64 +1,70 @@
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
-import type { AiStatus } from '@breader/shared/ai';
-import { hasKey } from '../../data/sync';
-import { api } from '../../lib/api';
+import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from 'react';
+import { MARKER_TASKS, type MarkerTask } from '@breader/shared/admin';
+import type { AiStatus, AiWork } from '@breader/shared/ai';
+import { STEPS, type BookProgress } from '@breader/shared/steps';
 import { readLocal, writeLocal } from '../../lib/store';
-import { roundNow, useRound, type Fake } from '../design/round';
+import { useRound, type Fake } from '../design/round';
+import { allReady, progressIn, useAsked } from './asks';
 
 /*
  * How far the AI has got with one book, for the reader who turned its switch on: waiting in line,
- * being read (which pass, how far), or done, and what each of its features can do yet. The marker
- * works in this order (ai/tools/marker.ts): the cast and who speaks every line (which 2 voices and
- * character voices need), then the music, then Revisit's notes. Asked again every little while
- * wherever it shows, so a reader sees it move.
+ * being read (its steps, how far), or done, and what each of its features can do yet. Worked out
+ * (shared/src/steps.ts) from what the server says, asked again every little while wherever it shows
+ * (asks.ts), so a reader sees it move.
  *
- * Design round: the server only says what's ready (GET /books/:id/ai), so `fake` (design/round.ts)
- * stands in for the rest until a design is picked and the server learns to say more.
+ * Design round: the marker never runs on a dev stack, so `fake` (design/round.ts) pretends what the
+ * server says, and the rest is the same.
  */
 
 export type AiFeature = 'two' | 'cast' | 'music' | 'revisit';
 /** Not started, being made now, ready to use. */
 export type FeatureState = 'waiting' | 'making' | 'ready';
-export type AiPhase = 'cast' | 'marks' | 'music' | 'notes';
 
-export interface AiProgress {
+/** Where a book is, with how far, its passes and its major steps. */
+export interface AiProgress extends BookProgress {
   stage: 'off' | 'queued' | 'working' | 'done';
-  /** In line: books to go before it. */
-  ahead?: number;
-  /** Being read: which pass, its step, its parts done of all, and how far all of it has got. */
-  phase?: AiPhase;
-  step?: string;
-  parts?: number;
-  of?: number;
-  percent?: number;
-  /** False until the server has answered: the first look is made up. */
+  /** False until the server has answered: the first look is what was kept, or made up. */
   known?: boolean;
   features: Record<AiFeature, FeatureState>;
 }
 
 /** The order the features come in, as the marker makes them. */
 export const FEATURES: AiFeature[] = ['two', 'cast', 'music', 'revisit'];
-export const PHASES: AiPhase[] = ['cast', 'marks', 'music', 'notes'];
 
-const OFF: AiProgress = { stage: 'off', features: { two: 'waiting', cast: 'waiting', music: 'waiting', revisit: 'waiting' } };
-const DONE: AiProgress = { stage: 'done', percent: 100, features: { two: 'ready', cast: 'ready', music: 'ready', revisit: 'ready' } };
+/** What a book has before the AI has made anything of it. */
+export const NOTHING_YET: AiStatus = { made: null, revisit: false, voices: false, music: false };
 
-/** What each pass is doing, as the marker's status page says it. */
-const STEPS: Record<AiPhase, string> = {
-  cast: 'Reading the cast from the book',
-  marks: 'Marking who speaks, part by part',
-  music: 'Scoring the music, scene by scene',
-  notes: 'Writing the notes, part by part',
-};
-/** How much of the whole each pass is, roughly, by how long it takes. */
-const SHARE: Record<AiPhase, number> = { cast: 0.12, marks: 0.43, music: 0.2, notes: 0.25 };
+/** What the server says, as the reader sees it. An older server never says what's being done: it's in line till it's done. */
+export function progressOf(s: AiStatus): AiProgress {
+  const made: Record<MarkerTask, boolean> = { marks: s.voices, music: s.music, notes: s.revisit };
+  const now = s.now ?? [];
+  const featureOf = (task: MarkerTask): FeatureState => {
+    if (made[task]) return 'ready';
+    if (now.some((w) => w.task === task)) return 'making';
+    return 'waiting';
+  };
+  let stage: AiProgress['stage'] = 'queued';
+  if (now.length > 0) stage = 'working';
+  if (allReady(s)) stage = 'done';
+  const voices = featureOf('marks');
+  return {
+    stage,
+    ...progressIn(s),
+    features: { two: voices, cast: voices, music: featureOf('music'), revisit: featureOf('notes') },
+  };
+}
+
+/** A book whose switch is off. */
+export const OFF: AiProgress = { ...progressOf(NOTHING_YET), stage: 'off' };
+const DONE = progressOf({ made: null, revisit: true, voices: true, music: true });
 
 /*
- * The fake book being read moves on by itself, so the asking again can be seen: through all four
- * passes in about four minutes, then round again. Each book starts somewhere of its own.
+ * The fake book being read moves on by itself, so the asking again can be seen: through every step
+ * of all three tasks in about four minutes, then round again. Each book starts somewhere of its own.
  */
 const LAP_MS = 4 * 60_000;
-const PARTS = 14;
+const FAKE_PARTS = 24;
+const FAKE_EVERY_MS = 3_000;
 
 function seed(id: string): number {
   let h = 0;
@@ -66,105 +72,64 @@ function seed(id: string): number {
   return h;
 }
 
-function working(id: string, now: number): AiProgress {
-  const f = ((now + (seed(id) % LAP_MS)) % LAP_MS) / LAP_MS;
-  let before = 0;
-  let phase: AiPhase = 'cast';
-  for (const p of PHASES) {
-    if (f < before + SHARE[p]) {
-      phase = p;
-      break;
+/** What the server would say of the fake book being read, so far into its lap. */
+function fakeWorking(id: string, now: number): AiStatus {
+  let left = (((now + seed(id)) % LAP_MS) / LAP_MS) * 100;
+  const done: MarkerTask[] = [];
+  let work: AiWork | undefined;
+  for (const task of MARKER_TASKS) {
+    for (const step of STEPS[task]) {
+      if (!work && left < step.share) {
+        work = { task, step: step.key, skipped: [], parts: 0, of: 0 };
+        if (step.parts) {
+          work.parts = Math.floor((left / step.share) * FAKE_PARTS);
+          work.of = FAKE_PARTS;
+        }
+      }
+      left -= step.share;
     }
-    before += SHARE[p];
+    if (!work) done.push(task);
   }
-  const into = (f - before) / SHARE[phase];
-  const parts = phase === 'cast' ? 0 : Math.floor(into * PARTS);
-  const done = (p: AiPhase) => PHASES.indexOf(p) < PHASES.indexOf(phase);
-  const making = (p: AiPhase) => p === phase || (p === 'marks' && phase === 'cast');
-  const state = (p: AiPhase): FeatureState => {
-    if (done(p)) return 'ready';
-    if (making(p)) return 'making';
-    return 'waiting';
-  };
-  return {
-    stage: 'working',
-    phase,
-    step: STEPS[phase],
-    parts,
-    of: phase === 'cast' ? 0 : PARTS,
-    percent: Math.min(99, Math.floor(f * 100)),
-    features: { two: state('marks'), cast: state('marks'), music: state('music'), revisit: state('notes') },
-  };
+  const status: AiStatus = { made: null, voices: done.includes('marks'), music: done.includes('music'), revisit: done.includes('notes') };
+  if (work) status.now = [work];
+  return status;
 }
 
 /** A pretend book's progress, for the design round. */
 export function fakeProgress(id: string, on: boolean, fake: Fake, now = Date.now()): AiProgress {
   if (!on || fake === 'off') return OFF;
   if (fake === 'ready') return DONE;
-  if (fake === 'queued') return { ...OFF, stage: 'queued', ahead: 1 + (seed(id) % 4) };
-  return working(id, now);
+  if (fake === 'queued') return progressOf(NOTHING_YET);
+  return progressOf(fakeWorking(id, now));
 }
 
-/** What the server says today: only what's ready. Nothing yet means it's somewhere in line. */
-function fromStatus(s: AiStatus): AiProgress {
-  if (s.voices && s.music && s.revisit) return DONE;
-  const ready = (on: boolean): FeatureState => (on ? 'ready' : 'waiting');
-  const stage = s.made ? 'working' : 'queued';
-  return { stage, features: { two: ready(s.voices), cast: ready(s.voices), music: ready(s.music), revisit: ready(s.revisit) } };
+/** The time, looked at again every little while, for the fake book to move on. Still while nothing's pretend. */
+function useFakeClock(moving: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!moving) return;
+    const t = window.setInterval(() => setNow(Date.now()), FAKE_EVERY_MS);
+    return () => window.clearInterval(t);
+  }, [moving]);
+  return now;
 }
 
-/** Asked again this often while it shows: the fake one more often, to watch it move. */
-const EVERY_MS = 20_000;
-const FAKE_EVERY_MS = 3_000;
+/** A book's progress from what's known of it: the same object until that changes. `known`: the server has answered. */
+export function useProgressOf(id: string, on: boolean, status: AiStatus, known: boolean): AiProgress {
+  const { fake } = useRound();
+  const now = useFakeClock(on && fake !== 'live');
+  return useMemo(() => {
+    if (fake !== 'live') return fakeProgress(id, on, fake, now);
+    if (!on) return OFF;
+    return { ...progressOf(status), known };
+  }, [fake, id, on, now, status, known]);
+}
 
 /** A book's AI progress, asked again every little while for as long as it's on screen. */
 export function useAiProgress(id: string, on: boolean): AiProgress {
   const { fake } = useRound();
-  const [live, setLive] = useState<AiProgress>(on ? { ...OFF, stage: 'queued', known: false } : OFF);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (fake === 'live') return;
-    const t = window.setInterval(() => setNow(Date.now()), FAKE_EVERY_MS);
-    return () => window.clearInterval(t);
-  }, [fake]);
-
-  useEffect(() => {
-    if (fake !== 'live' || !on || !hasKey()) return;
-    let alive = true;
-    const ask = () => {
-      if (document.hidden) return;
-      api.get<AiStatus>(`/v1/books/${encodeURIComponent(id)}/ai`)
-        .then((s) => { if (alive) setLive(fromStatus(s)); })
-        .catch(() => { /* asked again in a moment */ });
-    };
-    ask();
-    const t = window.setInterval(ask, EVERY_MS);
-    document.addEventListener('visibilitychange', ask);
-    return () => {
-      alive = false;
-      window.clearInterval(t);
-      document.removeEventListener('visibilitychange', ask);
-    };
-  }, [fake, id, on]);
-
-  if (fake !== 'live') return fakeProgress(id, on, fake, now);
-  if (!on) return OFF;
-  return live;
-}
-
-/** The same, once, without asking the server: for many cards at a time. */
-export function progressNow(id: string, on: boolean): AiProgress | null {
-  const { fake } = roundNow();
-  if (fake === 'live') return null;
-  return fakeProgress(id, on, fake);
-}
-
-/** In line, said as a reader would: next, or how many go first. */
-export function inLine(p: AiProgress): string {
-  if (p.ahead === undefined) return 'In line';
-  if (p.ahead <= 1) return 'Next in line';
-  return `${p.ahead} books before it`;
+  const asked = useAsked(id, on && fake === 'live');
+  return useProgressOf(id, on, asked?.last ?? NOTHING_YET, asked !== null);
 }
 
 /**
@@ -173,12 +138,7 @@ export function inLine(p: AiProgress): string {
  */
 export function useCardProgress(id: string, on: boolean): AiProgress {
   const { fake } = useRound();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (fake === 'live' || !on) return;
-    const t = window.setInterval(() => setNow(Date.now()), FAKE_EVERY_MS);
-    return () => window.clearInterval(t);
-  }, [fake, on]);
+  const now = useFakeClock(on && fake !== 'live');
   if (fake !== 'live') return fakeProgress(id, on, fake, now);
   if (!on) return OFF;
   return DONE;

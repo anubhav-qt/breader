@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { AI_PHASES, type AiPhase } from '@breader/shared/steps';
 import { springs } from '../../lib/springs';
 import { CHECK } from '../reader/chrome/icons';
 import { DotIcon, Typed } from '../reader/chrome/parts';
@@ -7,8 +8,8 @@ import { AI_WHY } from '../../books/ai';
 import { colorVars } from '../../data/colors';
 import { useRound, type AiDesign } from '../design/round';
 import { FEATURE, FEATURE_ICON } from './glyphs';
-import { FEATURES, PHASES, useAiProgress, useMeterLife, type AiFeature, type AiProgress } from './progress';
-import { OFFER, phaseState, sentence, stageText, STATE_WORD, STEPS, stepText } from './words';
+import { FEATURES, OFF, useMeterLife, type AiFeature, type AiProgress } from './progress';
+import { OFFER, phaseState, sentence, stageText, STATE_WORD, STEPS, stepNow, stepText } from './words';
 import { Spark } from './Spark';
 import './ai.css';
 
@@ -19,7 +20,8 @@ export { Spark };
  *
  *   A Unlocks    what it unlocks as four tiles, each saying whether it's ready
  *   B Dot meter  one row of square dots across its four passes, like the book's progress; once all
- *                read, a wave across it says so, once, and at the next move of the pointer it goes
+ *                read, a wave across it says so, once, and at the next move of the pointer it goes.
+ *                Under it, the major steps, as the admin page draws them, till they're all done
  *   C Glyph      a spark that beats while it reads and lights in the book's colour when done
  *   D Steps      its passes as a list of steps, ticked off as they finish
  *   E Note       a sentence or two, typed in, saying where it is and what comes next
@@ -49,27 +51,30 @@ export function Tiles({ p, compact = false }: { p: AiProgress; compact?: boolean
 }
 
 /** How many dots each pass gets in the meter, by how long it takes. */
-const METER: Record<string, number> = { cast: 3, marks: 12, music: 6, notes: 7 };
-const METER_DOTS = 28;
-const METER_NAMES: Record<string, string> = { cast: 'Cast', marks: 'Voices', music: 'Music', notes: 'Notes' };
+const METER: Record<AiPhase, number> = { cast: 3, marks: 12, music: 6, notes: 7 };
+const METER_NAMES: Record<AiPhase, string> = { cast: 'Cast', marks: 'Voices', music: 'Music', notes: 'Notes' };
 
 /**
- * B: one row of dots over its four passes, lit as far as it's got, the dot it's on blinking. A book
- * all read has a wave run across it, until the pointer moves; then it goes for good (useMeterLife).
+ * B: one row of dots over its four passes, each lit as far as it's got, the dot it's on blinking. Two
+ * passes can be going at once. A book all read has a wave run across it, until the pointer moves; then it goes for good (useMeterLife).
  */
 export function Meter({ p, book, labels = true }: { p: AiProgress; book?: string; labels?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const life = useMeterLife(book, p.stage, ref);
-  let lit = 0;
-  if (p.stage === 'done') lit = METER_DOTS;
-  else if (p.stage === 'working') lit = Math.floor(((p.percent ?? 0) / 100) * METER_DOTS);
-  const working = p.stage === 'working';
-  const dots: Array<{ k: number; phase: string; first: boolean }> = [];
-  for (const phase of PHASES) {
-    for (let i = 0; i < METER[phase]; i++) dots.push({ k: dots.length, phase, first: i === 0 && phase !== 'cast' });
+  const dots: string[] = [];
+  for (const phase of AI_PHASES) {
+    const lit = Math.floor(p.phases[phase] * METER[phase]);
+    const making = phaseState(p, phase) === 'making';
+    for (let i = 0; i < METER[phase]; i++) {
+      let cls = '';
+      if (i < lit) cls = 'is-read';
+      else if (i === lit && making) cls = 'is-now';
+      if (i === 0 && phase !== 'cast') cls += ' is-split';
+      dots.push(cls);
+    }
   }
   // Each name under its pass's dots, and never narrower than itself.
-  const columns = PHASES.map((ph) => `minmax(max-content, ${METER[ph]}fr)`).join(' ');
+  const columns = AI_PHASES.map((ph) => `minmax(max-content, ${METER[ph]}fr)`).join(' ');
   return (
     <AnimatePresence initial={false}>
       {life !== 'gone' && (
@@ -80,23 +85,17 @@ export function Meter({ p, book, labels = true }: { p: AiProgress; book?: string
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={p.percent ?? 0}
+          aria-valuenow={p.percent}
           aria-label="How far the AI has read"
           exit={{ opacity: 0, height: 0 }}
           transition={springs.snappy}
         >
           <span className="ai-meter-dots" aria-hidden="true">
-            {dots.map((d) => {
-              let cls = '';
-              if (d.k < lit) cls = 'is-read';
-              else if (d.k === lit && working) cls = 'is-now';
-              if (d.first) cls += ' is-split';
-              return <i key={d.k} className={cls} style={{ '--i': d.k } as CSSProperties} />;
-            })}
+            {dots.map((cls, k) => <i key={k} className={cls} style={{ '--i': k } as CSSProperties} />)}
           </span>
           {labels && (
             <span className="ai-meter-names" style={{ gridTemplateColumns: columns } as CSSProperties} aria-hidden="true">
-              {PHASES.map((ph) => <span key={ph} className={`is-${phaseState(p, ph)}`}>{METER_NAMES[ph]}</span>)}
+              {AI_PHASES.map((ph) => <span key={ph} className={`is-${phaseState(p, ph)}`}>{METER_NAMES[ph]}</span>)}
             </span>
           )}
         </motion.div>
@@ -105,8 +104,33 @@ export function Meter({ p, book, labels = true }: { p: AiProgress; book?: string
   );
 }
 
+/** B, under the meter: the major steps, as the admin page draws them (admin/Marker.tsx). All done, they go. */
+export function MajorSteps({ p }: { p: AiProgress }) {
+  return (
+    <AnimatePresence initial={false}>
+      {p.stage !== 'done' && (
+        <motion.ol key="steps" className="ai-major" exit={{ opacity: 0, height: 0 }} transition={springs.snappy}>
+          {p.steps.map((s) => {
+            let current: 'step' | undefined;
+            if (s.state === 'now') current = 'step';
+            return (
+              <li key={s.id} className={`is-${s.state}`} aria-current={current}>
+                <i aria-hidden="true" />
+                <b>{s.name}</b>
+                {s.of !== undefined && <span>{`${s.parts}/${s.of}`}</span>}
+                {s.state === 'done' && <span className="sr-only">Done</span>}
+              </li>
+            );
+          })}
+        </motion.ol>
+      )}
+    </AnimatePresence>
+  );
+}
+
 /** D: the passes as steps, each with what it unlocks; the one it's on says how far. */
 export function Steps({ p }: { p: AiProgress }) {
+  const step = stepNow(p);
   return (
     <ol className="ai-steps">
       {STEPS.map((s, i) => {
@@ -118,7 +142,7 @@ export function Steps({ p }: { p: AiProgress }) {
             {mark}
             <span className="ai-step-t">
               <b>{s.name}</b>
-              {state === 'making' && p.step && <span className="ai-step-now">{stepText(p)}</span>}
+              {step?.phase === s.phase && <span className="ai-step-now">{stepText(step)}</span>}
               {s.unlocks.length > 0 && (
                 <span className="ai-step-u">
                   {s.unlocks.map((f) => (
@@ -170,7 +194,7 @@ export function Status({ p, design, book, compact = false }: { p: AiProgress; de
       <div className="ai-status">
         <StageLine p={p} />
         <Meter p={p} book={book} />
-        {p.stage === 'working' && <span className="ai-sub">{stepText(p)}</span>}
+        <MajorSteps p={p} />
       </div>
     );
   }
@@ -233,7 +257,7 @@ export function AiSwitch({ id, label, why, on, locked = false, p, book, style, c
   onChange: (on: boolean) => void;
 }) {
   const { ai } = useRound();
-  const shown: AiProgress = p ?? { stage: 'off', features: { two: 'waiting', cast: 'waiting', music: 'waiting', revisit: 'waiting' } };
+  const shown = p ?? OFF;
   const offer = !on || !p;
   return (
     <div className={`ai ai-switch is-${ai}${on ? ' is-on' : ''}`} style={style}>
@@ -248,96 +272,26 @@ export function AiSwitch({ id, label, why, on, locked = false, p, book, style, c
   );
 }
 
-/** A book in the library: its switch, on for good once said yes to, and its progress, asked again while it shows. */
+/** A book in the library: its switch, on for good once said yes to, and its progress, which the caller follows. */
 export function BookAiSwitch({ bookId, color, on, label, why, progress, onTurnOn }: {
   bookId: string;
   color: string;
   on: boolean;
   label: string;
   why?: string;
-  /** Its progress, when the caller already follows it; otherwise this follows it. */
-  progress?: AiProgress;
+  progress: AiProgress;
   onTurnOn: () => void;
 }) {
-  const own = useAiProgress(bookId, on && !progress);
-  const p = progress ?? own;
-  return <AiSwitch id="ep-ai" label={label} why={why} on={on} locked={on} p={p} book={bookId} style={colorVars(color)} onChange={onTurnOn} />;
+  return <AiSwitch id="ep-ai" label={label} why={why} on={on} locked={on} p={progress} book={bookId} style={colorVars(color)} onChange={onTurnOn} />;
 }
 
 /** What it unlocks, before it's on: the same parts each design shows once it is, all still to come. */
 function Offer({ design, compact = false }: { design: AiDesign; compact?: boolean }) {
-  const none: AiProgress = { stage: 'off', features: { two: 'waiting', cast: 'waiting', music: 'waiting', revisit: 'waiting' } };
-  if (design === 'A') return <Tiles p={none} compact={compact} />;
-  if (design === 'B') return <div className="ai-status"><Meter p={none} /></div>;
+  if (design === 'A') return <Tiles p={OFF} compact={compact} />;
+  if (design === 'B') return <div className="ai-status"><Meter p={OFF} /></div>;
   if (design === 'C') return <p className="ai-offer">2 voices · Characters · Music · Revisit</p>;
-  if (design === 'D') return <Steps p={none} />;
+  if (design === 'D') return <Steps p={OFF} />;
   return <p className="ai-note">{OFFER}</p>;
-}
-
-/** B, up top in the reader: the meter, small, with how far, and its wave once done. */
-function MiniMeter({ p, wave }: { p: AiProgress; wave: boolean }) {
-  let lit = 0;
-  if (p.stage === 'done') lit = MINI_DOTS;
-  else if (p.stage === 'working') lit = Math.floor(((p.percent ?? 0) / 100) * MINI_DOTS);
-  return (
-    <span className={`ai-mini is-${p.stage}${wave ? ' is-wave' : ''}`} aria-hidden="true">
-      {Array.from({ length: MINI_DOTS }, (_, k) => {
-        let cls = '';
-        if (k < lit) cls = 'is-read';
-        else if (k === lit && p.stage === 'working') cls = 'is-now';
-        return <i key={k} className={cls} style={{ '--i': k } as CSSProperties} />;
-      })}
-    </span>
-  );
-}
-const MINI_DOTS = 10;
-
-/**
- * Up top in the reader, for a book an AI reads along with: the spark (C) or the small meter (B),
- * opening how far it's got. The other designs keep it in the voice sheet. The meter, once it has
- * waved that it's done, goes with the next move of the pointer, and the button with it.
- */
-export function AiHeadButton({ p, book, open, onClick }: { p: AiProgress; book: string; open: boolean; onClick: () => void }) {
-  const { ai } = useRound();
-  const ref = useRef<HTMLButtonElement>(null);
-  let meterOf: string | undefined;
-  if (ai === 'B') meterOf = book;
-  const life = useMeterLife(meterOf, p.stage, ref);
-  let shown = ai === 'B' || ai === 'C';
-  if (p.stage === 'off') shown = false;
-  if (life === 'gone') shown = false;
-  return (
-    <AnimatePresence initial={false}>
-      {shown && (
-        <motion.button
-          key="ai"
-          ref={ref}
-          type="button"
-          className={`i3-side i3-icon i3-ai is-${ai}${open ? ' is-open' : ''}`}
-          onClick={onClick}
-          aria-label={`AI reading along: ${stageText(p)}`}
-          aria-expanded={open}
-          aria-haspopup="dialog"
-          data-tip={`AI reading along · ${stageText(p)}`}
-          exit={{ opacity: 0, width: 0, paddingLeft: 0, paddingRight: 0 }}
-          transition={springs.snappy}
-        >
-          {ai === 'C' ? <Spark p={p} /> : <MiniMeter p={p} wave={life === 'wave'} />}
-        </motion.button>
-      )}
-    </AnimatePresence>
-  );
-}
-
-/** The drop from that button: the whole status, as the design draws it. */
-export function AiPanel({ p, book }: { p: AiProgress; book: string }) {
-  const { ai } = useRound();
-  return (
-    <div className="pnl ai-pnl">
-      <div className="pnl-h">AI reading along</div>
-      <Status p={p} design={ai} book={book} />
-    </div>
-  );
 }
 
 /** At the top of the voice sheet: what an AI reading along gives this book, and how far it's got. */

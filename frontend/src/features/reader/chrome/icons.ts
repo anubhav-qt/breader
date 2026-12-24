@@ -12,8 +12,8 @@ export const PLUS = ['.....', '..x..', '..x..', 'xxxxx', '..x..', '..x..', '....
 export const MINUS = ['.....', '.....', '.....', 'xxxxx', '.....', '.....', '.....'];
 export const CHECK = ['.......', '......x', '.....x.', 'x...x..', '.x.x...', '..x....', '.......'];
 export const CROSS = ['.....', 'x...x', '.x.x.', '..x..', '.x.x.', 'x...x', '.....'];
-/** A voice's waveform: the voices and how they read. */
-export const VOICES = ['..x....', '..x.x..', 'x.x.x.x', 'x.x.x.x', 'x.x.x.x', '..x.x..', '..x....'];
+/** A voice's waveform: the voices and how they read. Each line has a letter, for its colour while an AI reads along. */
+export const VOICES = ['..b....', '..b.c..', 'a.b.c.d', 'a.b.c.d', 'a.b.c.d', '..b.c..', '..b....'];
 /** Search: a magnifying glass. */
 export const SEARCH = ['.xxx...', 'x...x..', 'x...x..', 'x...x..', '.xxx...', '....xx.', '.....xx'];
 /** A camera: a picture of the page, to report a bug. */

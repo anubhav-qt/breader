@@ -22,8 +22,8 @@ import type { ChromeProps, PanelName } from './chrome/types';
 import { FlowView, type Loc, type Start, type ViewHandle } from './FlowView';
 import { useBarAsk, useWake } from './focus';
 import { useFullscreen, useFullscreenReading } from './fullscreen';
-import { loadRevisit, useAiStatus, useVoiceMarks } from './ai';
-import { useAiProgress } from '../ai/progress';
+import { loadRevisit } from './ai';
+import { useBookAi, useVoiceMarks } from './bookAi';
 import { useRound } from '../design/round';
 import { keepLooking, looking, stopLook } from './look';
 import { isPageKey, isSpace, partWay, playerKey, sentenceOn, turnOf, wordsOn, type Part, type PlayerKey } from './keys';
@@ -137,18 +137,18 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const slept = useSleepWatch(record.id, !closing, () => saying.current());
   // A headset's press carries on from Immersive's light, which comes later.
   const lightAt = useRef<() => Sentence | undefined>(() => undefined);
-  // What an AI made of the book, if the reader let one read along: Revisit's notes, 2 voices' marks (ai.ts).
   // A PDF with no words to read has none to light up: it reads in Normal (voice/prefs.ts).
   useLayoutEffect(() => {
     if (!closing) setCanLight(book.kind === 'flow');
   }, [closing, book.kind]);
-  const aiStatus = useAiStatus(record.id, ai);
+  // What an AI made of the book, if the reader let one read along: Revisit's notes, 2 voices' marks, music; and
+  // how far it's got (bookAi.ts). Asked again while the book's open, so what's ready can be used at once.
+  const bookAi = useBookAi(record.id, ai);
+  const { status: aiStatus, progress: aiProgress } = bookAi;
   const loadNotes = useCallback(() => loadRevisit(record.id), [record.id]);
-  const marks = useVoiceMarks(record.id, aiStatus);
+  const marks = useVoiceMarks(record.id, bookAi);
   // A voice picked for someone here reads them in the series' other books too (voice/cast.ts).
   useEffect(() => castInSeries(record.id, series ?? null), [record.id, series]);
-  // How far the AI has got, asked again while the book's open; pretend, during the design round.
-  const aiProgress = useAiProgress(record.id, ai);
   const round = useRound();
   usePageTitle(title || book.title);
   // Play on a book in a language with no voices here: the card that says so, and where to start once the browser's voice is chosen.
@@ -202,7 +202,7 @@ export function Reader({ record, title, color, book, initial, latest, closing = 
   const pictures = book.kind === 'manga';
   const pacing = usePacing(view, immersive && !closing, loc);
   // Background music while the voice reads or the light moves, on a book that has it (music.ts).
-  useMusic(view, record.id, aiStatus, !closing, narration, pacing);
+  useMusic(view, record.id, bookAi, !closing, narration, pacing);
   // What this device can do itself, checked while the book loads (able.ts); and, on a phone or where
   // this device can't keep up, whether the server reads for this account.
   useEffect(() => {

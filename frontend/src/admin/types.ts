@@ -5,7 +5,9 @@ import type { Infra } from '@breader/shared/infra';
 import type { MarkerHealth } from '@breader/shared/health';
 import type { ExtensionAdminRow, LanguageAskRow } from '@breader/shared/extensions';
 import type { TrackerAskRow } from '@breader/shared/trackers';
+import { STEPS, type Step } from '@breader/shared/steps';
 
+export { STEPS };
 export type { Stage, StagePick };
 
 /*
@@ -18,57 +20,18 @@ export type Task = 'marks' | 'music' | 'notes';
 
 export const TASK_NAMES: Record<Task, string> = { marks: 'Voice marks', music: 'Music', notes: 'Revisit notes' };
 
-/** One step of a task, as the marker goes through it. */
-export interface Step {
-  key: string;
-  name: string;
-  /** Done part by part: its parts show as dots. */
-  parts?: boolean;
-}
-
-/** Every step of each task, in order (ai/tools/mark.ts, music.ts and notes.ts). */
-export const STEPS: Record<Task, Step[]> = {
-  marks: [
-    { key: 'fetch', name: 'Fetching the book' },
-    { key: 'research', name: 'Researching it on the web' },
-    { key: 'cast', name: 'Reading the cast from the book' },
-    { key: 'mark', name: 'Marking who speaks, part by part', parts: true },
-    { key: 'check', name: 'Checking the marks' },
-    { key: 'redo', name: 'Marking again what the backup model did', parts: true },
-    { key: 'settle', name: 'Settling unsure lines' },
-    { key: 'voices', name: 'Casting the voices' },
-    { key: 'save', name: 'Saving' },
-  ],
-  music: [
-    { key: 'fetch', name: 'Fetching the book' },
-    { key: 'research', name: 'Researching it on the web' },
-    { key: 'gather', name: 'Gathering the soundtrack' },
-    { key: 'plan', name: 'Planning the score' },
-    { key: 'score', name: 'Scoring, part by part', parts: true },
-    { key: 'check', name: 'Checking the score' },
-    { key: 'store', name: 'Keeping its tracks' },
-    { key: 'save', name: 'Saving' },
-  ],
-  notes: [
-    { key: 'fetch', name: 'Fetching the book' },
-    { key: 'research', name: 'Researching it on the web' },
-    { key: 'roster', name: 'Listing who’s who' },
-    { key: 'write', name: 'Writing notes, part by part', parts: true },
-    { key: 'check', name: 'Checking the notes' },
-    { key: 'review', name: 'Reading them over' },
-    { key: 'save', name: 'Saving' },
-  ],
-};
+/** A step as this page lists it. */
+export type AdminStep = Pick<Step, 'key' | 'name' | 'parts'>;
 
 /** Music scored somewhere else and uploaded here, going into its book. */
-export const UPLOAD_STEPS: Step[] = [
+export const UPLOAD_STEPS: AdminStep[] = [
   { key: 'read', name: 'Reading the uploaded music' },
   { key: 'store', name: 'Keeping its tracks' },
   { key: 'save', name: 'Saving' },
 ];
 
 /** The steps a working book goes through. */
-export function stepsFor(w: { task: Task; upload?: boolean }): Step[] {
+export function stepsFor(w: { task: Task; upload?: boolean }): AdminStep[] {
   if (w.upload) return UPLOAD_STEPS;
   return STEPS[w.task];
 }

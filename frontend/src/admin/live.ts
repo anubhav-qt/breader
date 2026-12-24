@@ -3,7 +3,7 @@ import { tryOrder } from '../lib/servers';
 import type { FeedbackItem } from '@breader/shared/feedback';
 import type { ExtensionsAdminAnswer, LanguageAsksAnswer } from '@breader/shared/extensions';
 import type { TrackerAsksAnswer } from '@breader/shared/trackers';
-import { STEPS, UPLOAD_STEPS, type Admin, type Marker, type Snapshot, type Working } from './types';
+import { STEPS, UPLOAD_STEPS, type Admin, type AdminStep, type Marker, type Snapshot, type Working } from './types';
 
 /*
  * The admin page's server: /admin/stream pushes everything the page shows the moment it changes
@@ -58,7 +58,7 @@ export function snapshotOf(raw: Snapshot & { request?: Snapshot['status']['reque
 function markerOf(m: Marker | null): Marker | null {
   if (!m || !m.settings) return null;
   const working = (m.working ?? []).map((w): Working => {
-    let steps = STEPS[w.task] ?? STEPS.marks;
+    let steps: AdminStep[] = STEPS[w.task] ?? STEPS.marks;
     if (w.upload) steps = UPLOAD_STEPS;
     let step = w.step;
     if (!steps.some((s) => s.key === step)) step = steps[0].key;

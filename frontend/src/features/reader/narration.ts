@@ -9,6 +9,7 @@ import { ENGINE, type VoiceInfo } from './voice/catalog';
 import { browserVoiceFor, sayInBrowser, unlockBrowserVoice } from './voice/browser';
 import { langByHand, sameSpeaks, speaksNow, waitToBeTold, type Speaks } from './voice/lang';
 import type { BookRecord } from '../../books/types';
+import { useOnceQuiet } from './onceQuiet';
 import { askFirst, onServer, pairFor, rateOf, readsOnServer, useVoicePrefs, voiceFor, voicePrefs } from './voice/prefs';
 import type { SleepWatch } from './sleep';
 import { readingsWithin, type Reading } from '../../books/furigana';
@@ -248,14 +249,18 @@ const holds = (r: Sentence) => (s: Sentence) => s.section === r.section && (r.pi
  * by hand while it reads moves the voice there too. `openSheet` shows the voice sheet: for a
  * download to agree to, or something gone wrong. `about` names the book for the lock screen.
  * `sleep` watches for a reader who fell asleep to it (sleep.ts). `here` is where a press from
- * outside the page carries on from (Immersive's light). `two` is the book's 2 voices marks, when
+ * outside the page carries on from (Immersive's light). `latestMarks` is the book's 2 voices marks, when
  * it has them (voice/two.ts), and `book` its id, for its character voices (voice/cast.ts).
  * `language` is the language it reads in.
  */
-export function useNarration(view: RefObject<ViewHandle | null>, active: boolean, loc: Loc | null, openSheet: () => void, about: { title: string; author?: string }, sleep?: RefObject<SleepWatch>, here?: () => Sentence | undefined, two: Marks | null = null, book = '', language: Language = NO_LANGUAGE) {
+export function useNarration(view: RefObject<ViewHandle | null>, active: boolean, loc: Loc | null, openSheet: () => void, about: { title: string; author?: string }, sleep?: RefObject<SleepWatch>, here?: () => Sentence | undefined, latestMarks: Marks | null = null, book = '', language: Language = NO_LANGUAGE) {
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  // Marks that come while it reads in 2 voices are taken up at the next play (onceQuiet.ts).
+  const { count, mode } = voicePrefs();
+  const inPair = playing && count[mode] === 2;
+  const two = useOnceQuiet(latestMarks, inPair && !!latestMarks?.since);
   const marks = useRef(two);
   marks.current = two;
   const lang = useRef(language);
@@ -823,7 +828,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
   useEffect(() => {
     if (playing) cut.current?.('prefs');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.mode, picked, speed, twoOn, pair, twoOn && prefs.noPov, two?.made, server, castPicks]);
+  }, [prefs.mode, picked, speed, twoOn, pair, twoOn && prefs.noPov, twoOn && two?.made, server, castPicks]);
   // Louder, softer or muted: the sentence being said changes too.
   useEffect(() => { setLoudness(prefs.volume, prefs.muted); }, [prefs.volume, prefs.muted]);
   // Paused, the lit sentence goes out with a change of mode, which lights its own way.

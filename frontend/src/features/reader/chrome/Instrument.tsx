@@ -10,9 +10,9 @@ import { pagesShown, pdfShownAs, useSmallScreen } from '../settings';
 import { PACE, setVoicePrefs, stepPace, useVoicePrefs } from '../voice/prefs';
 import { useCast } from '../voice/cast';
 import { level } from '../voice/speaker';
-import { AiHeadButton, AiPanel, Spark } from '../../ai/AiStatus';
+import { Spark } from '../../ai/Spark';
 import { useNowReady } from '../../ai/progress';
-import { hintText, readyText } from '../../ai/words';
+import { hintText, readyText, stepNow } from '../../ai/words';
 import { useRound } from '../../design/round';
 import type { Paragraph, Sentence } from '../narration';
 import type { Found } from '../search';
@@ -50,7 +50,6 @@ const DROP_NAMES: Record<PanelName, string> = {
   revisit: 'Revisit',
   recap: 'Revisit',
   keys: 'Keys',
-  ai: 'AI reading along',
 };
 
 /** A PDF's words can't light up, so its voices have no modes. */
@@ -156,7 +155,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   // What the AI has just made, said for a moment; and in the note design, where it is, on opening and as it moves on.
   const news = useNowReady(bookId, aiProgress);
   const [aiSaid, setAiSaid] = useState<string | null>(null);
-  const stageKey = `${aiProgress.stage}.${aiProgress.phase ?? ''}`;
+  const stageKey = `${aiProgress.stage}.${stepNow(aiProgress)?.phase ?? ''}`;
   useEffect(() => {
     if (round.ai !== 'E' || aiProgress.stage === 'off') return;
     setAiSaid(hintText(aiProgress));
@@ -180,7 +179,6 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
           <span className="i3-caret" aria-hidden="true">▾</span>
         </button>
         <div className="i3-ends">
-          <AiHeadButton p={aiProgress} book={bookId} open={panel === 'ai'} onClick={() => toggle('ai')} />
           {search && !smallScreen && (
             <button type="button" className={`i3-side i3-icon${panel === 'find' ? ' is-open' : ''}`} onClick={() => toggle('find')} aria-label="Search the book" aria-expanded={panel === 'find'} aria-haspopup="dialog" data-tip="Search">
               <DotIcon rows={SEARCH} />
@@ -228,6 +226,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
           letAi={letAi}
           design={round.play}
           toggle={toggle}
+          ai={aiProgress}
           ask={ask}
           speaker={round.cast === 'D' && castOn ? <SpeakerChip book={bookId} playing={!!narration?.playing} /> : null}
         />
@@ -291,8 +290,6 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
                 <SearchPanel book={book} search={finds} />
               ) : panel === 'revisit' && revisit ? (
                 <RevisitMenu current={current} onPick={(v) => { setScope(v); openPanel('recap'); }} />
-              ) : panel === 'ai' ? (
-                <AiPanel p={aiProgress} book={bookId} />
               ) : panel === 'keys' ? (
                 <KeysPanel canLight={book.kind === 'flow'} />
               ) : panel === 'paras' && immersion ? (

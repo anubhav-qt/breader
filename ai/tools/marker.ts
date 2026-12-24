@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { format } from 'node:util';
 import type pg from 'pg';
 import { MARKER_TASKS, nextFirst, queueKey, type AdminState } from '../../shared/src/admin.ts';
-import type { AiFile } from '../../shared/src/ai.ts';
+import { notesWritten, type AiFile } from '../../shared/src/ai.ts';
 import { BEAT_S, MARKER_BEAT, MARKER_STOP, type MarkerStop, type StoppedBook } from '../../shared/src/health.ts';
 import type { Command } from '../../server/src/lib/admin.ts';
 import { recordError, recordLive, recordOk } from '../../server/src/jobs/runs.ts';
@@ -206,8 +206,7 @@ export function needs(b: QueueBook, server: Map<string, OnServer>): Phase | null
   const row = server.get(b.sha256);
   if (!row) return 'marks';
   if (row.notes > 0) return null;
-  // Notes were written and came out empty (a book with no one to note): they're done.
-  if (/\bnotes (and research )?by\b/.test(row.by)) return null;
+  if (notesWritten(row.by)) return null;
   return 'notes';
 }
 

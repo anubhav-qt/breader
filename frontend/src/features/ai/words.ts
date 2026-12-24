@@ -1,5 +1,6 @@
 import { FEATURE } from './glyphs';
-import { FEATURES, inLine, PHASES, type AiFeature, type AiPhase, type AiProgress, type FeatureState } from './progress';
+import type { AiPhase, ShownStep } from '@breader/shared/steps';
+import { FEATURES, type AiFeature, type AiProgress, type FeatureState } from './progress';
 
 /*
  * What the AI's progress says, in words, wherever it shows: one line for where it is, and for the
@@ -9,16 +10,20 @@ import { FEATURES, inLine, PHASES, type AiFeature, type AiPhase, type AiProgress
 /** Where it is, in a few words: off, in line, reading (how far), or done. */
 export function stageText(p: AiProgress): string {
   if (p.stage === 'off') return 'Off';
-  if (p.stage === 'queued') return inLine(p);
+  if (p.stage === 'queued') return 'In line';
   if (p.stage === 'done') return 'All ready';
-  return `Reading it · ${p.percent ?? 0}%`;
+  return `Reading it · ${p.percent}%`;
 }
 
-/** The step it's on, with how many parts are done when it goes part by part. */
-export function stepText(p: AiProgress): string {
-  if (!p.step) return '';
-  if (!p.of) return p.step;
-  return `${p.step}, ${p.parts ?? 0} of ${p.of}`;
+/** The step it's on. */
+export function stepNow(p: AiProgress): ShownStep | undefined {
+  return p.steps.find((s) => s.state === 'now');
+}
+
+/** A step, with how many parts are done when it goes part by part. */
+export function stepText(step: ShownStep): string {
+  if (!step.of) return step.name;
+  return `${step.name}, ${step.parts ?? 0} of ${step.of}`;
 }
 
 /** Names joined as said: "a", "a and b", "a, b and c". */
@@ -46,13 +51,12 @@ export const OFFER = '2 voices, character voices, music and Revisit.';
 export function sentence(p: AiProgress): string {
   if (p.stage === 'off') return OFFER;
   if (p.stage === 'done') return `All read. ${joined(named(FEATURES, true))} are ready.`;
-  if (p.stage === 'queued') {
-    const before = p.ahead && p.ahead > 1 ? `${p.ahead} books before it` : 'next';
-    return `In line, ${before}.`;
-  }
+  if (p.stage === 'queued') return 'In line.';
   const ready = featuresIn(p, 'ready');
   const making = featuresIn(p, 'making');
-  let out = `Reading it now: ${stepText(p).toLowerCase()}.`;
+  const step = stepNow(p);
+  let out = 'Reading it now.';
+  if (step) out = `Reading it now: ${stepText(step).toLowerCase()}.`;
   if (ready.length) out += ` ${readyText(ready)}.`;
   if (making.length) out += ` ${joined(named(making, true))} next.`;
   return out;
@@ -60,12 +64,8 @@ export function sentence(p: AiProgress): string {
 
 /** A pass's place: done, being made, or still to come. */
 export function phaseState(p: AiProgress, phase: AiPhase): FeatureState {
-  if (p.stage === 'done') return 'ready';
-  if (p.stage !== 'working' || !p.phase) return 'waiting';
-  const at = PHASES.indexOf(p.phase);
-  const i = PHASES.indexOf(phase);
-  if (i < at) return 'ready';
-  if (i === at) return 'making';
+  if (p.phases[phase] >= 1) return 'ready';
+  if (p.steps.some((s) => s.phase === phase && s.state === 'now')) return 'making';
   return 'waiting';
 }
 
@@ -81,10 +81,10 @@ export const STATE_WORD: Record<FeatureState, string> = { waiting: 'Waiting', ma
 
 /** Where it is, in one short line over the bottom of the reader (E). */
 export function hintText(p: AiProgress): string {
-  if (p.stage === 'queued') return `AI · ${inLine(p).toLowerCase()}`;
+  if (p.stage === 'queued') return 'AI · in line';
   if (p.stage === 'done') return 'AI · read it all, everything’s on';
   const ready = featuresIn(p, 'ready');
-  let out = `AI · reading it, ${p.percent ?? 0}%`;
+  let out = `AI · reading it, ${p.percent}%`;
   if (ready.length) out += ` · ${joined(named(ready, true))} ready`;
   return out;
 }

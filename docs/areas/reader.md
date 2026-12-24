@@ -24,6 +24,9 @@ here runs: [testing.md](testing.md).
   How its words are found, kept and lit on the page: [pdf-reading.md](../pdf-reading.md).
 - Margins (Aa): each choice is a widest text and a least edge each side (`MEASURES`, `textWidth`, `settings.ts`): 12, 24
   and 40 px on a page under 640, 48, 64 and 80 from there. Auto keeps only the narrowest edges clear.
+- The open book's AI is followed while it's open (`bookAi.ts`), so its voices, music and Revisit come with no reopen.
+  Marks or music made while someone listens wait for the next play (`onceQuiet.ts`).
+  Ones that couldn't be fetched are asked for again every 20 s (`loadTill`, `reader/ai.ts`), and wait the same way.
 - A Japanese word's reading (furigana) leaves the text as an EPUB opens and is drawn over it (`books/furigana.ts`).
 
 More on unpacking and right-to-left books: [holding-up.md](../holding-up.md), Files made to break us, and Books in any

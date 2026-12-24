@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import type { Lang } from '@breader/shared/voices';
 import { springs } from '../../../lib/springs';
 import { readLocal, writeLocal } from '../../../lib/store';
+import type { AiProgress } from '../../ai/progress';
 import type { PlayDesign } from '../../design/round';
 import { unlockMusic } from '../music';
 import { PACE, RATES, setVoicePrefs, spokenWpm, stepPace, stepRate, useVoicePrefs } from '../voice/prefs';
@@ -38,6 +39,8 @@ import type { Elements } from '../../../lib/elements';
 type Props = Pick<ChromeProps, 'book' | 'narration' | 'immersion' | 'transport' | 'panel' | 'body' | 'music' | 'letAi'> & {
   design: PlayDesign;
   toggle: (p: PanelName) => void;
+  /** How far an AI has got with the book: the voices' lines take colours while it's at it. */
+  ai: AiProgress;
   /** Immersive's question, asked on the row in place of the player: where to begin, or the pace. */
   ask: ReactNode;
   /** A voice speaking now, for the character voices' speaker chip (design round). */
@@ -54,7 +57,7 @@ const NUDGED = 'breader.play.nudged.v1';
 /** Read or Listen, as last picked, outside Immersive. */
 const WAY = 'breader.play.way.v1';
 
-export function PlayBar({ book, narration, immersion, transport, panel, body, music, letAi, design, toggle, ask, speaker }: Props) {
+export function PlayBar({ book, narration, immersion, transport, panel, body, music, letAi, design, toggle, ai, ask, speaker }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const { mode } = useVoicePrefs();
   const canImmerse = book.kind === 'flow';
@@ -110,7 +113,7 @@ export function PlayBar({ book, narration, immersion, transport, panel, body, mu
   const main = mainAction(narration, immersion);
   const bits: Bits = { main, loading, lit: load.loaded / Math.max(1, load.total), transport, going };
   const voices = (
-    <VoicesButton open={panel === 'voice'} canImmerse={canImmerse} dot={design === 'C' && !seen} onClick={() => toggle('voice')} />
+    <VoicesButton open={panel === 'voice'} canImmerse={canImmerse} dot={design === 'C' && !seen} ai={ai} onClick={() => toggle('voice')} />
   );
   // How fast, on the right, wherever there's something to play.
   const speed = main && <Speed lang={narration?.voiceLang()} />;
@@ -328,13 +331,15 @@ function Speed({ lang = 'en' }: { lang?: Lang }) {
   );
 }
 
-function VoicesButton({ open, canImmerse, dot, onClick }: { open: boolean; canImmerse: boolean; dot: boolean; onClick: () => void }) {
+function VoicesButton({ open, canImmerse, dot, ai, onClick }: { open: boolean; canImmerse: boolean; dot: boolean; ai: AiProgress; onClick: () => void }) {
   let name = 'Voices';
   if (canImmerse) name = 'Voices and modes';
+  const reading = ai.stage === 'working';
+  if (reading) name += ` · AI reading along ${ai.percent}%`;
   return (
     <button
       type="button"
-      className={`pl-icon pl-voices${open ? ' is-open' : ''}${dot ? ' has-dot' : ''}`}
+      className={`pl-icon pl-voices${open ? ' is-open' : ''}${dot ? ' has-dot' : ''}${reading ? ' is-reading' : ''}`}
       onClick={onClick}
       aria-label={name}
       aria-expanded={open}

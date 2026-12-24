@@ -261,7 +261,7 @@
 .i3-x:hover { color: var(--r-fg); background: var(--r-fill); }
 .i3-drop.is-toc { left: max(12px, calc(50% - 190px)); }
 .i3-drop.is-look { right: max(12px, calc(50% - var(--pw) / 2 - 24px)); width: min(320px, calc(100% - 24px)); }
-.i3-drop.is-voice { right: max(12px, calc(50% - var(--pw) / 2 - 24px)); width: min(340px, calc(100% - 24px)); }
+.i3-drop.is-voice { right: max(12px, calc(50% - var(--pw) / 2 - 24px)); width: min(360px, calc(100% - 24px)); }
 .rd .pnl-h { text-transform: uppercase; letter-spacing: 0.06em; }
 /* Contents status as squares: filled when read, half when you're in it, open when not yet. */
 .rd .p-item { justify-content: flex-start; gap: 12px; }

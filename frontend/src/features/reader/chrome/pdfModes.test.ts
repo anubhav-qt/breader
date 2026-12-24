@@ -51,7 +51,7 @@ function playRow(kind: LoadedBook['kind']) {
   const book = { kind } as LoadedBook;
   return renderToStaticMarkup(createElement(PlayBar, {
     book, narration, immersion: null, transport: null, panel: null, body: createRef<HTMLDivElement>(),
-    music: 'ready', letAi: undefined, design: 'A', toggle: nothing, ask: null,
+    music: 'ready', letAi: undefined, design: 'A', toggle: nothing, ai: { stage: 'off' }, ask: null,
   } as unknown as Parameters<typeof PlayBar>[0]));
 }
 
