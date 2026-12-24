@@ -20,6 +20,8 @@ here runs: [testing.md](testing.md).
 - Right-to-left books only scroll (`onlyScrolling`).
 - A PDF with words opens as text, a scan or slides as printed; Aa's Show as switches (`pdfShownAs`, `settings.ts`).
   How its words are found, kept and lit on the page: [pdf-reading.md](../pdf-reading.md).
+- Margins (Aa): each choice is a widest text and a least edge each side (`MEASURES`, `textWidth`, `settings.ts`): 12, 24
+  and 40 px on a page under 640, 48, 64 and 80 from there. Auto keeps only the narrowest edges clear.
 - A Japanese word's reading (furigana) leaves the text as an EPUB opens and is drawn over it (`books/furigana.ts`).
 
 More on unpacking and right-to-left books: [holding-up.md](../holding-up.md), Files made to break us, and Books in any

@@ -11,7 +11,7 @@ import { lookLeft, useLook } from './look';
 import { light, type Listen } from './narration';
 import { inOrder, isParagraph, lineAt, paragraphsIn, parseSection, printOfSection, sentenceOf } from './sections';
 import { fillCuts } from './pdfCuts';
-import { fontFamily, measureOf, useNarrowPortrait, weightsOf, type Style, type StyleSettings } from './settings';
+import { fontFamily, measureOf, textWidth, useSmallScreen, weightsOf, type Style, type StyleSettings } from './settings';
 import { curves, runTurn, swaps, turning, type TurnStyle } from './turn';
 
 /** Gap between columns (and between page views). */
@@ -132,7 +132,7 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
   const [pages, setPages] = useState(1);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [fontTick, setFontTick] = useState(0);
-  const narrowPortrait = useNarrowPortrait();
+  const smallScreen = useSmallScreen();
 
   const pending = useRef<Target | null>(init.target);
   const loc = useRef({ block: 0, offset: 0 });
@@ -162,9 +162,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
   const swap = swaps(turnStyle);
 
   const pagesMode = s.layout === 'pages';
-  // On a phone the words run to 12px from each edge: every bit of a small screen goes to the text.
-  const measure = measureOf(s, narrowPortrait);
-  const colW = Math.max(260, Math.min(measure, size.w - (size.w < 640 ? 24 : 96)));
+  const measure = measureOf(s, smallScreen);
+  const colW = textWidth(s, smallScreen, size.w);
   const spread = style === 'book' && pagesMode && size.w >= 2 * measure + GAP + 160;
   const viewW = spread ? colW * 2 + GAP : colW;
   const step = viewW + GAP;

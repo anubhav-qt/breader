@@ -217,7 +217,8 @@
   .i3-head { gap: 6px; }
   .i3-foot { grid-template-columns: 72px minmax(0, 1fr) 72px; gap: 10px; }
   .i3-back-word { display: none; }
-  .i3-mid { max-width: min(560px, calc(var(--pw) - 100px)); gap: 4px; padding-inline: 6px; }
+  /* The line above is as wide as the screen whatever the margins, so wider ones cut no more off the chapter's name. */
+  .i3-mid { max-width: min(560px, calc(max(var(--pw), 100vw - 24px) - 100px)); gap: 4px; padding-inline: 6px; }
   .i3-head .i3-ends { gap: 0; }
   .i3-head .i3-icon { padding-inline: 7px; }
   .i3-head .i3-aa { padding-inline: 8px; }

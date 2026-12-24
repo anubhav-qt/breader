@@ -10,7 +10,7 @@ import { readMangaPrefs, writeMangaPrefs } from '../../lib/mangadex';
 import { usePanelModel } from './panelModel';
 import { panelsOnServer, refreshPanels, setPanelsOnServer, useServerPanels } from './serverPanels';
 import { checkDevice, useAble } from './able';
-import { FONTS, MANGA_WIDTHS, MEASURES, SIZE_MAX, SIZE_MIN, SPACING, THEMES, TWO_COLORS, WEIGHTS, measureOf, styleFor, useNarrowPortrait, type MangaDir, type PdfAs, type PdfLook, type MangaLayout, type MangaLook, type ReaderSettings, type StyleSettings } from './settings';
+import { FONTS, MANGA_WIDTHS, MEASURES, SIZE_MAX, SIZE_MIN, SPACING, THEMES, TWO_COLORS, WEIGHTS, measureOf, styleFor, useSmallScreen, type MangaDir, type PdfAs, type PdfLook, type MangaLayout, type MangaLook, type ReaderSettings, type StyleSettings } from './settings';
 import type { Elements } from '../../lib/elements';
 
 /* Contents */
@@ -306,7 +306,7 @@ function MangaLookControls({ look, pick, widen, pair, saver, panels, strip }: Ma
 
 export function AppearancePanel({ settings, kind, update, two = false, manga, pdfId, pdfAs, canLight = kind === 'flow', leftward = false }: LookProps) {
   const cur = settings[settings.style];
-  const narrowPortrait = useNarrowPortrait();
+  const smallScreen = useSmallScreen();
   const pdfLook: PdfLook = (pdfId && settings.pdfOwn?.[pdfId]) || {};
   const setPdfLook = (patch: PdfLook) => {
     if (pdfId) update((s) => ({ ...s, pdfOwn: { ...s.pdfOwn, [pdfId]: { ...s.pdfOwn?.[pdfId], ...patch } } }));
@@ -392,7 +392,7 @@ export function AppearancePanel({ settings, kind, update, two = false, manga, pd
           <Segmented label="Weight" value={cur.weight} onChange={(v) => set({ weight: v })} options={WEIGHTS} />
           <div className="two">
             <Segmented label="Spacing" value={cur.lh} onChange={(v) => set({ lh: v })} options={SPACING.map((o, i) => ({ v: o.v, label: o.label, content: lines(4 + i) }))} />
-            <Segmented label="Margins" value={measureOf(cur, narrowPortrait)} onChange={(v) => set({ measure: v })} options={MEASURES.map((o, i) => ({ v: o.v, label: o.label, content: margins(4 + i * 2) }))} />
+            <Segmented label="Margins" value={measureOf(cur, smallScreen)} onChange={(v) => set({ measure: v })} options={MEASURES.map((o, i) => ({ v: o.v, label: o.label, content: margins(4 + i * 2) }))} />
           </div>
           {/* Pages read as Book, scrolling as Modern, each with its own type. */}
           {!leftward && <Segmented label="Layout" value={cur.layout} onChange={(v) => update((s) => ({ ...s, style: styleFor(v) }))} options={[{ v: 'pages', label: 'Pages' }, { v: 'scroll', label: 'Scroll' }]} />}

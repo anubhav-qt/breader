@@ -46,7 +46,7 @@ export interface StyleSettings {
   font: FontKey;
   size: number;
   lh: number;
-  /** Text width in px (MEASURES), or 'auto': the narrowest margins on a narrow portrait screen, medium otherwise (measureOf). */
+  /** Text width in px (MEASURES), or 'auto': the narrowest margins on a small screen, medium otherwise (measureOf). */
   measure: number | 'auto';
   layout: Layout;
   justify: boolean;
@@ -133,18 +133,40 @@ export const SPACING = [
   { v: 1.45, label: 'Normal spacing' },
   { v: 1.65, label: 'Loose spacing' },
 ];
+/**
+ * The margins to pick from: `v`, the widest the text gets, and the least margin left each side of it
+ * on a small page (`smallEdge`, under SMALL_PAGE wide) and on any other (`edge`). Every width is more
+ * than a phone has, so there the least margins are what tells the three apart.
+ */
 export const MEASURES = [
-  { v: 720, label: 'Narrow margins' },
-  { v: 620, label: 'Medium margins' },
-  { v: 540, label: 'Wide margins' },
+  { v: 720, label: 'Narrow margins', smallEdge: 12, edge: 48 },
+  { v: 620, label: 'Medium margins', smallEdge: 24, edge: 64 },
+  { v: 540, label: 'Wide margins', smallEdge: 40, edge: 80 },
 ];
-/** The narrowest margins (the widest text), and medium: what 'auto' is on a phone held up, and elsewhere. */
+const SMALL_PAGE = 640;
+/** The text is never narrower than this, whatever its margins. */
+const LEAST_TEXT = 200;
+/** The narrowest margins (the widest text), and medium: what 'auto' is on a small screen (SMALL_SCREEN), and elsewhere. */
 export const MIN_MEASURE = MEASURES[0].v;
 export const MEDIUM_MEASURE = MEASURES[1].v;
 
 /** The text width a book is set to: as picked, or for the screen when it's on auto. */
-export const measureOf = (s: StyleSettings, narrowPortrait: boolean): number =>
-  s.measure === 'auto' ? (narrowPortrait ? MIN_MEASURE : MEDIUM_MEASURE) : s.measure;
+export function measureOf(s: StyleSettings, smallScreen: boolean): number {
+  if (s.measure !== 'auto') return s.measure;
+  if (smallScreen) return MIN_MEASURE;
+  return MEDIUM_MEASURE;
+}
+
+/** How wide a column of text is on a page this wide: as set, less where its margins need the room. */
+export function textWidth(s: StyleSettings, smallScreen: boolean, pageW: number): number {
+  const measure = measureOf(s, smallScreen);
+  // On auto only the narrowest margins are kept clear, so medium's text stays whole on a page just wide enough for it.
+  let margins = MEASURES[0];
+  if (s.measure !== 'auto') margins = MEASURES.find((m) => m.v === measure) ?? margins;
+  const edge = pageW < SMALL_PAGE ? margins.smallEdge : margins.edge;
+  const room = pageW - 2 * edge;
+  return Math.max(LEAST_TEXT, Math.min(measure, room));
+}
 
 /** Scrolled manga: the column of pages, narrow to wide. */
 export const MANGA_WIDTHS = [
@@ -159,8 +181,10 @@ export const MANGA_WIDTH = 860;
  * a layout for screens this narrow apart from the one it has on wider ones.
  */
 export const NARROW = '(max-width: 899px)';
-/** A narrow screen held up: a phone or a small tablet in portrait, where the margins go to the words. */
+/** A narrow screen held up: a phone or a small tablet in portrait, where the page takes the margins. */
 export const NARROW_PORTRAIT = '(max-width: 899px) and (orientation: portrait)';
+/** One where auto is the narrowest margins: held up, or too narrow for medium's text however it's held. */
+export const SMALL_SCREEN = `${NARROW_PORTRAIT}, (max-width: ${MEDIUM_MEASURE + 2 * MEASURES[0].edge}px)`;
 
 /** Light pink and light blue on dark pages; their deeper shades on light ones. */
 export const TWO_COLORS: { F: BookColor; M: BookColor } = { F: 'rose', M: 'sky' };
@@ -337,9 +361,14 @@ export function useNarrow(): boolean {
   return useMedia(NARROW);
 }
 
-/** Whether the screen is narrow and held up (NARROW_PORTRAIT): where the margins go to the words. */
+/** Whether the screen is narrow and held up (NARROW_PORTRAIT): where a PDF's page takes the margins. */
 export function useNarrowPortrait(): boolean {
   return useMedia(NARROW_PORTRAIT);
+}
+
+/** Whether the screen is small (SMALL_SCREEN): where a book's margins on auto are the narrowest. */
+export function useSmallScreen(): boolean {
+  return useMedia(SMALL_SCREEN);
 }
 
 /** How a manga reads: `narrow`, the screen is, so it's in the layout picked for narrow screens. */

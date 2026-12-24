@@ -78,3 +78,64 @@ describe('how a PDF is shown', () => {
     expect(pagesShown({ kind: 'flow' } as unknown as FlowBook, { as: 'pages' })).toBeNull();
   });
 });
+
+describe('how wide the text is', () => {
+  /** Narrow, medium and wide margins, as `[page, narrow, medium, wide]`. */
+  const WIDTHS = [
+    [200, 200, 200, 200],
+    [280, 256, 232, 200],
+    [320, 296, 272, 240],
+    [360, 336, 312, 280],
+    [390, 366, 342, 310],
+    [412, 388, 364, 332],
+    [600, 576, 552, 520],
+    [639, 615, 591, 540],
+    [640, 544, 512, 480],
+    [700, 604, 572, 540],
+    [768, 672, 620, 540],
+    [820, 720, 620, 540],
+    [1024, 720, 620, 540],
+    [1280, 720, 620, 540],
+    [1920, 720, 620, 540],
+  ];
+
+  it.each(WIDTHS)('on a page %i wide, each margin leaves it a width of its own', async (page, ...widths) => {
+    const { DEFAULTS, MEASURES, textWidth } = await load();
+    for (const small of [true, false]) {
+      const got = MEASURES.map((m) => textWidth({ ...DEFAULTS.book, measure: m.v }, small, page));
+      expect(got).toEqual(widths);
+    }
+  });
+
+  /** What the text was before each margin had a least edge of its own: auto still is. */
+  const wasOnAuto = (page: number, heldUp: boolean) => {
+    const measure = heldUp && page <= 899 ? 720 : 620;
+    const edges = page < 640 ? 24 : 96;
+    return Math.max(260, Math.min(measure, page - edges));
+  };
+
+  it('is what it always was on auto, on a screen of any width, held up or on its side', async () => {
+    const { DEFAULTS, textWidth } = await load();
+    for (let page = 284; page <= 2000; page += 1) {
+      // SMALL_SCREEN, asked here as a browser would.
+      const onItsSide = page <= 716;
+      const heldUp = page <= 899;
+      expect(textWidth(DEFAULTS.book, onItsSide, page), `${page} on its side`).toBe(wasOnAuto(page, false));
+      expect(textWidth(DEFAULTS.book, heldUp, page), `${page} held up`).toBe(wasOnAuto(page, true));
+    }
+  });
+
+  it('shows auto as the margins it is: the narrowest where medium’s text has no room', async () => {
+    const { DEFAULTS, SMALL_SCREEN, measureOf } = await load();
+    expect(SMALL_SCREEN).toBe('(max-width: 899px) and (orientation: portrait), (max-width: 716px)');
+    expect(measureOf(DEFAULTS.book, true)).toBe(720);
+    expect(measureOf(DEFAULTS.book, false)).toBe(620);
+    expect(measureOf({ ...DEFAULTS.book, measure: 540 }, true)).toBe(540);
+  });
+
+  it('keeps the narrowest margins clear for a width no longer offered', async () => {
+    const { DEFAULTS, textWidth } = await load();
+    expect(textWidth({ ...DEFAULTS.book, measure: 680 }, true, 360)).toBe(336);
+    expect(textWidth({ ...DEFAULTS.book, measure: 680 }, false, 1280)).toBe(680);
+  });
+});
