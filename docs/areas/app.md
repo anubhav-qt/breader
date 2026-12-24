@@ -38,6 +38,8 @@ Chapters kept to read offline: [manga-reading.md](manga-reading.md).
 ## Touch and toasts
 
 - Small buttons under a finger are grown to 44px, unseen, in `styles/touch.css`: a new small button goes in its list.
+- An iPhone zooms the page into a field under 16px and leaves it there. One rule in `styles/global.css` keeps every
+  field at 16px or more under a finger; one drawn bigger says how big in `--field`. `e2e/tests/touch.spec.ts` checks.
 - No toast says what the reader can already see; toasts are for errors, Undo and what's hidden (a copied key).
 
 ## A first visit (in progress)

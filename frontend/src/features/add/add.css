@@ -34,14 +34,15 @@
   background: var(--canvas);
   padding: 10px 12px;
   font-family: var(--read);
-  font-size: 22px;
+  --field: 22px;
+  font-size: var(--field);
   line-height: 1.2;
   outline: none;
   transition: border-color 140ms ease;
 }
 .add-input:focus, .add-text:focus { border-color: var(--accent); }
 .add-text { height: 220px; resize: vertical; }
-.key-input { font: var(--ui-w) 14px/1.2 var(--ui); letter-spacing: 0.02em; }
+.key-input { --field: 14px; font: var(--ui-w) var(--field)/1.2 var(--ui); letter-spacing: 0.02em; }
 .add-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .add-busy { display: flex; align-items: center; gap: 12px; padding: 28px 4px; font: var(--ui-w) 13px/1.4 var(--ui); color: var(--ink-2); }
 .add-file { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
@@ -109,7 +110,7 @@
 .bulk-fields { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; margin-top: 4px; }
 .bulk-fields > div { display: grid; gap: 6px; align-content: start; }
 .bulk-fields .add-label { margin: 0; }
-.bulk-input { font-size: 19px; padding: 7px 10px; }
+.bulk-input { --field: 19px; padding: 7px 10px; }
 @media (max-width: 520px) { .bulk-fields { grid-template-columns: minmax(0, 1fr); } }
 .add-where { display: grid; gap: 8px; }
 .add-pick select {

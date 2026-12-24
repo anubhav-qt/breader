@@ -15,6 +15,13 @@ body {
   overflow: hidden;
 }
 button, input, textarea { font: inherit; color: inherit; }
+/*
+ * An iPhone zooms the page into a field whose words are under 16px, and leaves it there. So under a finger
+ * no field is smaller, whatever its own style says; one drawn bigger says how big in --field.
+ */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: max(16px, var(--field, 16px)) !important; }
+}
 button { background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

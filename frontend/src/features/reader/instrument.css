@@ -639,7 +639,8 @@
   background: var(--r-fill);
   color: var(--r-fg);
   font-family: var(--read);
-  font-size: 22px;
+  --field: 22px;
+  font-size: var(--field);
   line-height: 1;
 }
 .vs-input:focus-visible { outline: 2px solid var(--book-mark); outline-offset: 1px; }
