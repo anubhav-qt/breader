@@ -7,7 +7,6 @@ test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true
 
 const BOXES: Array<{ opener: RegExp; box: string }> = [
   { opener: /^Contents/, box: 'Contents' },
-  { opener: /^Search the book$/, box: 'Search the book' },
   { opener: /^Appearance$/, box: 'Appearance' },
   { opener: /^Voices and modes$/, box: 'Voices' },
 ];

@@ -492,6 +492,12 @@
 .i3-drop.is-find { left: max(12px, calc(50% - 200px)); width: min(400px, calc(100% - 24px)); }
 .fd .vs-input::-webkit-search-cancel-button { display: none; }
 .fd-status { margin: 10px 0 0; }
+.fd-box + .fd-status:empty { margin: 0; }
+/* In Contents, on a small screen: the magnifier in the field's start, and a cross at its end once there are words. */
+.fd-box { position: relative; font-size: 15px; color: var(--r-mu); }
+.fd-box > .i3-dots-icon { position: absolute; left: 13px; top: 50%; translate: 0 -50%; pointer-events: none; }
+.fd-box .vs-input { padding-inline: 36px 40px; }
+.fd-clear { position: absolute; right: 0; top: 0; width: 40px; height: 40px; display: grid; place-items: center; font-size: 11px; }
 .fd-list { gap: 0; margin-top: 4px; }
 .fd-group + .fd-group { margin-top: 12px; }
 .fd-ch { padding: 8px 10px 6px; font: var(--ui-w) 11.5px/1.2 var(--ui); text-transform: uppercase; letter-spacing: 0.06em; color: var(--r-mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

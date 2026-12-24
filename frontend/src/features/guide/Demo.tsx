@@ -212,7 +212,8 @@ const LINES = [
   '“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”',
 ];
 
-function Head({ label, aa, search = true }: { label: string; aa: boolean; search?: boolean }) {
+/** `search`: the magnifier. Manga and phones have none: a phone's search is in Contents. */
+function Head({ label, aa, search }: { label: string; aa: boolean; search: boolean }) {
   return (
     <div className="i3-head is-on">
       <button type="button" className="i3-side"><span>‹</span><span className="i3-back-word"> Library</span></button>
@@ -321,7 +322,7 @@ function Reader({ settings, narrow, aa, drop, play, lit = -1 }: { settings: Read
           {LINES.map((l, i) => <p key={i} className={i === lit ? 'dm-lit' : undefined}>{l}</p>)}
         </div>
         <div className="rd-chrome">
-          <Head label="Chapter 1" aa={aa} />
+          <Head label="Chapter 1" aa={aa} search={!narrow} />
           <Foot progress={0.32} min={14} />
           {play}
           {drop}

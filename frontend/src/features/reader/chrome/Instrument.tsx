@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { AnimatePresence, motion, useIsPresent, type HTMLMotionProps } from 'motion/react';
 import { minutesFor } from '../../../lib/format';
 import { springs } from '../../../lib/springs';
 import { chapterAtFraction, chapterName, pad2, type Chapter } from '../chapters';
 import { paceLevel } from '../pacing';
 import { SHORTCUTS, namesOf, useBindings, type Shortcut } from '../../keys/bindings';
-import { AppearancePanel, ContentsPanel } from '../Panels';
-import { pagesShown, pdfShownAs } from '../settings';
+import { AppearancePanel, ContentsList, ContentsPanel } from '../Panels';
+import { pagesShown, pdfShownAs, useSmallScreen } from '../settings';
 import { PACE, setVoicePrefs, stepPace, useVoicePrefs } from '../voice/prefs';
 import { useCast } from '../voice/cast';
 import { level } from '../voice/speaker';
@@ -15,6 +15,7 @@ import { useNowReady } from '../../ai/progress';
 import { hintText, readyText } from '../../ai/words';
 import { useRound } from '../../design/round';
 import type { Paragraph, Sentence } from '../narration';
+import type { Found } from '../search';
 import type { Asleep } from '../sleep';
 import { CHECK, CROSS, GROW, MINUS, PLAY, PLUS, SEARCH, SHRINK, SWATCHES } from './icons';
 import { SpeakerChip } from './Cast';
@@ -24,7 +25,7 @@ import { Notes } from './Notes';
 import { madeBy } from '../../../books/remote';
 import { RevisitMenu, RevisitWindow, type Scope } from './Revisit';
 import { SayAs } from './SayAs';
-import { SearchPanel } from './Search';
+import { ContentsSearch, SearchPanel, type BookSearch } from './Search';
 import { PlayBar } from './PlayBar';
 import { HeadTips } from './Tip';
 import { VoiceSheet } from './VoiceSheet';
@@ -123,6 +124,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   // Revisit, when the book has notes and anything's been read: past the first screen of it.
   const [scope, setScope] = useState<Scope>('chapter');
   const canRevisit = !!revisit && !!loc && (loc.section > 0 || loc.block > 0);
+  const smallScreen = useSmallScreen();
   // Drops opened from the bottom come up from it: Revisit, and with the play row, the voices and the paragraphs.
   let up = panel === 'revisit';
   if (playRow && (panel === 'voice' || panel === 'paras')) up = true;
@@ -167,6 +169,8 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
   else if (aiSaid) aiHint = aiSaid;
   const { on: castOn } = useCast();
 
+  const finds = search && { chapters, read: search.read, onGo: (f: Found) => { openPanel(null); search.go(f); } };
+
   return (
     <>
       <div ref={headRef} className={`i3-head${head || panel ? ' is-on' : ''}`} onPointerEnter={() => setHead(true)} onPointerLeave={() => setHead(false)}>
@@ -177,7 +181,7 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
         </button>
         <div className="i3-ends">
           <AiHeadButton p={aiProgress} book={bookId} open={panel === 'ai'} onClick={() => toggle('ai')} />
-          {search && (
+          {search && !smallScreen && (
             <button type="button" className={`i3-side i3-icon${panel === 'find' ? ' is-open' : ''}`} onClick={() => toggle('find')} aria-label="Search the book" aria-expanded={panel === 'find'} aria-haspopup="dialog" data-tip="Search">
               <DotIcon rows={SEARCH} />
             </button>
@@ -275,13 +279,13 @@ export function InstrumentChrome({ book, bookId, title, loc, chapters, current, 
             {/* The drop keeps its close button in place; what's in it scrolls. */}
             <div className="i3-drop-in">
               {panel === 'toc' ? (
-                <ContentsPanel book={book} title={title} loc={loc} canRemove={canRemove} onGo={(it) => { openPanel(null); onGo(it); }} onRemove={onRemove} />
+                <Contents book={book} title={title} loc={loc} canRemove={canRemove} onGo={(it) => { openPanel(null); onGo(it); }} onRemove={onRemove} search={finds} smallScreen={smallScreen} />
               ) : panel === 'voice' && (narration || immersion) ? (
                 <VoiceSheet playing={!!narration?.playing} onStart={narration?.read} onStop={narration?.stop} canLight={book.kind === 'flow'} two={two} music={music} onAi={letAi} ai={aiProgress} bookId={bookId} castReady={castReady} lang={narration?.voicesIn ?? null} byHand={narration?.byHand ?? null} onLanguage={narration?.changeLang} />
               ) : panel === 'sleep' && sleep ? (
                 <SleepPanel asked={sleep.asked} chapters={chapters} playing={!!narration?.playing} onBack={sleep.back} onAwake={sleep.awake} />
-              ) : panel === 'find' && search ? (
-                <SearchPanel book={book} chapters={chapters} read={search.read} onGo={(f) => { openPanel(null); search.go(f); }} />
+              ) : panel === 'find' && finds ? (
+                <SearchPanel book={book} search={finds} />
               ) : panel === 'revisit' && revisit ? (
                 <RevisitMenu current={current} onPick={(v) => { setScope(v); openPanel('recap'); }} />
               ) : panel === 'ai' ? (
@@ -335,6 +339,22 @@ function FocusDrop(props: HTMLMotionProps<'div'>) {
   const ref = useRef<HTMLDivElement>(null);
   useTakeFocus(ref);
   return <Drop ref={ref} tabIndex={-1} {...props} />;
+}
+
+interface DropContentsProps extends ComponentProps<typeof ContentsList> {
+  /** Null for a book of pictures, which has no words to find. */
+  search: BookSearch | null;
+  smallScreen: boolean;
+}
+
+/** Contents, with the search in it if it's on a small screen, or was since it opened: turning the phone keeps the words typed. */
+function Contents({ search, smallScreen, ...list }: DropContentsProps) {
+  const [wasSmall, setWasSmall] = useState(smallScreen);
+  if (smallScreen && !wasSmall) setWasSmall(true);
+  if (search && (smallScreen || wasSmall)) {
+    return <ContentsSearch book={list.book} search={search}><ContentsList {...list} /></ContentsSearch>;
+  }
+  return <ContentsPanel {...list} />;
 }
 
 /** Did you sleep? The last touch and the checkpoints since, each a place to go back to (sleep.ts). */

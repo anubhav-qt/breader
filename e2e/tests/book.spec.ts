@@ -1,7 +1,20 @@
 import { expect, test, type BrowserContext, type Page } from '../help/test.ts';
 import { addBook, card, firstWord, later, onScreen, openBook, settled, toLibrary, turned, withClock } from '../help/reader.ts';
 
+/** Waits until `look` gives the same answer twice. */
+async function unmoving(look: () => Promise<string>) {
+  let last = '';
+  await expect.poll(async () => {
+    const now = await look();
+    const still = now === last;
+    last = now;
+    return still;
+  }, { intervals: [150] }).toBe(true);
+}
+
 const next = (page: Page) => page.keyboard.press('ArrowRight');
+/** The search's button in the reader's top line: a wide screen has it, a small one searches in Contents. */
+const magnifier = (page: Page) => page.getByRole('button', { name: 'Search the book' });
 
 test('a new reader adds a book and turns its pages by key and by the page’s edge', async ({ page }) => {
   await withClock(page);
@@ -82,6 +95,122 @@ test.describe('on a phone', () => {
     await swipe(320, 80);
     await expect.poll(() => firstWord(page)).toBe(third);
   });
+
+  /** How far the words are from the screen's left edge, and how wide their column is. */
+  const column = (page: Page) => page.evaluate(() => {
+    const words = document.querySelector('.fv-flow p')!.getClientRects()[0];
+    const view = document.querySelector('.fv-view')!.getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(document.querySelector('.fv-view')!).paddingLeft);
+    return { left: Math.round(view.left + padding), width: Math.round(words.width) };
+  });
+
+  test('each margin gives the words a width of its own, at the same place, and is kept', async ({ page }) => {
+    await addBook(page);
+    await openBook(page);
+    await settled(page);
+    let place = '';
+    for (let i = 0; i < 3; i += 1) place = await turned(page, () => next(page));
+
+    await page.getByRole('button', { name: 'Appearance' }).tap();
+    const margins = [
+      { name: 'Medium margins', left: 24, width: 342 },
+      { name: 'Wide margins', left: 40, width: 310 },
+      { name: 'Narrow margins', left: 12, width: 366 },
+      { name: 'Wide margins', left: 40, width: 310 },
+    ];
+    for (const { name, left, width } of margins) {
+      const choice = page.getByRole('radio', { name });
+      await choice.tap();
+      await expect(choice).toBeChecked();
+      await expect.poll(() => column(page)).toEqual({ left, width });
+      expect(await onScreen(page, place)).toBe(true);
+    }
+
+    await page.reload();
+    await expect.poll(() => firstWord(page)).not.toBeNull();
+    expect(await column(page)).toEqual({ left: 40, width: 310 });
+    await expect.poll(() => onScreen(page, place)).toBe(true);
+  });
+
+  test('the search is in Contents: over the chapters while it finds, and they come back', async ({ page }) => {
+    await addBook(page);
+    await openBook(page);
+    await settled(page);
+    await expect(magnifier(page)).toBeHidden();
+
+    const contents = page.getByRole('dialog', { name: 'Contents' });
+    const field = contents.getByRole('searchbox', { name: 'Words to find' });
+    const chapter = contents.getByRole('button', { name: /^Chapter 2/ });
+    const open = async () => {
+      await page.getByRole('button', { name: /^Contents/ }).tap();
+      // A tap in a box still opening can end outside it.
+      await unmoving(() => contents.evaluate((box) => getComputedStyle(box).clipPath));
+    };
+    await open();
+    await expect(chapter).toBeVisible();
+    await expect(field).not.toBeFocused();
+
+    /** Its words are said in one place alone. */
+    const found = async (word: string) => {
+      await expect(contents.getByRole('status')).toHaveText('1 place');
+      await expect(contents.locator('.fd-item b')).toHaveText(word);
+    };
+    await field.tap();
+    await field.pressSequentially('c3p1s2');
+    await found('c3p1s2');
+    await expect(chapter).toBeHidden();
+    await contents.getByRole('button', { name: 'Clear' }).tap();
+    await expect(chapter).toBeVisible();
+    await expect(field).toHaveValue('');
+
+    await field.pressSequentially('c3p1s2');
+    await found('c3p1s2');
+    await contents.getByRole('button', { name: /c3p1s2/ }).tap();
+    await expect(contents).toBeHidden();
+    await expect.poll(() => onScreen(page, 'c3p1s2')).toBe(true);
+
+    // Opened again, it's on the chapters, last time's words waiting: a tap shows their places, and typing takes their place.
+    await open();
+    await expect(chapter).toBeVisible();
+    await expect(field).toHaveValue('c3p1s2');
+    await field.tap();
+    await found('c3p1s2');
+    await page.keyboard.type('c4p2s1');
+    await found('c4p2s1');
+
+    // Turned on its side, the words typed stay; the magnifier is up top there.
+    await page.setViewportSize({ width: 780, height: 390 });
+    await expect(magnifier(page)).toBeVisible();
+    await found('c4p2s1');
+  });
+});
+
+test('on a wide screen the search is up top, and Contents has none', async ({ page }) => {
+  await addBook(page);
+  await openBook(page);
+  await settled(page);
+  await page.getByRole('button', { name: /^Contents/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Contents' }).getByRole('button', { name: /^Chapter 2/ })).toBeVisible();
+  const field = page.getByRole('searchbox');
+  await expect(field).toBeHidden();
+
+  // A phone held sideways, turned upright and back: the words typed stay.
+  await page.setViewportSize({ width: 390, height: 780 });
+  await field.fill('c4p2s1');
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await expect(magnifier(page)).toBeVisible();
+  await expect(field).toHaveValue('c4p2s1');
+  await field.fill('');
+  await page.keyboard.press('Escape');
+
+  await magnifier(page).click();
+  const search = page.getByRole('dialog', { name: 'Search the book' });
+  await expect(search.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.type('c2p1s1');
+  await expect(search.getByRole('status')).toHaveText('1 place');
+  await page.keyboard.press('Enter');
+  await expect(search).toBeHidden();
+  await expect.poll(() => onScreen(page, 'c2p1s1')).toBe(true);
 });
 
 test('a book opens at the same words after a reload, and after the letters grow', async ({ page }) => {

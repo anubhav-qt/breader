@@ -63,7 +63,7 @@ export const FEATURES: Feature[] = [
   // Reading
   { id: 'contents', group: 'Reading', name: 'Chapters', what: 'Jump to any chapter.', where: 'The chapter’s name, at the top of a book' },
   { id: 'jump', group: 'Reading', name: 'Jump anywhere', what: 'The dots along the bottom are the whole book. Click one to go there.', where: 'The bottom of a book', keys: ['jump'] },
-  { id: 'find', group: 'Reading', name: 'Find', what: 'Search the book for words.', where: 'The magnifier, at the top of a book', keys: ['find'] },
+  { id: 'find', group: 'Reading', name: 'Find', what: 'Search the book for words.', where: 'The magnifier, at the top of a book. On a phone, tap the chapter’s name', keys: ['find'] },
   { id: 'look', group: 'Reading', name: 'Look', what: 'Typeface, size, spacing and theme. Pages or scrolling.', where: 'Aa, at the top of a book', keys: ['bigger', 'smaller'], also: 'font dark mode night' },
   { id: 'pdf-as', group: 'Reading', name: 'PDFs as text', what: 'Read a PDF as text in your own typeface and size, or as its printed pages. Listen and Immersive work in both.', where: 'Aa, then Show as, in a PDF', since: day(2026, 12, 23) },
   { id: 'full', group: 'Reading', name: 'Full screen', what: 'Just the words on the whole screen.', where: 'The corners icon, at the top of a book', keys: ['full'] },

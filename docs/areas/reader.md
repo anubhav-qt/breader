@@ -14,6 +14,8 @@ here runs: [testing.md](testing.md).
   quick open skips it). Less motion: still dots.
 - A series' page shows its chapters coming as rows (`features/manga/ChapterSkeleton.tsx`).
 - The reader's code loads with the book.
+- The search (`chrome/Search.tsx`): the magnifier up top, but on a small screen (`useSmallScreen`) a field in Contents,
+  what's found in the chapters' place (`ContentsSearch`). The book is read for it once it's used.
 - Books are unpacked only by `books/archive.ts` (limits); the marker opens each in its own process
   (`ai/tools/cli/open.ts`).
 - A file the parsers import from outside `books/` also goes in `server/Dockerfile` and `.dockerignore`.

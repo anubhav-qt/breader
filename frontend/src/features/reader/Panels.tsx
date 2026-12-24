@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { keepChapters, letGo, stopKeeping, useKept } from '../../books/kept';
 import type { LoadedBook, MangaBook, TocItem } from '../../books/types';
 import { duration, minutesFor } from '../../lib/format';
@@ -55,7 +55,17 @@ interface ContentsProps {
   onRemove: () => void;
 }
 
-export function ContentsPanel({ book, title, loc, canRemove, onGo, onRemove }: ContentsProps) {
+export function ContentsPanel(props: ContentsProps) {
+  return (
+    <div className="pnl">
+      <div className="pnl-h">Contents</div>
+      <ContentsList {...props} />
+    </div>
+  );
+}
+
+/** The book, how far in it is, and its chapters. */
+export function ContentsList({ book, title, loc, canRemove, onGo, onRemove }: ContentsProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const items: TocItem[] = book.toc.length
     ? book.toc
@@ -77,14 +87,14 @@ export function ContentsPanel({ book, title, loc, canRemove, onGo, onRemove }: C
     return w ? duration(minutesFor(w)) : '';
   };
 
-  useEffect(() => {
+  // Before it's drawn: coming back from the search, the list never shows from its top first.
+  useLayoutEffect(() => {
     listRef.current?.querySelector('.p-item.is-now')?.scrollIntoView({ block: 'center' });
   }, []);
 
   const pct = Math.round((loc?.progress ?? 0) * 100);
   return (
-    <div className="pnl">
-      <div className="pnl-h">Contents</div>
+    <>
       <div className="p-title">{title || book.title}</div>
       {book.author && <div className="p-auth">{book.author}</div>}
       {remote && <Offline remote={remote} at={section} {...offline} />}
@@ -140,7 +150,7 @@ export function ContentsPanel({ book, title, loc, canRemove, onGo, onRemove }: C
       {canRemove && (
         <button type="button" className="btn btn-ghost p-remove" onClick={onRemove}>Remove from library</button>
       )}
-    </div>
+    </>
   );
 }
 
