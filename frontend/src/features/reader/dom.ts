@@ -13,6 +13,12 @@ export function collectBlocks(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(BLOCKS)).filter((el) => !el.querySelector(INNER));
 }
 
+/** The block a place in the text is in. */
+export function blockOf(node: Node): HTMLElement | null {
+  const el = node instanceof Element ? node : node.parentElement;
+  return el?.closest<HTMLElement>(BLOCKS) ?? null;
+}
+
 /** Whether a block is shown but not read aloud: a PDF's footnotes, at the end of their chapter (books/pdf/book.ts). */
 export const isQuiet = (el: Element) => !!el.closest('[data-quiet]');
 
