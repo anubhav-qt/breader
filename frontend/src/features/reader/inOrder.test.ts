@@ -31,6 +31,6 @@ describe('a chapter’s sentences', () => {
     const blocks = blocksOf(`<p>雨だ。${word('弱虫', 'よわむし')}だ。</p><p>${word('清', 'きよ')}が来た。</p>`);
     const list = inOrder(0, blocks, [], { lang: 'ja' });
     expect(list.map((s) => s.text)).toEqual(['雨だ。', '弱虫だ。', '清が来た。']);
-    expect(list.map(saidFor)).toEqual(['雨だ。', 'よわむしだ。', 'きよが来た。']);
+    expect(list.map((s) => saidFor(s, 'ja'))).toEqual(['雨だ。', 'よわむしだ。', 'きよが来た。']);
   });
 });

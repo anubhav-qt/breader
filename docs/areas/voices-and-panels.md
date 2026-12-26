@@ -47,6 +47,9 @@ How many cores it gets: [servers.md](servers.md).
 - Every voice choice is kept per language (`voice/prefs.ts`).
 - Only a voice the reader waits on shows as loading (`prepare`, `voice/speaker.ts`). One loaded for a sentence made
   ahead, the cast's next speaker, is quiet (`synth`), or Immersive's controls would come up each time.
+- A word tapped while a voice reads is said the reader's way from then on, in every book (`chrome/SayAs.tsx`,
+  `voice/sayas.ts`, a synced setting). A name's ending is a word of its own (`voice/tapped.ts`, the endings in
+  `shared/src/honorifics.ts`): kept with its hyphen ("-san"), it's said after any name and never changes "San Francisco".
 - Japanese names in an English book are spelled for the voice (`withNamesSaid`, `shared/src/japanese-names.ts`), for English
   alone: as written, "Kaede" is heard as "K-day" and "Ayanokoji-san" as "Ayanokoji dash san". A known name has a spelling
   that was measured (`shared/src/japanese-spellings.ts`); any other is spelled a syllable at a time, only with an ending

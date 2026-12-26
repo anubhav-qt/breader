@@ -4,11 +4,11 @@ import { SAY_AS } from '@breader/shared/limits';
 import type { Lang } from '@breader/shared/voices';
 import { springs } from '../../../lib/springs';
 import { readLocal, writeLocal } from '../../../lib/store';
-import { IN_WORD, JOINS, wordAround } from '../../../lib/words';
-import { caretAt } from '../dom';
+import { blockOf, caretAt, offsetIn, rangeOf } from '../dom';
 import { rateOf, voiceFor, voicePrefs } from '../voice/prefs';
-import { sayAsFor, setSayAs } from '../voice/sayas';
+import { normal, ownWay, saidAtFirst, sayAsFor, setSayAs } from '../voice/sayas';
 import { play, synth, unlock, type Playing } from '../voice/speaker';
+import { endingAt, runAt, wordWithin } from '../voice/tapped';
 import { PLAY, STOP } from './icons';
 import { CloseDots, DotIcon } from './parts';
 import { REST_MS, TIP_MS, TipBox, type Tip } from './Tip';
@@ -40,10 +40,21 @@ interface Picked {
   word?: Range;
 }
 
-/** A letter or digit starts a word, and one or a mark on one (Hindi's vowels) ends it. */
-const STARTS = /[\p{L}\p{N}]/u;
+/** What's around the words: a letter or digit starts them, and one or a mark on one (Hindi's vowels) ends them. */
 const ENDS = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu;
-const inWord = (c: string) => IN_WORD.test(c) || JOINS.test(c);
+
+/** The ending of a name, with its hyphen ("-san"), if that's all a range has: picked with its hyphen or not. */
+function endingIn(range: Range): string | null {
+  const block = blockOf(range.commonAncestorContainer);
+  if (!block) return null;
+  const raw = range.toString();
+  const letters = raw.replace(ENDS, '');
+  const start = offsetIn(block, range.startContainer, range.startOffset) + raw.indexOf(letters);
+  const text = block.textContent ?? '';
+  const ending = endingAt(text, start);
+  if (!ending || start !== ending[0] + 1 || start + letters.length !== ending[1]) return null;
+  return text.slice(...ending);
+}
 
 /** Some of the book's text to ask about, if it's a word or a few within one paragraph. */
 function asking(range: Range, area: HTMLElement, mouse: boolean): Picked | null {
@@ -52,7 +63,7 @@ function asking(range: Range, area: HTMLElement, mouse: boolean): Picked | null 
   if (!el?.closest('.fv-flow')) return null;
   const raw = range.toString().trim();
   if (/\n/.test(raw)) return null;
-  const text = raw.replace(ENDS, '').replace(/\s+/g, ' ');
+  const text = endingIn(range) ?? raw.replace(ENDS, '').replace(/\s+/g, ' ');
   if (!text || text.length > SAY_AS.textChars || !/\p{L}/u.test(text)) return null;
   const box = range.getBoundingClientRect();
   const a = area.getBoundingClientRect();
@@ -66,28 +77,34 @@ function picked(area: HTMLElement, mouse: boolean): Picked | null {
   return asking(sel.getRangeAt(0), area, mouse);
 }
 
+/** How far beside a word still counts as on it, in px. */
+const NEAR = 3;
+
+/** Whether a point is on a range of text, or within `near` of it. */
+function isOn(range: Range | null, x: number, y: number, near: number): boolean {
+  if (!range) return false;
+  return Array.from(range.getClientRects()).some((q) => x >= q.left - near && x <= q.right + near && y >= q.top - near && y <= q.bottom + near);
+}
+
 /** The word at a point on the page, if the point is on it. */
 function wordAt(x: number, y: number): Range | null {
   const hit = caretAt(x, y);
   const node = hit?.node;
-  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
-  const text = node.textContent ?? '';
-  let a = hit.offset;
-  let b = a;
-  while (a > 0 && inWord(text[a - 1])) a--;
-  while (b < text.length && inWord(text[b])) b++;
-  // Apostrophes and hyphens only count inside a word.
-  while (a < b && !STARTS.test(text[a])) a++;
-  while (b > a && !IN_WORD.test(text[b - 1])) b--;
-  if (a === b) return null;
-  // Japanese runs its words together: the one the point is in.
-  const [from, to] = wordAround(text.slice(a, b), hit.offset - a);
-  const word = document.createRange();
-  word.setStart(node, a + from);
-  word.setEnd(node, a + to);
+  const block = node && blockOf(node);
+  if (!block || !(node instanceof Text)) return null;
+  // The caret stands before the letter tapped, or after it when its far half was.
+  let at = hit.offset;
+  const from = offsetIn(block, node, 0);
+  if (at > 0 && isOn(rangeOf(block, from + at - 1, from + at), x, y, 0)) at--;
+  // An ending is looked for in the whole block: a name in italics is another node.
+  const ending = endingAt(block.textContent ?? '', from + at);
+  const endingRange = ending && rangeOf(block, ...ending);
+  if (isOn(endingRange, x, y, NEAR)) return endingRange;
+  const run = runAt(node.data, at);
   // The caret finds the nearest letter even from the blank end of a line: only the word itself counts.
-  const on = Array.from(word.getClientRects()).some((q) => x >= q.left - 3 && x <= q.right + 3 && y >= q.top - 3 && y <= q.bottom + 3);
-  return on ? word : null;
+  if (!run || !isOn(rangeOf(block, from + run[0], from + run[1]), x, y, NEAR)) return null;
+  const [start, end] = wordWithin(node.data, run, at);
+  return rangeOf(block, from + start, from + end);
 }
 
 type Highlights = { set: (name: string, h: unknown) => void; delete: (name: string) => void };
@@ -226,7 +243,7 @@ export function SayAs({ narration, body }: Props) {
   useEffect(() => { if (playing) setOpen(null); }, [playing]);
 
   const done = (say: string | null) => {
-    if (open && say !== null) setSayAs(open.text, say);
+    if (open && say !== null) setSayAs(open.text, say, saidAtFirst(open.text, narration.voiceLang()));
     setOpen(null);
     document.getSelection()?.removeAllRanges();
     actions.current.resume();
@@ -247,7 +264,7 @@ const GAP = 10;
 const EDGE = 12;
 
 function Card({ at, area, lang, onDone }: { at: Picked; area: RefObject<HTMLDivElement | null>; lang: Lang; onDone: (say: string | null) => void }) {
-  const [say, setSay] = useState(() => sayAsFor(at.text) ?? at.text);
+  const [say, setSay] = useState(() => sayAsFor(at.text) ?? saidAtFirst(at.text, lang));
   const [hearing, setHearing] = useState<'making' | 'playing' | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -290,7 +307,9 @@ function Card({ at, area, lang, onDone }: { at: Picked; area: RefObject<HTMLDivE
 
   const preview = async () => {
     if (hearing) { hush(); return; }
-    const words = say.trim();
+    let words = say.trim();
+    // Another way than its first is the reader's own, never taken for a name.
+    if (normal(words) !== normal(saidAtFirst(at.text, lang))) words = ownWay(words, lang);
     if (!words) return;
     // Sound can only start in the tap itself.
     unlock();

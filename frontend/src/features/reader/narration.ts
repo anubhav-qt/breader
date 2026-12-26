@@ -238,8 +238,8 @@ const both = (lang: Lang) => {
   return [p.F, p.M];
 };
 
-/** A sentence as the voices here say it: the reader's own words for some of it, and its book's readings. */
-export const saidFor = (s: Sentence) => respell(s.text, readingsWithin(s.readings ?? [], s.start, s.end)).said;
+/** A sentence as a voice of this language says it: the reader's own words for some of it, and its book's readings. */
+export const saidFor = (s: Sentence, lang: Lang) => respell(s.text, lang, readingsWithin(s.readings ?? [], s.start, s.end)).said;
 
 const keyOf = (s: Sentence) => `${s.section}.${s.block}.${s.start}`;
 const holds = (r: Sentence) => (s: Sentence) => s.section === r.section && (r.pic !== undefined ? s.pic === r.pic : s.block === r.block && s.start <= r.start && r.start < s.end);
@@ -443,7 +443,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
       let c = clips.get(k);
       if (!c) {
         const v = voiceOf(s);
-        c = synth(v, saidFor(s));
+        c = synth(v, saidFor(s, v.lang));
         c.catch(() => {});
         clips.set(k, c);
       }
@@ -608,7 +608,7 @@ export function useNarration(view: RefObject<ViewHandle | null>, active: boolean
           end(true);
           return;
         }
-        let marks = wordMarks(s.text, respell(s.text).swaps);
+        let marks = wordMarks(s.text, respell(s.text, voiceOf(s).lang).swaps);
         let now: Playing;
         if (clip) {
           now = play(clip, volume, rate);

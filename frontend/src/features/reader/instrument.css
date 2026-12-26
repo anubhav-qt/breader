@@ -658,7 +658,8 @@
 
 .sa {
   position: absolute;
-  z-index: 8;
+  /* Over the lines of controls: a word low on a page has its card reach them. */
+  z-index: 10;
   width: min(320px, calc(100% - 24px));
   padding: 16px;
   background: var(--r-bg);
