@@ -127,6 +127,8 @@ step_test() {
   # CI: a test that can't run fails, and isn't left out.
   CI=true npm test
   npx playwright install --only-shell chromium webkit
+  # Some of them listen to a voice. The app's build needs the same files, so they're fetched once.
+  npm run voices -w frontend
   CI=true npm run test:browser
 }
 

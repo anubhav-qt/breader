@@ -2,10 +2,10 @@ import { expect, type Page } from './test.ts';
 import { BOOK_TITLE, makeEpub } from './book.ts';
 
 /** Adds the test's book from the empty library's own button, as a new reader would. */
-export async function addBook(page: Page) {
+export async function addBook(page: Page, made: Parameters<typeof makeEpub>[0] = {}) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add a book' }).click();
-  const file = { name: 'river.epub', mimeType: 'application/epub+zip', buffer: await makeEpub() };
+  const file = { name: 'river.epub', mimeType: 'application/epub+zip', buffer: await makeEpub(made) };
   await page.locator('input[type=file]').first().setInputFiles(file);
   await page.getByRole('button', { name: 'Add book' }).click();
   await expect(card(page)).toBeVisible();

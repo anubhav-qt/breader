@@ -6,6 +6,8 @@ import JSZip from 'jszip';
  */
 
 export const BOOK_TITLE = 'The Slow River';
+export const CHAPTERS = 4;
+const PARAGRAPHS = 14;
 
 const WORDS = 'the slow river carried small boats past the quiet town while people on the bank talked about rain and bread'.split(' ');
 
@@ -14,19 +16,27 @@ function sentence(chapter: number, paragraph: number, n: number) {
   return `c${chapter}p${paragraph}s${n} ${WORDS.slice(from, from + 10).join(' ')}.`;
 }
 
-function chapterPage(chapter: number, paragraphs: number) {
-  let body = '';
+/** A chapter's words as the app reads them: its heading, then its paragraphs. */
+export function chapterWords(chapter: number, paragraphs = PARAGRAPHS): string[] {
+  const words = [`Chapter ${chapter}`];
   for (let p = 1; p <= paragraphs; p += 1) {
     const lines = [1, 2, 3, 4].map((n) => sentence(chapter, p, n));
-    body += `<p>${lines.join(' ')}</p>\n`;
+    words.push(lines.join(' '));
   }
+  return words;
+}
+
+function chapterPage(chapter: number, paragraphs: number, opening: string) {
+  const [heading, ...rest] = chapterWords(chapter, paragraphs);
+  const body = opening + rest.map((words) => `<p>${words}</p>\n`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>Chapter ${chapter}</title></head>
-<body><h1>Chapter ${chapter}</h1>
+<body><h1>${heading}</h1>
 ${body}</body></html>`;
 }
 
-export async function makeEpub({ chapters = 4, paragraphs = 14, title = BOOK_TITLE } = {}): Promise<Buffer> {
+/** `opening`: paragraphs of the test's own, before each chapter's. */
+export async function makeEpub({ chapters = CHAPTERS, paragraphs = PARAGRAPHS, title = BOOK_TITLE, opening = '' } = {}): Promise<Buffer> {
   const numbers = Array.from({ length: chapters }, (_, i) => i + 1);
   const files = numbers.map((n) => `<item id="c${n}" href="c${n}.xhtml" media-type="application/xhtml+xml"/>`);
   const order = numbers.map((n) => `<itemref idref="c${n}"/>`);
@@ -46,6 +56,6 @@ export async function makeEpub({ chapters = 4, paragraphs = 14, title = BOOK_TIT
   zip.file('nav.xhtml', `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>
 <body><nav epub:type="toc"><ol>${contents.join('')}</ol></nav></body></html>`);
-  for (const n of numbers) zip.file(`c${n}.xhtml`, chapterPage(n, paragraphs));
+  for (const n of numbers) zip.file(`c${n}.xhtml`, chapterPage(n, paragraphs, opening));
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }

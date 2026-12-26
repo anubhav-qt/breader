@@ -11,7 +11,7 @@ import { unlockMusic } from '../music';
 import { checkDevice, useAble } from '../able';
 import { handheld, mayReadOnServer, MUSIC_VOLUME, PACE, pairFor, pickSide, pickVoice, RATES, readsOnServer, setVoiceCount, setVoicePrefs, sideOf, stepMusic, stepPace, useVoicePrefs, voiceFor, voicePrefs } from '../voice/prefs';
 import { refreshSpeech, serverHas, useSpeech } from '../voice/server';
-import { missingAll, playSample, stopSample, useLoadState } from '../voice/speaker';
+import { missingAll, playSample, stopSample, useArrived, useLoadState } from '../voice/speaker';
 import { SheetAi } from '../../ai/AiStatus';
 import type { AiProgress } from '../../ai/progress';
 import { useRound } from '../../design/round';
@@ -93,6 +93,7 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
   const cast = useCast();
   const characters = castReady && cast.on;
   const load = useLoadState();
+  const arrived = useArrived();
   const mode = prefs.mode;
   const speech = useSpeech();
   const able = useAble();
@@ -115,7 +116,7 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
   // Whether the server voice is open to this account: asked on a phone, or where this device can't keep up.
   useEffect(() => { void checkDevice().then(() => { if (mayReadOnServer()) void refreshSpeech(); }); }, []);
   useEffect(() => stopSample, []);
-  // What the picked voices still have to download, character voices' too; again once a download ends.
+  // What the picked voices still have to download, character voices' too; again once a download ends, or a voice comes in quietly.
   useEffect(() => {
     let on = true;
     if (!lang) {
@@ -128,7 +129,7 @@ export function VoiceSheet({ playing, onStart, onStop, canLight, two, music, onA
     void missingAll(want).then((n) => { if (on) setBytes(n); });
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current.key, paired, pair.F.key, pair.M.key, load.key, server, characters, cast, lang]);
+  }, [current.key, paired, pair.F.key, pair.M.key, load.key, arrived, server, characters, cast, lang]);
 
   // The server's voices, where it reads.
   let grid = readerVoices(shown);

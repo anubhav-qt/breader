@@ -37,6 +37,7 @@ npm install && npm --prefix ai install
 npm run stack      # Postgres ×2, RustFS (stands in for R2), Redis, api :8787, fallback :8788, worker
 npm run web        # the app on http://localhost:5173
 npm test           # server tests (need the stack running), then the app's, the marker's and infra's
+npm run voices -w frontend   # once, 1.2 GB: the voices, for reading aloud and the browser tests
 npm run test:browser   # a reader's journeys, on the built app and the real API (e2e/; the stack's Postgres and files)
 npm run stack:down
 ```

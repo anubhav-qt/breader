@@ -45,6 +45,8 @@ How many cores it gets: [servers.md](servers.md).
 - How fast a language's voices speak at 1x is `SPOKEN_WPM` (`shared/src/voices.ts`), measured; every time left and
   audiobook length goes by it.
 - Every voice choice is kept per language (`voice/prefs.ts`).
+- Only a voice the reader waits on shows as loading (`prepare`, `voice/speaker.ts`). One loaded for a sentence made
+  ahead, the cast's next speaker, is quiet (`synth`), or Immersive's controls would come up each time.
 - Models come from R2 `breader-models` (`infra/models.mjs`). No uploads.
 - A new `phonon-tts` changes only its small runtime (`RUNTIME`, `voice/catalog.ts`), never the models. A device fetches it
   by itself, with no download asked about (`missingAll`, `voice/speaker.ts`).
