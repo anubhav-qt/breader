@@ -58,6 +58,7 @@ More on the stack is in [infra/README.md](../infra/README.md).
    npm run lint
    npm test
    npx playwright install --only-shell chromium webkit   # once
+   npm run voices -w frontend   # once, 1.2 GB: the voices some of them listen to
    npm run test:browser
    ```
 6. Open a pull request into `dev` and fill in the template. A review follows within a few days.

@@ -19,7 +19,11 @@ export { framed, wav, type Clip };
  * as its memory can't be given back any other way. Starting again takes a moment, from the cache.
  */
 
-/* Loading, for the play button and the voice sheet. */
+/*
+ * Loading, for the play button and the voice sheet. Only a load the reader asked for and waits on
+ * shows (prepare). One a sentence made ahead starts by itself, for the next person in the book to
+ * speak, is quiet: the controls would come up over the page each time (Reader.tsx).
+ */
 
 export interface LoadState {
   /** The voice being made ready, or null when nothing is loading. */
@@ -35,12 +39,57 @@ const setLoad = (s: Partial<LoadState>) => {
   loadState = { ...loadState, ...s };
   loadSubs.forEach((f) => f());
 };
-/** Reading aloud stopped over something other than loading: the voice sheet says what. Null clears it. */
-export const failed = (error: string | null) => setLoad({ key: null, error });
+
+/** A voice on its way in, and how far it's got. */
+interface VoiceLoad {
+  key: string;
+  loaded: number;
+  total: number;
+  ready: boolean;
+  /** Settles once it's in, or couldn't come. */
+  done: Promise<void>;
+}
+
+/** The load that shows, or null when none does. */
+let shownLoad: VoiceLoad | null = null;
+
+/** Shows a load the reader waits on, from as far as it's got, until it ends or another shows in its place. */
+async function show(load: VoiceLoad) {
+  if (load.ready) return;
+  shownLoad = load;
+  setLoad({ key: load.key, loaded: load.loaded, total: load.total, error: null });
+  try {
+    await load.done;
+  } catch (e) {
+    if (shownLoad === load) failed((e as Error).message);
+    throw e;
+  }
+  if (shownLoad === load) hideLoad();
+}
+
+function hideLoad() {
+  shownLoad = null;
+  setLoad({ key: null });
+}
+
+/** More of a load is here: said only while it's the one that shows. */
+function gotTo(load: VoiceLoad, loaded: number, total: number) {
+  load.loaded = Math.min(loaded, total);
+  load.total = total;
+  if (shownLoad === load) setLoad({ loaded: load.loaded, total });
+}
+
+/** Reading aloud stopped, over loading or something else: the voice sheet says what. Null clears it. */
+export const failed = (error: string | null) => {
+  shownLoad = null;
+  setLoad({ key: null, error });
+};
 /** Play waits for the book's language (voice/lang.ts): it shows as loading, from nothing. */
 export const showWaiting = (on: boolean) => {
-  if (on) setLoad({ key: WAITING, loaded: 0, total: 1, error: null });
-  else if (loadState.key === WAITING) setLoad({ key: null });
+  if (on) {
+    shownLoad = null;
+    setLoad({ key: WAITING, loaded: 0, total: 1, error: null });
+  } else if (loadState.key === WAITING) hideLoad();
 };
 /** The loading key while play waits for the book's language. */
 export const WAITING = 'lang';
@@ -48,10 +97,15 @@ export const WAITING = 'lang';
 export function retry() {
   if (loadState.error && loadState.key === null) setLoad({ error: null });
 }
-export const useLoadState = () => useSyncExternalStore(
-  (f) => { loadSubs.add(f); return () => { loadSubs.delete(f); }; },
-  () => loadState,
-);
+const subscribe = (f: () => void) => {
+  loadSubs.add(f);
+  return () => { loadSubs.delete(f); };
+};
+export const useLoadState = () => useSyncExternalStore(subscribe, () => loadState);
+
+let arrived = 0;
+/** How many voices have come in on this device, quietly too: what's left to download changes with each. */
+export const useArrived = () => useSyncExternalStore(subscribe, () => arrived);
 
 /* Workers */
 
@@ -69,7 +123,10 @@ class Runner {
   private next = 1;
   private pending = new Map<number, Pending>();
   started: Promise<void> | null = null;
-  voices = new Map<string, Promise<void>>();
+  /** The engine has started, and how many bytes of its own files were here before that. */
+  up = false;
+  came = 0;
+  voices = new Map<string, VoiceLoad>();
 
   constructor(lang: Lang) {
     this.lang = lang;
@@ -108,9 +165,10 @@ class Runner {
     return false;
   }
 
-  stop() {
+  /** Ends it, and what it was still asked for, saying why. */
+  stop(why = 'Stopped') {
     this.worker.terminate();
-    for (const p of this.pending.values()) p.reject(new Error('Stopped'));
+    for (const p of this.pending.values()) p.reject(new Error(why));
     this.pending.clear();
   }
 }
@@ -134,6 +192,8 @@ export function release(now = false) {
     idle();
     return;
   }
+  // What was loading in it won't come: nothing went wrong, so there's no error to show.
+  if (shownLoad) hideLoad();
   reader.stop();
   reader = null;
 }
@@ -170,52 +230,63 @@ export async function missingAll(vs: VoiceInfo[]) {
   return weight(left);
 }
 
-/** Starts the engine and loads the voice, showing progress while files arrive. */
+/** Readies the voice the reader waits for, showing progress while its files arrive. */
 export function prepare(v: VoiceInfo): Promise<void> {
-  if (onServer()) return prepareOnServer(v);
-  return prepareHere(v);
+  if (onServer()) return show(loadOnServer(v));
+  return show(loadHere(v));
 }
 
-/** Loads the voice in this device's engine, whatever the server switch says. */
-function prepareHere(v: VoiceInfo): Promise<void> {
+/** Loads the voice in this device's engine, starting it first, whatever the server switch says. */
+function loadHere(v: VoiceInfo): VoiceLoad {
   // Another language's engine goes first: it can't speak this one, and two would hold twice the memory.
   if (reader && reader.lang !== v.lang) release(true);
   reader ??= new Runner(v.lang);
   const r = reader;
-  const ready = r.voices.get(v.key);
-  if (ready) return ready;
-  const p = (async () => {
-    const wants = wantsOf(v, !!r.started);
-    const total = wants.reduce((n, w) => n + w.size, 0);
-    let loaded = 0;
-    setLoad({ key: v.key, loaded: 0, total, error: null });
-    const onBytes = (_: string, n: number) => {
-      loaded += n;
-      setLoad({ loaded: Math.min(loaded, total) });
-    };
-    try {
-      const cached = await Promise.all(wants.map(has));
-      if (!cached.every(Boolean)) void navigator.storage?.persist?.().catch(() => {});
-      await loadInto(r, v, onBytes);
-      setLoad({ key: null, loaded: total });
-    } catch (e) {
-      r.voices.delete(v.key);
-      // Let go for another language's engine: what's loading now is that one's to show.
-      if (reader !== r) throw e;
-      setLoad({ key: null, error: (e as Error).message });
-      // A failed start leaves the worker unusable; the next try gets a fresh one.
-      r.stop();
+  const known = r.voices.get(v.key);
+  if (known) return known;
+  const wants = wantsOf(v, r.up);
+  const total = wants.reduce((n, w) => n + w.size, 0);
+  // The engine may be starting for another voice: this one waits on the same files.
+  let loaded = 0;
+  if (!r.up) loaded = r.came;
+  const load: VoiceLoad = { key: v.key, loaded, total, ready: false, done: Promise.resolve() };
+  load.done = bringIn(r, v, wants, load);
+  r.voices.set(v.key, load);
+  return load;
+}
+
+/** Fetches what a voice needs and loads it into the engine. */
+async function bringIn(r: Runner, v: VoiceInfo, wants: Want[], load: VoiceLoad) {
+  const own = voiceWant(v).name;
+  try {
+    const cached = await Promise.all(wants.map(has));
+    if (!cached.every(Boolean)) void navigator.storage?.persist?.().catch(() => {});
+    await loadInto(r, v, (name, n) => {
+      if (name === own) gotTo(load, load.loaded + n, load.total);
+      else engineCame(r, n);
+    });
+  } catch (e) {
+    // A failed start leaves the worker unusable; the next try gets a fresh one.
+    if (reader === r) {
+      r.stop((e as Error).message);
       reader = null;
-      throw e;
     }
-  })();
-  r.voices.set(v.key, p);
-  return p;
+    throw e;
+  }
+  load.ready = true;
+  arrived++;
+  loadSubs.forEach((f) => f());
+}
+
+/** More of the engine's own files is here: every voice waiting on them is that much nearer. */
+function engineCame(r: Runner, n: number) {
+  r.came += n;
+  for (const load of r.voices.values()) gotTo(load, load.loaded + n, load.total);
 }
 
 /** Starts the engine, if it hasn't, and loads the voice into it. */
 async function loadInto(r: Runner, v: VoiceInfo, onBytes?: Pending['onBytes']) {
-  r.started ??= r.call({ type: 'start', lang: r.lang, files: engineFiles(r.lang) }, onBytes).then(() => undefined);
+  r.started ??= r.call({ type: 'start', lang: r.lang, files: engineFiles(r.lang) }, onBytes).then(() => { r.up = true; });
   await r.started;
   await r.call({ type: 'voice', key: v.key, file: voiceWant(v) }, onBytes);
 }
@@ -282,32 +353,32 @@ export function releaseBookVoice() {
 }
 
 /** Voices the server has made ready, or is making ready. */
-const onServerReady = new Map<string, Promise<void>>();
+const onServerReady = new Map<string, VoiceLoad>();
 
-/** Readies a voice on the server, showing its files arriving there the first time. */
-function prepareOnServer(v: VoiceInfo): Promise<void> {
-  const ready = onServerReady.get(v.key);
-  if (ready) return ready;
-  const p = (async () => {
-    // A guess at what the server fetches the first time, until it says.
-    setLoad({ key: v.key, loaded: 0, total: voiceWant(v).size, error: null });
-    try {
-      await readyOnServer(v, (loaded, total) => setLoad({ loaded, total }));
-      setLoad({ key: null });
-    } catch (e) {
+/** Readies a voice on the server, whose files arrive there the first time. */
+function loadOnServer(v: VoiceInfo): VoiceLoad {
+  const known = onServerReady.get(v.key);
+  if (known) return known;
+  // A guess at what the server fetches the first time, until it says.
+  const load: VoiceLoad = { key: v.key, loaded: 0, total: voiceWant(v).size, ready: false, done: Promise.resolve() };
+  load.done = readyOnServer(v, (loaded, total) => gotTo(load, loaded, total)).then(
+    () => { load.ready = true; },
+    (e) => {
       onServerReady.delete(v.key);
-      setLoad({ key: null, error: (e as Error).message });
       throw e;
-    }
-  })();
-  onServerReady.set(v.key, p);
-  return p;
+    },
+  );
+  onServerReady.set(v.key, load);
+  return load;
 }
 
-/** A sentence's sound, at the voice's own pace: play() makes it faster or slower. */
+/**
+ * A sentence's sound, at the voice's own pace: play() makes it faster or slower. A voice not here yet
+ * loads first, quietly.
+ */
 export async function synth(v: VoiceInfo, text: string): Promise<Clip> {
   if (onServer()) return sayOnServer(v, text);
-  await prepareHere(v);
+  await loadHere(v).done;
   // Not a new engine: this one was let go while the voice was being readied.
   const r = reader;
   if (!r) throw new Error('Stopped');

@@ -3,7 +3,8 @@ import { API, OUT, ROOT, WEB } from './stack/places.ts';
 
 /*
  * The journeys a reader takes, on the built app and the real API (npm run test:browser). They need
- * the dev stack's Postgres and file store. Each test makes a library of its own, so they run at once.
+ * the dev stack's Postgres and file store, and the voice files (npm run voices -w frontend). Each test
+ * makes a library of its own, so they run at once.
  */
 /** The size the tests measure pages in. */
 const VIEW = { width: 1100, height: 760 };

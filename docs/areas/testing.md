@@ -17,6 +17,8 @@ Every command: [AGENTS.md](../../AGENTS.md), Commands.
 
 - `npm run test:browser` (`e2e/`) walks the built app as a reader would; a change to the reader, sync or login runs
   it.
+- `immersive.spec.ts` and `say-as.spec.ts` listen to a real voice, so they need the voice files: `npm run voices -w frontend`
+  once (1.2 GB, kept out of git). `infra/ship.sh` fetches them first.
 - Each test's reader makes a library at an address of its own (`help/test.ts`): the server lets one address make 50 an
   hour, and the suite makes more.
 - Each journey runs in Chrome and in Safari's engine (`e2e/playwright.config.ts`, projects). Safari's takes no finger

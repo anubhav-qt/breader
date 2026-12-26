@@ -134,6 +134,6 @@ motion on, nothing has any transition time at all (`global.css`): a page is meas
 
 ## Journeys in a browser
 
-`e2e/` walks the built app and the real API as a reader would (`npm run test:browser`, about 15 s; it needs the stack's Postgres and file store): add
+`e2e/` walks the built app and the real API as a reader would (`npm run test:browser`, about 3 minutes; it needs the stack's Postgres and file store, and the voice files): add
 and read a book, open it again, a key on a second device, an account, offline, a manga chapter, the reader's boxes on a phone, and axe on 8 pages
 (`access-known.json` is what's known to fail). `E2E_REUSE=1` uses a stack left running.
