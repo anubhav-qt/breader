@@ -113,6 +113,28 @@ export function letters(text: string): string {
   return out.normalize('NFC').replace(/[' ]/g, '');
 }
 
+/** Ways of writing the same Japanese sound in our letters, each made the one Whisper's words are compared in. */
+const SAME_SOUNDS: Array<[RegExp, string]> = [
+  [/[tc]ch/g, 'ch'],
+  [/m(?=[bmp])/g, 'n'],
+  [/([aiu])\1+/g, '$1'],
+  [/e[ei]/g, 'e'],
+  [/o[ou]/g, 'o'],
+  [/oh(?![aiueoy])/g, 'o'],
+  [/([kstp])\1/g, '$1'],
+  [/l/g, 'r'],
+];
+
+/** Japanese names as they're compared: Ryuuen and Ryūen are the same, and so are Sempai and Senpai. */
+export function soundsOf(names: string): string {
+  let out = letters(names.normalize('NFD').replace(/\u0304/g, ''));
+  for (const [ways, one] of SAME_SOUNDS) out = out.replace(ways, one);
+  return out;
+}
+
+/** The letter error rate of Japanese names, however either is spelled. */
+export const nameErr = (wanted: string, said: string) => errorRate([...soundsOf(wanted)], [...soundsOf(said)]);
+
 /** Word error rate: the fewest words changed, added or dropped to turn `said` into `wanted`, over `wanted`'s words. */
 export function wer(wanted: string, said: string): number {
   return errorRate(normalise(wanted).split(' ').filter(Boolean), normalise(said).split(' ').filter(Boolean));
@@ -169,7 +191,7 @@ export function wordFails(c: Case, transcript: string): { fails: string[]; wer: 
   }
   let byLetter: number | null = null;
   if (c.maxCer !== undefined) {
-    byLetter = cer(wantedText(c), transcript);
+    byLetter = c.names ? nameErr(wantedText(c), transcript) : cer(wantedText(c), transcript);
     if (byLetter > c.maxCer) fails.push(`letter error rate ${byLetter.toFixed(2)} over ${c.maxCer}`);
   }
   return { fails, wer: rate, cer: byLetter };

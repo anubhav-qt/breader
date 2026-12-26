@@ -57,10 +57,13 @@ async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(path, 'utf8')) as T;
 }
 
-/** What Whisper heard in each file, each given as its language and path (ja:/…/a.wav). */
+/** What a case's sound is heard as: its language, or names (transcribe.py). */
+const heardAs = (c: Case) => (c.names ? 'names' : langOfCase(c));
+
+/** What Whisper heard in each file, each given as what it's heard as and its path (ja:/…/a.wav). */
 function transcribe(files: string[]): Record<string, string> {
   const script = join(HERE, 'transcribe.py');
-  const out = execFileSync('uv', ['run', '--quiet', '--with', 'mlx-whisper==0.4.3', 'python', '-I', script, ...files], {
+  const out = execFileSync('uv', ['run', '--quiet', '--with', 'mlx-whisper==0.4.3', '--with', 'pykakasi==2.3.0', 'python', '-I', script, ...files], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -129,8 +132,9 @@ async function casesAsked(): Promise<Case[]> {
 interface Said { c: Case; paths: string[]; spoken: Awaited<ReturnType<typeof speak>> }
 interface Wrong { c: Case; path: string }
 
-/** The most seconds heard at once: English is heard whole, as its baseline was. */
+/** The most seconds heard at once: English is heard whole, as its baseline was, but for names, each alone. */
 function heardAtOnce(c: Case): number {
+  if (c.names) return 0;
   if (langOfCase(c) === 'en') return Infinity;
   return 15;
 }
@@ -182,8 +186,8 @@ async function main() {
     wrongs.push(...made.wrongs);
   }
   const heard = transcribe([
-    ...said.flatMap((s) => s.paths.map((path) => `${langOfCase(s.c)}:${path}`)),
-    ...wrongs.map((w) => `${langOfCase(w.c)}:${w.path}`),
+    ...said.flatMap((s) => s.paths.map((path) => `${heardAs(s.c)}:${path}`)),
+    ...wrongs.map((w) => `${heardAs(w.c)}:${w.path}`),
   ]);
 
   const results: CaseResult[] = [];

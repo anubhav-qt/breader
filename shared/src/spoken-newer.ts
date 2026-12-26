@@ -1,12 +1,14 @@
+import { withNamesSaid } from './japanese-names.ts';
 import type { Lang } from './voices.ts';
 
 /*
  * A line made ready for Phonon in the ten newer languages (ADR 0006), for the few things their
  * models read wrong (found by the voice eval, evals/voice/). Phonon still does the rest: numbers,
- * dates, money, titles. The first five languages are said as they're written.
+ * dates, money, titles. The first five languages are said as they're written, but for the Japanese
+ * names in an English book (japanese-names.ts).
  */
 
-const AS_WRITTEN = new Set<Lang>(['en', 'fr', 'de', 'es', 'pt']);
+const AS_WRITTEN = new Set<Lang>(['fr', 'de', 'es', 'pt']);
 
 /**
  * Marks with no sound at the start of a line, after a quote's own mark or not: "… I don't know",
@@ -60,6 +62,7 @@ function spokenJapanese(text: string): string {
 
 /** `text` as Phonon should read it in a language. */
 export function spokenIn(lang: Lang, text: string): string {
+  if (lang === 'en') return withNamesSaid(text);
   if (AS_WRITTEN.has(lang)) return text;
   const line = text.replace(NO_SOUND, ' ').trimStart().replace(OPENING_MARKS, '$1');
   if (lang === 'ja') return spokenJapanese(line);

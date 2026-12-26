@@ -35,6 +35,8 @@ export interface Case {
   maxWer?: number;
   /** Letters changed, added or dropped, for a language whose words Whisper spaces or spells its own way. */
   maxCer?: number;
+  /** Its paragraphs are Japanese names: each is heard alone, as Japanese, and `maxCer` is over them all. */
+  names?: boolean;
   /** The pieces its paragraphs must be cut into, exactly. */
   pieces?: string[];
   wrong?: string;
