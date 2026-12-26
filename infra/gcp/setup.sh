@@ -93,7 +93,7 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 
 if [ ! -d "$HOME/breader" ]; then
-  git clone --filter=blob:none --sparse https://github.com/anubhav-qt/breader.git "$HOME/breader"
+  git clone --filter=blob:none --sparse https://github.com/cute-ero/breader.git "$HOME/breader"
 fi
 cd "$HOME/breader"
 git sparse-checkout set infra

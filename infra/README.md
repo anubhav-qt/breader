@@ -592,7 +592,7 @@ hasn't used that one since 2026-11-24; it's left as a spare.
    `breader-sw`. Public hostname `sw.breader.example` → `http://suwayomi:4567`. Keep its token.
 3. On the machine, as `ubuntu`:
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/anubhav-qt/breader/dev/infra/aws/setup.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/cute-ero/breader/dev/infra/aws/setup.sh | sh
    ```
    It adds 2 GB of swap, installs Docker, checks out `infra/`, and sets two timers: `extensions.sh`
    once a day, and `watch.sh` every minute.

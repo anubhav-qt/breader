@@ -188,7 +188,7 @@ setup
 check "a dry run works" run rollback "$OLD" --dry
 check "it changes nothing" calls ""
 check "it names the build" said "https://old.pages.example"
-check "it names the image" said "breader-server:latest at ghcr.io/anubhav-qt/breader-server:$OLD"
+check "it names the image" said "breader-server:latest at ghcr.io/cute-ero/breader-server:$OLD"
 check "it says what the database keeps" said "server/drizzle/0002_two.sql"
 check "and not what the old one had" not_said "0001_one.sql"
 
@@ -278,7 +278,7 @@ if ! command -v cosign > /dev/null; then
 fi
 cp "$WORK/fake-cosign" "$WORK/bin/cosign"
 check "with both, it's made" image
-check "and the one that was made is signed" calls "build\nsign cosign.key ghcr.io/anubhav-qt/breader-server@sha256:made"
+check "and the one that was made is signed" calls "build\nsign cosign.key ghcr.io/cute-ero/breader-server@sha256:made"
 rm "$WORK/case/cosign.key"
 check "a key that isn't there is refused" image_fails
 check "it says so" said "names no file"

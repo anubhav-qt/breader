@@ -26,7 +26,7 @@ if [ -z "$(git branch -r --contains "$COMMIT")" ]; then
   echo "push $COMMIT first: Azure fetches it from GitHub" >&2
   exit 1
 fi
-RAW="https://raw.githubusercontent.com/anubhav-qt/breader/$COMMIT/infra"
+RAW="https://raw.githubusercontent.com/cute-ero/breader/$COMMIT/infra"
 
 PASSWORD=$(grep '^SUWAYOMI_PASSWORD=' "$FILE" | cut -d= -f2-)
 if [ -z "$PASSWORD" ]; then

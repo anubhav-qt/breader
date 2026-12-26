@@ -74,7 +74,7 @@ server and the app. Home and GCP look for a new image every 5 minutes. To look n
 - **Home is off:** the wait fails after 15 minutes. The app is back, and home takes the older image once it's on.
 - **The database stays as it is.** Migrations only add, so older code runs on it.
 - **The servers' checkouts stay on the newer `compose.yml`.**
-- **Azure isn't moved.** Set `IMAGE` in `infra/azure/.env.sg` to `ghcr.io/anubhav-qt/breader-server:<the full 40-character commit>`
+- **Azure isn't moved.** Set `IMAGE` in `infra/azure/.env.sg` to `ghcr.io/cute-ero/breader-server:<the full 40-character commit>`
   (`git rev-parse <commit>`), then deploy it as below. After the next good ship put `:latest` back and deploy again, or Azure stays on the old one.
 - The next `infra/ship.sh` ships `dev` again: fix or revert the cause there first.
 

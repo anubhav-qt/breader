@@ -25,7 +25,7 @@ import subprocess
 
 import modal
 
-IMAGE = os.environ.get("BREADER_IMAGE", "ghcr.io/anubhav-qt/breader-server:latest")
+IMAGE = os.environ.get("BREADER_IMAGE", "ghcr.io/cute-ero/breader-server:latest")
 PORT = 8790
 
 image = (
