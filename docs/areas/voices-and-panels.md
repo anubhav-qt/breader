@@ -47,6 +47,11 @@ How many cores it gets: [servers.md](servers.md).
 - Every voice choice is kept per language (`voice/prefs.ts`).
 - Only a voice the reader waits on shows as loading (`prepare`, `voice/speaker.ts`). One loaded for a sentence made
   ahead, the cast's next speaker, is quiet (`synth`), or Immersive's controls would come up each time.
+- Japanese names in an English book are spelled for the voice (`withNamesSaid`, `shared/src/japanese-names.ts`), for English
+  alone: as written, "Kaede" is heard as "K-day" and "Ayanokoji-san" as "Ayanokoji dash san". A known name has a spelling
+  that was measured (`shared/src/japanese-spellings.ts`); any other is spelled a syllable at a time, only with an ending
+  ("-san"), as "Arizona" looks Japanese too. The page shows the name as it's written, and the reader's own way
+  (`voice/sayas.ts`) always wins. How they were picked: [voice-eval.md](../voice-eval.md), Japanese names.
 - Models come from R2 `breader-models` (`infra/models.mjs`). No uploads.
 - A new `phonon-tts` changes only its small runtime (`RUNTIME`, `voice/catalog.ts`), never the models. A device fetches it
   by itself, with no download asked about (`missingAll`, `voice/speaker.ts`).

@@ -166,6 +166,48 @@
       "paras": ["It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.", "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered the rightful property of some one or other of their daughters."],
       "maxWer": 0.05,
       "wrong": "It is a truth universally acknowledged, that a single woman in possession of a large fortune, must be in want of a horse."
+    },
+    {
+      "id": "n-endings-heard",
+      "paras": ["Ayanokoji-san nodded at the door.", "Yamada-kun ran all the way home.", "Tanaka-sensei sat down by the window.", "Suzuki-senpai laughed at the joke.", "Sakura-chan waved from the train.", "Yamamoto-dono bowed to the king."],
+      "voices": ["phonon:hugh", "phonon:everly", "phonon:maeve", "phonon:miles"],
+      "never": ["dash"],
+      "wrong": "There was a dash after the name."
+    },
+    {
+      "id": "n-endings-everly",
+      "paras": ["Horikita-san.", "Kushida-chan.", "Sudou-kun.", "Ichinose-senpai.", "Chabashira-sensei.", "Sakayanagi-sama.", "Yamada-dono."],
+      "voice": "phonon:everly",
+      "names": true,
+      "maxCer": 0.07
+    },
+    {
+      "id": "n-names-maeve",
+      "paras": ["Kaede.", "Ichinose.", "Suzune.", "Hayate.", "Sakayanagi.", "Saori.", "Akane.", "Takeda."],
+      "voice": "phonon:maeve",
+      "names": true,
+      "maxCer": 0.15,
+      "wrong": "K-day. Itch in nose. Suzun. Hay ate. Sakai energy. Sorry. A cane. Take da."
+    },
+    {
+      "id": "n-names-miles",
+      "paras": ["Kousuke.", "Ueno.", "Natsume.", "Minato.", "Hatake.", "Shiori.", "Inoue.", "Ryuuen."],
+      "voice": "phonon:miles",
+      "names": true,
+      "maxCer": 0.15
+    },
+    {
+      "id": "n-names-harper",
+      "paras": ["Heiwajima-san.", "Kyousuke-san.", "Kageyama-san.", "Naofumi-san.", "Kousei-san.", "Maeda-san."],
+      "voice": "phonon:harper",
+      "names": true,
+      "maxCer": 0.13
+    },
+    {
+      "id": "n-english",
+      "paras": ["Karen, Megan and Susan drove from Arizona to Minnesota.", "Naomi and Ken saw Yosemite in June."],
+      "voices": ["phonon:everly", "phonon:hugh"],
+      "maxWer": 0.15
     }
   ]
 }

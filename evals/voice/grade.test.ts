@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { langOf, LANGS, readersIn } from '../../shared/src/voices.ts';
-import { cer, cutFails, gapAt, grade, heard, letters, normalise, speechDb, wantedText, wer, wordFails, type Targets } from './grade.ts';
+import { cer, cutFails, gapAt, grade, heard, letters, nameErr, normalise, soundsOf, speechDb, wantedText, wer, wordFails, type Targets } from './grade.ts';
 import { joinOf, langOfCase, piecesOf, turnsOf, voiceOf, type Case, type Piece, type Spoken } from './speak.ts';
 import { flipped, scoreOver } from './run.ts';
 
@@ -63,6 +63,29 @@ describe('letters and cer', () => {
   it('count a changed letter, vowel marks of Hindi included', () => {
     expect(cer('雨が窓を', '雨が窓に')).toBe(0.25);
     expect(cer('दिन', 'दान')).toBeGreaterThan(0);
+  });
+});
+
+describe('soundsOf and nameErr', () => {
+  it('take a name however its sounds are written', () => {
+    for (const way of ['Ryuuen', 'Ryūen', 'ryu en', 'Ryu\u0304en.']) expect(soundsOf(way)).toBe('ryuen');
+    expect(soundsOf('Satou, Satoo, Satoh, Satō')).toBe('satosatosatosato');
+    expect(soundsOf('Senpai')).toBe(soundsOf('sempai'));
+    expect(soundsOf('Isshiki Matcha')).toBe(soundsOf('ishiki macha'));
+    expect(soundsOf('Reiko')).toBe(soundsOf('Reeko'));
+  });
+  it('keep sounds that aren’t the same apart', () => {
+    expect(soundsOf('Inoue')).toBe('inoe');
+    expect(soundsOf('Kaori')).not.toBe(soundsOf('Kori'));
+    expect(soundsOf('Ohana')).toBe('ohana');
+    expect(nameErr('Kaede', 'keidi')).toBeCloseTo(2 / 5);
+    expect(nameErr('Yamada-san', 'yamada dasshu san')).toBeGreaterThan(0.4);
+  });
+  it('are how a case of names is graded', () => {
+    const c: Case = { id: 'x', paras: ['Satou.', 'Ryuuen.'], names: true, maxCer: 0.1 };
+    expect(wordFails(c, 'satō ryūen').fails).toEqual([]);
+    expect(wordFails({ ...c, names: false }, 'satō ryūen').fails).toHaveLength(1);
+    expect(wordFails(c, 'sado ryan').fails).toHaveLength(1);
   });
 });
 
