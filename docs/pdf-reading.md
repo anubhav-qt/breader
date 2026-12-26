@@ -38,6 +38,8 @@ All of it is plain code in `frontend/src/books/pdf/`, the same on a device and i
   So it holds when paragraphs are found better, and in an older app.
 - On the printed page a lit word is found by reading that page again the same way (`pdfWords.ts`), so `page.ts` must
   give the same words each time. `pdfLight.ts` colours them.
+- Letters in italics lean out past their own width, so the light reaches over the space beside them (`inkOf`,
+  `pdfWords.ts`). Find's strip stays even, and words that run right to left stay as they are.
 - A tap there finds the letter under it (`wordNear`), not just the word: a whole line of Japanese is one word.
 - The marker gets the same chapters (`ai/tools/extract.ts`), and its file says which page each starts on, so the server
   cuts a reader's notes at the page they've reached (`server/src/lib/ai.ts`).

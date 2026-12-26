@@ -84,6 +84,10 @@ It takes `:latest` each time it wakes (seen 2026-11-28, 2026-12-16 and 2026-12-2
 - [ ] Strip Project Gutenberg front matter and licence from EPUBs, so percentages match the story itself. It currently reads ~5% low on Alice.
 - [ ] Poetry and verse in EPUBs lose their indentation, because publisher CSS is set aside.
 
+## The lit sentence, found 2026-12-26
+- [ ] Safari: in a chapter's first paragraph (Book layout) the big first letter never lights, and one letter too many lights at the sentence's end.
+- [ ] Chrome: Find still cuts the lean off a match in italics.
+
 ## Comments (removed 2026-11-09)
 - [ ] Next release: drop the `comments` and `commenters` tables (a migration), take them out of `FED_TABLES` and `server/src/db/schema.ts`. Nothing reads or writes them since the comments feature went.
 

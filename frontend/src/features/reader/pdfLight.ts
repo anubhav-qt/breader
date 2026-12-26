@@ -1,5 +1,5 @@
 import type { Box } from '../../books/pdf/page';
-import { boxesOf, type PageWords } from './pdfWords';
+import { boxesOf, inkOf, type PageWords } from './pdfWords';
 
 /*
  * Lights words on a PDF's drawn page. They're only ink in a picture, so shapes over them turn that
@@ -51,8 +51,8 @@ export function paintLight(layers: Element, frame: Frame, words: PageWords | nul
   let sentence: Box[] = [];
   let said: Box[] = [];
   if (words && lit) {
-    sentence = boxesOf(words, lit.section, lit.block, lit.start, lit.end);
-    said = boxesOf(words, lit.section, lit.block, lit.start, lit.start + lit.at);
+    sentence = inkOf(words, lit.section, lit.block, lit.start, lit.end);
+    said = inkOf(words, lit.section, lit.block, lit.start, lit.start + lit.at);
   }
   const whole: Box = { x0: frame.x, y0: frame.y, x1: frame.x + frame.w, y1: frame.y + frame.h };
   draw(layers, '.is-paper', pathOf([whole, ...sentence]));

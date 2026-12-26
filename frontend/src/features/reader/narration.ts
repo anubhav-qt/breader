@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { Loc, ViewHandle } from './FlowView';
+import { italicsIn } from './dom';
 import { lookAt, lookFor, stopLook } from './look';
 import { unlockMusic } from './music';
 import { IN_WORD, JOINS, wordStarts } from '../../lib/words';
@@ -161,15 +162,28 @@ function unlight(name: string) {
   highlights?.delete(name);
 }
 
-export function light(range: Range | null, said: Range | null = null) {
+/*
+ * Chrome cuts a letter straight down where the colour changes beside it, so an italic one loses its
+ * lean. A shadow isn't cut, and one with no blur is the letter itself, whole (instrument.css). It lies
+ * under every italic word of the block, as it would cut a letter too if it ended beside one.
+ */
+const LEAN = 'narrate-lean';
+
+/** Lights a sentence of a block, and the part of it already said. */
+export function light(block: HTMLElement | null, range: Range | null = null, said: Range | null = null) {
   if (!highlights) return;
+  unlight(LEAN);
   for (const sfx of ['', ...Object.values(TONES), ...OWN]) {
     unlight(HIGHLIGHT + sfx);
     unlight(SAID + sfx);
   }
-  if (!range) return;
+  if (!block || !range) return;
   const H = (globalThis as unknown as { Highlight: new (...r: Range[]) => { priority: number } }).Highlight;
   highlights.set(HIGHLIGHT + tone, new H(range));
+  const lean = new H(...italicsIn(block));
+  // Over both, to take the colour of whichever is under it.
+  lean.priority = 2;
+  highlights.set(LEAN, lean);
   if (!said) return;
   const h = new H(said);
   h.priority = 1;

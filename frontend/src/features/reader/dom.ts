@@ -106,6 +106,16 @@ export function rangeOf(el: HTMLElement, start: number, end: number): Range | nu
   return range;
 }
 
+/** A block's words in italics, a range for each run of them. */
+export function italicsIn(block: HTMLElement): Range[] {
+  const italic = textNodes(block).filter((text) => getComputedStyle(text.parentElement!).fontStyle !== 'normal');
+  return italic.map((text) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return range;
+  });
+}
+
 /** The text position at a point on screen, where the browser can say. */
 export function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   const p = 'caretPositionFromPoint' in document ? document.caretPositionFromPoint(x, y) : null;

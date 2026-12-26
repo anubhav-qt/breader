@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PdfPages } from '../../books/types';
 
 vi.mock('../../books/pdf/page', async (from) => ({ ...(await from<object>()), readPage: async (page: { read: unknown }) => page.read }));
-const { boxAt, boxesOf, pageWords, wordNear, wordsReady } = await import('./pdfWords');
+const { boxAt, boxesOf, inkOf, pageWords, wordNear, wordsReady } = await import('./pdfWords');
 type PageWords = Awaited<ReturnType<typeof pageWords>>;
 
 /** One paragraph on two lines: "The cat sat" and "down there", ten points a letter. */
-const word = (start: number, text: string, x: number, y: number) => ({ section: 0, block: 0, start, end: start + text.length, x0: x, x1: x + text.length * 10, y, size: 10 });
+const word = (start: number, text: string, x: number, y: number) => ({ section: 0, block: 0, start, end: start + text.length, x0: x, x1: x + text.length * 10, y, size: 10, italic: false });
 const PAGE: PageWords = {
   read: { turn: 0, mirrored: false, width: 400, height: 600 },
   words: [word(0, 'The', 50, 100), word(4, 'cat', 90, 100), word(8, 'sat', 130, 100), word(12, 'down', 50, 120), word(17, 'there', 100, 120)],
@@ -58,9 +58,56 @@ describe('words on a page', () => {
   });
 });
 
+describe('words in italics on a page', () => {
+  const lean = (at: { start: number; end: number }) => ({ ...PAGE, words: PAGE.words.map((w) => ({ ...w, italic: w.start >= at.start && w.end <= at.end })) });
+  const rounded = (boxes: ReturnType<typeof inkOf>) => boxes.map((b) => [b.x0, b.x1, b.y0, b.y1].map((n) => Math.round(n * 10) / 10));
+  const LINE = [89.5, 120.5, 91, 103];
+
+  it('are lit past their end above, and before their start below', () => {
+    const page = lean({ start: 4, end: 7 });
+    expect(rounded(inkOf(page, 0, 0, 4, 7))).toEqual([LINE, [120.5, 122.5, 91, 96.5], [87.5, 89.5, 100, 103]]);
+    // A find's paper stays an even strip.
+    expect(rounded(boxesOf(page, 0, 0, 4, 7))).toEqual([LINE]);
+  });
+
+  it('are lit past an end only where the word there leans', () => {
+    const last = inkOf(lean({ start: 8, end: 11 }), 0, 0, 0, 11);
+    expect(rounded(last).slice(1)).toEqual([[160.5, 162.5, 91, 96.5]]);
+    const first = inkOf(lean({ start: 0, end: 3 }), 0, 0, 0, 11);
+    expect(rounded(first).slice(1)).toEqual([[47.5, 49.5, 100, 103]]);
+    const middle = inkOf(lean({ start: 4, end: 7 }), 0, 0, 0, 11);
+    expect(middle).toHaveLength(1);
+  });
+
+  it('never lie over the next line, however close', () => {
+    const words = [{ ...word(0, 'The', 50, 100), italic: true }, { ...word(4, 'cat', 50, 108), italic: true }];
+    const boxes = inkOf({ ...PAGE, words }, 0, 0, 0, 7);
+    // The first line has no room under it, so nothing leans there.
+    expect(boxes).toHaveLength(5);
+    const second = boxes[1];
+    const above = boxes.filter((b) => b.y0 < second.y0);
+    expect(above).toHaveLength(2);
+    for (const box of above) expect(box.y1).toBeLessThanOrEqual(second.y0);
+  });
+
+  it('lean up the page when it was printed on its side', () => {
+    const boxes = inkOf({ ...lean({ start: 4, end: 7 }), read: { ...PAGE.read, turn: 1 } }, 0, 0, 4, 7);
+    const [line, over, under] = boxes;
+    expect([over.x0 >= line.x0, over.x1 <= line.x1]).toEqual([true, true]);
+    expect([under.x0 >= line.x0, under.x1 <= line.x1]).toEqual([true, true]);
+    expect(over.y1 === line.y0 || over.y0 === line.y1).toBe(true);
+    expect(under.y1 === line.y0 || under.y0 === line.y1).toBe(true);
+  });
+
+  it('are lit as plain words are, right to left', () => {
+    const page = lean({ start: 0, end: 22 });
+    expect(inkOf({ ...page, read: { ...PAGE.read, mirrored: true } }, 0, 0, 0, 11)).toHaveLength(1);
+  });
+});
+
 describe('a page’s words', () => {
   /** "It was a rain-" at the foot of page 1, "storm now." at the top of page 2. */
-  const on = (text: string, glued = false) => ({ text, glued, x0: 0, x1: 10, y: 10, size: 10 });
+  const on = (text: string, glued = false) => ({ text, glued, x0: 0, x1: 10, y: 10, size: 10, italic: text === 'storm' });
   const pages = [[on('It'), on('was'), on('a'), on('rain-')], [on('storm'), on('now'), on('.', true)]];
   const cleanup = vi.fn();
   const pdf = {
@@ -73,6 +120,7 @@ describe('a page’s words', () => {
   it('have their places in the text, over a page’s end and a word broken there', async () => {
     expect(await saidOn(0)).toEqual(['It', 'was', 'a', 'rain']);
     expect(await saidOn(1)).toEqual(['storm', 'now', '.']);
+    expect((await pageWords(pdf, 1)).words.map((w) => w.italic)).toEqual([true, false, false]);
   });
 
   it('are read once, there at once from then on, and the page is let go of', async () => {

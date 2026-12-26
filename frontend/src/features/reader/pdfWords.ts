@@ -18,6 +18,7 @@ interface WordAt {
   x1: number;
   y: number;
   size: number;
+  italic: boolean;
 }
 
 export interface PageWords {
@@ -47,7 +48,7 @@ async function load(pdf: PdfPages, page: number): Promise<PageWords> {
         if (i > piece.first && !word.glued) at++;
         // A word broken over two lines lost its hyphen: it ends where the rest of it starts.
         const end = Math.min(at + word.text.length, limit);
-        words.push({ section, block, start: at, end, x0: word.x0, x1: word.x1, y: word.y, size: word.size });
+        words.push({ section, block, start: at, end, x0: word.x0, x1: word.x1, y: word.y, size: word.size, italic: word.italic });
         at = end;
       }
     });
@@ -75,35 +76,63 @@ export function pageWords(pdf: PdfPages, page: number): Promise<PageWords> {
 export const wordsReady = (pdf: PdfPages, page: number): PageWords | null => ready.get(pdf)?.get(page) ?? null;
 
 /** The box around some of a text's characters on a line, tall enough for its letters' tails. */
-interface LineBox {
-  x0: number;
-  x1: number;
+interface LineBox extends Box {
+  /** Where its letters stand, and how big they are. */
   y: number;
   size: number;
+  /** Its first and last words are in italics. */
+  startsItalic: boolean;
+  endsItalic: boolean;
 }
 
-/** Where characters [start, end) of a block are on a page: a box for each line, on the page as printed. */
-export function boxesOf({ read, words }: PageWords, section: number, block: number, start: number, end: number): Box[] {
-  const lines: LineBox[] = [];
+/** The lines that characters [start, end) of a block are on, among the page's words. */
+function linesOf(words: WordAt[], section: number, block: number, start: number, end: number): LineBox[] {
+  const lines: Omit<LineBox, 'y0' | 'y1'>[] = [];
   for (const word of words) {
     if (word.section !== section || word.block !== block || word.end <= start || word.start >= end) continue;
+    const { y, size, italic } = word;
     const each = (word.x1 - word.x0) / Math.max(1, word.end - word.start);
     const x0 = word.x0 + Math.max(0, start - word.start) * each;
     const x1 = word.x1 - Math.max(0, word.end - end) * each;
     const line = lines[lines.length - 1];
     // A raised letter or a bigger one is on the line all the same.
-    if (line && Math.abs(line.y - word.y) < line.size * 0.6 && x0 > line.x1 - line.size) {
-      line.x1 = Math.max(line.x1, x1);
-      if (word.size > line.size) Object.assign(line, { size: word.size, y: word.y });
-    } else lines.push({ x0, x1, y: word.y, size: word.size });
+    if (line && Math.abs(line.y - y) < line.size * 0.6 && x0 > line.x1 - line.size) {
+      if (x1 > line.x1) Object.assign(line, { x1, endsItalic: italic });
+      if (size > line.size) Object.assign(line, { size, y });
+    } else lines.push({ x0, x1, y, size, startsItalic: italic, endsItalic: italic });
   }
-  return lines.map(({ x0, x1, y, size }, i) => {
+  return lines.map((line, i) => {
+    const { x0, x1, y, size } = line;
     const next = lines[i + 1];
     let y1 = y + size * 0.3;
     // Lines set close together share an edge, and never lie over each other.
     if (next && next.y > y) y1 = Math.min(y1, next.y - next.size * 0.9);
-    return asPrinted({ x0: x0 - size * 0.05, x1: x1 + size * 0.05, y0: y - size * 0.9, y1 }, read);
+    return { ...line, x0: x0 - size * 0.05, x1: x1 + size * 0.05, y0: y - size * 0.9, y1 };
   });
+}
+
+/** Where characters [start, end) of a block are on a page: a box for each line, on the page as printed. */
+export function boxesOf({ read, words }: PageWords, section: number, block: number, start: number, end: number): Box[] {
+  return linesOf(words, section, block, start, end).map((line) => asPrinted(line, read));
+}
+
+/** How far a letter in italics leans out of its own width, for each point of its size. */
+const LEAN = 0.2;
+
+/** The two places a line's letters in italics lean out to: an f's top over the space after it, its tail under the one before. */
+function leansOf({ x0, x1, y0, y1, y, size, startsItalic, endsItalic }: LineBox): Box[] {
+  const leans: Box[] = [];
+  if (endsItalic) leans.push({ x0: x1, x1: x1 + size * LEAN, y0, y1: y - size * 0.35 });
+  if (startsItalic && y1 > y) leans.push({ x0: x0 - size * LEAN, x1: x0, y0: y, y1 });
+  return leans;
+}
+
+/** The same boxes, and with them all that letters in italics lean out to, so no letter is lit in part. */
+export function inkOf({ read, words }: PageWords, section: number, block: number, start: number, end: number): Box[] {
+  const lines = linesOf(words, section, block, start, end);
+  // Words that run right to left may lean either way.
+  const leans = read.mirrored ? [] : lines.flatMap(leansOf);
+  return [...lines, ...leans].map((box) => asPrinted(box, read));
 }
 
 /** Where a place in a block is on a page: the word there, or the next one after a space, or the block's last there. */

@@ -39,6 +39,9 @@ How many cores it gets: [servers.md](servers.md).
 - Text is cut into sentences by the book's language (`reader/sentences.ts`): its own full stops (。 । ؟), short forms
   (sig., bijv., np.) and how long a piece may be. The first five languages keep one set of rules.
 - Japanese has no spaces: two letters count as a word (`lib/words.ts`), and the browser cuts the words that light up.
+- Chrome cuts a letter straight down where the lit colour ends, so words in italics get a shadow with no blur, the
+  letter whole in its own colour (`narrate-lean`, `light` in `narration.ts`). Never in Safari: it cuts nothing, and
+  that light would take the words' colour away (`e2e/tests/italics.spec.ts`).
 - The ten newer languages' lines are made ready before Phonon reads them (`shared/src/spoken-newer.ts`): each rule there
   is a slip the voice eval heard. A Japanese word's furigana is drawn over it, no part of the text, and said in its
   place (`books/furigana.ts`).

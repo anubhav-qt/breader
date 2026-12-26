@@ -160,6 +160,11 @@
 .rd ::highlight(narrate-sage) { color: var(--bc-sage); }
 .rd ::highlight(narrate-sky) { color: var(--bc-sky); }
 .rd ::highlight(narrate-rose) { color: var(--bc-rose); }
+/* Italic letters whole, where Chrome cuts their lean off beside another colour (LEAN, narration.ts). Only
+   Chrome knows app-region: Safari cuts nothing, and would lose the words' colour to a light with none. */
+@supports (-webkit-app-region: drag) {
+  .rd ::highlight(narrate-lean) { text-shadow: 0 0 0 currentcolor; }
+}
 /* The word a tap is asking about (chrome/SayAs.tsx), lit like a selection. */
 .rd ::highlight(say-as) { background-color: color-mix(in srgb, var(--book) 34%, transparent); }
 .i3-mid {

@@ -31,7 +31,7 @@ describe('a paragraph’s number', () => {
 });
 
 /** "The cat sat" on one line, ten points a letter. */
-const word = (start: number, text: string, x: number) => ({ section: 0, block: 0, start, end: start + text.length, x0: x, x1: x + text.length * 10, y: 100, size: 10 });
+const word = (start: number, text: string, x: number) => ({ section: 0, block: 0, start, end: start + text.length, x0: x, x1: x + text.length * 10, y: 100, size: 10, italic: false });
 const WORDS: PageWords = {
   read: { turn: 0, mirrored: false, width: 400, height: 600 },
   words: [word(0, 'The', 80), word(4, 'cat', 120), word(8, 'sat', 160)],
@@ -56,6 +56,17 @@ describe('light on a page', () => {
     expect(across(page, '.is-sentence')).toEqual([[120, 191]]);
     expect(across(page, '.is-said')).toEqual([[120, 151]]);
     expect(across(page, '.is-paper')).toEqual([[40, 340], [120, 191]]);
+  });
+
+  it('takes in where words in italics lean, for a sentence, not a find', () => {
+    const page = layers();
+    const slanted = { ...WORDS, words: WORDS.words.map((w) => ({ ...w, italic: true })) };
+    paintLight(page, FRAME, slanted, LIT);
+    expect(across(page, '.is-sentence')).toEqual([[120, 191], [191, 193], [118, 120]]);
+    expect(across(page, '.is-said')).toEqual([[120, 151], [151, 153], [118, 120]]);
+    expect(across(page, '.is-paper')).toHaveLength(4);
+    paintFound(page, slanted, { section: 0, block: 0, start: 8, end: 11 });
+    expect(across(page, '.is-found')).toEqual([[160, 191]]);
   });
 
   it('goes out, and leaves the paper whole', () => {

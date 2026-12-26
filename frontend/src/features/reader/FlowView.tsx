@@ -577,7 +577,8 @@ export const FlowView = forwardRef<ViewHandle, Props>(function FlowView({ book, 
       if (sn.section !== section) return false;
       if (sn.pic !== undefined) return showPic(sn.pic);
       const el = blocks.current[sn.block];
-      light(el ? rangeOf(el, sn.start, sn.end) : null, el && at > 0 ? rangeOf(el, sn.start, sn.start + at) : null);
+      const said = el && at > 0 ? rangeOf(el, sn.start, sn.start + at) : null;
+      light(el ?? null, el ? rangeOf(el, sn.start, sn.end) : null, said);
       const place = placeOf(sn.block, sn.start + at);
       if (pagesMode) {
         if (place === 'next') turn(1);
